@@ -27,17 +27,17 @@ echo If it is installed, paste its folder here. It is the one that contains a fo
 set "ANSWER="
 set /p "ANSWER=Folder, or just press Enter to stop: "
 if not defined ANSWER goto :noengine
-echo.
-echo Stopped: no Unreal Engine 5.9 to build with.
-pause
-exit /b 1
+set "ANSWER=%ANSWER:"=%"
+call :try "%ANSWER%"
+if not defined FOUND goto :noengine
 
-:try
-if defined FOUND exit /b 0
-if exist "%~1\Engine\Build\BatchFiles\RunUAT.bat" set "FOUND=%~1"
-exit /b 0
+:haveengine
+set "UE_ROOT=%FOUND%"
+echo Using Unreal in %UE_ROOT%
 
-:failed
+echo [1/3] Compiling the game code
+call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" TheCollapseEditor Win64 Development -Project="%PROJECT%" -WaitMutex
+if errorlevel 1 goto :failed
 
 echo [2/3] Creating the block material
 if exist "%GAME%\Content\Materials\M_Block.uasset" goto :package
@@ -56,8 +56,10 @@ start "" explorer /select,"%GAME%\Builds\Windows\TheCollapse.exe"
 pause
 exit /b 0
 
+
 :noengine
-echo Unreal Engine 5.9 was not found. Install it, or set UE_ROOT to its folder.
+echo.
+echo Stopped: no Unreal Engine 5.9 to build with.
 pause
 exit /b 1
 
@@ -66,3 +68,8 @@ echo.
 echo The build failed. Copy the first line above that says "error" and send it to Claude.
 pause
 exit /b 1
+
+:try
+if defined FOUND exit /b 0
+if exist "%~1\Engine\Build\BatchFiles\RunUAT.bat" set "FOUND=%~1"
+exit /b 0
