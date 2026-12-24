@@ -19,13 +19,14 @@ else:
     colour = edit.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -350, 0)
     colour.set_editor_property("parameter_name", "Color")
     colour.set_editor_property("default_value", unreal.LinearColor(0.5, 0.5, 0.5, 1.0))
-    edit.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    if not edit.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR):
+        raise RuntimeError("Could not connect the colour to M_Block")
 
     rough = edit.create_material_expression(material, unreal.MaterialExpressionConstant, -350, 250)
     rough.set_editor_property("r", 0.85)
     edit.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
-    material.set_editor_property("used_with_instanced_static_meshes", True)
+    edit.set_base_material_usage(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
     edit.recompile_material(material)
     if not unreal.EditorAssetLibrary.save_asset(PATH):
         raise RuntimeError("Could not save " + PATH)

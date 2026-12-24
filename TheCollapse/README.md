@@ -11,8 +11,8 @@ fight and explore your way to the exit gate before the floor caves in. Built for
 
 If the build fails, build from Visual Studio or Xcode instead to see the errors.
 
-**Status:** the rules are compiled and tested without Unreal (see Tests). The Unreal layer has only been checked
-against stand-ins for the engine, so the first real build may need small fixes.
+**Status:** the rules are compiled and tested without Unreal (see Tests). The Unreal layer has been
+type-checked against the Unreal 5.9.0 headers, but not yet built or run in Unreal.
 
 ## Make a Windows .exe and play it through Steam
 
