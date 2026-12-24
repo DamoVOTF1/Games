@@ -1,0 +1,29 @@
+// Bridges the plain C++ rules and Unreal: units, colours and tuning lookups.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Rules/Basics.h"
+#include "Rules/Tuning.h"
+
+class UMaterialInstanceDynamic;
+class UStaticMesh;
+
+DECLARE_LOG_CATEGORY_EXTERN(LogCollapse, Log, All);
+
+namespace CollapseStyle
+{
+	/** One map block in Unreal units. */
+	constexpr float Block = 100.f;
+
+	/** Map position (in blocks) to world position, Height blocks above the floor. */
+	FVector ToWorld(collapse::Vec P, float Height = 0.f);
+	/** World direction or position back to the map. */
+	collapse::Vec ToMap(const FVector& World);
+
+	FString Text(const collapse::Tuning& Tune, const char* Area, const char* Section, const char* Key);
+	FLinearColor Colour(const collapse::Tuning& Tune, const char* Area, const char* Section, const char* Key);
+	FString ToFString(const std::string& In);
+
+	UStaticMesh* Shape(const TCHAR* Name); // Cube, Sphere, Cylinder or Cone
+	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour);
+}

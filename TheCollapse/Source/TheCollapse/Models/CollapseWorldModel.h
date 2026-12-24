@@ -1,0 +1,83 @@
+// Draws the floor: blocks, ore, gates, lava, shots, slam markers, rubble and lights.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Gameplay/Simulation.h"
+#include "CollapseWorldModel.generated.h"
+
+class ACollapseCharacterModel;
+class UDirectionalLightComponent;
+class UInstancedStaticMeshComponent;
+class UPointLightComponent;
+
+UCLASS()
+class ACollapseWorldModel : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ACollapseWorldModel();
+
+	/** Throws away the old floor and draws the new one. */
+	void ShowFloor(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
+	/** Catches up with one frame of the simulation. HighlightCell is the block under the cursor, or -1. */
+	void Follow(const collapse::Tuning& Tune, const collapse::Simulation& Sim, const std::vector<int>& ChangedCells,
+		const std::vector<collapse::Event>& Events, int32 HighlightCell, float DeltaSeconds);
+	void Clear();
+
+private:
+	/** Each look is one instanced mesh with one colour. */
+	enum ELook
+	{
+		Rock, RockAlt, Ground, BossGround, Bedrock, Unseen, GoldBit, GemBit, GateBar, Lava, ExitGate,
+		// From here on the instances are rebuilt every frame.
+		FirstMoving,
+		SlamMark = FirstMoving, SlamFill, HeroShot, EnemyShot, Highlight, Chip, GoldChip, GemChip,
+		LookCount
+	};
+
+	struct FPiece
+	{
+		int32 Look;
+		int32 Instance;
+	};
+
+	/** A bit of flying rubble. */
+	struct FRubble
+	{
+		FVector Pos;
+		FVector Vel;
+		float Life;
+		int32 Look;
+	};
+
+	void AddLook(int32 Look, const TCHAR* ShapeName, bool bShadow);
+	void PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour);
+	void AddPiece(int32 Cell, int32 Look, const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
+	void DrawCell(const collapse::FloorMap& Map, int32 Cell);
+	void RemoveCell(int32 Cell);
+	void Burst(collapse::Vec At, float Height, int32 Look, int32 Count);
+	void FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
+
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Looks;
+
+	UPROPERTY()
+	TMap<int32, TObjectPtr<ACollapseCharacterModel>> Bodies;
+
+	UPROPERTY()
+	TObjectPtr<UDirectionalLightComponent> Sun;
+
+	UPROPERTY()
+	TObjectPtr<UDirectionalLightComponent> Fill;
+
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> Torch;
+
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> ExitLight;
+
+	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell
+	TArray<FRubble> Rubble;
+};
