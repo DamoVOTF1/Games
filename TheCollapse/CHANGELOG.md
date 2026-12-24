@@ -1,7 +1,7 @@
 # Changelog
 
-Newest first. The version is set in `Config/DefaultGame.ini`, goes up by 0.001 for each update, and each one is
-tagged in git (`v0.001`).
+Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
+each update. The commit that starts a version names it.
 
 ## v0.001 - 24 December 2026
 
