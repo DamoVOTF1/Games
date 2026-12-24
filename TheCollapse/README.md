@@ -14,6 +14,17 @@ If the build fails, build from Visual Studio or Xcode instead to see the errors.
 **Status:** the rules are compiled and tested without Unreal (see Tests). The Unreal layer has only been checked
 against stand-ins for the engine, so the first real build may need small fixes.
 
+## Make a Windows .exe and play it through Steam
+
+1. Double-click `Tools/PackageWindows.bat`. The first run is slow. It makes `Builds/Windows/TheCollapse.exe`.
+2. In Steam: Games > Add a Non-Steam Game to My Library > Browse, and pick that .exe.
+
+To share it, zip the whole `Builds/Windows` folder; the .exe does not work on its own. The tuning files are packed
+inside, so run the script again after changing them. For a build that writes logs, run
+`Tools\PackageWindows.bat Development` from a command prompt.
+
+Selling or giving it away on Steam itself needs a Steamworks account and an App ID.
+
 ## Play
 
 | Key | Does |
@@ -24,6 +35,7 @@ against stand-ins for the engine, so the first real build may need small fixes.
 | Q | Drink a potion |
 | Mouse wheel | Zoom |
 | P | Pause |
+| Escape | Pause, or quit from the title or pause screen |
 | R | Reload all tuning files and go back to the title |
 
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.

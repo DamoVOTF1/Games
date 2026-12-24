@@ -94,6 +94,8 @@ void ACollapseHUD::DrawHUD()
 		{
 			Backdrop();
 			Write(TEXT("Paused"), Wide * 0.5f, 480.f, "Title", Colour("Text"), EAlign::Centre);
+			Write(FString::Printf(TEXT("%s to carry on, %s to quit"), *KeyName("Pause"), *KeyName("Quit")),
+				Wide * 0.5f, 610.f, "Medium", Colour("Dim"), EAlign::Centre);
 		}
 		break;
 	case collapse::Phase::Shop:
@@ -340,8 +342,8 @@ void ACollapseHUD::DrawTitle(const collapse::Simulation& Sim)
 		Write(FString::Printf(TEXT("%d   %s: %s"), I + 1, *CollapseStyle::ToFString(Hero.Label), Style),
 			Middle, 510.f + 44.f * static_cast<float>(I), "Medium", Colour("Text"), EAlign::Centre);
 	}
-	Write(FString::Printf(TEXT("%s%s%s%s move    %s dig and attack    %s dodge    %s potion    %s pause"),
-		*Key("Up"), *Key("Left"), *Key("Down"), *Key("Right"), *Key("Attack"), *Key("Dodge"), *Key("Potion"), *Key("Pause")),
+	Write(FString::Printf(TEXT("%s%s%s%s move    %s dig and attack    %s dodge    %s potion    %s pause    %s quit"),
+		*Key("Up"), *Key("Left"), *Key("Down"), *Key("Right"), *Key("Attack"), *Key("Dodge"), *Key("Potion"), *Key("Pause"), *Key("Quit")),
 		Middle, 800.f, "Small", Colour("Dim"), EAlign::Centre);
 }
 

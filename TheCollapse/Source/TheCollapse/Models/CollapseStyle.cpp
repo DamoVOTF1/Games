@@ -44,6 +44,10 @@ namespace CollapseStyle
 		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *Path);
 		if (!Base)
 		{
+			Base = LoadObject<UMaterialInterface>(nullptr, *Text(Tune, "Models", "Material", "Fallback"));
+		}
+		if (!Base)
+		{
 			UE_LOG(LogCollapse, Error, TEXT("Material %s from Models.ini could not be loaded"), *Path);
 			return nullptr;
 		}

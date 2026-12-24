@@ -3,6 +3,7 @@
 #include "Camera/CollapseCamera.h"
 #include "Controls/CollapsePlayerController.h"
 #include "Engine/World.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -121,6 +122,18 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	if (Player->Pressed(*Tune, "ReloadTuning"))
 	{
 		LoadTuning();
+		return;
+	}
+	if (Player->Pressed(*Tune, "Quit"))
+	{
+		if (Sim->State == collapse::Phase::Playing && !bPausedByPlayer)
+		{
+			bPausedByPlayer = true;
+		}
+		else if (Sim->State == collapse::Phase::Title || bPausedByPlayer)
+		{
+			UKismetSystemLibrary::QuitGame(this, Player, EQuitPreference::Quit, false);
+		}
 		return;
 	}
 	HandleMenus(*Player);
