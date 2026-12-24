@@ -8,8 +8,8 @@ for %%I in ("%~dp0..") do set "GAME=%%~fI"
 set "PROJECT=%GAME%\TheCollapse.uproject"
 
 rem Set UE_ROOT yourself if Unreal was not installed by the Epic launcher.
-if not defined UE_ROOT for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.8" /v InstalledDirectory 2^>nul') do set "UE_ROOT=%%B"
-if not defined UE_ROOT set "UE_ROOT=C:\Program Files\Epic Games\UE_5.8"
+if not defined UE_ROOT for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.9" /v InstalledDirectory 2^>nul') do set "UE_ROOT=%%B"
+if not defined UE_ROOT set "UE_ROOT=C:\Program Files\Epic Games\UE_5.9"
 if not exist "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" goto :noengine
 
 echo [1/3] Compiling the game code
@@ -34,7 +34,7 @@ pause
 exit /b 0
 
 :noengine
-echo Unreal Engine 5.8 was not found. Install it, or set UE_ROOT to its folder.
+echo Unreal Engine 5.9 was not found. Install it, or set UE_ROOT to its folder.
 pause
 exit /b 1
 
