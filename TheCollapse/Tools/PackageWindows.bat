@@ -6,6 +6,11 @@ set "CONFIG=%~1"
 if "%CONFIG%"=="" set "CONFIG=Shipping"
 for %%I in ("%~dp0..") do set "GAME=%%~fI"
 set "PROJECT=%GAME%\TheCollapse.uproject"
+set "VERSION=unknown"
+for /f "tokens=2 delims==" %%V in ('findstr /b "ProjectVersion=" "%GAME%\Config\DefaultGame.ini"') do set "VERSION=%%V"
+title The Collapse v%VERSION%
+echo The Collapse v%VERSION%
+echo.
 
 rem Look for Unreal: UE_ROOT if you set it, the registry, the Epic Launcher's own list, then the usual folders.
 set "FOUND="
@@ -51,7 +56,7 @@ if errorlevel 1 goto :failed
 if not exist "%GAME%\Builds\Windows\TheCollapse.exe" goto :failed
 
 echo.
-echo Done: %GAME%\Builds\Windows\TheCollapse.exe
+echo Done, v%VERSION%: %GAME%\Builds\Windows\TheCollapse.exe
 start "" explorer /select,"%GAME%\Builds\Windows\TheCollapse.exe"
 pause
 exit /b 0

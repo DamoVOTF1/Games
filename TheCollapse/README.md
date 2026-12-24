@@ -1,5 +1,7 @@
 # The Collapse
 
+The version is on the title screen. What changed in each one is in [CHANGELOG.md](CHANGELOG.md).
+
 A 10-floor dungeon crawler RPG. You start somewhere random on a large, procedurally generated map and dig,
 fight and explore your way to the exit gate before the floor caves in. Built for Unreal Engine 5.9 in C++.
 

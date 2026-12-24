@@ -1,0 +1,14 @@
+# Changelog
+
+Newest first. The version is set in `Config/DefaultGame.ini`, goes up by 0.001 for each update, and each one is
+tagged in git (`v0.001`).
+
+## v0.001 - 24 December 2026
+
+First version. Not yet built or run in Unreal.
+
+- 10 floors: 3 stone, 3 ice, 4 lava, each a generated map with a time limit, starting at 3 minutes
+- Digging, gold and gems, three heroes, companions, levelling, and a shop between floors
+- Boss rooms that seal your team in after 5 seconds
+- A tuning file for each area of the game
+- A script that builds a Windows .exe with Unreal 5.9
