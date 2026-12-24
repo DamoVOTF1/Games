@@ -1,0 +1,190 @@
+// The whole game, without graphics. Unreal feeds it input and draws what it holds;
+// Tests/ runs it with no engine at all.
+//   Simulation.cpp  the run: floors, clock, levelling, sight, movement
+//   Combat.cpp      attacks, digging, shots, damage and rewards
+//   Behaviour.cpp   what companions, enemies and bosses decide to do, and boss gates
+#pragma once
+
+#include "Characters/Roster.h"
+#include "Economy/Economy.h"
+#include "MapDesign/FloorMap.h"
+
+#include <string>
+#include <vector>
+
+namespace collapse
+{
+	enum class Phase : uint8_t { Title, Playing, Shop, Won, Lost };
+	enum class UnitKind : uint8_t { Hero, Enemy, Boss };
+
+	/** What the player is doing this frame. */
+	struct PlayerInput
+	{
+		Vec Move;            // map direction, any length
+		Vec Aim;             // map position under the cursor
+		bool Attack = false; // held: swing, shoot and dig
+		bool Dodge = false;
+		bool Potion = false;
+	};
+
+	struct Unit
+	{
+		int Id = 0;
+		UnitKind Kind = UnitKind::Hero;
+		int Type = 0; // index into the matching Roster list
+		Vec Pos;
+		Vec Vel;
+		Vec Facing{1.f, 0.f};
+		float Health = 1.f;
+		float MaxHealth = 1.f;
+		float Power = 1.f; // damage multiplier
+		bool Alive = true;
+		bool Awake = false;
+		int Arena = -1; // bosses and their summons: the room they belong to
+
+		float AttackIn = 0.f;
+		float HealIn = 0.f;
+		float ReviveIn = 0.f;
+		float DodgeFor = 0.f;
+		float DodgeIn = 0.f;
+		float LostFor = 0.f;
+		float SlamIn = 0.f;
+		float VolleyIn = 0.f;
+		float SummonIn = 0.f;
+		// For animation only: seconds since the last swing and the last hit taken.
+		float SinceSwing = 9.f;
+		float SinceHurt = 9.f;
+	};
+
+	struct Shot
+	{
+		int Id = 0;
+		Vec Pos;
+		Vec Vel;
+		float Damage = 0.f;
+		float Life = 0.f;
+		bool FromHero = false;
+	};
+
+	struct Slam
+	{
+		int Id = 0;
+		Vec Pos;
+		float Radius = 0.f;
+		float LandsIn = 0.f;
+		float Windup = 1.f;
+		float Damage = 0.f;
+	};
+
+	enum class EventKind : uint8_t
+	{
+		EnemyHurt, HeroHurt, HeroDown, Healed, BlockHit, BlockBroken,
+		GoldFound, GemFound, LevelUp, GateSealed, GateOpened, SlamLanded
+	};
+
+	/** Something that just happened, for floating numbers, sound and camera shake. */
+	struct Event
+	{
+		EventKind Kind;
+		Vec Pos;
+		int Amount = 0;
+	};
+
+	class Simulation
+	{
+	public:
+		explicit Simulation(const Tuning& InTune);
+
+		void StartRun(uint32_t Seed, int HeroType);
+		void Step(float Dt, const PlayerInput& Input);
+		void NextFloor();
+
+		// Read by the view. Only the simulation changes these.
+		Phase State = Phase::Title;
+		Roster Cast;
+		FloorPlan Plan;
+		FloorMap Map;
+		Economy Purse;
+		std::vector<Unit> Units; // heroes first, then everything hostile
+		std::vector<Shot> Shots;
+		std::vector<Slam> Slams;
+		int Controlled = 0; // which unit the player is steering
+		int FloorCount = 0;
+		int Level = 1;
+		int Xp = 0;
+		int Kills = 0;
+		int TimeBonus = 0; // gold paid for the seconds left on the last floor
+		float TimeLeft = 0.f;
+		float ExtraTime = 0.f;
+		std::string Banner; // latest announcement
+		float BannerFor = 0.f;
+		std::string LostReason;
+
+		const Unit& Leader() const { return Units[Controlled]; }
+		const Stats& StatsOf(const Unit& U) const;
+		int HeroCount() const { return Heroes; }
+		int XpToLevel() const;
+		bool Collapsing() const;
+		bool ExitOpen() const;
+		/** True when the goal is in compass range; Direction then points to it. The goal is the
+		    exit gate, or the nearest boss while the exit is locked. */
+		bool Compass(Vec& Direction) const;
+		/** The diggable block the player would hit when aiming at Aim, or -1. */
+		int DigTarget(const Unit& U, Vec Aim) const;
+
+		/** Returns and clears what happened since the last call. */
+		std::vector<Event> TakeEvents();
+		/** Returns and clears the cells whose look changed since the last call. */
+		std::vector<int> TakeChangedCells();
+
+	private:
+		const Tuning& Tune;
+		Random Rng;
+		int Heroes = 0;
+		int NextId = 1;
+		float ThinkIn = 0.f;
+		std::vector<int> ToHeroes; // walking steps to the nearest hero
+		std::vector<int> ToLeader; // walking steps to the player's hero
+		std::vector<Unit> Arrivals; // summoned during a step, added at its end
+		std::vector<Event> Events;
+		std::vector<int> Changed;
+
+		// Simulation.cpp
+		void EnterFloor(int Number);
+		void PlaceHeroes(Vec Where);
+		Unit MakeHostile(UnitKind Kind, int Type, Vec Where);
+		void RefreshHero(Unit& U) const;
+		void Announce(const std::string& Text, float Seconds);
+		void Emit(EventKind Kind, Vec Pos, int Amount = 0);
+		void LookAround();
+		void Think();
+		void Drive(Unit& U, Vec Wanted, float Dt);
+		void Slide(Unit& U, Vec Delta) const;
+		bool Fits(Vec P, float Radius) const;
+		void SeparateUnits();
+		void RunPlayer(Unit& U, const PlayerInput& Input, float Dt);
+		void FinishFloor();
+		void Lose(const std::string& Reason);
+
+		// Combat.cpp
+		bool Attack(Unit& U, Vec Direction);
+		void Dig(Unit& U, int CellIndex);
+		void Fire(const Unit& U, Vec Direction, float Speed);
+		void MoveShots(float Dt);
+		void LandSlams(float Dt);
+		void Hurt(Unit& U, float Amount);
+		void KillHostile(Unit& U);
+		void KillHero(Unit& U);
+		void GainXp(int Amount);
+		void ReviveHeroes(float Dt);
+
+		// Behaviour.cpp
+		Vec Follow(const Unit& U, const std::vector<int>& Field) const;
+		const Unit* NearestFoe(const Unit& U, float Within) const;
+		bool AvoidSlam(const Unit& U, Vec& Away) const;
+		void RunCompanion(Unit& U, float Dt);
+		void RunEnemy(Unit& U, float Dt);
+		void RunBoss(Unit& U, float Dt);
+		void RunGates(float Dt);
+	};
+}

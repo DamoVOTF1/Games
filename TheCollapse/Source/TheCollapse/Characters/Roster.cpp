@@ -1,0 +1,107 @@
+#include "Characters/Roster.h"
+
+#include "MapDesign/FloorMap.h"
+
+namespace collapse
+{
+	namespace
+	{
+		Stats ReadCommon(const Tuning& Tune, const char* Area, const std::string& Section)
+		{
+			Stats S;
+			S.Id = Section.substr(Section.find('.') + 1);
+			S.Label = Tune.Text(Area, Section, "Label");
+			S.Health = Tune.Number(Area, Section, "Health");
+			S.Damage = Tune.Number(Area, Section, "Damage");
+			S.Range = Tune.Number(Area, Section, "Range");
+			S.Interval = Tune.Number(Area, Section, "Interval");
+			S.Speed = Tune.Number(Area, Section, "Speed");
+			S.Radius = Tune.Number(Area, Section, "Radius");
+			S.Projectile = Tune.Number(Area, Section, "Projectile");
+			return S;
+		}
+
+		void ReadHostile(const Tuning& Tune, const char* Area, const std::string& Section, Stats& S)
+		{
+			S.Home = BiomeFromName(Tune.Text(Area, Section, "Biome"));
+			S.Aggro = Tune.Number(Area, Section, "Aggro");
+			S.Xp = Tune.Whole(Area, Section, "Xp");
+		}
+	}
+
+	Roster Roster::Read(const Tuning& Tune)
+	{
+		Roster R;
+		for (const std::string& Section : Tune.Sections("Characters", "Hero."))
+		{
+			Stats S = ReadCommon(Tune, "Characters", Section);
+			S.Digging = Tune.Number("Characters", Section, "Digging");
+			S.HealPower = Tune.Number("Characters", Section, "HealPower");
+			S.HealEvery = Tune.Number("Characters", Section, "HealEvery");
+			R.Heroes.push_back(S);
+		}
+		for (const std::string& Section : Tune.Sections("Enemies", "Enemy."))
+		{
+			Stats S = ReadCommon(Tune, "Enemies", Section);
+			ReadHostile(Tune, "Enemies", Section, S);
+			S.Share = Tune.Number("Enemies", Section, "Share");
+			R.Enemies.push_back(S);
+		}
+		for (const std::string& Section : Tune.Sections("Bosses", "Boss."))
+		{
+			const char* Area = "Bosses";
+			Stats S = ReadCommon(Tune, Area, Section);
+			ReadHostile(Tune, Area, Section, S);
+			S.SlamRadius = Tune.Number(Area, Section, "SlamRadius");
+			S.SlamDamage = Tune.Number(Area, Section, "SlamDamage");
+			S.SlamWindup = Tune.Number(Area, Section, "SlamWindup");
+			S.SlamEvery = Tune.Number(Area, Section, "SlamEvery");
+			S.SlamAtHero = Tune.Whole(Area, Section, "SlamAtHero") != 0;
+			S.VolleyShots = Tune.Whole(Area, Section, "VolleyShots");
+			S.VolleyEvery = Tune.Number(Area, Section, "VolleyEvery");
+			S.SummonCount = Tune.Whole(Area, Section, "SummonCount");
+			S.SummonEvery = Tune.Number(Area, Section, "SummonEvery");
+			S.EnrageAt = Tune.Number(Area, Section, "EnrageAt");
+			S.EnrageSpeed = Tune.Number(Area, Section, "EnrageSpeed");
+			R.Bosses.push_back(S);
+		}
+		return R;
+	}
+
+	int Roster::PickEnemy(Biome Theme, Random& Rng) const
+	{
+		float Total = 0.f;
+		for (const Stats& S : Enemies)
+		{
+			Total += S.Home == Theme ? S.Share : 0.f;
+		}
+		float Roll = Rng.Unit() * Total;
+		int Last = 0;
+		for (int I = 0; I < static_cast<int>(Enemies.size()); ++I)
+		{
+			if (Enemies[I].Home != Theme)
+			{
+				continue;
+			}
+			Last = I;
+			Roll -= Enemies[I].Share;
+			if (Roll < 0.f)
+			{
+				break;
+			}
+		}
+		return Last;
+	}
+
+	int Roster::BossFor(Biome Theme) const
+	{
+		for (int I = 0; I < static_cast<int>(Bosses.size()); ++I)
+		{
+			if (Bosses[I].Home == Theme)
+			{
+				return I;
+			}
+		}
+		return 0;
+	}
+}

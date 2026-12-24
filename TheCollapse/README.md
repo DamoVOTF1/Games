@@ -1,0 +1,70 @@
+# The Collapse
+
+A 10-floor dungeon crawler RPG. You start somewhere random on a large, procedurally generated map and dig,
+fight and explore your way to the exit gate before the floor caves in. Built for Unreal Engine 5.8 in C++.
+
+## Run it
+
+1. Install Unreal Engine 5.8 and a C++ compiler (Visual Studio 2022 with "Game development with C++" on Windows, Xcode on Mac).
+2. Open `TheCollapse.uproject` and say yes when asked to build the missing module.
+3. Press Play. The level looks empty until you do: the game builds everything when it starts.
+
+If the build fails, build from Visual Studio or Xcode instead to see the errors.
+
+**Status:** the rules are compiled and tested without Unreal (see Tests). The Unreal layer has only been checked
+against stand-ins for the engine, so the first real build may need small fixes.
+
+## Play
+
+| Key | Does |
+|---|---|
+| W A S D | Move |
+| Left mouse (hold) | Dig, swing, shoot towards the cursor |
+| Space | Dodge |
+| Q | Drink a potion |
+| Mouse wheel | Zoom |
+| P | Pause |
+| R | Reload all tuning files and go back to the title |
+
+- Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
+- An arrow points to the exit once it is in range. The range grows as time runs out.
+- Red floors are boss rooms. Five seconds after you walk in, the gate seals your whole team inside until the boss dies.
+  Bosses are optional loot, except on floor 10, where the exit stays locked until you win.
+- If your hero falls you take over a companion, and the fallen hero gets back up after a while. If everyone falls, the run ends.
+- Gold and gems buy upgrades between floors. An Hourglass costs gems and adds time to the next floor.
+
+## Change it
+
+Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, save, press R in the game. No rebuild needed.
+
+| Area | Tuning file | Code |
+|---|---|---|
+| Floors (size, time, enemies, theme) | `Floors.ini` | `MapDesign/` |
+| Map design (caves, ore, boss rooms) | `MapDesign.ini` | `MapDesign/` |
+| Gameplay (sealing, sight, digging, levelling) | `Gameplay.ini` | `Gameplay/Simulation.cpp`, `Combat.cpp` |
+| Economy (rewards, shop) | `Economy.ini` | `Economy/` |
+| Characters (heroes) | `Characters.ini` | `Characters/` |
+| Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp` |
+| Bosses | `Bosses.ini` | `Gameplay/Behaviour.cpp` |
+| Models and colours | `Models.ini` | `Models/` |
+| UI | `UI.ini` | `UI/` |
+| Camera | `Camera.ini` | `Camera/` |
+| Controls | `Controls.ini` | `Controls/` |
+
+Code folders are under `Source/TheCollapse`. The rules (`Rules`, `MapDesign`, `Economy`, `Characters`, `Gameplay`)
+contain no Unreal code. `Game/CollapseGameMode` connects them to everything you see.
+
+## Tests
+
+Needs CMake and a C++20 compiler, not Unreal. Run from this folder:
+
+    cmake -S Tests -B Tests/build
+    cmake --build Tests/build --config Release
+    ctest --test-dir Tests/build -C Release --output-on-failure
+
+After changing numbers, run the built `collapse_tests` with `balance 100` to have a bot play 100 runs and
+report how many clear each floor, or with `map 7 3` to print floor 7 with seed 3.
+
+## Not in yet
+
+Online co-op, sound, real art and animation, saving, gamepad support.
