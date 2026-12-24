@@ -3,6 +3,10 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.002 - 24 December 2026
+
+- The build script also looks for Unreal in your user folder
+
 ## v0.001 - 24 December 2026
 
 First version. Not yet built or run in Unreal.
