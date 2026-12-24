@@ -1,18 +1,20 @@
 # The Collapse
 
+The version is on the title screen. What changed in each one is in [CHANGELOG.md](CHANGELOG.md).
+
 A 10-floor dungeon crawler RPG. You start somewhere random on a large, procedurally generated map and dig,
-fight and explore your way to the exit gate before the floor caves in. Built for Unreal Engine 5.8 in C++.
+fight and explore your way to the exit gate before the floor caves in. Built for Unreal Engine 5.9 in C++.
 
 ## Run it
 
-1. Install Unreal Engine 5.8 and a C++ compiler (Visual Studio 2022 with "Game development with C++" on Windows, Xcode on Mac).
+1. Install Unreal Engine 5.9 and a C++ compiler (on Windows, Visual Studio 2026, or 2022 version 17.14 or newer, with "Game development with C++"; on Mac, Xcode).
 2. Open `TheCollapse.uproject` and say yes when asked to build the missing module.
 3. Press Play. The level looks empty until you do: the game builds everything when it starts.
 
 If the build fails, build from Visual Studio or Xcode instead to see the errors.
 
-**Status:** the rules are compiled and tested without Unreal (see Tests). The Unreal layer has only been checked
-against stand-ins for the engine, so the first real build may need small fixes.
+**Status:** the rules are compiled and tested without Unreal (see Tests). The Unreal layer has been
+type-checked against the Unreal 5.9.0 headers, but not yet built or run in Unreal.
 
 ## Make a Windows .exe and play it through Steam
 

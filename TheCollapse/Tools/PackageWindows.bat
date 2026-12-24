@@ -6,11 +6,39 @@ set "CONFIG=%~1"
 if "%CONFIG%"=="" set "CONFIG=Shipping"
 for %%I in ("%~dp0..") do set "GAME=%%~fI"
 set "PROJECT=%GAME%\TheCollapse.uproject"
+set "VERSION=unknown"
+for /f "tokens=2 delims==" %%V in ('findstr /b "ProjectVersion=" "%GAME%\Config\DefaultGame.ini"') do set "VERSION=%%V"
+title The Collapse v%VERSION%
+echo The Collapse v%VERSION%
+echo.
 
-rem Set UE_ROOT yourself if Unreal was not installed by the Epic launcher.
-if not defined UE_ROOT for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.8" /v InstalledDirectory 2^>nul') do set "UE_ROOT=%%B"
-if not defined UE_ROOT set "UE_ROOT=C:\Program Files\Epic Games\UE_5.8"
-if not exist "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" goto :noengine
+rem Look for Unreal: UE_ROOT if you set it, the registry, the Epic Launcher's own list, then the usual folders.
+set "FOUND="
+if defined UE_ROOT call :try "%UE_ROOT%"
+for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.9" /v InstalledDirectory 2^>nul') do call :try "%%B"
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "((Get-Content -Raw ($env:ProgramData + '\Epic\UnrealEngineLauncher\LauncherInstalled.dat') -ErrorAction SilentlyContinue) | ConvertFrom-Json).InstallationList | Where-Object { $_.AppName -eq 'UE_5.9' } | Select-Object -ExpandProperty InstallLocation" 2^>nul`) do call :try "%%P"
+for %%D in (C D E F G H) do call :try "%%D:\Program Files\Epic Games\UE_5.9"
+for %%D in (C D E F G H) do call :try "%%D:\Epic Games\UE_5.9"
+for %%D in (C D E F G H) do call :try "%%D:\UE_5.9"
+if defined FOUND goto :haveengine
+
+echo Unreal Engine 5.9 was not found automatically.
+echo.
+echo Unreal versions the Epic Launcher has finished installing:
+powershell -NoProfile -Command "((Get-Content -Raw ($env:ProgramData + '\Epic\UnrealEngineLauncher\LauncherInstalled.dat') -ErrorAction SilentlyContinue) | ConvertFrom-Json).InstallationList | Where-Object { $_.AppName -like 'UE_*' } | ForEach-Object { '  ' + $_.AppName + '  ' + $_.InstallLocation }" 2>nul
+echo   (end of list)
+echo.
+echo If it is installed, paste its folder here. It is the one that contains a folder called Engine.
+set "ANSWER="
+set /p "ANSWER=Folder, or just press Enter to stop: "
+if not defined ANSWER goto :noengine
+set "ANSWER=%ANSWER:"=%"
+call :try "%ANSWER%"
+if not defined FOUND goto :noengine
+
+:haveengine
+set "UE_ROOT=%FOUND%"
+echo Using Unreal in %UE_ROOT%
 
 echo [1/3] Compiling the game code
 call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" TheCollapseEditor Win64 Development -Project="%PROJECT%" -WaitMutex
@@ -28,13 +56,15 @@ if errorlevel 1 goto :failed
 if not exist "%GAME%\Builds\Windows\TheCollapse.exe" goto :failed
 
 echo.
-echo Done: %GAME%\Builds\Windows\TheCollapse.exe
+echo Done, v%VERSION%: %GAME%\Builds\Windows\TheCollapse.exe
 start "" explorer /select,"%GAME%\Builds\Windows\TheCollapse.exe"
 pause
 exit /b 0
 
+
 :noengine
-echo Unreal Engine 5.8 was not found. Install it, or set UE_ROOT to its folder.
+echo.
+echo Stopped: no Unreal Engine 5.9 to build with.
 pause
 exit /b 1
 
@@ -43,3 +73,8 @@ echo.
 echo The build failed. Copy the first line above that says "error" and send it to Claude.
 pause
 exit /b 1
+
+:try
+if defined FOUND exit /b 0
+if exist "%~1\Engine\Build\BatchFiles\RunUAT.bat" set "FOUND=%~1"
+exit /b 0

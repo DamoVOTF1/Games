@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Game/CollapseGameMode.h"
 #include "InputCoreTypes.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Models/CollapseStyle.h"
 
 // ---- Drawing helpers --------------------------------------------------------------
@@ -332,6 +333,9 @@ void ACollapseHUD::DrawTitle(const collapse::Simulation& Sim)
 	Numbers.Reset();
 	Backdrop();
 	Write(TEXT("The Collapse"), Middle, 170.f, "Title", Colour("Text"), EAlign::Centre);
+	FString Version;
+	GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni);
+	Write(TEXT("v") + Version, Wide - Layout("Margin"), High - Layout("Margin") - 20.f, "Small", Colour("Dim"), EAlign::Right);
 	Write(TEXT("Find the exit gate before the floor caves in."), Middle, 300.f, "Medium", Colour("Dim"), EAlign::Centre);
 	Write(TEXT("Choose your hero"), Middle, 420.f, "Large", Colour("Gold"), EAlign::Centre);
 	for (int32 I = 0; I < static_cast<int32>(Sim.Cast.Heroes.size()); ++I)
