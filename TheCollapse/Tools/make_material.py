@@ -26,8 +26,12 @@ else:
     rough.set_editor_property("r", 0.85)
     edit.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
-    edit.set_base_material_usage(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
-    edit.recompile_material(material)
+    # This also applies the graph changes above. Do not call recompile_material here: it needs
+    # a renderer, which this command-line run does not have. Packaging compiles the shaders.
+    instanced = unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+    edit.set_base_material_usage(material, instanced, True)
+    if not edit.has_material_usage(material, instanced):
+        raise RuntimeError("Could not turn on instancing for M_Block")
     if not unreal.EditorAssetLibrary.save_asset(PATH):
         raise RuntimeError("Could not save " + PATH)
     unreal.log("Created " + PATH)
