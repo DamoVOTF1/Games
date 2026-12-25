@@ -9,6 +9,8 @@
 
 namespace collapse
 {
+	enum class BossStyle : uint8_t { Golem, Brood, Charger, Hollow, Furnace, Shade };
+
 	struct Stats
 	{
 		std::string Id;    // "Male", "Wolf", "Golem": also the name used in Models.ini
@@ -20,6 +22,7 @@ namespace collapse
 		float Speed = 1.f;
 		float Radius = 0.3f;
 		float Projectile = 0.f;
+		float Blast = 0.f;
 
 		// Enemies and bosses
 		Biome Home = Biome::Stone;
@@ -27,7 +30,14 @@ namespace collapse
 		float Aggro = 0.f;
 		int Xp = 0;
 
-		// Bosses
+		// Bosses. The last few mean something different for each style.
+		BossStyle Style = BossStyle::Golem;
+		std::string Summons; // an enemy, or empty for any that live here
+		float Guard = 1.f;   // share of ordinary damage that gets through
+		float SpecialEvery = 0.f;
+		float SpecialTime = 0.f;
+		float SpecialPower = 0.f;
+		float Weakness = 0.f;
 		float SlamRadius = 0.f;
 		float SlamDamage = 0.f;
 		float SlamWindup = 0.f;
@@ -49,6 +59,8 @@ namespace collapse
 		static Roster Read(const Tuning& Tune);
 		/** Picks an enemy that lives in Theme, weighted by Share. Returns an index into Enemies. */
 		int PickEnemy(Biome Theme, Random& Rng) const;
-		int BossFor(Biome Theme) const;
+		int FindEnemy(const std::string& Id) const;
+		/** Indexes of the bosses that live in Theme. */
+		std::vector<int> BossesFor(Biome Theme) const;
 	};
 }

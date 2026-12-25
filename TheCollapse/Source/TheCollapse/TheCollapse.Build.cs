@@ -5,7 +5,7 @@ public class TheCollapse : ModuleRules
 	public TheCollapse(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "ImageCore", "MeshDescription", "StaticMeshDescription" });
 
 		// Lets every area include another as "Area/File.h".
 		PublicIncludePaths.Add(ModuleDirectory);

@@ -7,6 +7,7 @@
 
 class UMaterialInstanceDynamic;
 class UStaticMesh;
+class UTexture2D;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogCollapse, Log, All);
 
@@ -25,6 +26,8 @@ namespace CollapseStyle
 	FString ToFString(const std::string& In);
 
 	UStaticMesh* Shape(const TCHAR* Name); // Cube, Sphere, Cylinder or Cone
+	/** A picture from Content/Textures, by name. Null if there is none. */
+	UTexture2D* LoadPicture(const FString& Name);
 	/** Glow is how strongly the colour shines by itself. */
 	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour, float Glow = 0.f);
 }

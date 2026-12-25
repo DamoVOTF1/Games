@@ -54,4 +54,5 @@ private:
 	bool bWaitingJump = false;
 	bool bWaitingPotion = false;
 	int32 WaitingSpell = -1;
+	int32 WaitingWeapon = -1;
 };

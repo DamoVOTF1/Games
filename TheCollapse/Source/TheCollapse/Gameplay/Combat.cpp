@@ -41,7 +41,7 @@ namespace collapse
 		}
 		if (C.Kind == Tile::Gold)
 		{
-			Emit(EventKind::GoldFound, P, Purse.EarnGold(Tune, "GoldPerBlock", Plan.Number));
+			Emit(EventKind::GoldFound, P, Purse.EarnGold(Tune, "GoldPerBlock", Plan.Number, GoldTimes()));
 		}
 		else if (C.Kind == Tile::Gem)
 		{
@@ -63,7 +63,10 @@ namespace collapse
 		B.Pos = U.Pos + Direction * S.Radius;
 		B.Vel = Direction * Speed;
 		B.Damage = S.Damage * U.Power;
+		B.Blast = S.Blast;
 		B.FromHero = U.Kind == UnitKind::Hero;
+		B.Magic = B.FromHero && Sheets[U.Type].Weapons[Sheets[U.Type].Held] >= 0 &&
+			Rules.Gear.Weapons[Sheets[U.Type].Weapons[Sheets[U.Type].Held]].Kind == WeaponKind::Staff;
 		B.Life = (std::max(S.Range, 6.f) + 1.5f) / Speed;
 		Shots.push_back(B);
 	}
@@ -122,11 +125,21 @@ namespace collapse
 		{
 			U.Health = std::min(U.MaxHealth, U.Health + Power);
 			Emit(EventKind::Healed, U.Pos, static_cast<int>(Power));
+			Mended(U);
 		}
 		else if (S.Kind == SpellKind::Light)
 		{
 			FlareFor = Power;
 			ThinkIn = 0.f;
+		}
+		else if (S.Kind == SpellKind::Burst)
+		{
+			Shot B;
+			B.Pos = U.Pos;
+			B.Damage = Power;
+			B.Blast = S.Radius;
+			B.FromHero = true;
+			Explode(B);
 		}
 		else
 		{
@@ -172,7 +185,7 @@ namespace collapse
 				}
 				for (Unit& U : Units)
 				{
-					if (U.Alive && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + 0.15f)
+					if (U.Alive && !U.Hidden && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + 0.15f)
 					{
 						if (B.Blast <= 0.f)
 						{
@@ -213,12 +226,16 @@ namespace collapse
 		Slams.erase(std::remove_if(Slams.begin(), Slams.end(), [](const Slam& S) { return S.LandsIn <= 0.f; }), Slams.end());
 	}
 
-	void Simulation::Hurt(Unit& U, float Amount)
+	void Simulation::Hurt(Unit& U, float Amount, bool Exact)
 	{
 		// Bosses cannot be picked off from outside before the gate seals.
-		if (!U.Alive || (U.Kind == UnitKind::Boss && !U.Awake))
+		if (!U.Alive || U.Hidden || (U.Kind == UnitKind::Boss && !U.Awake))
 		{
 			return;
+		}
+		if (U.Kind == UnitKind::Boss && !Exact)
+		{
+			Amount = BossTakes(U, Amount);
 		}
 		U.Health -= Amount;
 		U.Awake = true;
@@ -229,6 +246,19 @@ namespace collapse
 		}
 		if (U.Health > 0.f)
 		{
+			return;
+		}
+		if (U.Kind == UnitKind::Hero && Sheets[U.Type].Charm(Rules, Effect::SecondWind) > 0.f)
+		{
+			// Cheats death, and burns up doing it.
+			std::vector<int>& Charms = Sheets[U.Type].Charms;
+			const auto Saved = std::find_if(Charms.begin(), Charms.end(), [this](int Item)
+				{ return Rules.Gear.Items[Item].Effects[static_cast<int>(Effect::SecondWind)] > 0.f; });
+			Announce(Rules.Gear.Items[*Saved].Label + " burns up, and you get back on your feet", 4.f);
+			Charms.erase(Saved);
+			RefreshHero(U);
+			U.Health = U.MaxHealth * 0.5f;
+			Emit(EventKind::Healed, U.Pos, static_cast<int>(U.Health));
 			return;
 		}
 		U.Health = 0.f;
@@ -247,7 +277,7 @@ namespace collapse
 	{
 		++Kills;
 		const bool IsBoss = U.Kind == UnitKind::Boss;
-		Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : "EnemyGold", Plan.Number));
+		Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : "EnemyGold", Plan.Number, GoldTimes()));
 		if (IsBoss)
 		{
 			Emit(EventKind::GemFound, U.Pos + Vec{0.6f, 0.6f}, Purse.EarnGems(Tune, "BossGems"));
@@ -257,7 +287,7 @@ namespace collapse
 			Changed.insert(Changed.end(), Room.GateCells.begin(), Room.GateCells.end());
 			ThinkIn = 0.f;
 			Slams.clear();
-			Emit(EventKind::GateOpened, Room.Center());
+			Emit(EventKind::GateOpened, Room.Center);
 			for (Unit& Other : Units)
 			{
 				// Anything the boss summoned goes with it.
@@ -267,8 +297,19 @@ namespace collapse
 				}
 			}
 		}
-		Emit(EventKind::XpGained, U.Pos, StatsOf(U).Xp);
-		GainXp(StatsOf(U).Xp);
+		const int Earned = static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * (1.f + Sheet().Charm(Rules, Effect::Xp))));
+		Emit(EventKind::XpGained, U.Pos, Earned);
+		GainXp(Earned);
+		Unit& Killer = Units[Controlled];
+		if (Killer.Alive)
+		{
+			Killer.Health = std::min(Killer.MaxHealth, Killer.Health + Sheet().Charm(Rules, Effect::LifeOnKill));
+			Sheets[Killer.Type].Mana = std::min(Sheet().MaxMana, Sheet().Mana + Sheet().Charm(Rules, Effect::ManaOnKill));
+		}
+		if (IsBoss)
+		{
+			GiveItem(Killer, Rules.Gear.RollDrop(Plan.Number, Sheet().Found, Rng));
+		}
 	}
 
 	void Simulation::KillHero(Unit& U)
@@ -283,6 +324,35 @@ namespace collapse
 			}
 		}
 		Lose("You died in the dark.");
+	}
+
+	void Simulation::GiveItem(Unit& U, int Item)
+	{
+		if (Item < 0)
+		{
+			return;
+		}
+		HeroSheet& Hero = Sheets[U.Type];
+		const ItemDef& Gift = Rules.Gear.Items[Item];
+		Hero.Found.push_back(Item);
+		LastItem = Item;
+		LastItemFor = 7.f;
+		LastSlot = -1;
+		if (Gift.Weapon >= 0)
+		{
+			LastSlot = Hero.TakeWeapon(Rules, Purse, Gift.Weapon);
+		}
+		else
+		{
+			Hero.Charms.push_back(Item);
+		}
+		const float Before = U.MaxHealth;
+		RefreshHero(U);
+		if (U.Alive)
+		{
+			U.Health += std::max(0.f, U.MaxHealth - Before);
+		}
+		Emit(EventKind::ItemFound, U.Pos, Item);
 	}
 
 	void Simulation::GainXp(int Amount)

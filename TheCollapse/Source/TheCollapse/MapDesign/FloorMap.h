@@ -1,6 +1,7 @@
-// The block map for one floor, and the generator that builds it.
+// The hexagonal block map for one floor, and the generator that builds it.
 #pragma once
 
+#include "MapDesign/Hex.h"
 #include "Rules/Basics.h"
 #include "Rules/Tuning.h"
 
@@ -32,21 +33,20 @@ namespace collapse
 
 	struct Arena
 	{
-		int CenterX = 0;
-		int CenterY = 0;
-		int Radius = 0;
+		int Middle = 0; // cell
+		Vec Center;
+		float Radius = 0.f;
 		std::vector<int> GateCells;
 		ArenaState State = ArenaState::Open;
 		float SealIn = 0.f;
 
-		Vec Center() const { return {static_cast<float>(CenterX) + 0.5f, static_cast<float>(CenterY) + 0.5f}; }
 	};
 
 	struct FloorPlan
 	{
 		int Number = 1;
 		Biome Theme = Biome::Stone;
-		int Size = 48;
+		int Size = 48; // tiles across; the map is as deep as it is wide
 		float TimeLimit = 180.f;
 		int Arenas = 1;
 		int Enemies = 10;
@@ -60,30 +60,43 @@ namespace collapse
 	class FloorMap
 	{
 	public:
-		int Size = 0;
+		int Columns = 0;
+		int Rows = 0;
 		std::vector<Cell> Cells;
 		std::vector<Arena> Arenas;
 		std::vector<Vec> EnemySpawns;
 		Vec Start;
 		Vec Exit;
 
-		int Index(int X, int Y) const { return Y * Size + X; }
+		int Count() const { return static_cast<int>(Cells.size()); }
+		/** Size of the whole map, in blocks. */
+		float Extent() const { return (static_cast<float>(Columns) + 0.5f) * Hex::Width; }
+		/** The tile that holds P, or -1 outside the map. */
+		int Find(Vec P) const;
+		/** The tile that holds P, or the nearest one. */
 		int IndexAt(Vec P) const;
-		bool Inside(int X, int Y) const { return X >= 0 && Y >= 0 && X < Size && Y < Size; }
 		Vec CenterOf(int CellIndex) const;
+		/** The tile across one of the six sides, or -1 at the edge of the map. */
+		int Neighbour(int CellIndex, int Side) const;
+		/** Every tile whose centre is within Radius blocks of P. */
+		std::vector<int> Near(Vec P, float Radius) const;
 
 		/** Blocks movement and shots right now. */
-		bool Solid(int X, int Y) const;
-		bool SolidAt(Vec P) const { return Solid(static_cast<int>(std::floor(P.X)), static_cast<int>(std::floor(P.Y))); }
+		bool Solid(int CellIndex) const;
+		bool SolidAt(Vec P) const;
+		/** How far a body at P overlaps the solid tiles around it, and the way out of the worst one. */
+		float Overlap(Vec P, float Radius, Vec& Away) const;
 		bool Diggable(int CellIndex) const;
 		/** The boss room whose floor contains P, or -1. The gateway does not count. */
 		int ArenaAt(Vec P) const;
 		bool ClearLine(Vec From, Vec To) const;
 
-		/** Steps from the nearest source to every cell, walking only. -1 = cannot be reached. */
+		/** Tiles walked from the nearest source to every cell. -1 = cannot be reached. */
 		std::vector<int> WalkDistances(const std::vector<Vec>& Sources) const;
 
 		static FloorMap Generate(const Tuning& Tune, const FloorPlan& Plan, Random& Rng);
+		/** Hits a block on this floor takes from someone who deals Digging a hit. */
+		static int HitsToBreak(const Tuning& Tune, const FloorPlan& Plan, float Digging);
 	};
 
 	Biome BiomeFromName(const std::string& Name);

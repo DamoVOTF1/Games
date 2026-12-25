@@ -45,7 +45,7 @@ echo [1/3] Compiling the game code
 call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" TheCollapseEditor Win64 Development -Project="%PROJECT%" -WaitMutex
 if errorlevel 1 goto :failed
 
-echo [2/3] Preparing the characters and the cave material
+echo [2/3] Preparing the characters and the cave materials
 rem Unreal's own animated bodies. They stay on this PC and are not part of the game's repository.
 set "BODIES=%UE_ROOT%\Templates\TemplateResources\High\Characters\Content\Mannequins"
 if not exist "%BODIES%\Meshes\SKM_Manny_Simple.uasset" (
@@ -57,9 +57,10 @@ robocopy "%BODIES%" "%GAME%\Content\Characters\Mannequins" /E /XF ABP_* AO_* BS_
 if errorlevel 8 goto :failed
 
 :material
-if exist "%GAME%\Content\Materials\M_Cave.uasset" goto :package
+if exist "%GAME%\Content\Materials\M_Cave.uasset" if exist "%GAME%\Content\Materials\M_Rock.uasset" goto :package
 "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJECT%" -run=pythonscript -script="%GAME%\Tools\make_material.py" -unattended -nosplash
 if not exist "%GAME%\Content\Materials\M_Cave.uasset" goto :failed
+if not exist "%GAME%\Content\Materials\M_Rock.uasset" goto :failed
 
 :package
 echo [3/3] Packaging, which takes a while the first time

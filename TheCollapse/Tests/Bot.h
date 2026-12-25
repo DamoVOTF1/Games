@@ -19,6 +19,8 @@ struct Bot
 	{
 		using namespace collapse;
 		const FloorMap& M = S.Map;
+		// Time to dig through a tile, counted in tiles walked.
+		const float DigCost = 1.f + static_cast<float>(S.HitsToBreak()) * 0.45f * S.StatsOf(S.Leader()).Speed / Hex::Width;
 		std::vector<float> Cost(M.Cells.size(), 1e9f);
 		std::vector<int> From(M.Cells.size(), -1);
 		using Node = std::pair<float, int>;
@@ -32,18 +34,16 @@ struct Bot
 			Open.pop();
 			if (Spent > Cost[Here]) continue;
 			if (Here == To) break;
-			const int X = Here % M.Size, Y = Here / M.Size;
-			const int NX[4] = {X + 1, X - 1, X, X}, NY[4] = {Y, Y, Y + 1, Y - 1};
-			for (int D = 0; D < 4; ++D)
+			for (int Side = 0; Side < 6; ++Side)
 			{
-				if (!M.Inside(NX[D], NY[D])) continue;
-				const int Next = M.Index(NX[D], NY[D]);
+				const int Next = M.Neighbour(Here, Side);
+				if (Next < 0) continue;
 				const Cell& C = M.Cells[Next];
-				float Step = 3.5f; // unlit: assume it may need digging
+				float Step = 1.f + (DigCost - 1.f) * 0.6f; // unlit: assume it may need digging
 				if (C.Seen)
 				{
-					if (C.Kind == Tile::Bedrock || (C.Kind == Tile::Gate && M.Solid(NX[D], NY[D]))) continue;
-					Step = M.Diggable(Next) ? 5.f : C.Kind == Tile::Pool ? 60.f : 1.f;
+					if (C.Kind == Tile::Bedrock || (C.Kind == Tile::Gate && M.Solid(Next))) continue;
+					Step = M.Diggable(Next) ? DigCost : C.Kind == Tile::Pool ? 60.f : 1.f;
 				}
 				if (Spent + Step < Cost[Next])
 				{
@@ -69,13 +69,14 @@ struct Bot
 		float Best = -1e9f;
 		for (int Try = 0; Try < 60; ++Try)
 		{
-			const int X = Rng.Int(3, M.Size - 4), Y = Rng.Int(3, M.Size - 4);
+			const int Spot = Rng.Int(0, M.Count() - 1);
+			const Vec P = M.CenterOf(Spot);
 			int Dark = 0;
-			for (int DY = -3; DY <= 3; ++DY) for (int DX = -3; DX <= 3; ++DX) Dark += !M.Cells[M.Index(X + DX, Y + DY)].Seen;
-			const Vec Offset = M.CenterOf(M.Index(X, Y)) - S.Leader().Pos;
-			float Score = static_cast<float>(Dark) - Offset.Length() * 0.9f;
+			for (const int Near : M.Near(P, 3.8f)) Dark += !M.Cells[Near].Seen;
+			const Vec Offset = P - S.Leader().Pos;
+			float Score = static_cast<float>(Dark) * 1.4f - Offset.Length() * 0.9f;
 			if (Compass) Score += Offset.Unit().Dot(Hint) * 60.f;
-			if (Score > Best) { Best = Score; Goal = M.Index(X, Y); }
+			if (Score > Best) { Best = Score; Goal = Spot; }
 		}
 	}
 
@@ -100,8 +101,8 @@ struct Bot
 			In.Aim = To;
 			if (M.Diggable(Path.back()))
 			{
-				In.Attack = true;
-				if ((To - Me.Pos).Length() < 0.95f) In.Move = Vec{};
+				In.Dig = true;
+				if ((To - Me.Pos).Length() < 1.f) In.Move = Vec{};
 			}
 		}
 		const Unit* Foe = nullptr;
@@ -115,13 +116,14 @@ struct Bot
 		{
 			In.Aim = Foe->Pos;
 			In.Attack = true;
+			In.Dig = false;
 			const bool Shooter = S.StatsOf(Me).Projectile > 0.f;
 			if (Fighting) In.Move = Near > S.StatsOf(Me).Range * 0.8f ? (Foe->Pos - Me.Pos).Unit() : Vec{};
 			if (Shooter && Near < 3.f) In.Move = (Me.Pos - Foe->Pos).Unit();
 			for (int I = 0; I < static_cast<int>(S.Rules.Spells.size()); ++I)
 			{
 				const SpellKind Kind = S.Rules.Spells[I].Kind;
-				if (S.CanCast(I) && (Kind == SpellKind::Bolt || (Kind == SpellKind::Heal && Me.Health < Me.MaxHealth * 0.5f))) In.Spell = I;
+				if (S.CanCast(I) && (Kind == SpellKind::Bolt || (Kind == SpellKind::Burst && Near < 2.5f) || (Kind == SpellKind::Heal && Me.Health < Me.MaxHealth * 0.5f))) In.Spell = I;
 			}
 		}
 		for (const Slam& L : S.Slams)
@@ -130,7 +132,16 @@ struct Bot
 			if ((Me.Pos - L.Pos).Length() < L.Radius && L.LandsIn < 0.3f) In.Jump = true;
 		}
 		// Runs when there is breath to spare and no fight on.
-		In.Sprint = !Foe && !In.Attack && S.Sheet().SprintLeft > S.Sheet().MaxSprint * 0.3f;
+		In.Sprint = !Foe && !In.Dig && S.Sheet().SprintLeft > S.Sheet().MaxSprint * 0.3f;
+		// Uses whichever weapon does the most damage a second.
+		float Most = 0.f;
+		for (int Slot = 0; Slot < WeaponSlots; ++Slot)
+		{
+			const int Weapon = S.Sheet().Weapons[Slot];
+			if (Weapon < 0) continue;
+			const float Rate = S.Sheet().WeaponDamage(S.Rules, S.Purse, Weapon) / S.Rules.Gear.Weapons[Weapon].Interval;
+			if (Rate > Most) { Most = Rate; In.Weapon = Slot; }
+		}
 		In.Potion = Me.Health < Me.MaxHealth * 0.35f;
 		return In;
 	}

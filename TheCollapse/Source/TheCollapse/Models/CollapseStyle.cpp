@@ -1,8 +1,13 @@
 #include "Models/CollapseStyle.h"
 
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/Paths.h"
+#include "TextureResource.h"
 
 DEFINE_LOG_CATEGORY(LogCollapse);
 
@@ -36,6 +41,65 @@ namespace CollapseStyle
 	UStaticMesh* Shape(const TCHAR* Name)
 	{
 		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Name, Name));
+	}
+
+	UTexture2D* LoadPicture(const FString& Name)
+	{
+		const FString Path = FPaths::ProjectContentDir() / TEXT("Textures") / Name + TEXT(".png");
+		FImage Image;
+		if (!FImageUtils::LoadImage(*Path, Image))
+		{
+			UE_LOG(LogCollapse, Error, TEXT("Could not read texture %s"), *Path);
+			return nullptr;
+		}
+		Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+		int32 Wide = Image.SizeX;
+		int32 High = Image.SizeY;
+		TArray<FColor> Pixels(Image.AsBGRA8());
+		UTexture2D* Picture = UTexture2D::CreateTransient(Wide, High, PF_B8G8R8A8);
+		if (!Picture)
+		{
+			return nullptr;
+		}
+		Picture->SRGB = true;
+		Picture->NeverStream = true;
+		FTexturePlatformData* Data = Picture->GetPlatformData();
+		// The full-size picture, then smaller and smaller copies, so it does not shimmer from far away.
+		for (int32 Level = 0;; ++Level)
+		{
+			if (Level > 0)
+			{
+				Data->Mips.Add(new FTexture2DMipMap(Wide, High, 1));
+			}
+			FByteBulkData& Bulk = Data->Mips[Level].BulkData;
+			Bulk.Lock(LOCK_READ_WRITE);
+			void* Bytes = Bulk.Realloc(static_cast<int64>(Wide) * High * sizeof(FColor));
+			FMemory::Memcpy(Bytes, Pixels.GetData(), static_cast<SIZE_T>(Wide) * High * sizeof(FColor));
+			Bulk.Unlock();
+			if (Wide % 2 != 0 || High % 2 != 0)
+			{
+				break;
+			}
+			TArray<FColor> Smaller;
+			Smaller.SetNumUninitialized(Wide / 2 * (High / 2));
+			for (int32 Y = 0; Y < High / 2; ++Y)
+			{
+				for (int32 X = 0; X < Wide / 2; ++X)
+				{
+					const FColor& A = Pixels[2 * Y * Wide + 2 * X];
+					const FColor& B = Pixels[2 * Y * Wide + 2 * X + 1];
+					const FColor& C = Pixels[(2 * Y + 1) * Wide + 2 * X];
+					const FColor& D = Pixels[(2 * Y + 1) * Wide + 2 * X + 1];
+					Smaller[Y * (Wide / 2) + X] = FColor(static_cast<uint8>((A.R + B.R + C.R + D.R) / 4),
+						static_cast<uint8>((A.G + B.G + C.G + D.G) / 4), static_cast<uint8>((A.B + B.B + C.B + D.B) / 4), 255);
+				}
+			}
+			Pixels = MoveTemp(Smaller);
+			Wide /= 2;
+			High /= 2;
+		}
+		Picture->UpdateResource();
+		return Picture;
 	}
 
 	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour, float Glow)

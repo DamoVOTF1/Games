@@ -44,6 +44,15 @@ namespace collapse
 			const char* Area = "Bosses";
 			Stats S = ReadCommon(Tune, Area, Section);
 			ReadHostile(Tune, Area, Section, S);
+			const std::string Style = Tune.Text(Area, Section, "Style");
+			S.Style = Style == "Brood" ? BossStyle::Brood : Style == "Charger" ? BossStyle::Charger : Style == "Hollow" ? BossStyle::Hollow
+				: Style == "Furnace" ? BossStyle::Furnace : Style == "Shade" ? BossStyle::Shade : BossStyle::Golem;
+			S.Summons = Tune.Text(Area, Section, "Summons");
+			S.Guard = Tune.Number(Area, Section, "Guard");
+			S.SpecialEvery = Tune.Number(Area, Section, "SpecialEvery");
+			S.SpecialTime = Tune.Number(Area, Section, "SpecialTime");
+			S.SpecialPower = Tune.Number(Area, Section, "SpecialPower");
+			S.Weakness = Tune.Number(Area, Section, "Weakness");
 			S.SlamRadius = Tune.Number(Area, Section, "SlamRadius");
 			S.SlamDamage = Tune.Number(Area, Section, "SlamDamage");
 			S.SlamWindup = Tune.Number(Area, Section, "SlamWindup");
@@ -71,7 +80,7 @@ namespace collapse
 		int Last = 0;
 		for (int I = 0; I < static_cast<int>(Enemies.size()); ++I)
 		{
-			if (Enemies[I].Home != Theme)
+			if (Enemies[I].Home != Theme || Enemies[I].Share <= 0.f)
 			{
 				continue;
 			}
@@ -85,15 +94,28 @@ namespace collapse
 		return Last;
 	}
 
-	int Roster::BossFor(Biome Theme) const
+	int Roster::FindEnemy(const std::string& Id) const
 	{
-		for (int I = 0; I < static_cast<int>(Bosses.size()); ++I)
+		for (int I = 0; I < static_cast<int>(Enemies.size()); ++I)
 		{
-			if (Bosses[I].Home == Theme)
+			if (Enemies[I].Id == Id)
 			{
 				return I;
 			}
 		}
 		return 0;
+	}
+
+	std::vector<int> Roster::BossesFor(Biome Theme) const
+	{
+		std::vector<int> Out;
+		for (int I = 0; I < static_cast<int>(Bosses.size()); ++I)
+		{
+			if (Bosses[I].Home == Theme)
+			{
+				Out.push_back(I);
+			}
+		}
+		return Out;
 	}
 }

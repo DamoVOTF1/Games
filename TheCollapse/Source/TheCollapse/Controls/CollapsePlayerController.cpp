@@ -19,25 +19,46 @@ void ACollapsePlayerController::BeginPlay()
 	SetInputMode(Mode);
 }
 
-FKey ACollapsePlayerController::KeyFor(const collapse::Tuning& Tune, const char* Action)
+TArray<FKey> ACollapsePlayerController::KeysFor(const collapse::Tuning& Tune, const char* Action)
 {
-	return FKey(FName(*CollapseStyle::Text(Tune, "Controls", "Keys", Action)));
+	TArray<FString> Names;
+	CollapseStyle::Text(Tune, "Controls", "Keys", Action).ParseIntoArray(Names, TEXT(","));
+	TArray<FKey> Keys;
+	for (const FString& Name : Names)
+	{
+		Keys.Add(FKey(FName(*Name.TrimStartAndEnd())));
+	}
+	return Keys;
 }
 
 bool ACollapsePlayerController::Pressed(const collapse::Tuning& Tune, const char* Action) const
 {
-	return WasInputKeyJustPressed(KeyFor(Tune, Action));
+	for (const FKey& Key : KeysFor(Tune, Action))
+	{
+		if (WasInputKeyJustPressed(Key))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 bool ACollapsePlayerController::Held(const collapse::Tuning& Tune, const char* Action) const
 {
-	return IsInputKeyDown(KeyFor(Tune, Action));
+	for (const FKey& Key : KeysFor(Tune, Action))
+	{
+		if (IsInputKeyDown(Key))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 int32 ACollapsePlayerController::PressedNumber() const
 {
-	const FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
-	for (int32 I = 0; I < 9; ++I)
+	const FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
+	for (int32 I = 0; I < 10; ++I)
 	{
 		if (WasInputKeyJustPressed(Numbers[I]))
 		{
@@ -66,10 +87,14 @@ collapse::PlayerInput ACollapsePlayerController::ReadInput(const collapse::Tunin
 		const double Reach = (0.5 * CollapseStyle::Block - Origin.Z) / Direction.Z;
 		Input.Aim = CollapseStyle::ToMap(Origin + Direction * Reach);
 	}
-	Input.Attack = Held(Tune, "Attack");
+	Input.Dig = Held(Tune, "Dig");
+	Input.Attack = Held(Tune, "Weapon");
 	Input.Sprint = Held(Tune, "Sprint");
 	Input.Jump = Pressed(Tune, "Jump");
-	Input.Spell = PressedNumber();
+	// 1 to 4 are weapons, 5 to 0 are spells.
+	const int32 Number = PressedNumber();
+	Input.Weapon = Number >= 0 && Number < collapse::WeaponSlots ? Number : -1;
+	Input.Spell = Number >= collapse::WeaponSlots ? Number - collapse::WeaponSlots : -1;
 	Input.Potion = Pressed(Tune, "Potion");
 	return Input;
 }

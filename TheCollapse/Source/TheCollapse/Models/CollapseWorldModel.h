@@ -10,6 +10,8 @@ class ACollapseCharacterModel;
 class UDirectionalLightComponent;
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
+class UStaticMesh;
+class UTexture2D;
 
 UCLASS()
 class ACollapseWorldModel : public AActor
@@ -30,7 +32,7 @@ private:
 	/** Each look is one instanced mesh with one colour. */
 	enum ELook
 	{
-		Rock, RockAlt, Ground, Bedrock, Unseen, GoldBit, GemBit, GateBar, Lava, ExitGate,
+		Rock, RockAlt, RockThird, Ground, GroundAlt, Bedrock, Unseen, GoldBit, GemBit, GateBar, Lava, ExitGate,
 		// From here on the instances are rebuilt every frame.
 		FirstMoving,
 		SlamMark = FirstMoving, SlamFill, HeroShot, MagicShot, EnemyShot, Highlight, Chip, GoldChip, GemChip,
@@ -52,7 +54,9 @@ private:
 		int32 Look;
 	};
 
-	void AddLook(int32 Look, const TCHAR* ShapeName, bool bShadow);
+	void AddLook(int32 Look, UStaticMesh* Shape, bool bShadow);
+	/** Gives a look one of the textures, with a shade over it. */
+	void TextureLook(const collapse::Tuning& Tune, int32 Look, const char* Theme, const char* Shade, const char* TextureKey);
 	void PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour, float Glow = 0.f);
 	void AddPiece(int32 Cell, int32 Look, const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
 	void DrawCell(const collapse::FloorMap& Map, int32 Cell);
@@ -66,6 +70,9 @@ private:
 
 	UPROPERTY()
 	TMap<int32, TObjectPtr<ACollapseCharacterModel>> Bodies;
+
+	UPROPERTY()
+	TMap<FString, TObjectPtr<UTexture2D>> Pictures;
 
 	/** Bodies of the fallen, which remove themselves after a while. */
 	UPROPERTY()

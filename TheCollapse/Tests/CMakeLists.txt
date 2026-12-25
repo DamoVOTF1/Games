@@ -13,11 +13,13 @@ add_executable(collapse_tests
   ${GAME}/Rules/Tuning.cpp
   ${GAME}/MapDesign/FloorMap.cpp
   ${GAME}/Economy/Economy.cpp
+  ${GAME}/Characters/Gear.cpp
   ${GAME}/Characters/HeroSheet.cpp
   ${GAME}/Characters/Roster.cpp
   ${GAME}/Gameplay/Simulation.cpp
   ${GAME}/Gameplay/Combat.cpp
-  ${GAME}/Gameplay/Behaviour.cpp)
+  ${GAME}/Gameplay/Behaviour.cpp
+  ${GAME}/Gameplay/Bosses.cpp)
 target_include_directories(collapse_tests PRIVATE ${GAME})
 target_compile_definitions(collapse_tests PRIVATE TUNING_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../Content/Tuning")
 enable_testing()

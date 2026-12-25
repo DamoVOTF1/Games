@@ -20,12 +20,13 @@ class ACollapseCharacterModel : public AActor
 public:
 	ACollapseCharacterModel();
 
-	void Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats, const FString& InWeapon);
+	void Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats);
+	/** Puts something else in its hands. Look is Pickaxe, Club, Sword, Axe, Bow, Staff or None. */
+	void Hold(const collapse::Tuning& Tune, const FString& Look, const FLinearColor& Tint);
 	/** Moves and animates the body to match the simulation. */
 	void Follow(const collapse::Unit& Unit, const collapse::Stats& Stats, float JumpTime, float DeltaSeconds);
 	/** Falls down and stays down. */
 	void Die();
-	const FString& GetWeapon() const { return Weapon; }
 
 private:
 	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, Hurt, Death, MotionCount };
@@ -37,7 +38,6 @@ private:
 	void BuildSimplePerson(const collapse::Tuning& Tune, const char* Id, bool bHero, float Tall, float Wide);
 	void BuildBeast(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide);
 	void BuildWorm(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide);
-	void BuildWeapon(const collapse::Tuning& Tune, USceneComponent* Parent, FName RightHand, FName LeftHand, float Size, const FLinearColor& Accent);
 	/** Where a point on the resting body is, measured from one of its bones. */
 	FVector FromBone(FName Bone, const FVector& OnBody, FQuat& OutUpright) const;
 	void Play(EMotion Motion, bool bLoop, float Rate);
@@ -64,7 +64,14 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Eyes;
 
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> WeaponParts;
+
 	FString Weapon;
+	FLinearColor WeaponTint = FLinearColor::Black;
+	FName RightHand;
+	FName LeftHand;
+	float WeaponSize = 180.f;
 	EMotion Playing = MotionCount;
 	float StrideSpeed = 3.f;
 	float Height = 1.f;

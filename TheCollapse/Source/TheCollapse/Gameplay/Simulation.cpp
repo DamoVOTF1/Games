@@ -38,11 +38,11 @@ namespace collapse
 			float Nearest = 1e9f;
 			for (const Arena& A : Map.Arenas)
 			{
-				const float D = (A.Center() - Leader().Pos).Length();
+				const float D = (A.Center - Leader().Pos).Length();
 				if (A.State != ArenaState::Cleared && D < Nearest)
 				{
 					Nearest = D;
-					Goal = A.Center();
+					Goal = A.Center;
 				}
 			}
 		}
@@ -96,6 +96,7 @@ namespace collapse
 		{
 			Fresh.Points[I] = Rules.Starts[Fresh.Start].Points[I];
 		}
+		Fresh.Weapons[0] = Rules.Classes[0].Weapon;
 		Sheets.assign(1, Fresh);
 		Unit Hero;
 		Hero.Id = NextId++;
@@ -120,6 +121,7 @@ namespace collapse
 		Map = FloorMap::Generate(Tune, Plan, Rng);
 		FoundLockedExit = false;
 		FlareFor = 0.f;
+		LastItemFor = 0.f;
 		ExtraTime = Purse.Bonus("Hourglass");
 		Purse.SetOwned("Hourglass", 0);
 		TimeLeft = Plan.TimeLimit + ExtraTime;
@@ -152,9 +154,12 @@ namespace collapse
 		{
 			Units.push_back(MakeHostile(UnitKind::Enemy, Cast.PickEnemy(Plan.Theme, Rng), Spot));
 		}
+		// A different boss in each room, as far as they go round.
+		const std::vector<int> Choices = Cast.BossesFor(Plan.Theme);
+		const int First = Rng.Int(0, static_cast<int>(Choices.size()) - 1);
 		for (int I = 0; I < static_cast<int>(Map.Arenas.size()); ++I)
 		{
-			Unit Boss = MakeHostile(UnitKind::Boss, Cast.BossFor(Plan.Theme), Map.Arenas[I].Center());
+			Unit Boss = MakeHostile(UnitKind::Boss, Choices[(First + I) % static_cast<int>(Choices.size())], Map.Arenas[I].Center);
 			Boss.Arena = I;
 			Units.push_back(Boss);
 		}
@@ -175,7 +180,8 @@ namespace collapse
 		U.Health = U.MaxHealth = S.Health * Plan.EnemyPower;
 		U.SlamIn = S.SlamEvery * 0.6f;
 		U.VolleyIn = S.VolleyEvery * 0.8f;
-		U.SummonIn = S.SummonEvery * 0.5f;
+		U.SummonIn = S.SummonEvery * 0.3f;
+		U.SpecialIn = S.SpecialEvery;
 		return U;
 	}
 
@@ -224,6 +230,7 @@ namespace collapse
 		{
 			Sheet.Points[I] += Rules.Classes[Class].Bonus[I];
 		}
+		Sheet.Held = Sheet.TakeWeapon(Rules, Purse, Rules.Classes[Class].Weapon);
 		const float Before = U.MaxHealth;
 		RefreshHero(U);
 		U.Health += U.MaxHealth - Before;
@@ -255,6 +262,7 @@ namespace collapse
 		TimeLeft -= Dt;
 		BannerFor -= Dt;
 		FlareFor -= Dt;
+		LastItemFor -= Dt;
 		if (!WasCollapsing && Collapsing())
 		{
 			Announce("The cave is collapsing!", 4.f);
@@ -280,6 +288,7 @@ namespace collapse
 			U.JumpIn -= Dt;
 			U.JumpFor -= Dt;
 			U.SinceSwing += Dt;
+			U.SinceDig += Dt;
 			U.SinceHurt += Dt;
 			if (!U.Alive)
 			{
@@ -347,6 +356,7 @@ namespace collapse
 			const float Amount = U.MaxHealth * Tune.Number("Gameplay", "Potion", "Heal");
 			U.Health = std::min(U.MaxHealth, U.Health + Amount);
 			Emit(EventKind::Healed, U.Pos, static_cast<int>(Amount));
+			Mended(U);
 		}
 		HeroSheet& Sheet = Sheets[U.Type];
 		Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
@@ -366,6 +376,8 @@ namespace collapse
 				U.Vel = Input.Move.Unit() * Speed;
 			}
 		}
+		const bool Busy = Moving || Input.Dig || Input.Attack || Input.Jump || Input.Spell >= 0;
+		U.StillFor = Busy ? 0.f : U.StillFor + Dt;
 		U.Sprinting = Input.Sprint && Moving && !Sheet.Winded && Sheet.SprintLeft > 0.f;
 		if (U.Sprinting)
 		{
@@ -385,19 +397,28 @@ namespace collapse
 			CastSpell(U, Input.Spell, U.Facing);
 		}
 
-		if (Input.Attack && U.AttackIn <= 0.f)
+		if (Input.Weapon >= 0 && Input.Weapon < WeaponSlots && Sheet.Weapons[Input.Weapon] >= 0 && Input.Weapon != Sheet.Held)
 		{
-			const Stats& S = StatsOf(U);
-			const int Block = DigTarget(U, Input.Aim);
-			if (S.Projectile <= 0.f || Block < 0)
+			Sheet.Held = Input.Weapon;
+			RefreshHero(U);
+		}
+		if (U.AttackIn <= 0.f && Input.Attack)
+		{
+			Attack(U, U.Facing);
+		}
+		else if (U.AttackIn <= 0.f && Input.Dig)
+		{
+			const bool OnBoss = DigBoss(U);
+			const int Block = OnBoss ? -1 : DigTarget(U, Input.Aim);
+			if (OnBoss || Block >= 0)
 			{
-				Attack(U, U.Facing);
-			}
-			U.AttackIn = S.Interval;
-			U.SinceSwing = 0.f;
-			if (Block >= 0)
-			{
-				Dig(U, Block);
+				U.AttackIn = Tune.Number("Characters", "Strength", "DigInterval");
+				U.SinceSwing = 0.f;
+				U.SinceDig = 0.f;
+				if (Block >= 0)
+				{
+					Dig(U, Block);
+				}
 			}
 		}
 	}
@@ -422,7 +443,7 @@ namespace collapse
 	void Simulation::LookAround()
 	{
 		// Light spreads through open space only, so sealed-off caves stay hidden until dug into.
-		float Radius = Tune.Number("Gameplay", "Sight", "Radius");
+		float Radius = Tune.Number("Gameplay", "Sight", "Radius") + ExtraLight();
 		for (const SpellDef& Spell : Rules.Spells)
 		{
 			Radius = Spell.Kind == SpellKind::Light && FlareFor > 0.f ? std::max(Radius, Spell.Radius) : Radius;
@@ -439,46 +460,26 @@ namespace collapse
 			{
 				Lit = Units[H].Alive && (Units[H].Pos - P).Length() <= Radius &&
 					(Map.Cells[I].Kind != Tile::Pool || Map.ClearLine(Units[H].Pos, P)) &&
-					static_cast<float>(ToHeroes[I]) <= Radius * 1.6f;
+					static_cast<float>(ToHeroes[I]) * Hex::Width <= Radius * 1.6f;
 			}
 			if (!Lit)
 			{
 				continue;
 			}
-			const int X = I % Map.Size;
-			const int Y = I / Map.Size;
-			for (int NY = Y - 1; NY <= Y + 1; ++NY)
+			// The tile itself and the walls around it.
+			for (int Side = -1; Side < 6; ++Side)
 			{
-				for (int NX = X - 1; NX <= X + 1; ++NX)
+				const int Shown = Side < 0 ? I : Map.Neighbour(I, Side);
+				if (Shown >= 0 && !Map.Cells[Shown].Seen)
 				{
-					if (Map.Inside(NX, NY) && !Map.Cells[Map.Index(NX, NY)].Seen)
-					{
-						Map.Cells[Map.Index(NX, NY)].Seen = true;
-						Changed.push_back(Map.Index(NX, NY));
-					}
+					Map.Cells[Shown].Seen = true;
+					Changed.push_back(Shown);
 				}
 			}
 		}
 	}
 
 	// ---- Movement -----------------------------------------------------------------
-
-	bool Simulation::Fits(Vec P, float Radius) const
-	{
-		const int X0 = static_cast<int>(std::floor(P.X - Radius)), X1 = static_cast<int>(std::floor(P.X + Radius));
-		const int Y0 = static_cast<int>(std::floor(P.Y - Radius)), Y1 = static_cast<int>(std::floor(P.Y + Radius));
-		for (int Y = Y0; Y <= Y1; ++Y)
-		{
-			for (int X = X0; X <= X1; ++X)
-			{
-				if (Map.Solid(X, Y))
-				{
-					return false;
-				}
-			}
-		}
-		return true;
-	}
 
 	void Simulation::Slide(Unit& U, Vec Delta) const
 	{
@@ -488,13 +489,19 @@ namespace collapse
 		const Vec Hop = Delta * (1.f / static_cast<float>(Hops));
 		for (int I = 0; I < Hops; ++I)
 		{
-			if (Fits({U.Pos.X + Hop.X, U.Pos.Y}, Radius))
+			const Vec Before = U.Pos;
+			U.Pos = U.Pos + Hop;
+			// Pushed back out of whatever it runs into, so it slides along walls at any angle.
+			Vec Away;
+			float Deep = Map.Overlap(U.Pos, Radius, Away);
+			for (int Push = 0; Push < 5 && Deep > 1e-4f; ++Push)
 			{
-				U.Pos.X += Hop.X;
+				U.Pos = U.Pos + Away * (Deep + 1e-4f);
+				Deep = Map.Overlap(U.Pos, Radius, Away);
 			}
-			if (Fits({U.Pos.X, U.Pos.Y + Hop.Y}, Radius))
+			if (Deep > 0.01f)
 			{
-				U.Pos.Y += Hop.Y;
+				U.Pos = Before; // wedged between walls: no way through
 			}
 		}
 	}
@@ -531,7 +538,7 @@ namespace collapse
 			{
 				Unit& First = Units[A];
 				Unit& Second = Units[B];
-				if (!First.Alive || !Second.Alive)
+				if (!First.Alive || !Second.Alive || First.Hidden || Second.Hidden)
 				{
 					continue;
 				}

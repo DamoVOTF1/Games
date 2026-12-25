@@ -1,6 +1,7 @@
-// A hero's stats, class, level and spells, and what they add up to.
+// A hero's stats, class, level, spells and gear, and what they add up to.
 #pragma once
 
+#include "Characters/Gear.h"
 #include "Characters/Roster.h"
 #include "Economy/Economy.h"
 
@@ -25,18 +26,13 @@ namespace collapse
 		std::string Id;
 		std::string Label;
 		std::string About;
-		std::string Weapon; // what the model holds
 		int Bonus[AttributeCount] = {};
-		int DamageFrom = 0; // which attribute
-		float Damage = 0.f;
-		float DamagePerPoint = 0.f;
-		float Range = 1.f;
-		float Interval = 1.f;
-		float Projectile = 0.f;
+		int Weapon = -1;     // the one you get, an index into GearRules::Weapons
+		float Mastery = 0.f; // extra damage with that kind of weapon
 		float SpellPower = 1.f;
 	};
 
-	enum class SpellKind : uint8_t { Bolt, Light, Heal };
+	enum class SpellKind : uint8_t { Bolt, Burst, Light, Heal };
 
 	struct SpellDef
 	{
@@ -52,15 +48,18 @@ namespace collapse
 		float Radius = 0.f;
 	};
 
-	/** Everything a hero can be, from Characters.ini, Classes.ini and Spells.ini. */
+	/** Everything a hero can be, from Characters.ini, Classes.ini, Spells.ini, Weapons.ini and Items.ini. */
 	struct HeroRules
 	{
 		std::vector<HeroStart> Starts;
 		std::vector<ClassDef> Classes; // the first one is what everyone is before choosing
 		std::vector<SpellDef> Spells;
+		GearRules Gear;
 
 		static HeroRules Read(const Tuning& Tune);
 	};
+
+	constexpr int WeaponSlots = 4;
 
 	/** One player's hero. */
 	struct HeroSheet
@@ -71,6 +70,10 @@ namespace collapse
 		int Level = 1;
 		int Xp = 0;
 		int Unspent = 0;
+		int Weapons[WeaponSlots] = {-1, -1, -1, -1}; // indexes into GearRules::Weapons
+		int Held = 0;                                // which slot is in use
+		std::vector<int> Charms;                     // indexes into GearRules::Items
+		std::vector<int> Found;                      // every item so far, even ones since replaced
 
 		float Mana = 0.f;
 		float SprintLeft = 0.f;
@@ -79,13 +82,21 @@ namespace collapse
 
 		// Worked out from the above by Refresh.
 		Stats Now;
+		int Extra[AttributeCount] = {}; // points from charms
 		float Digging = 0.f;
 		float MaxMana = 0.f;
 		float ManaBack = 0.f;
 		float MaxSprint = 0.f;
 		float JumpWait = 0.f;
 
-		int Get(Attribute Which) const { return Points[static_cast<int>(Which)]; }
+		/** Points in a stat, including those from charms. */
+		int Get(Attribute Which) const { return Points[static_cast<int>(Which)] + Extra[static_cast<int>(Which)]; }
+		/** Total of one effect over all charms. */
+		float Charm(const HeroRules& Rules, Effect Which) const;
+		/** Damage per hit with a weapon, all bonuses included. */
+		float WeaponDamage(const HeroRules& Rules, const Economy& Purse, int Weapon) const;
+		/** Puts a weapon in a free slot, or in place of the weakest one. Returns the slot. */
+		int TakeWeapon(const HeroRules& Rules, const Economy& Purse, int Weapon);
 		/** Works out the numbers above, including shop upgrades. */
 		void Refresh(const Tuning& Tune, const HeroRules& Rules, const Economy& Purse);
 		int XpToLevel(const Tuning& Tune) const;
