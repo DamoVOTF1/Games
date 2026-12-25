@@ -3,6 +3,18 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.005 - 25 December 2026
+
+- Hexagon tiles, on bigger maps: 64 by 64 on floor 1 up to 112 by 112
+- 3 Strength breaks a stone tile in 3 hits, and each point more takes one hit off
+- Dark, cracked stone, ice and lava rock, with textured floors
+- Dig on E, weapon on Q, sprint on Shift, jump on Space, weapons on 1 to 4, spells on 5 to 0. Potion moves to F
+- 12 weapons, 4 for each class, and two new spells: Shatter and Meteor
+- Six bosses that each fight differently
+- Bosses drop one of 16 items: 4 each of common, rare, unique and legendary
+- Killing things gives much more XP, and bosses give 1000. Most runs leave floor 1 at level 2
+- 10% more gold veins
+
 ## v0.004 - 25 December 2026
 
 - Start as a man or a woman, each with their own Strength, Constitution, Intelligence and Dexterity

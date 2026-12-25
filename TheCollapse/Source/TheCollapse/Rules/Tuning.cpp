@@ -22,7 +22,7 @@ namespace collapse
 	const std::vector<std::string>& Tuning::RuleAreas()
 	{
 		static const std::vector<std::string> Areas = {
-			"Floors", "MapDesign", "Gameplay", "Economy", "Characters", "Classes", "Spells", "Enemies", "Bosses"};
+			"Floors", "MapDesign", "Gameplay", "Economy", "Characters", "Classes", "Spells", "Weapons", "Items", "Enemies", "Bosses"};
 		return Areas;
 	}
 
@@ -68,6 +68,11 @@ namespace collapse
 		}
 		ReadKeys.insert(Path);
 		return Found->second;
+	}
+
+	bool Tuning::Has(const std::string& Area, const std::string& Section, const std::string& Key) const
+	{
+		return Values.count(Area + "/" + Section + "/" + Key) != 0;
 	}
 
 	float Tuning::Number(const std::string& Area, const std::string& Section, const std::string& Key) const

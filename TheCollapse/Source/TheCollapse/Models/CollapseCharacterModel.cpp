@@ -55,7 +55,7 @@ USceneComponent* ACollapseCharacterModel::AddJoint(USceneComponent* Parent, cons
 
 // ---- Building ---------------------------------------------------------------------
 
-void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats, const FString& InWeapon)
+void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats)
 {
 	const std::string Section = "Character." + Stats.Id;
 	const char* Id = Section.c_str();
@@ -64,7 +64,6 @@ void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse
 	const bool bHero = Unit.Kind == collapse::UnitKind::Hero;
 	Height = Tune.Number("Models", Section, "Height");
 	StrideSpeed = Tune.Number("Models", "Animations", "StrideSpeed");
-	Weapon = InWeapon;
 
 	const float Tall = Height * CollapseStyle::Block;
 	const float Wide = Stats.Radius * 2.f * CollapseStyle::Block * Bulk;
@@ -153,45 +152,83 @@ bool ACollapseCharacterModel::BuildPerson(const collapse::Tuning& Tune, const ch
 		}
 	}
 
-	const FName Right = Person->DoesSocketExist(TEXT("HandGrip_R")) ? FName(TEXT("HandGrip_R")) : FName(TEXT("hand_r"));
-	const FName Left_ = Person->DoesSocketExist(TEXT("HandGrip_L")) ? FName(TEXT("HandGrip_L")) : FName(TEXT("hand_l"));
-	BuildWeapon(Tune, Person, Right, Left_, PersonHeight, EyeColour);
+	RightHand = Person->DoesSocketExist(TEXT("HandGrip_R")) ? TEXT("HandGrip_R") : TEXT("hand_r");
+	LeftHand = Person->DoesSocketExist(TEXT("HandGrip_L")) ? TEXT("HandGrip_L") : TEXT("hand_l");
+	WeaponSize = PersonHeight;
 	Play(Idle, true, 1.f);
 	return true;
 }
 
-void ACollapseCharacterModel::BuildWeapon(const collapse::Tuning& Tune, USceneComponent* Parent, FName RightHand, FName LeftHand, float Size, const FLinearColor& Accent)
+void ACollapseCharacterModel::Hold(const collapse::Tuning& Tune, const FString& Look, const FLinearColor& Tint)
 {
-	// Built along the hand's up axis, for someone Size units tall.
-	const float S = Size / PersonHeight;
-	if (Weapon == TEXT("Pickaxe"))
+	if (Look == Weapon && Tint == WeaponTint)
 	{
-		AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 26.f * S), FVector(5.f, 5.f, 90.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
-		AddPart(Tune, Parent, TEXT("Cube"), Steel, FVector(0.f, 0.f, 68.f * S), FVector(16.f, 9.f, 11.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
+		return;
+	}
+	Weapon = Look;
+	WeaponTint = Tint;
+	for (UStaticMeshComponent* Part : WeaponParts)
+	{
+		Part->DestroyComponent();
+	}
+	WeaponParts.Reset();
+	USceneComponent* Parent = Person ? static_cast<USceneComponent*>(Person) : Arm.Get();
+	if (!Parent)
+	{
+		return; // beasts and worms have no hands
+	}
+
+	// Built along the hand's up axis, for someone 180 units tall.
+	const float S = WeaponSize / PersonHeight;
+	const auto Add = [&](const TCHAR* ShapeName, const FLinearColor& Colour, const FVector& Offset, const FVector& Size,
+		float Lean = 0.f, float Glow = 0.f, bool bLeft = false)
+	{
+		WeaponParts.Add(AddPart(Tune, Parent, ShapeName, Colour, Offset * S, Size * S, FRotator(Lean, 0.f, 0.f), Glow, bLeft ? LeftHand : RightHand));
+	};
+	const float Shine = Tune.Number("Models", "World.Shared", "WeaponGlow");
+	if (Look == TEXT("Pickaxe"))
+	{
+		Add(TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 26.f), FVector(5.f, 5.f, 90.f));
+		Add(TEXT("Cube"), Steel, FVector(0.f, 0.f, 68.f), FVector(16.f, 9.f, 11.f));
 		for (const float End : {-1.f, 1.f})
 		{
-			AddPart(Tune, Parent, TEXT("Cone"), Steel, FVector(End * 24.f, 0.f, 65.f) * S, FVector(9.f, 9.f, 36.f) * S, FRotator(End * -100.f, 0.f, 0.f), 0.f, RightHand);
+			Add(TEXT("Cone"), Steel, FVector(End * 24.f, 0.f, 65.f), FVector(9.f, 9.f, 36.f), End * -100.f);
 		}
 	}
-	else if (Weapon == TEXT("Club"))
+	else if (Look == TEXT("Club"))
 	{
-		AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 22.f) * S, FVector(8.f, 8.f, 70.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
-		AddPart(Tune, Parent, TEXT("Sphere"), Wood, FVector(0.f, 0.f, 60.f) * S, FVector(22.f, 22.f, 34.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
+		Add(TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 18.f), FVector(7.f, 7.f, 66.f));
+		Add(TEXT("Sphere"), Tint, FVector(0.f, 0.f, 58.f), FVector(23.f, 23.f, 32.f));
 	}
-	else if (Weapon == TEXT("Staff"))
+	else if (Look == TEXT("Sword"))
 	{
-		AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 10.f) * S, FVector(5.f, 5.f, 150.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
-		Eyes.Add(AddPart(Tune, Parent, TEXT("Sphere"), Accent, FVector(0.f, 0.f, 92.f) * S, FVector(16.f) * S, FRotator::ZeroRotator,
-			Tune.Number("Models", "World.Shared", "ShotGlow"), RightHand));
+		Add(TEXT("Cylinder"), Wood, FVector::ZeroVector, FVector(5.f, 5.f, 22.f));
+		Add(TEXT("Cube"), Steel, FVector(0.f, 0.f, 13.f), FVector(28.f, 6.f, 5.f));
+		Add(TEXT("Cube"), Tint, FVector(0.f, 0.f, 56.f), FVector(10.f, 2.5f, 82.f), 0.f, Shine);
+		Add(TEXT("Cone"), Tint, FVector(0.f, 0.f, 104.f), FVector(10.f, 2.5f, 16.f), 0.f, Shine);
 	}
-	else if (Weapon == TEXT("Bow"))
+	else if (Look == TEXT("Axe"))
+	{
+		Add(TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 30.f), FVector(7.f, 7.f, 120.f));
+		for (const float End : {-1.f, 1.f})
+		{
+			Add(TEXT("Cylinder"), Steel, FVector(End * 15.f, 0.f, 76.f), FVector(34.f, 6.f, 46.f));
+			Add(TEXT("Cube"), Tint, FVector(End * 33.f, 0.f, 76.f), FVector(4.f, 5.f, 40.f), 0.f, Shine);
+		}
+	}
+	else if (Look == TEXT("Staff"))
+	{
+		Add(TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 10.f), FVector(5.f, 5.f, 150.f));
+		Add(TEXT("Sphere"), Tint, FVector(0.f, 0.f, 92.f), FVector(16.f), 0.f, Shine * 2.f);
+	}
+	else if (Look == TEXT("Bow"))
 	{
 		for (const float End : {-1.f, 1.f})
 		{
-			AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(6.f, 0.f, End * 22.f) * S, FVector(4.f, 4.f, 46.f) * S, FRotator(End * 14.f, 0.f, 0.f), 0.f, LeftHand);
-			AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(-7.f, 0.f, End * 56.f) * S, FVector(3.f, 3.f, 34.f) * S, FRotator(End * 32.f, 0.f, 0.f), 0.f, LeftHand);
+			Add(TEXT("Cylinder"), Tint, FVector(6.f, 0.f, End * 22.f), FVector(4.5f, 4.5f, 46.f), End * 14.f, 0.f, true);
+			Add(TEXT("Cylinder"), Tint, FVector(-7.f, 0.f, End * 56.f), FVector(3.5f, 3.5f, 34.f), End * 32.f, 0.f, true);
 		}
-		AddPart(Tune, Parent, TEXT("Cylinder"), Bone, FVector(-16.f, 0.f, 0.f) * S, FVector(1.2f, 1.2f, 140.f) * S, FRotator::ZeroRotator, 0.f, LeftHand);
+		Add(TEXT("Cylinder"), Bone, FVector(-16.f, 0.f, 0.f), FVector(1.2f, 1.2f, 140.f), 0.f, 0.f, true);
 	}
 }
 
@@ -210,7 +247,7 @@ void ACollapseCharacterModel::BuildSimplePerson(const collapse::Tuning& Tune, co
 		Eyes.Add(AddPart(Tune, Figure, TEXT("Sphere"), EyeColour, FVector(HeadSize * 0.46f, Across, Tall * 0.85f), FVector(HeadSize * 0.16f), FRotator::ZeroRotator, EyeGlow));
 	}
 	Arm = AddJoint(Figure, FVector(Wide * 0.2f, Wide * 0.55f, Tall * 0.5f));
-	BuildWeapon(Tune, Arm, NAME_None, NAME_None, Tall, EyeColour);
+	WeaponSize = Tall;
 }
 
 void ACollapseCharacterModel::BuildBeast(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide)

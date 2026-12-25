@@ -32,7 +32,8 @@ private:
 
 	void DrawPlaying(const collapse::Simulation& Sim);
 	void DrawHero(const collapse::Simulation& Sim);
-	void DrawSpells(const collapse::Simulation& Sim);
+	void DrawSlots(const collapse::Simulation& Sim);
+	void DrawFind(const collapse::Simulation& Sim);
 	void DrawMinimap(const collapse::Simulation& Sim);
 	void DrawCompass(const collapse::Simulation& Sim);
 	void DrawBoss(const collapse::Simulation& Sim);

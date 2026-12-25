@@ -2,7 +2,8 @@
 // Tests/ runs it with no engine at all.
 //   Simulation.cpp  the run: floors, clock, levelling, sight, movement
 //   Combat.cpp      attacks, digging, spells, shots, damage and rewards
-//   Behaviour.cpp   what enemies and bosses decide to do, and boss gates
+//   Behaviour.cpp   what enemies decide to do, and boss gates
+//   Bosses.cpp      how each boss fights
 #pragma once
 
 #include "Characters/HeroSheet.h"
@@ -23,7 +24,9 @@ namespace collapse
 	{
 		Vec Move;            // map direction, any length
 		Vec Aim;             // map position under the cursor
-		bool Attack = false; // held: swing, shoot and dig
+		bool Dig = false;    // held: swing the pickaxe
+		bool Attack = false; // held: use the weapon in hand
+		int Weapon = -1;     // slot to switch to, or -1
 		bool Sprint = false; // held
 		bool Jump = false;
 		bool Potion = false;
@@ -51,9 +54,23 @@ namespace collapse
 		float SlamIn = 0.f;
 		float VolleyIn = 0.f;
 		float SummonIn = 0.f;
+
+		// Bosses only. Each style uses these in its own way: see Bosses.cpp.
+		int Stage = 0;
+		float SpecialIn = 0.f;
+		float SpecialFor = 0.f;
+		float StunFor = 0.f;
+		float Heat = 0.f;
+		float Calm = 0.f;
+		Vec Way;
+		bool Primed = false;
+		bool Hidden = false; // out of sight and out of reach
+
+		float StillFor = 0.f; // seconds since a hero last did anything
 		// For animation only: seconds since the last swing and the last hit taken.
 		float SinceSwing = 9.f;
 		float SinceHurt = 9.f;
+		float SinceDig = 9.f;
 		bool Sprinting = false;
 	};
 
@@ -82,7 +99,7 @@ namespace collapse
 	enum class EventKind : uint8_t
 	{
 		EnemyHurt, HeroHurt, HeroDown, Healed, SpellCast, Exploded, BlockHit, BlockBroken,
-		GoldFound, GemFound, XpGained, LevelUp, GateSealed, GateOpened, SlamLanded
+		GoldFound, GemFound, XpGained, LevelUp, ItemFound, GateSealed, GateOpened, SlamLanded
 	};
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
@@ -108,6 +125,8 @@ namespace collapse
 		bool CanChooseClass() const;
 		/** Class is an index into HeroRules::Classes; 0 is not a choice. */
 		bool ChooseClass(int Class);
+		/** Light from charms, in extra blocks. */
+		float ExtraLight() const { return Sheet().Charm(Rules, Effect::Light); }
 
 		// Read by the view. Only the simulation changes these.
 		Phase State = Phase::Title;
@@ -126,6 +145,9 @@ namespace collapse
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
 		float ExtraTime = 0.f;
+		int LastItem = -1; // the latest boss drop, an index into GearRules::Items
+		int LastSlot = -1; // the weapon slot it went into, or -1 for a charm
+		float LastItemFor = 0.f;
 		float FlareFor = 0.f; // seconds of magical light left
 		bool FoundLockedExit = false;
 		std::string Banner; // latest announcement
@@ -144,6 +166,8 @@ namespace collapse
 		/** True when the goal is in compass range; Direction then points to it. The goal is the
 		    exit gate, or the nearest boss once the player has found the exit locked. */
 		bool Compass(Vec& Direction) const;
+		/** Pickaxe hits a plain block on this floor takes. */
+		int HitsToBreak() const { return FloorMap::HitsToBreak(Tune, Plan, Sheet().Digging); }
 		/** The block the player would hit when aiming at Aim, or -1. It may be too hard to dig. */
 		int DigTarget(const Unit& U, Vec Aim) const;
 
@@ -173,7 +197,6 @@ namespace collapse
 		void Think();
 		void Drive(Unit& U, Vec Wanted, float Dt);
 		void Slide(Unit& U, Vec Delta) const;
-		bool Fits(Vec P, float Radius) const;
 		void SeparateUnits();
 		void RunPlayer(Unit& U, const PlayerInput& Input, float Dt);
 		void FinishFloor();
@@ -187,16 +210,34 @@ namespace collapse
 		void Explode(const Shot& B);
 		void MoveShots(float Dt);
 		void LandSlams(float Dt);
-		void Hurt(Unit& U, float Amount);
+		/** Exact = no armour or other rules between the amount and the health lost. */
+		void Hurt(Unit& U, float Amount, bool Exact = false);
 		void KillHostile(Unit& U);
 		void KillHero(Unit& U);
 		void GainXp(int Amount);
+		void GiveItem(Unit& U, int Item);
+		float GoldTimes() const { return 1.f + Sheet().Charm(Rules, Effect::Gold); }
 
 		// Behaviour.cpp
 		Vec Follow(const Unit& U, const std::vector<int>& Field) const;
 		const Unit* NearestFoe(const Unit& U, float Within) const;
 		void RunEnemy(Unit& U, float Dt);
-		void RunBoss(Unit& U, float Dt);
 		void RunGates(float Dt);
+
+		// Bosses.cpp
+		void RunBoss(Unit& U, float Dt);
+		void FightOn(Unit& U, Unit& Hero, float Dt);
+		bool RunGolem(Unit& U, const Unit& Hero);
+		bool RunBrood(Unit& U, const Unit& Hero, float Dt);
+		bool RunCharger(Unit& U, Unit& Hero, float Dt);
+		bool RunHollow(Unit& U, const Unit& Hero);
+		bool RunFurnace(Unit& U, float Dt);
+		bool RunShade(Unit& U, Unit& Hero, float Dt);
+		bool RunHatchling(Unit& U, float Dt);
+		Unit* BossIn(int Room);
+		float BossTakes(Unit& U, float Amount);
+		bool DigBoss(const Unit& U);
+		void Mended(const Unit& U);
+		void StartSlam(const Unit& U, Vec Where, float Radius);
 	};
 }

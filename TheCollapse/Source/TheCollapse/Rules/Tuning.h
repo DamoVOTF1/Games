@@ -17,6 +17,7 @@ namespace collapse
 		/** Adds one file. Area is its name without .ini, for example "Economy". */
 		void Load(const std::string& Area, const std::string& Text);
 
+		bool Has(const std::string& Area, const std::string& Section, const std::string& Key) const;
 		float Number(const std::string& Area, const std::string& Section, const std::string& Key) const;
 		int Whole(const std::string& Area, const std::string& Section, const std::string& Key) const;
 		std::string Text(const std::string& Area, const std::string& Section, const std::string& Key) const;

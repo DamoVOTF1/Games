@@ -188,6 +188,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
 	WaitingSpell = Input.Spell >= 0 ? Input.Spell : WaitingSpell;
+	WaitingWeapon = Input.Weapon >= 0 ? Input.Weapon : WaitingWeapon;
 
 	const float StepTime = 1.f / 60.f;
 	Unspent = FMath::Min(Unspent + DeltaSeconds, 0.1f);
@@ -196,8 +197,9 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		Input.Jump = bWaitingJump;
 		Input.Potion = bWaitingPotion;
 		Input.Spell = WaitingSpell;
+		Input.Weapon = WaitingWeapon;
 		bWaitingJump = bWaitingPotion = false;
-		WaitingSpell = -1;
+		WaitingSpell = WaitingWeapon = -1;
 		Sim->Step(StepTime, Input);
 		Unspent -= StepTime;
 	}

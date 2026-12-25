@@ -16,7 +16,7 @@ public:
 
 	bool Pressed(const collapse::Tuning& Tune, const char* Action) const;
 	bool Held(const collapse::Tuning& Tune, const char* Action) const;
-	/** Which of the number keys 1 to 9 was just pressed, counting from 0, or -1. */
+	/** Which of the number keys was just pressed: 0 to 8 for the keys 1 to 9, 9 for the key 0, or -1. */
 	int32 PressedNumber() const;
 
 	/** Move is worked out from the way the camera faces, so W is always up the screen. */
@@ -26,5 +26,6 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	static FKey KeyFor(const collapse::Tuning& Tune, const char* Action);
+	/** The keys for an action; there can be several, with commas between them. */
+	static TArray<FKey> KeysFor(const collapse::Tuning& Tune, const char* Action);
 };

@@ -5,9 +5,13 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "MapDesign/Hex.h"
 #include "Models/CollapseCharacterModel.h"
+#include "Models/CollapseHexMesh.h"
 #include "Models/CollapseStyle.h"
 
 namespace
@@ -52,13 +56,13 @@ ACollapseWorldModel::ACollapseWorldModel()
 	ExitLight->SetCastShadows(false);
 }
 
-void ACollapseWorldModel::AddLook(int32 Look, const TCHAR* ShapeName, bool bShadow)
+void ACollapseWorldModel::AddLook(int32 Look, UStaticMesh* Shape, bool bShadow)
 {
 	UInstancedStaticMeshComponent* Mesh = NewObject<UInstancedStaticMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
 	Mesh->SetMobility(EComponentMobility::Movable);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Mesh->SetStaticMesh(CollapseStyle::Shape(ShapeName));
+	Mesh->SetStaticMesh(Shape);
 	Mesh->SetCastShadow(bShadow);
 	Mesh->RegisterComponent();
 	Looks[Look] = Mesh;
@@ -67,6 +71,39 @@ void ACollapseWorldModel::AddLook(int32 Look, const TCHAR* ShapeName, bool bShad
 void ACollapseWorldModel::PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour, float Glow)
 {
 	Looks[Look]->SetMaterial(0, CollapseStyle::Paint(this, Tune, Colour, Glow));
+}
+
+void ACollapseWorldModel::TextureLook(const collapse::Tuning& Tune, int32 Look, const char* Theme, const char* Shade, const char* TextureKey)
+{
+	const FLinearColor Tint = CollapseStyle::Colour(Tune, "Models", Theme, Shade);
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *CollapseStyle::Text(Tune, "Models", "Material", "Rock"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Base)
+	{
+		// Playing from the editor before PackageWindows.bat has made the material: plain dark colours.
+		PaintLook(Tune, Look, Tint * 0.05f);
+		return;
+	}
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, this);
+	Material->SetVectorParameterValue(TEXT("Color"), Tint);
+	Material->SetScalarParameterValue(TEXT("TextureSize"), Tune.Number("Models", "Material", "TextureSize") * CollapseStyle::Block);
+	Material->SetScalarParameterValue(TEXT("Bumpiness"), Tune.Number("Models", Theme, "Bumpiness"));
+	Material->SetScalarParameterValue(TEXT("Roughness"), Tune.Number("Models", Theme, "Roughness"));
+	const FString Name = CollapseStyle::Text(Tune, "Models", Theme, TextureKey);
+	const FString Files[2] = {Name, Name + TEXT("_N")};
+	const FName Slots[2] = {TEXT("Surface"), TEXT("Bumps")};
+	for (int32 I = 0; I < 2; ++I)
+	{
+		TObjectPtr<UTexture2D>& Picture = Pictures.FindOrAdd(Files[I]);
+		if (!Picture)
+		{
+			Picture = CollapseStyle::LoadPicture(Files[I]);
+		}
+		if (Picture)
+		{
+			Material->SetTextureParameterValue(Slots[I], Picture);
+		}
+	}
+	Looks[Look]->SetMaterial(0, Material);
 }
 
 void ACollapseWorldModel::Clear()
@@ -105,16 +142,28 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	if (Looks.Num() == 0)
 	{
 		Looks.SetNum(LookCount);
-		for (const int32 Look : {Rock, RockAlt, Ground, Bedrock, Unseen, GoldBit, GateBar, Lava, ExitGate, Highlight, Chip, GoldChip, GemChip})
+		using CollapseStyle::Shape;
+		// Three differently broken blocks, turned six ways, and two shades of floor tile.
+		AddLook(Rock, CollapseHexMesh::Make(this, 11, 0.03f, 1.f), true);
+		AddLook(RockAlt, CollapseHexMesh::Make(this, 22, 0.03f, 1.f), true);
+		AddLook(RockThird, CollapseHexMesh::Make(this, 33, 0.03f, 1.f), true);
+		UStaticMesh* Tile = CollapseHexMesh::Make(this, 1, 0.04f, 0.f);
+		AddLook(Ground, Tile, false);
+		AddLook(GroundAlt, Tile, false);
+		AddLook(Bedrock, CollapseHexMesh::Make(this, 44, 0.02f, 0.6f), true);
+		UStaticMesh* Plain = CollapseHexMesh::Make(this, 1, 0.f, 0.f);
+		AddLook(Unseen, Plain, false);
+		AddLook(Lava, Plain, false);
+		for (const int32 Look : {GoldBit, GateBar, ExitGate, Highlight, Chip, GoldChip, GemChip})
 		{
-			AddLook(Look, TEXT("Cube"), Look != Highlight && Look != Lava && Look != Unseen && Look != ExitGate);
+			AddLook(Look, Shape(TEXT("Cube")), Look != Highlight && Look != ExitGate);
 		}
-		AddLook(GemBit, TEXT("Cone"), true);
-		AddLook(SlamMark, TEXT("Cylinder"), false);
-		AddLook(SlamFill, TEXT("Cylinder"), false);
-		AddLook(HeroShot, TEXT("Sphere"), false);
-		AddLook(MagicShot, TEXT("Sphere"), false);
-		AddLook(EnemyShot, TEXT("Sphere"), false);
+		AddLook(GemBit, Shape(TEXT("Cone")), true);
+		AddLook(SlamMark, Shape(TEXT("Cylinder")), false);
+		AddLook(SlamFill, Shape(TEXT("Cylinder")), false);
+		AddLook(HeroShot, Shape(TEXT("Sphere")), false);
+		AddLook(MagicShot, Shape(TEXT("Sphere")), false);
+		AddLook(EnemyShot, Shape(TEXT("Sphere")), false);
 	}
 	Clear();
 
@@ -124,11 +173,13 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	const auto Pick = [&Tune](const char* Where, const char* Key) { return CollapseStyle::Colour(Tune, "Models", Where, Key); };
 	const float ShotGlow = Tune.Number("Models", Shared, "ShotGlow");
 	const float SlamGlow = Tune.Number("Models", Shared, "SlamGlow");
-	PaintLook(Tune, Rock, Pick(Theme, "Rock"));
-	PaintLook(Tune, RockAlt, Pick(Theme, "RockAlt"));
-	PaintLook(Tune, Chip, Pick(Theme, "RockAlt"));
-	PaintLook(Tune, Ground, Pick(Theme, "Floor"));
-	PaintLook(Tune, Bedrock, Pick(Theme, "Bedrock"));
+	TextureLook(Tune, Rock, Theme, "Rock", "RockTexture");
+	TextureLook(Tune, RockAlt, Theme, "RockAlt", "RockTexture");
+	TextureLook(Tune, RockThird, Theme, "RockThird", "RockTexture");
+	TextureLook(Tune, Chip, Theme, "Rock", "RockTexture");
+	TextureLook(Tune, Bedrock, Theme, "Bedrock", "RockTexture");
+	TextureLook(Tune, Ground, Theme, "Floor", "FloorTexture");
+	TextureLook(Tune, GroundAlt, Theme, "FloorAlt", "FloorTexture");
 	PaintLook(Tune, Unseen, Pick(Theme, "Unseen"));
 	PaintLook(Tune, Lava, Pick(Theme, "Pool"), Tune.Number("Models", Shared, "LavaGlow"));
 	PaintLook(Tune, GoldBit, Pick(Shared, "Gold"), Tune.Number("Models", Shared, "GoldGlow"));
@@ -186,10 +237,20 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 	const collapse::Cell& C = Map.Cells[Cell];
 	const FVector At = CollapseStyle::ToWorld(Map.CenterOf(Cell));
 	const float Side = CollapseStyle::Block;
-	const auto Slab = [&](int32 Look, float Top, float Thick)
+	const float Across = collapse::Hex::Width * CollapseStyle::Block;
+	const auto Slab = [&](int32 Look, float Top, float Thick, float Turn = 0.f)
 	{
-		AddPiece(Cell, Look, At + FVector(0.f, 0.f, Top - Thick * 0.5f), FVector(Side, Side, Thick));
+		AddPiece(Cell, Look, At + FVector(0.f, 0.f, Top - Thick * 0.5f), FVector(Across, Across, Thick), FRotator(0.f, Turn, 0.f));
 	};
+	const auto Boulder = [&]()
+	{
+		// One of three blocks, one of six ways round, and not all the same height.
+		const float Tall = Side * (0.96f + 0.22f * CellNoise(Cell, 1));
+		const int32 Which = FMath::Min(2, static_cast<int32>(CellNoise(Cell, 2) * 3.f));
+		Slab(Which == 0 ? Rock : Which == 1 ? RockAlt : RockThird, Tall, Tall, 60.f * static_cast<float>(static_cast<int32>(CellNoise(Cell, 3) * 6.f)));
+		return Tall;
+	};
+	const auto Paving = [&]() { Slab(CellNoise(Cell, 4) < 0.6f ? Ground : GroundAlt, 0.f, 10.f); };
 	if (!C.Seen)
 	{
 		Slab(Unseen, Side, Side);
@@ -201,8 +262,7 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 	case Tile::Gold:
 	case Tile::Gem:
 	{
-		const float Tall = Side * (1.f + 0.14f * CellNoise(Cell, 1));
-		Slab(CellNoise(Cell, 2) < 0.5f ? Rock : RockAlt, Tall, Tall);
+		const float Tall = Boulder();
 		if (C.Kind == Tile::Rock)
 		{
 			break;
@@ -216,16 +276,15 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 				FRotator(0.f, 360.f * CellNoise(Cell, 40 + Bit), 0.f));
 		}
 		// And two on the sides the camera sees.
-		AddPiece(Cell, Look, At + FVector(-Side * 0.5f, 12.f, 45.f), FVector(12.f, 26.f, 22.f));
-		AddPiece(Cell, Look, At + FVector(-14.f, -Side * 0.5f, 58.f), FVector(24.f, 12.f, 24.f));
+		AddPiece(Cell, Look, At + FVector(-Across * 0.48f, 12.f, 45.f), FVector(12.f, 26.f, 22.f));
+		AddPiece(Cell, Look, At + FVector(-Across * 0.24f, -Across * 0.42f, 58.f), FVector(24.f, 14.f, 24.f), FRotator(0.f, 60.f, 0.f));
 		break;
 	}
 	case Tile::Bedrock:
 		if (C.Arena >= 0)
 		{
 			// The wall of a boss room looks like any other rock.
-			const float Tall = Side * (1.f + 0.14f * CellNoise(Cell, 1));
-			Slab(CellNoise(Cell, 2) < 0.5f ? Rock : RockAlt, Tall, Tall);
+			Boulder();
 		}
 		else
 		{
@@ -238,23 +297,17 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 	case Tile::Gate:
 	{
 		// Looks like any other floor until it shuts.
-		Slab(Ground, 0.f, 10.f);
+		Paving();
 		const bool bShut = Map.Arenas[C.Arena].State == collapse::ArenaState::Sealed;
-		for (const float X : {-30.f, 0.f, 30.f})
+		for (int32 Bar = 0; bShut && Bar < 7; ++Bar)
 		{
-			for (const float Y : {-30.f, 0.f, 30.f})
-			{
-				if (bShut && (X != 0.f || Y != 0.f))
-				{
-					const float Tall = 130.f;
-					AddPiece(Cell, GateBar, At + FVector(X, Y, Tall * 0.5f), FVector(10.f, 10.f, Tall));
-				}
-			}
+			const collapse::Vec Out = Bar == 6 ? collapse::Vec{} : collapse::Hex::SideNormal(Bar);
+			AddPiece(Cell, GateBar, At + FVector(Out.X * 40.f, Out.Y * 40.f, 65.f), FVector(11.f, 11.f, 130.f), FRotator(0.f, 60.f * static_cast<float>(Bar), 0.f));
 		}
 		break;
 	}
 	case Tile::Exit:
-		Slab(Ground, 0.f, 10.f);
+		Paving();
 		AddPiece(Cell, ExitGate, At + FVector(38.f, -38.f, 75.f), FVector(16.f, 16.f, 150.f));
 		AddPiece(Cell, ExitGate, At + FVector(-38.f, 38.f, 75.f), FVector(16.f, 16.f, 150.f));
 		AddPiece(Cell, ExitGate, At + FVector(0.f, 0.f, 155.f), FVector(20.f, 135.f, 18.f), FRotator(0.f, 45.f, 0.f));
@@ -262,7 +315,7 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		ExitLight->SetVisibility(true);
 		break;
 	default:
-		Slab(Ground, 0.f, 10.f);
+		Paving();
 		break;
 	}
 }
@@ -288,8 +341,8 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 	const bool bFlare = Sim.FlareFor > 0.f;
 	const float Steady = Tune.Number("Models", Shared, bFlare ? "FlareStrength" : "TorchStrength");
 	Torch->SetLightColor(CollapseStyle::Colour(Tune, "Models", Shared, bFlare ? "FlareColour" : "TorchColour"));
-	Torch->SetIntensity(Steady * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
-	Torch->SetAttenuationRadius(Tune.Number("Models", Shared, "TorchReach") * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
+	Torch->SetIntensity(Steady * (1.f + 0.35f * Sim.ExtraLight()) * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
+	Torch->SetAttenuationRadius((Tune.Number("Models", Shared, "TorchReach") + Sim.ExtraLight()) * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
 	Torch->SetRelativeLocation(CollapseStyle::ToWorld(Sim.Leader().Pos, Tune.Number("Models", Shared, "TorchHeight") * (bFlare ? 1.8f : 1.f)));
 }
 
@@ -302,15 +355,7 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		Present.Add(Unit.Id);
 		const collapse::Stats& Stats = Sim.StatsOf(Unit);
 		const bool bHero = Unit.Kind == collapse::UnitKind::Hero;
-		const FString Weapon = bHero ? CollapseStyle::ToFString(Sim.Rules.Classes[Sim.Sheets[Unit.Type].Class].Weapon)
-			: CollapseStyle::Text(Tune, "Models", ("Character." + Stats.Id).c_str(), "Weapon");
 		TObjectPtr<ACollapseCharacterModel>& Body = Bodies.FindOrAdd(Unit.Id);
-		if (Body && Body->GetWeapon() != Weapon)
-		{
-			// A new class means a new weapon.
-			Body->Destroy();
-			Body = nullptr;
-		}
 		if (!Body)
 		{
 			Body = GetWorld()->SpawnActor<ACollapseCharacterModel>();
@@ -318,13 +363,33 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 			{
 				continue;
 			}
-			Body->Build(Tune, Unit, Stats, Weapon);
+			Body->Build(Tune, Unit, Stats);
+			if (!bHero)
+			{
+				const std::string Section = "Character." + Stats.Id;
+				Body->Hold(Tune, CollapseStyle::Text(Tune, "Models", Section.c_str(), "Weapon"), CollapseStyle::Colour(Tune, "Models", Section.c_str(), "Eyes"));
+			}
+		}
+		if (bHero)
+		{
+			// The pickaxe comes out to dig and goes away again soon after.
+			const collapse::HeroSheet& Sheet = Sim.Sheets[Unit.Type];
+			const int32 InHand = Sheet.Weapons[Sheet.Held];
+			if (Unit.SinceDig < 0.7f || InHand < 0)
+			{
+				Body->Hold(Tune, TEXT("Pickaxe"), FLinearColor::White);
+			}
+			else
+			{
+				const collapse::WeaponDef& Weapon = Sim.Rules.Gear.Weapons[InHand];
+				Body->Hold(Tune, CollapseStyle::ToFString(Weapon.Look), FLinearColor(FColor::FromHex(CollapseStyle::ToFString(Weapon.Tint))));
+			}
 		}
 		Body->Follow(Unit, Stats, JumpTime, DeltaSeconds);
 		// Eyes can be seen beyond the torchlight, but nothing shows in caves not yet reached,
 		// and a boss stays out of sight until its gate shuts.
 		const bool bLurking = Unit.Kind == collapse::UnitKind::Boss && !Unit.Awake;
-		Body->SetActorHiddenInGame(!bHero && (bLurking || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen));
+		Body->SetActorHiddenInGame(!bHero && (bLurking || Unit.Hidden || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen));
 	}
 	for (auto Entry = Bodies.CreateIterator(); Entry; ++Entry)
 	{
@@ -413,12 +478,13 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 	}
 	if (HighlightCell >= 0)
 	{
-		// Four thin edges around the top of the block under the cursor.
-		const FVector Top = CollapseStyle::ToWorld(Sim.Map.CenterOf(HighlightCell), 1.16f);
-		for (const float Edge : {-49.f, 49.f})
+		// A thin edge along each side of the block under the cursor.
+		const FVector Top = CollapseStyle::ToWorld(Sim.Map.CenterOf(HighlightCell), 1.2f);
+		for (int32 Side = 0; Side < 6; ++Side)
 		{
-			Draw(Highlight, Top + FVector(Edge, 0.f, 0.f), FVector(4.f, 102.f, 4.f));
-			Draw(Highlight, Top + FVector(0.f, Edge, 0.f), FVector(102.f, 4.f, 4.f));
+			const collapse::Vec Out = collapse::Hex::SideNormal(Side) * (collapse::Hex::Width * 0.49f * CollapseStyle::Block);
+			Looks[Highlight]->AddInstance(FTransform(FRotator(0.f, 60.f * static_cast<float>(Side), 0.f), Top + FVector(Out.X, Out.Y, 0.f),
+				FVector(4.f, collapse::Hex::Side * CollapseStyle::Block, 4.f) / CollapseStyle::Block));
 		}
 	}
 }

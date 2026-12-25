@@ -7,26 +7,28 @@ namespace collapse
 {
 	namespace
 	{
-		const int StepX[4] = {1, -1, 0, 0};
-		const int StepY[4] = {0, 0, 1, -1};
-
-		void ClearDisc(FloorMap& Map, int CX, int CY, int Radius)
+		bool OnEdge(const FloorMap& Map, int CellIndex)
 		{
-			for (int Y = CY - Radius; Y <= CY + Radius; ++Y)
+			const int Column = CellIndex % Map.Columns;
+			const int Row = CellIndex / Map.Columns;
+			return Column == 0 || Row == 0 || Column == Map.Columns - 1 || Row == Map.Rows - 1;
+		}
+
+		/** P is at least Margin blocks inside the map. */
+		bool WellInside(const FloorMap& Map, Vec P, float Margin)
+		{
+			const float Deep = static_cast<float>(Map.Rows) * Hex::RowStep;
+			return P.X > Margin && P.Y > Margin && P.X < Map.Extent() - Margin && P.Y < Deep - Margin;
+		}
+
+		void ClearDisc(FloorMap& Map, Vec Center, float Radius)
+		{
+			for (const int I : Map.Near(Center, Radius))
 			{
-				for (int X = CX - Radius; X <= CX + Radius; ++X)
+				Cell& C = Map.Cells[I];
+				if (C.Kind != Tile::Bedrock && C.Arena < 0 && !OnEdge(Map, I))
 				{
-					const int DX = X - CX;
-					const int DY = Y - CY;
-					if (X < 1 || Y < 1 || X >= Map.Size - 1 || Y >= Map.Size - 1 || DX * DX + DY * DY > Radius * Radius + 1)
-					{
-						continue;
-					}
-					Cell& C = Map.Cells[Map.Index(X, Y)];
-					if (C.Kind != Tile::Bedrock && C.Arena < 0)
-					{
-						C.Kind = Tile::Floor;
-					}
+					C.Kind = Tile::Floor;
 				}
 			}
 		}
@@ -35,146 +37,140 @@ namespace collapse
 		{
 			const float Open = Tune.Number("MapDesign", "Caves", "OpenChance");
 			const int Passes = Tune.Whole("MapDesign", "Caves", "Smoothing");
-			const int N = Map.Size;
-			for (int Y = 1; Y < N - 1; ++Y)
+			for (int I = 0; I < Map.Count(); ++I)
 			{
-				for (int X = 1; X < N - 1; ++X)
+				if (!OnEdge(Map, I))
 				{
-					Map.Cells[Map.Index(X, Y)].Kind = Rng.Chance(Open) ? Tile::Floor : Tile::Rock;
+					Map.Cells[I].Kind = Rng.Chance(Open) ? Tile::Floor : Tile::Rock;
 				}
 			}
 			for (int Pass = 0; Pass < Passes; ++Pass)
 			{
+				// Each tile goes along with most of its surroundings: first out to two tiles away,
+				// which gathers the noise into caverns, then just its neighbours, to round them off.
 				const std::vector<Cell> Before = Map.Cells;
-				for (int Y = 1; Y < N - 1; ++Y)
+				const float Reach = Hex::Width * (Pass < Passes / 2 ? 2.1f : 1.1f);
+				for (int I = 0; I < Map.Count(); ++I)
 				{
-					for (int X = 1; X < N - 1; ++X)
+					if (OnEdge(Map, I))
 					{
-						int Walls = 0;
-						for (int DY = -1; DY <= 1; ++DY)
-						{
-							for (int DX = -1; DX <= 1; ++DX)
-							{
-								Walls += Before[Map.Index(X + DX, Y + DY)].Kind != Tile::Floor ? 1 : 0;
-							}
-						}
-						Map.Cells[Map.Index(X, Y)].Kind = Walls >= 5 ? Tile::Rock : Tile::Floor;
+						continue;
 					}
+					int Walls = 0;
+					int Total = 0;
+					for (const int Other : Map.Near(Map.CenterOf(I), Reach))
+					{
+						Walls += Before[Other].Kind != Tile::Floor ? 1 : 0;
+						++Total;
+					}
+					Map.Cells[I].Kind = Walls * 2 > Total ? Tile::Rock : Tile::Floor;
 				}
 			}
 		}
 
 		void PlaceArenas(FloorMap& Map, const Tuning& Tune, int Wanted, Random& Rng)
 		{
-			const int R = Tune.Whole("MapDesign", "Arena", "Radius");
-			const int Margin = R + 5;
+			const float R = Tune.Number("MapDesign", "Arena", "Radius");
+			const float Uneven = Tune.Number("MapDesign", "Arena", "Unevenness");
+			const float HalfPassage = Hex::Width * 1.05f;
 			for (int Try = 0; Try < 400 && static_cast<int>(Map.Arenas.size()) < Wanted; ++Try)
 			{
 				Arena A;
-				A.CenterX = Rng.Int(Margin, Map.Size - 1 - Margin);
-				A.CenterY = Rng.Int(Margin, Map.Size - 1 - Margin);
+				A.Middle = Rng.Int(0, Map.Count() - 1);
+				A.Center = Map.CenterOf(A.Middle);
 				A.Radius = R;
-				bool Clash = false;
+				bool Clash = !WellInside(Map, A.Center, R + 6.f);
 				for (const Arena& Other : Map.Arenas)
 				{
-					Clash = Clash || (A.Center() - Other.Center()).Length() < static_cast<float>(2 * R + 8);
+					Clash = Clash || (A.Center - Other.Center).Length() < 2.f * R + 9.f;
 				}
 				if (Clash)
 				{
 					continue;
 				}
 				const int8_t Id = static_cast<int8_t>(Map.Arenas.size());
-				// An uneven floor. The gateway side keeps its full radius so the gate always joins it.
-				const int Side = Rng.Int(0, 3);
-				const float Uneven = Tune.Number("MapDesign", "Arena", "Unevenness");
+				// An uneven floor, with a straight passage out to the gateway on one side.
+				const Vec Way = Hex::SideNormal(Rng.Int(0, 5));
 				const float Turn = Rng.Range(0.f, 6.28f);
-				const auto IsFloor = [&](int DX, int DY)
+				const std::vector<int> Around = Map.Near(A.Center, R + 0.01f);
+				for (const int I : Around)
 				{
-					const float D = std::sqrt(static_cast<float>(DX * DX + DY * DY));
-					const float Angle = std::atan2(static_cast<float>(DY), static_cast<float>(DX));
+					const Vec Offset = Map.CenterOf(I) - A.Center;
+					const float Angle = std::atan2(Offset.Y, Offset.X);
 					const float Wave = 0.5f + 0.3f * std::sin(3.f * Angle + Turn) + 0.2f * std::sin(5.f * Angle + 2.f * Turn);
-					const int Out = StepX[Side] * DX + StepY[Side] * DY;
-					const int Across = std::abs(StepX[Side] == 0 ? DX : DY);
-					const bool Passage = Out >= 0 && Out <= R && Across <= 1;
-					return Passage || D <= static_cast<float>(R) * (1.f - Uneven * Wave);
-				};
-				for (int DY = -R - 1; DY <= R + 1; ++DY)
-				{
-					for (int DX = -R - 1; DX <= R + 1; ++DX)
+					const float Out = Offset.Dot(Way);
+					const float Across = std::fabs(Offset.X * Way.Y - Offset.Y * Way.X);
+					if ((Out > 0.f && Across <= HalfPassage) || Offset.Length() <= R * (1.f - Uneven * Wave))
 					{
-						const bool Floor = std::max(std::abs(DX), std::abs(DY)) <= R && IsFloor(DX, DY);
-						bool Edge = false;
-						for (int NY = -1; NY <= 1 && !Floor; ++NY)
+						Map.Cells[I].Arena = Id;
+						Map.Cells[I].Kind = Tile::Floor;
+					}
+				}
+				// Undiggable rock all round it, except across the end of the passage.
+				for (const int I : Around)
+				{
+					if (Map.Cells[I].Arena != Id || Map.Cells[I].Kind != Tile::Floor)
+					{
+						continue;
+					}
+					for (int Side = 0; Side < 6; ++Side)
+					{
+						const int Next = Map.Neighbour(I, Side);
+						if (Map.Cells[Next].Arena == Id)
 						{
-							for (int NX = -1; NX <= 1; ++NX)
-							{
-								Edge = Edge || (std::max(std::abs(DX + NX), std::abs(DY + NY)) <= R && IsFloor(DX + NX, DY + NY));
-							}
+							continue;
 						}
-						if (Floor || Edge)
+						const Vec Offset = Map.CenterOf(Next) - A.Center;
+						const float Across = std::fabs(Offset.X * Way.Y - Offset.Y * Way.X);
+						const bool Gateway = Offset.Dot(Way) > R * 0.8f && Across <= HalfPassage;
+						Map.Cells[Next].Arena = Id;
+						Map.Cells[Next].Kind = Gateway ? Tile::Gate : Tile::Bedrock;
+						if (Gateway)
 						{
-							Cell& C = Map.Cells[Map.Index(A.CenterX + DX, A.CenterY + DY)];
-							C.Arena = Id;
-							C.Kind = Floor ? Tile::Floor : Tile::Bedrock;
+							A.GateCells.push_back(Next);
 						}
 					}
 				}
-				// A three-wide gateway, with clear floor in front of it.
-				for (int Across = -1; Across <= 1; ++Across)
-				{
-					const int GX = A.CenterX + StepX[Side] * (R + 1) + (StepX[Side] == 0 ? Across : 0);
-					const int GY = A.CenterY + StepY[Side] * (R + 1) + (StepY[Side] == 0 ? Across : 0);
-					Map.Cells[Map.Index(GX, GY)].Kind = Tile::Gate;
-					Map.Cells[Map.Index(GX, GY)].Arena = Id;
-					A.GateCells.push_back(Map.Index(GX, GY));
-				}
-				ClearDisc(Map, A.CenterX + StepX[Side] * (R + 3), A.CenterY + StepY[Side] * (R + 3), 2);
+				ClearDisc(Map, A.Center + Way * (R + 2.4f), 2.4f);
 				Map.Arenas.push_back(A);
 			}
 		}
 
-		bool FreeSpot(const FloorMap& Map, int X, int Y, int Clearance)
+		bool FreeSpot(const FloorMap& Map, Vec P, float Clearance)
 		{
-			for (int DY = -Clearance; DY <= Clearance; ++DY)
+			if (!WellInside(Map, P, Clearance + 1.5f * Hex::Width))
 			{
-				for (int DX = -Clearance; DX <= Clearance; ++DX)
-				{
-					if (!Map.Inside(X + DX, Y + DY) || Map.Cells[Map.Index(X + DX, Y + DY)].Arena >= 0)
-					{
-						return false;
-					}
-				}
+				return false;
 			}
-			return true;
+			const std::vector<int> Around = Map.Near(P, Clearance + Hex::Width);
+			return std::none_of(Around.begin(), Around.end(), [&Map](int I) { return Map.Cells[I].Arena >= 0; });
 		}
 
 		void PlaceStartAndExit(FloorMap& Map, const Tuning& Tune, Random& Rng)
 		{
-			const int Clearing = Tune.Whole("MapDesign", "Placement", "StartClearing");
-			const float Wanted = Tune.Number("MapDesign", "Placement", "ExitDistance") * static_cast<float>(Map.Size);
-			int SX = Map.Size / 2, SY = Map.Size / 2, EX = 3, EY = 3;
+			const float Clearing = Tune.Number("MapDesign", "Placement", "StartClearing");
+			const float Wanted = Tune.Number("MapDesign", "Placement", "ExitDistance") * Map.Extent();
+			int Start = Map.Count() / 2 + Map.Columns / 2;
+			int Exit = 3 * Map.Columns + 3;
 			float Best = -1.f;
 			// Random pairs; the first far enough apart wins, otherwise the furthest pair found.
-			for (int Try = 0; Try < 2000 && Best < Wanted; ++Try)
+			for (int Try = 0; Try < 3000 && Best < Wanted; ++Try)
 			{
-				const int AX = Rng.Int(4, Map.Size - 5), AY = Rng.Int(4, Map.Size - 5);
-				const int BX = Rng.Int(3, Map.Size - 4), BY = Rng.Int(3, Map.Size - 4);
-				if (!FreeSpot(Map, AX, AY, Clearing) || !FreeSpot(Map, BX, BY, 1))
-				{
-					continue;
-				}
-				const float D = Vec{static_cast<float>(AX - BX), static_cast<float>(AY - BY)}.Length();
-				if (D > Best)
+				const int A = Rng.Int(0, Map.Count() - 1);
+				const int B = Rng.Int(0, Map.Count() - 1);
+				const float D = (Map.CenterOf(A) - Map.CenterOf(B)).Length();
+				if (D > Best && FreeSpot(Map, Map.CenterOf(A), Clearing) && FreeSpot(Map, Map.CenterOf(B), Hex::Width))
 				{
 					Best = D;
-					SX = AX; SY = AY; EX = BX; EY = BY;
+					Start = A;
+					Exit = B;
 				}
 			}
-			ClearDisc(Map, SX, SY, Clearing);
-			ClearDisc(Map, EX, EY, 1);
-			Map.Cells[Map.Index(EX, EY)].Kind = Tile::Exit;
-			Map.Start = Map.CenterOf(Map.Index(SX, SY));
-			Map.Exit = Map.CenterOf(Map.Index(EX, EY));
+			Map.Start = Map.CenterOf(Start);
+			Map.Exit = Map.CenterOf(Exit);
+			ClearDisc(Map, Map.Start, Clearing);
+			ClearDisc(Map, Map.Exit, Hex::Width * 1.1f);
+			Map.Cells[Exit].Kind = Tile::Exit;
 		}
 
 		void PlaceVeins(FloorMap& Map, float Share, int Length, Tile Ore, Random& Rng)
@@ -187,19 +183,12 @@ namespace collapse
 			int Left = static_cast<int>(static_cast<float>(Solid) * Share);
 			for (int Try = 0; Try < 20000 && Left > 0; ++Try)
 			{
-				int X = Rng.Int(1, Map.Size - 2);
-				int Y = Rng.Int(1, Map.Size - 2);
-				for (int Step = 0; Step < Length && Left > 0; ++Step)
+				int I = Rng.Int(0, Map.Count() - 1);
+				for (int Step = 0; Step < Length && Left > 0 && I >= 0 && Map.Cells[I].Kind == Tile::Rock; ++Step)
 				{
-					if (!Map.Inside(X, Y) || Map.Cells[Map.Index(X, Y)].Kind != Tile::Rock)
-					{
-						break;
-					}
-					Map.Cells[Map.Index(X, Y)].Kind = Ore;
+					Map.Cells[I].Kind = Ore;
 					--Left;
-					const int Dir = Rng.Int(0, 3);
-					X += StepX[Dir];
-					Y += StepY[Dir];
+					I = Map.Neighbour(I, Rng.Int(0, 5));
 				}
 			}
 		}
@@ -214,23 +203,19 @@ namespace collapse
 			int Left = static_cast<int>(static_cast<float>(Open) * Share);
 			for (int Try = 0; Try < 20000 && Left > 0; ++Try)
 			{
-				const int X = Rng.Int(2, Map.Size - 3);
-				const int Y = Rng.Int(2, Map.Size - 3);
-				const Vec P = Map.CenterOf(Map.Index(X, Y));
-				if ((P - Map.Start).Length() < 5.f || (P - Map.Exit).Length() < 4.f || !FreeSpot(Map, X, Y, 4))
+				const int I = Rng.Int(0, Map.Count() - 1);
+				const Vec P = Map.CenterOf(I);
+				if ((P - Map.Start).Length() < 5.f || (P - Map.Exit).Length() < 4.f || !FreeSpot(Map, P, 4.f))
 				{
 					continue;
 				}
-				for (int DY = 0; DY <= 1; ++DY)
+				const int Side = Rng.Int(0, 5);
+				for (const int Part : {I, Map.Neighbour(I, Side), Map.Neighbour(I, (Side + 1) % 6)})
 				{
-					for (int DX = 0; DX <= 1; ++DX)
+					if (Map.Cells[Part].Kind == Tile::Floor)
 					{
-						Cell& C = Map.Cells[Map.Index(X + DX, Y + DY)];
-						if (C.Kind == Tile::Floor)
-						{
-							C.Kind = Tile::Pool;
-							--Left;
-						}
+						Map.Cells[Part].Kind = Tile::Pool;
+						--Left;
 					}
 				}
 			}
@@ -249,17 +234,15 @@ namespace collapse
 				{
 					return true;
 				}
-				const int X = Queue[Head] % Map.Size;
-				const int Y = Queue[Head] / Map.Size;
-				for (int Dir = 0; Dir < 4; ++Dir)
+				for (int Side = 0; Side < 6; ++Side)
 				{
-					if (!Map.Inside(X + StepX[Dir], Y + StepY[Dir]))
+					const int Next = Map.Neighbour(Queue[Head], Side);
+					if (Next < 0 || Visited[Next])
 					{
 						continue;
 					}
-					const int Next = Map.Index(X + StepX[Dir], Y + StepY[Dir]);
 					const Cell& C = Map.Cells[Next];
-					if (!Visited[Next] && C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && C.Arena < 0)
+					if (C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && C.Arena < 0)
 					{
 						Visited[Next] = 1;
 						Queue.push_back(Next);
@@ -301,25 +284,85 @@ namespace collapse
 		return P;
 	}
 
-	int FloorMap::IndexAt(Vec P) const
-	{
-		const int X = std::min(Size - 1, std::max(0, static_cast<int>(std::floor(P.X))));
-		const int Y = std::min(Size - 1, std::max(0, static_cast<int>(std::floor(P.Y))));
-		return Index(X, Y);
-	}
+	// ---- Hexagons -------------------------------------------------------------------
 
 	Vec FloorMap::CenterOf(int CellIndex) const
 	{
-		return {static_cast<float>(CellIndex % Size) + 0.5f, static_cast<float>(CellIndex / Size) + 0.5f};
+		const int Column = CellIndex % Columns;
+		const int Row = CellIndex / Columns;
+		return {(static_cast<float>(Column) + (Row % 2 == 0 ? 0.5f : 1.f)) * Hex::Width, static_cast<float>(Row) * Hex::RowStep + Hex::Side};
 	}
 
-	bool FloorMap::Solid(int X, int Y) const
+	int FloorMap::IndexAt(Vec P) const
 	{
-		if (!Inside(X, Y))
+		// The nearest centre, which can only be in this row or one beside it.
+		const int Guess = static_cast<int>(std::lround((P.Y - Hex::Side) / Hex::RowStep));
+		int Best = 0;
+		float BestDistance = 1e18f;
+		for (int Near = Guess - 1; Near <= Guess + 1; ++Near)
+		{
+			const int Row = std::max(0, std::min(Rows - 1, Near));
+			const float Shift = Row % 2 == 0 ? 0.5f : 1.f;
+			const int Column = std::max(0, std::min(Columns - 1, static_cast<int>(std::lround(P.X / Hex::Width - Shift))));
+			const int Candidate = Row * Columns + Column;
+			const Vec Offset = CenterOf(Candidate) - P;
+			if (Offset.Dot(Offset) < BestDistance)
+			{
+				BestDistance = Offset.Dot(Offset);
+				Best = Candidate;
+			}
+		}
+		return Best;
+	}
+
+	int FloorMap::Find(Vec P) const
+	{
+		const int Nearest = IndexAt(P);
+		Vec Away;
+		return Hex::Gap(P - CenterOf(Nearest), Away) <= 1e-3f ? Nearest : -1;
+	}
+
+	int FloorMap::Neighbour(int CellIndex, int Side) const
+	{
+		const int Column = CellIndex % Columns;
+		const int Row = CellIndex / Columns;
+		const int Odd = Row % 2;
+		// Sides in the order of Hex::SideNormal: right, then round by sixths.
+		const int StepColumn[6] = {1, Odd, Odd - 1, -1, Odd - 1, Odd};
+		const int StepRow[6] = {0, 1, 1, 0, -1, -1};
+		const int NewColumn = Column + StepColumn[Side];
+		const int NewRow = Row + StepRow[Side];
+		return NewColumn < 0 || NewRow < 0 || NewColumn >= Columns || NewRow >= Rows ? -1 : NewRow * Columns + NewColumn;
+	}
+
+	std::vector<int> FloorMap::Near(Vec P, float Radius) const
+	{
+		std::vector<int> Out;
+		const int Low = std::max(0, static_cast<int>(std::floor((P.Y - Hex::Side - Radius) / Hex::RowStep)));
+		const int High = std::min(Rows - 1, static_cast<int>(std::ceil((P.Y - Hex::Side + Radius) / Hex::RowStep)));
+		const int Left = std::max(0, static_cast<int>(std::floor((P.X - Radius) / Hex::Width - 1.f)));
+		const int Right = std::min(Columns - 1, static_cast<int>(std::ceil((P.X + Radius) / Hex::Width)));
+		for (int Row = Low; Row <= High; ++Row)
+		{
+			for (int Column = Left; Column <= Right; ++Column)
+			{
+				const Vec Offset = CenterOf(Row * Columns + Column) - P;
+				if (Offset.Dot(Offset) <= Radius * Radius)
+				{
+					Out.push_back(Row * Columns + Column);
+				}
+			}
+		}
+		return Out;
+	}
+
+	bool FloorMap::Solid(int CellIndex) const
+	{
+		if (CellIndex < 0)
 		{
 			return true;
 		}
-		const Cell& C = Cells[Index(X, Y)];
+		const Cell& C = Cells[CellIndex];
 		switch (C.Kind)
 		{
 		case Tile::Rock:
@@ -332,6 +375,42 @@ namespace collapse
 		default:
 			return false;
 		}
+	}
+
+	bool FloorMap::SolidAt(Vec P) const
+	{
+		return Solid(Find(P));
+	}
+
+	float FloorMap::Overlap(Vec P, float Radius, Vec& Away) const
+	{
+		float Worst = 0.f;
+		// This runs for every body on every step, so it looks at rows directly instead of using Near.
+		const float Reach = Radius + Hex::Side;
+		const int Low = std::max(0, static_cast<int>(std::floor((P.Y - Hex::Side - Reach) / Hex::RowStep)));
+		const int High = std::min(Rows - 1, static_cast<int>(std::ceil((P.Y - Hex::Side + Reach) / Hex::RowStep)));
+		const int Left = std::max(0, static_cast<int>(std::floor((P.X - Reach) / Hex::Width - 1.f)));
+		const int Right = std::min(Columns - 1, static_cast<int>(std::ceil((P.X + Reach) / Hex::Width)));
+		for (int Row = Low; Row <= High; ++Row)
+		{
+			for (int Column = Left; Column <= Right; ++Column)
+			{
+				const int I = Row * Columns + Column;
+				const Vec Offset = P - CenterOf(I);
+				if (Offset.Dot(Offset) > Reach * Reach || !Solid(I))
+				{
+					continue;
+				}
+				Vec Out;
+				const float Deep = Radius - Hex::Gap(Offset, Out);
+				if (Deep > Worst)
+				{
+					Worst = Deep;
+					Away = Out;
+				}
+			}
+		}
+		return Worst;
 	}
 
 	bool FloorMap::Diggable(int CellIndex) const
@@ -352,7 +431,7 @@ namespace collapse
 		const int Steps = std::max(1, static_cast<int>(Delta.Length() / 0.2f));
 		for (int Step = 1; Step < Steps; ++Step)
 		{
-			if (SolidAt(From + Delta * (static_cast<float>(Step) / static_cast<float>(Steps))))
+			if (Solid(IndexAt(From + Delta * (static_cast<float>(Step) / static_cast<float>(Steps)))))
 			{
 				return false;
 			}
@@ -366,27 +445,19 @@ namespace collapse
 		std::vector<int> Queue;
 		for (const Vec& P : Sources)
 		{
-			const int Index0 = IndexAt(P);
-			if (Distance[Index0] < 0)
+			const int I = IndexAt(P);
+			if (Distance[I] < 0)
 			{
-				Distance[Index0] = 0;
-				Queue.push_back(Index0);
+				Distance[I] = 0;
+				Queue.push_back(I);
 			}
 		}
 		for (size_t Head = 0; Head < Queue.size(); ++Head)
 		{
-			const int X = Queue[Head] % Size;
-			const int Y = Queue[Head] / Size;
-			for (int Dir = 0; Dir < 4; ++Dir)
+			for (int Side = 0; Side < 6; ++Side)
 			{
-				const int NX = X + StepX[Dir];
-				const int NY = Y + StepY[Dir];
-				if (Solid(NX, NY))
-				{
-					continue;
-				}
-				const int Next = Index(NX, NY);
-				if (Distance[Next] < 0 && Cells[Next].Kind != Tile::Pool)
+				const int Next = Neighbour(Queue[Head], Side);
+				if (Next >= 0 && Distance[Next] < 0 && !Solid(Next) && Cells[Next].Kind != Tile::Pool)
 				{
 					Distance[Next] = Distance[Queue[Head]] + 1;
 					Queue.push_back(Next);
@@ -396,6 +467,13 @@ namespace collapse
 		return Distance;
 	}
 
+	// ---- Building a floor -------------------------------------------------------------
+
+	int FloorMap::HitsToBreak(const Tuning& Tune, const FloorPlan& Plan, float Digging)
+	{
+		return Digging <= 0.f ? 999 : static_cast<int>(std::ceil(Tune.Number("MapDesign", BiomeName(Plan.Theme), "BlockHealth") / Digging - 1e-4f));
+	}
+
 	FloorMap FloorMap::Generate(const Tuning& Tune, const FloorPlan& Plan, Random& Rng)
 	{
 		const std::string Theme = BiomeName(Plan.Theme);
@@ -403,14 +481,12 @@ namespace collapse
 		for (int Attempt = 0; Attempt < 20; ++Attempt)
 		{
 			Map = FloorMap();
-			Map.Size = Plan.Size;
-			Map.Cells.assign(static_cast<size_t>(Plan.Size) * static_cast<size_t>(Plan.Size), Cell());
-			for (int I = 0; I < Map.Size; ++I)
+			Map.Columns = Plan.Size;
+			Map.Rows = static_cast<int>(std::lround(static_cast<float>(Plan.Size) * Hex::Width / Hex::RowStep));
+			Map.Cells.assign(static_cast<size_t>(Map.Columns) * static_cast<size_t>(Map.Rows), Cell());
+			for (int I = 0; I < Map.Count(); ++I)
 			{
-				Map.Cells[Map.Index(I, 0)].Kind = Tile::Bedrock;
-				Map.Cells[Map.Index(I, Map.Size - 1)].Kind = Tile::Bedrock;
-				Map.Cells[Map.Index(0, I)].Kind = Tile::Bedrock;
-				Map.Cells[Map.Index(Map.Size - 1, I)].Kind = Tile::Bedrock;
+				Map.Cells[I].Kind = OnEdge(Map, I) ? Tile::Bedrock : Tile::Rock;
 			}
 			CarveCaves(Map, Tune, Rng);
 			PlaceArenas(Map, Tune, Plan.Arenas, Rng);
@@ -432,9 +508,9 @@ namespace collapse
 		}
 
 		const float Safe = Tune.Number("MapDesign", "Placement", "SafeRadius");
-		for (int Try = 0; Try < 20000 && static_cast<int>(Map.EnemySpawns.size()) < Plan.Enemies; ++Try)
+		for (int Try = 0; Try < 40000 && static_cast<int>(Map.EnemySpawns.size()) < Plan.Enemies; ++Try)
 		{
-			const int Spot = Rng.Int(0, static_cast<int>(Map.Cells.size()) - 1);
+			const int Spot = Rng.Int(0, Map.Count() - 1);
 			const Vec P = Map.CenterOf(Spot);
 			if (Map.Cells[Spot].Kind == Tile::Floor && Map.Cells[Spot].Arena < 0 && (P - Map.Start).Length() > Safe)
 			{

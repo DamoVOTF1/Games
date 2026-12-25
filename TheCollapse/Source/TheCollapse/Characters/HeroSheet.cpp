@@ -14,6 +14,7 @@ namespace collapse
 	HeroRules HeroRules::Read(const Tuning& Tune)
 	{
 		HeroRules R;
+		R.Gear = GearRules::Read(Tune);
 		for (const std::string& Section : Tune.Sections("Characters", "Hero."))
 		{
 			HeroStart H;
@@ -33,18 +34,12 @@ namespace collapse
 			C.Id = Section.substr(Section.find('.') + 1);
 			C.Label = Tune.Text("Classes", Section, "Label");
 			C.About = Tune.Text("Classes", Section, "About");
-			C.Weapon = Tune.Text("Classes", Section, "Weapon");
-			C.Damage = Tune.Number("Classes", Section, "Damage");
-			C.DamagePerPoint = Tune.Number("Classes", Section, "DamagePerPoint");
-			C.Range = Tune.Number("Classes", Section, "Range");
-			C.Interval = Tune.Number("Classes", Section, "Interval");
-			C.Projectile = Tune.Number("Classes", Section, "Projectile");
+			C.Weapon = R.Gear.FindWeapon(Tune.Text("Classes", Section, "Weapon"));
+			C.Mastery = Tune.Number("Classes", Section, "Mastery");
 			C.SpellPower = Tune.Number("Classes", Section, "SpellPower");
-			const std::string From = Tune.Text("Classes", Section, "DamageFrom");
 			for (int I = 0; I < AttributeCount; ++I)
 			{
 				C.Bonus[I] = Tune.Whole("Classes", Section, AttributeName(I));
-				C.DamageFrom = From == AttributeName(I) ? I : C.DamageFrom;
 			}
 			R.Classes.push_back(C);
 		}
@@ -54,7 +49,7 @@ namespace collapse
 			S.Id = Section.substr(Section.find('.') + 1);
 			S.Label = Tune.Text("Spells", Section, "Label");
 			const std::string Kind = Tune.Text("Spells", Section, "Kind");
-			S.Kind = Kind == "Light" ? SpellKind::Light : Kind == "Heal" ? SpellKind::Heal : SpellKind::Bolt;
+			S.Kind = Kind == "Light" ? SpellKind::Light : Kind == "Heal" ? SpellKind::Heal : Kind == "Burst" ? SpellKind::Burst : SpellKind::Bolt;
 			S.Intelligence = Tune.Whole("Spells", Section, "Intelligence");
 			S.Mana = Tune.Number("Spells", Section, "Mana");
 			S.Wait = Tune.Number("Spells", Section, "Wait");
@@ -72,6 +67,10 @@ namespace collapse
 		const char* Area = "Characters";
 		const HeroStart& Body = Rules.Starts[Start];
 		const ClassDef& Job = Rules.Classes[Class];
+		for (int I = 0; I < AttributeCount; ++I)
+		{
+			Extra[I] = static_cast<int>(std::lround(Charm(Rules, static_cast<Effect>(I))));
+		}
 		const float Strength = static_cast<float>(Get(Attribute::Strength));
 		const float Constitution = static_cast<float>(Get(Attribute::Constitution));
 		const float Intelligence = static_cast<float>(Get(Attribute::Intelligence));
@@ -80,13 +79,19 @@ namespace collapse
 		Now.Id = Body.Id;
 		Now.Label = Class == 0 ? Body.Label : Job.Label;
 		Now.Radius = Body.Radius;
-		Now.Speed = Body.Speed * (1.f + Purse.Bonus("Boots"));
+		Now.Speed = Body.Speed * (1.f + Purse.Bonus("Boots") + Charm(Rules, Effect::Speed));
 		Now.Health = (Tune.Number(Area, "Constitution", "HealthBase") + Constitution * Tune.Number(Area, "Constitution", "HealthPerPoint")) *
-			(1.f + Purse.Bonus("Armour"));
-		Now.Damage = (Job.Damage + Job.DamagePerPoint * static_cast<float>(Points[Job.DamageFrom])) * (1.f + Purse.Bonus("Weapon"));
-		Now.Range = Job.Range;
-		Now.Interval = Job.Interval;
-		Now.Projectile = Job.Projectile;
+			(1.f + Purse.Bonus("Armour") + Charm(Rules, Effect::Health));
+		const int InHand = Weapons[Held];
+		if (InHand >= 0)
+		{
+			const WeaponDef& Weapon = Rules.Gear.Weapons[InHand];
+			Now.Damage = WeaponDamage(Rules, Purse, InHand);
+			Now.Range = Weapon.Range;
+			Now.Interval = Weapon.Interval;
+			Now.Projectile = Weapon.Projectile;
+			Now.Blast = Weapon.Blast;
+		}
 
 		Digging = (Tune.Number(Area, "Strength", "DigBase") + Strength * Tune.Number(Area, "Strength", "DigPerPoint")) * (1.f + Purse.Bonus("Pick"));
 		MaxMana = Intelligence * Tune.Number(Area, "Intelligence", "ManaPerPoint");
@@ -95,6 +100,47 @@ namespace collapse
 		JumpWait = std::max(Tune.Number(Area, "Dexterity", "JumpWaitShortest"),
 			Tune.Number(Area, "Dexterity", "JumpWaitBase") - Dexterity * Tune.Number(Area, "Dexterity", "JumpWaitLessPerPoint"));
 		SpellIn.resize(Rules.Spells.size(), 0.f);
+	}
+
+	float HeroSheet::Charm(const HeroRules& Rules, Effect Which) const
+	{
+		float Total = 0.f;
+		for (const int Item : Charms)
+		{
+			Total += Rules.Gear.Items[Item].Effects[static_cast<int>(Which)];
+		}
+		return Total;
+	}
+
+	float HeroSheet::WeaponDamage(const HeroRules& Rules, const Economy& Purse, int Weapon) const
+	{
+		const WeaponDef& W = Rules.Gear.Weapons[Weapon];
+		const Attribute Behind = W.Kind == WeaponKind::Bow ? Attribute::Dexterity : W.Kind == WeaponKind::Staff ? Attribute::Intelligence : Attribute::Strength;
+		const ClassDef& Job = Rules.Classes[Class];
+		const bool Mastered = Job.Weapon >= 0 && Rules.Gear.Weapons[Job.Weapon].Kind == W.Kind;
+		return (W.Damage + W.DamagePerPoint * static_cast<float>(Get(Behind))) *
+			(1.f + Purse.Bonus("Weapon") + Charm(Rules, Effect::Damage) + (Mastered ? Job.Mastery : 0.f));
+	}
+
+	int HeroSheet::TakeWeapon(const HeroRules& Rules, const Economy& Purse, int Weapon)
+	{
+		int Slot = 0;
+		float Weakest = 1e18f;
+		for (int I = 0; I < WeaponSlots; ++I)
+		{
+			const float Worth = Weapons[I] < 0 ? -1.f : WeaponDamage(Rules, Purse, Weapons[I]) / Rules.Gear.Weapons[Weapons[I]].Interval;
+			if (Weapons[I] == Weapon)
+			{
+				return I;
+			}
+			if (Worth < Weakest)
+			{
+				Weakest = Worth;
+				Slot = I;
+			}
+		}
+		Weapons[Slot] = Weapon;
+		return Slot;
 	}
 
 	int HeroSheet::XpToLevel(const Tuning& Tune) const
@@ -106,6 +152,7 @@ namespace collapse
 	float HeroSheet::SpellPower(const HeroRules& Rules, const SpellDef& Spell, const Economy& Purse) const
 	{
 		const float Plain = Spell.Power + Spell.PowerPerPoint * static_cast<float>(Get(Attribute::Intelligence));
-		return Spell.Kind == SpellKind::Light ? Plain : Plain * Rules.Classes[Class].SpellPower * (1.f + Purse.Bonus("Weapon"));
+		return Spell.Kind == SpellKind::Light ? Plain : Plain * Rules.Classes[Class].SpellPower *
+			(1.f + Purse.Bonus("Weapon") + Charm(Rules, Effect::SpellPower));
 	}
 }
