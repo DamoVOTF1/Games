@@ -1,4 +1,4 @@
-// Stat blocks for heroes, enemies and bosses, read from the tuning files.
+// Combat numbers for anything that fights, and the enemies and bosses from the tuning files.
 #pragma once
 
 #include "Rules/Basics.h"
@@ -11,7 +11,7 @@ namespace collapse
 {
 	struct Stats
 	{
-		std::string Id;    // "Delver", "Wolf", "Golem": also the name used in Models.ini
+		std::string Id;    // "Male", "Wolf", "Golem": also the name used in Models.ini
 		std::string Label; // shown to the player
 		float Health = 1.f;
 		float Damage = 1.f;
@@ -20,11 +20,6 @@ namespace collapse
 		float Speed = 1.f;
 		float Radius = 0.3f;
 		float Projectile = 0.f;
-
-		// Heroes
-		float Digging = 0.f;
-		float HealPower = 0.f;
-		float HealEvery = 0.f;
 
 		// Enemies and bosses
 		Biome Home = Biome::Stone;
@@ -48,7 +43,6 @@ namespace collapse
 
 	struct Roster
 	{
-		std::vector<Stats> Heroes;
 		std::vector<Stats> Enemies;
 		std::vector<Stats> Bosses;
 

@@ -45,10 +45,21 @@ echo [1/3] Compiling the game code
 call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" TheCollapseEditor Win64 Development -Project="%PROJECT%" -WaitMutex
 if errorlevel 1 goto :failed
 
-echo [2/3] Creating the block material
-if exist "%GAME%\Content\Materials\M_Block.uasset" goto :package
+echo [2/3] Preparing the characters and the cave material
+rem Unreal's own animated bodies. They stay on this PC and are not part of the game's repository.
+set "BODIES=%UE_ROOT%\Templates\TemplateResources\High\Characters\Content\Mannequins"
+if not exist "%BODIES%\Meshes\SKM_Manny_Simple.uasset" (
+	echo Unreal's template characters were not found, so simple shapes will be used instead.
+	echo To get them, turn on "Templates and Feature Packs" for Unreal 5.9 in the Epic Launcher.
+	goto :material
+)
+robocopy "%BODIES%" "%GAME%\Content\Characters\Mannequins" /E /XF ABP_* AO_* BS_* /XD "%BODIES%\Anims\Pistol" "%BODIES%\Anims\Rifle\AIM" "%BODIES%\Anims\Rifle\Jog" "%BODIES%\Anims\Rifle\Jump" "%BODIES%\Anims\Rifle\Walk" /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 goto :failed
+
+:material
+if exist "%GAME%\Content\Materials\M_Cave.uasset" goto :package
 "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJECT%" -run=pythonscript -script="%GAME%\Tools\make_material.py" -unattended -nosplash
-if not exist "%GAME%\Content\Materials\M_Block.uasset" goto :failed
+if not exist "%GAME%\Content\Materials\M_Cave.uasset" goto :failed
 
 :package
 echo [3/3] Packaging, which takes a while the first time

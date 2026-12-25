@@ -32,14 +32,6 @@ namespace collapse
 	Roster Roster::Read(const Tuning& Tune)
 	{
 		Roster R;
-		for (const std::string& Section : Tune.Sections("Characters", "Hero."))
-		{
-			Stats S = ReadCommon(Tune, "Characters", Section);
-			S.Digging = Tune.Number("Characters", Section, "Digging");
-			S.HealPower = Tune.Number("Characters", Section, "HealPower");
-			S.HealEvery = Tune.Number("Characters", Section, "HealEvery");
-			R.Heroes.push_back(S);
-		}
 		for (const std::string& Section : Tune.Sections("Enemies", "Enemy."))
 		{
 			Stats S = ReadCommon(Tune, "Enemies", Section);

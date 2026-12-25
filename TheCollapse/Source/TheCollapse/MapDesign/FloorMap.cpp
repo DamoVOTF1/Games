@@ -84,22 +84,42 @@ namespace collapse
 					continue;
 				}
 				const int8_t Id = static_cast<int8_t>(Map.Arenas.size());
+				// An uneven floor. The gateway side keeps its full radius so the gate always joins it.
+				const int Side = Rng.Int(0, 3);
+				const float Uneven = Tune.Number("MapDesign", "Arena", "Unevenness");
+				const float Turn = Rng.Range(0.f, 6.28f);
+				const auto IsFloor = [&](int DX, int DY)
+				{
+					const float D = std::sqrt(static_cast<float>(DX * DX + DY * DY));
+					const float Angle = std::atan2(static_cast<float>(DY), static_cast<float>(DX));
+					const float Wave = 0.5f + 0.3f * std::sin(3.f * Angle + Turn) + 0.2f * std::sin(5.f * Angle + 2.f * Turn);
+					const int Out = StepX[Side] * DX + StepY[Side] * DY;
+					const int Across = std::abs(StepX[Side] == 0 ? DX : DY);
+					const bool Passage = Out >= 0 && Out <= R && Across <= 1;
+					return Passage || D <= static_cast<float>(R) * (1.f - Uneven * Wave);
+				};
 				for (int DY = -R - 1; DY <= R + 1; ++DY)
 				{
 					for (int DX = -R - 1; DX <= R + 1; ++DX)
 					{
-						const float D = std::sqrt(static_cast<float>(DX * DX + DY * DY));
-						if (D > static_cast<float>(R) + 1.45f)
+						const bool Floor = std::max(std::abs(DX), std::abs(DY)) <= R && IsFloor(DX, DY);
+						bool Edge = false;
+						for (int NY = -1; NY <= 1 && !Floor; ++NY)
 						{
-							continue;
+							for (int NX = -1; NX <= 1; ++NX)
+							{
+								Edge = Edge || (std::max(std::abs(DX + NX), std::abs(DY + NY)) <= R && IsFloor(DX + NX, DY + NY));
+							}
 						}
-						Cell& C = Map.Cells[Map.Index(A.CenterX + DX, A.CenterY + DY)];
-						C.Arena = Id;
-						C.Kind = D <= static_cast<float>(R) + 0.1f ? Tile::Floor : Tile::Bedrock;
+						if (Floor || Edge)
+						{
+							Cell& C = Map.Cells[Map.Index(A.CenterX + DX, A.CenterY + DY)];
+							C.Arena = Id;
+							C.Kind = Floor ? Tile::Floor : Tile::Bedrock;
+						}
 					}
 				}
-				// A three-wide gateway on a random side, with clear floor in front of it.
-				const int Side = Rng.Int(0, 3);
+				// A three-wide gateway, with clear floor in front of it.
 				for (int Across = -1; Across <= 1; ++Across)
 				{
 					const int GX = A.CenterX + StepX[Side] * (R + 1) + (StepX[Side] == 0 ? Across : 0);

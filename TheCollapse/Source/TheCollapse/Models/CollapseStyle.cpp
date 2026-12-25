@@ -38,7 +38,7 @@ namespace CollapseStyle
 		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Name, Name));
 	}
 
-	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour)
+	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour, float Glow)
 	{
 		const FString Path = Text(Tune, "Models", "Material", "Path");
 		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *Path);
@@ -53,6 +53,7 @@ namespace CollapseStyle
 		}
 		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, Owner);
 		Material->SetVectorParameterValue(FName(*Text(Tune, "Models", "Material", "ColourParameter")), Colour);
+		Material->SetScalarParameterValue(FName(*Text(Tune, "Models", "Material", "GlowParameter")), Glow);
 		return Material;
 	}
 }

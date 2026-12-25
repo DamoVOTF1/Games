@@ -1,10 +1,11 @@
 // The whole game, without graphics. Unreal feeds it input and draws what it holds;
 // Tests/ runs it with no engine at all.
 //   Simulation.cpp  the run: floors, clock, levelling, sight, movement
-//   Combat.cpp      attacks, digging, shots, damage and rewards
-//   Behaviour.cpp   what companions, enemies and bosses decide to do, and boss gates
+//   Combat.cpp      attacks, digging, spells, shots, damage and rewards
+//   Behaviour.cpp   what enemies and bosses decide to do, and boss gates
 #pragma once
 
+#include "Characters/HeroSheet.h"
 #include "Characters/Roster.h"
 #include "Economy/Economy.h"
 #include "MapDesign/FloorMap.h"
@@ -23,15 +24,17 @@ namespace collapse
 		Vec Move;            // map direction, any length
 		Vec Aim;             // map position under the cursor
 		bool Attack = false; // held: swing, shoot and dig
-		bool Dodge = false;
+		bool Sprint = false; // held
+		bool Jump = false;
 		bool Potion = false;
+		int Spell = -1; // index into HeroRules::Spells, or -1
 	};
 
 	struct Unit
 	{
 		int Id = 0;
 		UnitKind Kind = UnitKind::Hero;
-		int Type = 0; // index into the matching Roster list
+		int Type = 0; // heroes: index into Sheets; others: index into the matching Roster list
 		Vec Pos;
 		Vec Vel;
 		Vec Facing{1.f, 0.f};
@@ -43,17 +46,15 @@ namespace collapse
 		int Arena = -1; // bosses and their summons: the room they belong to
 
 		float AttackIn = 0.f;
-		float HealIn = 0.f;
-		float ReviveIn = 0.f;
-		float DodgeFor = 0.f;
-		float DodgeIn = 0.f;
-		float LostFor = 0.f;
+		float JumpFor = 0.f; // seconds left in the air
+		float JumpIn = 0.f;  // seconds until the next jump
 		float SlamIn = 0.f;
 		float VolleyIn = 0.f;
 		float SummonIn = 0.f;
 		// For animation only: seconds since the last swing and the last hit taken.
 		float SinceSwing = 9.f;
 		float SinceHurt = 9.f;
+		bool Sprinting = false;
 	};
 
 	struct Shot
@@ -63,7 +64,9 @@ namespace collapse
 		Vec Vel;
 		float Damage = 0.f;
 		float Life = 0.f;
+		float Blast = 0.f; // hurts everything this close to where it lands
 		bool FromHero = false;
+		bool Magic = false;
 	};
 
 	struct Slam
@@ -78,8 +81,8 @@ namespace collapse
 
 	enum class EventKind : uint8_t
 	{
-		EnemyHurt, HeroHurt, HeroDown, Healed, BlockHit, BlockBroken,
-		GoldFound, GemFound, LevelUp, GateSealed, GateOpened, SlamLanded
+		EnemyHurt, HeroHurt, HeroDown, Healed, SpellCast, Exploded, BlockHit, BlockBroken,
+		GoldFound, GemFound, XpGained, LevelUp, GateSealed, GateOpened, SlamLanded
 	};
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
@@ -95,13 +98,22 @@ namespace collapse
 	public:
 		explicit Simulation(const Tuning& InTune);
 
-		void StartRun(uint32_t Seed, int HeroType);
+		/** Start is an index into HeroRules::Starts. */
+		void StartRun(uint32_t Seed, int Start);
 		void Step(float Dt, const PlayerInput& Input);
 		void NextFloor();
+
+		/** Puts one unspent point into a stat. */
+		bool SpendPoint(Attribute Which);
+		bool CanChooseClass() const;
+		/** Class is an index into HeroRules::Classes; 0 is not a choice. */
+		bool ChooseClass(int Class);
 
 		// Read by the view. Only the simulation changes these.
 		Phase State = Phase::Title;
 		Roster Cast;
+		HeroRules Rules;
+		std::vector<HeroSheet> Sheets; // one for each player; just one for now
 		FloorPlan Plan;
 		FloorMap Map;
 		Economy Purse;
@@ -110,26 +122,29 @@ namespace collapse
 		std::vector<Slam> Slams;
 		int Controlled = 0; // which unit the player is steering
 		int FloorCount = 0;
-		int Level = 1;
-		int Xp = 0;
 		int Kills = 0;
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
 		float ExtraTime = 0.f;
+		float FlareFor = 0.f; // seconds of magical light left
+		bool FoundLockedExit = false;
 		std::string Banner; // latest announcement
 		float BannerFor = 0.f;
 		std::string LostReason;
 
 		const Unit& Leader() const { return Units[Controlled]; }
+		const HeroSheet& Sheet() const { return Sheets[Leader().Type]; }
 		const Stats& StatsOf(const Unit& U) const;
+		bool Airborne(const Unit& U) const { return U.JumpFor > 0.f; }
+		bool CanCast(int Spell) const;
 		int HeroCount() const { return Heroes; }
-		int XpToLevel() const;
+		int XpToLevel() const { return Sheet().XpToLevel(Tune); }
 		bool Collapsing() const;
 		bool ExitOpen() const;
 		/** True when the goal is in compass range; Direction then points to it. The goal is the
-		    exit gate, or the nearest boss while the exit is locked. */
+		    exit gate, or the nearest boss once the player has found the exit locked. */
 		bool Compass(Vec& Direction) const;
-		/** The diggable block the player would hit when aiming at Aim, or -1. */
+		/** The block the player would hit when aiming at Aim, or -1. It may be too hard to dig. */
 		int DigTarget(const Unit& U, Vec Aim) const;
 
 		/** Returns and clears what happened since the last call. */
@@ -144,16 +159,14 @@ namespace collapse
 		int NextId = 1;
 		float ThinkIn = 0.f;
 		std::vector<int> ToHeroes; // walking steps to the nearest hero
-		std::vector<int> ToLeader; // walking steps to the player's hero
 		std::vector<Unit> Arrivals; // summoned during a step, added at its end
 		std::vector<Event> Events;
 		std::vector<int> Changed;
 
 		// Simulation.cpp
 		void EnterFloor(int Number);
-		void PlaceHeroes(Vec Where);
 		Unit MakeHostile(UnitKind Kind, int Type, Vec Where);
-		void RefreshHero(Unit& U) const;
+		void RefreshHero(Unit& U);
 		void Announce(const std::string& Text, float Seconds);
 		void Emit(EventKind Kind, Vec Pos, int Amount = 0);
 		void LookAround();
@@ -170,19 +183,18 @@ namespace collapse
 		bool Attack(Unit& U, Vec Direction);
 		void Dig(Unit& U, int CellIndex);
 		void Fire(const Unit& U, Vec Direction, float Speed);
+		void CastSpell(Unit& U, int Spell, Vec Direction);
+		void Explode(const Shot& B);
 		void MoveShots(float Dt);
 		void LandSlams(float Dt);
 		void Hurt(Unit& U, float Amount);
 		void KillHostile(Unit& U);
 		void KillHero(Unit& U);
 		void GainXp(int Amount);
-		void ReviveHeroes(float Dt);
 
 		// Behaviour.cpp
 		Vec Follow(const Unit& U, const std::vector<int>& Field) const;
 		const Unit* NearestFoe(const Unit& U, float Within) const;
-		bool AvoidSlam(const Unit& U, Vec& Away) const;
-		void RunCompanion(Unit& U, float Dt);
 		void RunEnemy(Unit& U, float Dt);
 		void RunBoss(Unit& U, float Dt);
 		void RunGates(float Dt);

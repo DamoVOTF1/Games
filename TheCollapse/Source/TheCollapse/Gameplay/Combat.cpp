@@ -17,7 +17,7 @@ namespace collapse
 			if (Map.SolidAt(P))
 			{
 				const int Block = Map.IndexAt(P);
-				return Map.Diggable(Block) ? Block : -1;
+				return Block;
 			}
 		}
 		return -1;
@@ -27,7 +27,13 @@ namespace collapse
 	{
 		Cell& C = Map.Cells[CellIndex];
 		const Vec P = Map.CenterOf(CellIndex);
-		C.Health -= StatsOf(U).Digging * (1.f + Purse.Bonus("Pick"));
+		if (!Map.Diggable(CellIndex))
+		{
+			// Too hard to dig, but it rings like any other block, so it gives nothing away.
+			Emit(EventKind::BlockHit, P);
+			return;
+		}
+		C.Health -= Sheets[U.Type].Digging;
 		if (C.Health > 0.f)
 		{
 			Emit(EventKind::BlockHit, P);
@@ -41,6 +47,7 @@ namespace collapse
 		{
 			Emit(EventKind::GemFound, P, Purse.EarnGems(Tune, "GemsPerBlock"));
 		}
+		GainXp(Tune.Whole("Characters", "Levelling", "XpPerBlock"));
 		C.Kind = Tile::Floor;
 		C.Health = 0.f;
 		Emit(EventKind::BlockBroken, P);
@@ -92,6 +99,62 @@ namespace collapse
 		return Hit;
 	}
 
+	bool Simulation::CanCast(int Spell) const
+	{
+		if (Spell < 0 || Spell >= static_cast<int>(Rules.Spells.size()))
+		{
+			return false;
+		}
+		const SpellDef& S = Rules.Spells[Spell];
+		return Sheet().Get(Attribute::Intelligence) >= S.Intelligence && Sheet().Mana >= S.Mana && Sheet().SpellIn[Spell] <= 0.f;
+	}
+
+	void Simulation::CastSpell(Unit& U, int Spell, Vec Direction)
+	{
+		HeroSheet& Sheet = Sheets[U.Type];
+		const SpellDef& S = Rules.Spells[Spell];
+		const float Power = Sheet.SpellPower(Rules, S, Purse);
+		Sheet.Mana -= S.Mana;
+		Sheet.SpellIn[Spell] = S.Wait;
+		U.SinceSwing = 0.f;
+		Emit(EventKind::SpellCast, U.Pos, Spell);
+		if (S.Kind == SpellKind::Heal)
+		{
+			U.Health = std::min(U.MaxHealth, U.Health + Power);
+			Emit(EventKind::Healed, U.Pos, static_cast<int>(Power));
+		}
+		else if (S.Kind == SpellKind::Light)
+		{
+			FlareFor = Power;
+			ThinkIn = 0.f;
+		}
+		else
+		{
+			Shot B;
+			B.Id = NextId++;
+			B.Pos = U.Pos + Direction * StatsOf(U).Radius;
+			B.Vel = Direction * S.Speed;
+			B.Damage = Power;
+			B.Life = 9.f / S.Speed;
+			B.Blast = S.Radius;
+			B.FromHero = true;
+			B.Magic = true;
+			Shots.push_back(B);
+		}
+	}
+
+	void Simulation::Explode(const Shot& B)
+	{
+		Emit(EventKind::Exploded, B.Pos);
+		for (Unit& U : Units)
+		{
+			if (U.Alive && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < B.Blast + StatsOf(U).Radius)
+			{
+				Hurt(U, B.Damage);
+			}
+		}
+	}
+
 	void Simulation::MoveShots(float Dt)
 	{
 		for (Shot& B : Shots)
@@ -99,9 +162,11 @@ namespace collapse
 			const int Hops = std::max(1, static_cast<int>(std::ceil(B.Vel.Length() * Dt / 0.2f)));
 			for (int Hop = 0; Hop < Hops && B.Life > 0.f; ++Hop)
 			{
+				const Vec Before = B.Pos;
 				B.Pos = B.Pos + B.Vel * (Dt / static_cast<float>(Hops));
 				if (Map.SolidAt(B.Pos))
 				{
+					B.Pos = Before;
 					B.Life = 0.f;
 					break;
 				}
@@ -109,13 +174,20 @@ namespace collapse
 				{
 					if (U.Alive && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + 0.15f)
 					{
-						Hurt(U, B.Damage);
+						if (B.Blast <= 0.f)
+						{
+							Hurt(U, B.Damage);
+						}
 						B.Life = 0.f;
 						break;
 					}
 				}
 			}
 			B.Life -= Dt;
+			if (B.Life <= 0.f && B.Blast > 0.f)
+			{
+				Explode(B);
+			}
 		}
 		Shots.erase(std::remove_if(Shots.begin(), Shots.end(), [](const Shot& B) { return B.Life <= 0.f; }), Shots.end());
 	}
@@ -132,7 +204,7 @@ namespace collapse
 			Emit(EventKind::SlamLanded, S.Pos);
 			for (int I = 0; I < Heroes; ++I)
 			{
-				if (Units[I].Alive && (Units[I].Pos - S.Pos).Length() < S.Radius)
+				if (Units[I].Alive && !Airborne(Units[I]) && (Units[I].Pos - S.Pos).Length() < S.Radius)
 				{
 					Hurt(Units[I], S.Damage);
 				}
@@ -144,7 +216,7 @@ namespace collapse
 	void Simulation::Hurt(Unit& U, float Amount)
 	{
 		// Bosses cannot be picked off from outside before the gate seals.
-		if (!U.Alive || U.DodgeFor > 0.f || (U.Kind == UnitKind::Boss && !U.Awake))
+		if (!U.Alive || (U.Kind == UnitKind::Boss && !U.Awake))
 		{
 			return;
 		}
@@ -179,7 +251,7 @@ namespace collapse
 		if (IsBoss)
 		{
 			Emit(EventKind::GemFound, U.Pos + Vec{0.6f, 0.6f}, Purse.EarnGems(Tune, "BossGems"));
-			Announce(StatsOf(U).Label + " has fallen. The gate is open!", 4.f);
+			Announce(StatsOf(U).Label + " has fallen", 4.f);
 			Arena& Room = Map.Arenas[U.Arena];
 			Room.State = ArenaState::Cleared;
 			Changed.insert(Changed.end(), Room.GateCells.begin(), Room.GateCells.end());
@@ -195,69 +267,38 @@ namespace collapse
 				}
 			}
 		}
+		Emit(EventKind::XpGained, U.Pos, StatsOf(U).Xp);
 		GainXp(StatsOf(U).Xp);
 	}
 
 	void Simulation::KillHero(Unit& U)
 	{
-		U.ReviveIn = Tune.Number("Gameplay", "Team", "ReviveTime");
 		U.Vel = Vec{};
 		Emit(EventKind::HeroDown, U.Pos);
-		if (&U != &Units[Controlled])
-		{
-			return;
-		}
 		for (int I = 0; I < Heroes; ++I)
 		{
 			if (Units[I].Alive)
 			{
-				Controlled = I;
-				ThinkIn = 0.f;
-				Announce(StatsOf(U).Label + " is down! You are now the " + StatsOf(Units[I]).Label, 3.f);
 				return;
 			}
 		}
-		Lose("Your whole team has fallen.");
-	}
-
-	void Simulation::ReviveHeroes(float Dt)
-	{
-		for (int I = 0; I < Heroes; ++I)
-		{
-			Unit& U = Units[I];
-			if (U.Alive)
-			{
-				continue;
-			}
-			U.ReviveIn -= Dt;
-			if (U.ReviveIn <= 0.f)
-			{
-				U.Alive = true;
-				U.Health = U.MaxHealth * Tune.Number("Gameplay", "Team", "ReviveHealth");
-				U.Pos = Leader().Pos;
-				Emit(EventKind::Healed, U.Pos, static_cast<int>(U.Health));
-			}
-		}
+		Lose("You died in the dark.");
 	}
 
 	void Simulation::GainXp(int Amount)
 	{
-		Xp += Amount;
-		while (Xp >= XpToLevel())
+		// Everyone on the team learns from it.
+		for (int I = 0; I < Heroes; ++I)
 		{
-			Xp -= XpToLevel();
-			++Level;
-			for (int I = 0; I < Heroes; ++I)
+			HeroSheet& Hero = Sheets[Units[I].Type];
+			Hero.Xp += Amount;
+			while (Hero.Xp >= Hero.XpToLevel(Tune))
 			{
-				Unit& U = Units[I];
-				const float Before = U.MaxHealth;
-				RefreshHero(U);
-				if (U.Alive)
-				{
-					U.Health += U.MaxHealth - Before;
-				}
+				Hero.Xp -= Hero.XpToLevel(Tune);
+				++Hero.Level;
+				Hero.Unspent += Tune.Whole("Characters", "Levelling", "PointsPerLevel");
+				Emit(EventKind::LevelUp, Units[I].Pos, Hero.Level);
 			}
-			Emit(EventKind::LevelUp, Leader().Pos, Level);
 		}
 	}
 }

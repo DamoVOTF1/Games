@@ -1,4 +1,5 @@
-// The body of one hero, enemy or boss, built from basic shapes or a mesh set in Models.ini.
+// The body of one hero, enemy or boss: an animated person, or a beast or worm made of shapes.
+// Which one, and its size, colours and weapon, come from Models.ini.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -6,7 +7,9 @@
 #include "Gameplay/Simulation.h"
 #include "CollapseCharacterModel.generated.h"
 
+class UAnimSequenceBase;
 class USceneComponent;
+class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -17,23 +20,61 @@ class ACollapseCharacterModel : public AActor
 public:
 	ACollapseCharacterModel();
 
-	void Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats);
+	void Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats, const FString& InWeapon);
 	/** Moves and animates the body to match the simulation. */
-	void Follow(const collapse::Unit& Unit, float DeltaSeconds);
+	void Follow(const collapse::Unit& Unit, const collapse::Stats& Stats, float JumpTime, float DeltaSeconds);
+	/** Falls down and stays down. */
+	void Die();
+	const FString& GetWeapon() const { return Weapon; }
 
 private:
-	UStaticMeshComponent* AddPart(const collapse::Tuning& Tune, USceneComponent* Parent, const TCHAR* ShapeName,
-		const FLinearColor& Colour, const FVector& Offset, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
+	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, Hurt, Death, MotionCount };
 
-	/** Turns, bobs and falls over; the actor itself only moves. */
+	UStaticMeshComponent* AddPart(const collapse::Tuning& Tune, USceneComponent* Parent, const TCHAR* ShapeName, const FLinearColor& Colour,
+		const FVector& Offset, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator, float Glow = 0.f, FName Bone = NAME_None);
+	USceneComponent* AddJoint(USceneComponent* Parent, const FVector& Offset);
+	bool BuildPerson(const collapse::Tuning& Tune, const char* Id, const FString& Sex, bool bHero, float Tall, float Bulk);
+	void BuildSimplePerson(const collapse::Tuning& Tune, const char* Id, bool bHero, float Tall, float Wide);
+	void BuildBeast(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide);
+	void BuildWorm(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide);
+	void BuildWeapon(const collapse::Tuning& Tune, USceneComponent* Parent, FName RightHand, FName LeftHand, float Size, const FLinearColor& Accent);
+	/** Where a point on the resting body is, measured from one of its bones. */
+	FVector FromBone(FName Bone, const FVector& OnBody, FQuat& OutUpright) const;
+	void Play(EMotion Motion, bool bLoop, float Rate);
+	void Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float Speed, float DeltaSeconds);
+
+	/** Turns and falls over; the actor itself only moves. */
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Figure;
 
-	/** Swings when attacking or digging. */
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Person;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAnimSequenceBase>> Motions;
+
+	/** Legs of a beast or segments of a worm. */
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Joints;
+
+	/** Swings on a body with no animations. */
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Arm;
 
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Eyes;
+
+	FString Weapon;
+	EMotion Playing = MotionCount;
+	float StrideSpeed = 3.f;
+	float Height = 1.f;
 	float Stride = 0.f;
 	float Heading = 0.f;
+	float BusyFor = 0.f; // an attack or flinch still showing
+	float LastSwing = 9.f;
+	float LastHurt = 9.f;
+	bool bWorm = false;
+	bool bOtherSwing = false;
 	bool bPlaced = false;
+	bool bDead = false;
 };

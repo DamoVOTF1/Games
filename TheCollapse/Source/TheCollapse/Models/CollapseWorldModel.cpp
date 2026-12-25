@@ -43,7 +43,7 @@ ACollapseWorldModel::ACollapseWorldModel()
 	Torch->SetupAttachment(RootComponent);
 	Torch->SetMobility(EComponentMobility::Movable);
 	Torch->SetIntensityUnits(ELightUnits::Candelas);
-	Torch->SetCastShadows(false);
+	Torch->SetCastShadows(true);
 
 	ExitLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("ExitLight"));
 	ExitLight->SetupAttachment(RootComponent);
@@ -64,9 +64,9 @@ void ACollapseWorldModel::AddLook(int32 Look, const TCHAR* ShapeName, bool bShad
 	Looks[Look] = Mesh;
 }
 
-void ACollapseWorldModel::PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour)
+void ACollapseWorldModel::PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour, float Glow)
 {
-	Looks[Look]->SetMaterial(0, CollapseStyle::Paint(this, Tune, Colour));
+	Looks[Look]->SetMaterial(0, CollapseStyle::Paint(this, Tune, Colour, Glow));
 }
 
 void ACollapseWorldModel::Clear()
@@ -86,6 +86,14 @@ void ACollapseWorldModel::Clear()
 		}
 	}
 	Bodies.Empty();
+	for (ACollapseCharacterModel* Corpse : Corpses)
+	{
+		if (IsValid(Corpse))
+		{
+			Corpse->Destroy();
+		}
+	}
+	Corpses.Empty();
 	Pieces.Empty();
 	Rubble.Empty();
 	Torch->SetVisibility(false);
@@ -97,14 +105,15 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	if (Looks.Num() == 0)
 	{
 		Looks.SetNum(LookCount);
-		for (const int32 Look : {Rock, RockAlt, Ground, BossGround, Bedrock, Unseen, GoldBit, GateBar, Lava, ExitGate, Highlight, Chip, GoldChip, GemChip})
+		for (const int32 Look : {Rock, RockAlt, Ground, Bedrock, Unseen, GoldBit, GateBar, Lava, ExitGate, Highlight, Chip, GoldChip, GemChip})
 		{
-			AddLook(Look, TEXT("Cube"), Look != Highlight && Look != Lava && Look != Unseen);
+			AddLook(Look, TEXT("Cube"), Look != Highlight && Look != Lava && Look != Unseen && Look != ExitGate);
 		}
 		AddLook(GemBit, TEXT("Cone"), true);
 		AddLook(SlamMark, TEXT("Cylinder"), false);
 		AddLook(SlamFill, TEXT("Cylinder"), false);
 		AddLook(HeroShot, TEXT("Sphere"), false);
+		AddLook(MagicShot, TEXT("Sphere"), false);
 		AddLook(EnemyShot, TEXT("Sphere"), false);
 	}
 	Clear();
@@ -113,24 +122,26 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	const char* Theme = Section.c_str();
 	const char* Shared = "World.Shared";
 	const auto Pick = [&Tune](const char* Where, const char* Key) { return CollapseStyle::Colour(Tune, "Models", Where, Key); };
+	const float ShotGlow = Tune.Number("Models", Shared, "ShotGlow");
+	const float SlamGlow = Tune.Number("Models", Shared, "SlamGlow");
 	PaintLook(Tune, Rock, Pick(Theme, "Rock"));
 	PaintLook(Tune, RockAlt, Pick(Theme, "RockAlt"));
 	PaintLook(Tune, Chip, Pick(Theme, "RockAlt"));
 	PaintLook(Tune, Ground, Pick(Theme, "Floor"));
 	PaintLook(Tune, Bedrock, Pick(Theme, "Bedrock"));
 	PaintLook(Tune, Unseen, Pick(Theme, "Unseen"));
-	PaintLook(Tune, Lava, Pick(Theme, "Pool"));
-	PaintLook(Tune, BossGround, Pick(Shared, "BossFloor"));
-	PaintLook(Tune, GoldBit, Pick(Shared, "Gold"));
+	PaintLook(Tune, Lava, Pick(Theme, "Pool"), Tune.Number("Models", Shared, "LavaGlow"));
+	PaintLook(Tune, GoldBit, Pick(Shared, "Gold"), Tune.Number("Models", Shared, "GoldGlow"));
 	PaintLook(Tune, GoldChip, Pick(Shared, "Gold"));
-	PaintLook(Tune, GemBit, Pick(Shared, "Gem"));
+	PaintLook(Tune, GemBit, Pick(Shared, "Gem"), Tune.Number("Models", Shared, "GemGlow"));
 	PaintLook(Tune, GemChip, Pick(Shared, "Gem"));
 	PaintLook(Tune, GateBar, Pick(Shared, "Gate"));
-	PaintLook(Tune, ExitGate, Pick(Shared, "Exit"));
-	PaintLook(Tune, SlamMark, Pick(Shared, "SlamMark"));
-	PaintLook(Tune, SlamFill, Pick(Shared, "SlamFill"));
-	PaintLook(Tune, HeroShot, Pick(Shared, "HeroShot"));
-	PaintLook(Tune, EnemyShot, Pick(Shared, "EnemyShot"));
+	PaintLook(Tune, ExitGate, Pick(Shared, "Exit"), Tune.Number("Models", Shared, "ExitGlow"));
+	PaintLook(Tune, SlamMark, Pick(Shared, "SlamMark"), SlamGlow * 0.4f);
+	PaintLook(Tune, SlamFill, Pick(Shared, "SlamFill"), SlamGlow);
+	PaintLook(Tune, HeroShot, Pick(Shared, "HeroShot"), ShotGlow * 0.3f);
+	PaintLook(Tune, MagicShot, Pick(Shared, "Magic"), ShotGlow);
+	PaintLook(Tune, EnemyShot, Pick(Shared, "EnemyShot"), ShotGlow);
 	PaintLook(Tune, Highlight, Pick(Shared, "Highlight"));
 
 	Sun->SetLightColor(Pick(Theme, "Sun"));
@@ -138,9 +149,6 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	Fill->SetLightColor(Pick(Theme, "Sun"));
 	Fill->SetIntensity(Tune.Number("Models", Section, "FillStrength"));
 	const float Reach = Tune.Number("Models", Shared, "TorchReach") * CollapseStyle::Block;
-	Torch->SetLightColor(Pick(Shared, "TorchColour"));
-	Torch->SetIntensity(Tune.Number("Models", Shared, "TorchStrength"));
-	Torch->SetAttenuationRadius(Reach);
 	Torch->SetVisibility(true);
 	ExitLight->SetLightColor(Pick(Shared, "Exit"));
 	ExitLight->SetIntensity(Tune.Number("Models", Shared, "TorchStrength") * 1.5f);
@@ -213,23 +221,32 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		break;
 	}
 	case Tile::Bedrock:
-		Slab(Bedrock, Side * 1.25f, Side * 1.25f);
+		if (C.Arena >= 0)
+		{
+			// The wall of a boss room looks like any other rock.
+			const float Tall = Side * (1.f + 0.14f * CellNoise(Cell, 1));
+			Slab(CellNoise(Cell, 2) < 0.5f ? Rock : RockAlt, Tall, Tall);
+		}
+		else
+		{
+			Slab(Bedrock, Side * 1.25f, Side * 1.25f);
+		}
 		break;
 	case Tile::Pool:
 		Slab(Lava, -8.f, 10.f);
 		break;
 	case Tile::Gate:
 	{
-		Slab(BossGround, 0.f, 10.f);
+		// Looks like any other floor until it shuts.
+		Slab(Ground, 0.f, 10.f);
 		const bool bShut = Map.Arenas[C.Arena].State == collapse::ArenaState::Sealed;
 		for (const float X : {-30.f, 0.f, 30.f})
 		{
 			for (const float Y : {-30.f, 0.f, 30.f})
 			{
-				if (X != 0.f || Y != 0.f)
+				if (bShut && (X != 0.f || Y != 0.f))
 				{
-					// Bars stick out of the ground a little when open, so the gateway is easy to spot.
-					const float Tall = bShut ? 130.f : 10.f;
+					const float Tall = 130.f;
 					AddPiece(Cell, GateBar, At + FVector(X, Y, Tall * 0.5f), FVector(10.f, 10.f, Tall));
 				}
 			}
@@ -245,7 +262,7 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		ExitLight->SetVisibility(true);
 		break;
 	default:
-		Slab(C.Arena >= 0 ? BossGround : Ground, 0.f, 10.f);
+		Slab(Ground, 0.f, 10.f);
 		break;
 	}
 }
@@ -263,13 +280,37 @@ void ACollapseWorldModel::Burst(collapse::Vec At, float Height, int32 Look, int3
 	}
 }
 
+void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
+{
+	const char* Shared = "World.Shared";
+	// The flame wanders between dim and bright instead of blinking.
+	Flicker = FMath::FInterpTo(Flicker, FMath::FRandRange(-1.f, 1.f), DeltaSeconds, 12.f);
+	const bool bFlare = Sim.FlareFor > 0.f;
+	const float Steady = Tune.Number("Models", Shared, bFlare ? "FlareStrength" : "TorchStrength");
+	Torch->SetLightColor(CollapseStyle::Colour(Tune, "Models", Shared, bFlare ? "FlareColour" : "TorchColour"));
+	Torch->SetIntensity(Steady * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
+	Torch->SetAttenuationRadius(Tune.Number("Models", Shared, "TorchReach") * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
+	Torch->SetRelativeLocation(CollapseStyle::ToWorld(Sim.Leader().Pos, Tune.Number("Models", Shared, "TorchHeight") * (bFlare ? 1.8f : 1.f)));
+}
+
 void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
 {
+	const float JumpTime = Tune.Number("Gameplay", "Jump", "Time");
 	TSet<int32> Present;
 	for (const collapse::Unit& Unit : Sim.Units)
 	{
 		Present.Add(Unit.Id);
+		const collapse::Stats& Stats = Sim.StatsOf(Unit);
+		const bool bHero = Unit.Kind == collapse::UnitKind::Hero;
+		const FString Weapon = bHero ? CollapseStyle::ToFString(Sim.Rules.Classes[Sim.Sheets[Unit.Type].Class].Weapon)
+			: CollapseStyle::Text(Tune, "Models", ("Character." + Stats.Id).c_str(), "Weapon");
 		TObjectPtr<ACollapseCharacterModel>& Body = Bodies.FindOrAdd(Unit.Id);
+		if (Body && Body->GetWeapon() != Weapon)
+		{
+			// A new class means a new weapon.
+			Body->Destroy();
+			Body = nullptr;
+		}
 		if (!Body)
 		{
 			Body = GetWorld()->SpawnActor<ACollapseCharacterModel>();
@@ -277,11 +318,13 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 			{
 				continue;
 			}
-			Body->Build(Tune, Unit, Sim.StatsOf(Unit));
+			Body->Build(Tune, Unit, Stats, Weapon);
 		}
-		Body->Follow(Unit, DeltaSeconds);
-		// Anything still in the dark stays hidden.
-		Body->SetActorHiddenInGame(Unit.Kind != collapse::UnitKind::Hero && !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen);
+		Body->Follow(Unit, Stats, JumpTime, DeltaSeconds);
+		// Eyes can be seen beyond the torchlight, but nothing shows in caves not yet reached,
+		// and a boss stays out of sight until its gate shuts.
+		const bool bLurking = Unit.Kind == collapse::UnitKind::Boss && !Unit.Awake;
+		Body->SetActorHiddenInGame(!bHero && (bLurking || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen));
 	}
 	for (auto Entry = Bodies.CreateIterator(); Entry; ++Entry)
 	{
@@ -289,11 +332,14 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		{
 			if (Entry.Value())
 			{
-				Entry.Value()->Destroy();
+				Entry.Value()->Die();
+				Entry.Value()->SetLifeSpan(FMath::Max(0.1f, Tune.Number("Models", "Animations", "CorpseTime")));
+				Corpses.Add(Entry.Value());
 			}
 			Entry.RemoveCurrent();
 		}
 	}
+	Corpses.RemoveAll([](const TObjectPtr<ACollapseCharacterModel>& Corpse) { return !IsValid(Corpse); });
 }
 
 void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::Simulation& Sim, const std::vector<int>& ChangedCells,
@@ -309,7 +355,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 		DrawCell(Sim.Map, Cell);
 	}
 	FollowUnits(Tune, Sim, DeltaSeconds);
-	Torch->SetRelativeLocation(CollapseStyle::ToWorld(Sim.Leader().Pos, 1.6f));
+	FollowTorch(Tune, Sim, DeltaSeconds);
 
 	using collapse::EventKind;
 	for (const collapse::Event& Event : Events)
@@ -321,6 +367,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 		case EventKind::GoldFound: Burst(Event.Pos, 0.6f, GoldChip, 8); break;
 		case EventKind::GemFound: Burst(Event.Pos, 0.6f, GemChip, 8); break;
 		case EventKind::SlamLanded: Burst(Event.Pos, 0.1f, Chip, 24); break;
+		case EventKind::Exploded: Burst(Event.Pos, 0.5f, GemChip, 20); break;
 		default: break;
 		}
 	}
@@ -355,7 +402,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 	}
 	for (const collapse::Shot& Shot : Sim.Shots)
 	{
-		Draw(Shot.FromHero ? HeroShot : EnemyShot, CollapseStyle::ToWorld(Shot.Pos, 0.5f), FVector(22.f));
+		Draw(Shot.Magic ? MagicShot : Shot.FromHero ? HeroShot : EnemyShot, CollapseStyle::ToWorld(Shot.Pos, 0.5f), FVector(Shot.Blast > 0.f ? 38.f : 18.f));
 	}
 	for (const collapse::Slam& Slam : Sim.Slams)
 	{

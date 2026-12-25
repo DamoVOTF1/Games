@@ -13,6 +13,7 @@ add_executable(collapse_tests
   ${GAME}/Rules/Tuning.cpp
   ${GAME}/MapDesign/FloorMap.cpp
   ${GAME}/Economy/Economy.cpp
+  ${GAME}/Characters/HeroSheet.cpp
   ${GAME}/Characters/Roster.cpp
   ${GAME}/Gameplay/Simulation.cpp
   ${GAME}/Gameplay/Combat.cpp

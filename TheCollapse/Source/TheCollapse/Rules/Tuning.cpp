@@ -22,7 +22,7 @@ namespace collapse
 	const std::vector<std::string>& Tuning::RuleAreas()
 	{
 		static const std::vector<std::string> Areas = {
-			"Floors", "MapDesign", "Gameplay", "Economy", "Characters", "Enemies", "Bosses"};
+			"Floors", "MapDesign", "Gameplay", "Economy", "Characters", "Classes", "Spells", "Enemies", "Bosses"};
 		return Areas;
 	}
 

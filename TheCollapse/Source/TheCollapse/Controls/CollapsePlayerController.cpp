@@ -67,7 +67,9 @@ collapse::PlayerInput ACollapsePlayerController::ReadInput(const collapse::Tunin
 		Input.Aim = CollapseStyle::ToMap(Origin + Direction * Reach);
 	}
 	Input.Attack = Held(Tune, "Attack");
-	Input.Dodge = Pressed(Tune, "Dodge");
+	Input.Sprint = Held(Tune, "Sprint");
+	Input.Jump = Pressed(Tune, "Jump");
+	Input.Spell = PressedNumber();
 	Input.Potion = Pressed(Tune, "Potion");
 	return Input;
 }

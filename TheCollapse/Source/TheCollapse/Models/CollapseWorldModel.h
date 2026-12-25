@@ -30,10 +30,10 @@ private:
 	/** Each look is one instanced mesh with one colour. */
 	enum ELook
 	{
-		Rock, RockAlt, Ground, BossGround, Bedrock, Unseen, GoldBit, GemBit, GateBar, Lava, ExitGate,
+		Rock, RockAlt, Ground, Bedrock, Unseen, GoldBit, GemBit, GateBar, Lava, ExitGate,
 		// From here on the instances are rebuilt every frame.
 		FirstMoving,
-		SlamMark = FirstMoving, SlamFill, HeroShot, EnemyShot, Highlight, Chip, GoldChip, GemChip,
+		SlamMark = FirstMoving, SlamFill, HeroShot, MagicShot, EnemyShot, Highlight, Chip, GoldChip, GemChip,
 		LookCount
 	};
 
@@ -53,11 +53,12 @@ private:
 	};
 
 	void AddLook(int32 Look, const TCHAR* ShapeName, bool bShadow);
-	void PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour);
+	void PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour, float Glow = 0.f);
 	void AddPiece(int32 Cell, int32 Look, const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
 	void DrawCell(const collapse::FloorMap& Map, int32 Cell);
 	void RemoveCell(int32 Cell);
 	void Burst(collapse::Vec At, float Height, int32 Look, int32 Count);
+	void FollowTorch(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 
 	UPROPERTY()
@@ -65,6 +66,10 @@ private:
 
 	UPROPERTY()
 	TMap<int32, TObjectPtr<ACollapseCharacterModel>> Bodies;
+
+	/** Bodies of the fallen, which remove themselves after a while. */
+	UPROPERTY()
+	TArray<TObjectPtr<ACollapseCharacterModel>> Corpses;
 
 	UPROPERTY()
 	TObjectPtr<UDirectionalLightComponent> Sun;
@@ -80,4 +85,5 @@ private:
 
 	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell
 	TArray<FRubble> Rubble;
+	float Flicker = 0.f;
 };

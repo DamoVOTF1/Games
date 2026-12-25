@@ -25,5 +25,6 @@ namespace CollapseStyle
 	FString ToFString(const std::string& In);
 
 	UStaticMesh* Shape(const TCHAR* Name); // Cube, Sphere, Cylinder or Cone
-	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour);
+	/** Glow is how strongly the colour shines by itself. */
+	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour, float Glow = 0.f);
 }
