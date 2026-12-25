@@ -1,4 +1,4 @@
-// Everything drawn on the screen: clock, bars, minimap, compass, numbers and menus.
+// Everything drawn on the screen: clock, bars, spells, minimap, compass, numbers and menus.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -31,12 +31,14 @@ private:
 	enum class EAlign { Left, Centre, Right };
 
 	void DrawPlaying(const collapse::Simulation& Sim);
-	void DrawTeam(const collapse::Simulation& Sim);
+	void DrawHero(const collapse::Simulation& Sim);
+	void DrawSpells(const collapse::Simulation& Sim);
 	void DrawMinimap(const collapse::Simulation& Sim);
 	void DrawCompass(const collapse::Simulation& Sim);
 	void DrawBoss(const collapse::Simulation& Sim);
 	void DrawNumbers();
 	void DrawTitle(const collapse::Simulation& Sim);
+	void DrawCharacter(const collapse::Simulation& Sim);
 	void DrawShop(const collapse::Simulation& Sim);
 	void DrawEnd(const collapse::Simulation& Sim);
 

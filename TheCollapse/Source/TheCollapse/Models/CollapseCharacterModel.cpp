@@ -1,10 +1,24 @@
 #include "Models/CollapseCharacterModel.h"
 
+#include "Animation/AnimSequenceBase.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Models/CollapseStyle.h"
+#include "ReferenceSkeleton.h"
+
+namespace
+{
+	// Unreal's template bodies are 180 units tall and face +Y.
+	constexpr float PersonHeight = 180.f;
+
+	const FLinearColor Wood(0.10f, 0.05f, 0.02f);
+	const FLinearColor Steel(0.40f, 0.43f, 0.48f);
+	const FLinearColor Bone(0.45f, 0.40f, 0.30f);
+}
 
 ACollapseCharacterModel::ACollapseCharacterModel()
 {
@@ -12,106 +26,380 @@ ACollapseCharacterModel::ACollapseCharacterModel()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Figure = CreateDefaultSubobject<USceneComponent>(TEXT("Figure"));
 	Figure->SetupAttachment(RootComponent);
-	Arm = CreateDefaultSubobject<USceneComponent>(TEXT("Arm"));
-	Arm->SetupAttachment(Figure);
 }
 
 UStaticMeshComponent* ACollapseCharacterModel::AddPart(const collapse::Tuning& Tune, USceneComponent* Parent, const TCHAR* ShapeName,
-	const FLinearColor& Colour, const FVector& Offset, const FVector& Size, const FRotator& Turn)
+	const FLinearColor& Colour, const FVector& Offset, const FVector& Size, const FRotator& Turn, float Glow, FName BoneName)
 {
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
-	Part->SetupAttachment(Parent);
+	Part->SetupAttachment(Parent, BoneName);
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Part->SetStaticMesh(CollapseStyle::Shape(ShapeName));
-	Part->SetMaterial(0, CollapseStyle::Paint(this, Tune, Colour));
+	Part->SetMaterial(0, CollapseStyle::Paint(this, Tune, Colour, Glow));
+	// Things that shine should not throw a shadow from the torch.
+	Part->SetCastShadow(Glow <= 0.f);
 	// Basic shapes are one block across, so Size in units / 100 is the scale.
 	Part->SetRelativeTransform(FTransform(Turn, Offset, Size / CollapseStyle::Block));
 	Part->RegisterComponent();
 	return Part;
 }
 
-void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats)
+USceneComponent* ACollapseCharacterModel::AddJoint(USceneComponent* Parent, const FVector& Offset)
+{
+	USceneComponent* Joint = NewObject<USceneComponent>(this);
+	Joint->SetupAttachment(Parent);
+	Joint->SetRelativeLocation(Offset);
+	Joint->RegisterComponent();
+	return Joint;
+}
+
+// ---- Building ---------------------------------------------------------------------
+
+void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats, const FString& InWeapon)
 {
 	const std::string Section = "Character." + Stats.Id;
 	const char* Id = Section.c_str();
-	const float Tall = Tune.Number("Models", Section, "Height") * CollapseStyle::Block;
-	const float Wide = Stats.Radius * 2.f * CollapseStyle::Block;
-	const FLinearColor Body = CollapseStyle::Colour(Tune, "Models", Id, "Body");
-	const FLinearColor Head = CollapseStyle::Colour(Tune, "Models", Id, "Head");
-	const FString Weapon = CollapseStyle::Text(Tune, "Models", Id, "Weapon");
-	const bool bHorns = Tune.Whole("Models", Section, "Horns") != 0;
-	const FString MeshPath = CollapseStyle::Text(Tune, "Models", Id, "Mesh");
+	const FString Body = CollapseStyle::Text(Tune, "Models", Id, "Body");
+	const float Bulk = Tune.Number("Models", Section, "Bulk");
+	const bool bHero = Unit.Kind == collapse::UnitKind::Hero;
+	Height = Tune.Number("Models", Section, "Height");
+	StrideSpeed = Tune.Number("Models", "Animations", "StrideSpeed");
+	Weapon = InWeapon;
 
-	const FLinearColor Wood(0.16f, 0.08f, 0.03f);
-	const FLinearColor Steel(0.45f, 0.48f, 0.52f);
-	Arm->SetRelativeLocation(FVector(Wide * 0.2f, Wide * 0.55f, Tall * 0.55f));
-
-	UStaticMesh* Custom = MeshPath.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *MeshPath);
-	if (Custom)
+	const float Tall = Height * CollapseStyle::Block;
+	const float Wide = Stats.Radius * 2.f * CollapseStyle::Block * Bulk;
+	if (Body == TEXT("Beast"))
 	{
-		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
-		Part->SetupAttachment(Figure);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetStaticMesh(Custom);
-		Part->RegisterComponent();
-		return;
+		BuildBeast(Tune, Id, Tall, Wide);
 	}
-
-	const float HeadSize = FMath::Min(Tall * 0.42f, Wide * 0.95f);
-	AddPart(Tune, Figure, TEXT("Cylinder"), Body, FVector(0.f, 0.f, Tall * 0.34f), FVector(Wide * 0.85f, Wide * 0.95f, Tall * 0.62f));
-	AddPart(Tune, Figure, TEXT("Sphere"), Head, FVector(Wide * 0.08f, 0.f, Tall * 0.78f), FVector(HeadSize));
-	for (const float Side : {-1.f, 1.f})
+	else if (Body == TEXT("Worm"))
 	{
-		AddPart(Tune, Figure, TEXT("Sphere"), FLinearColor(0.01f, 0.01f, 0.01f),
-			FVector(Wide * 0.08f + HeadSize * 0.44f, Side * HeadSize * 0.2f, Tall * 0.81f), FVector(HeadSize * 0.16f));
-		if (bHorns)
-		{
-			AddPart(Tune, Figure, TEXT("Cone"), Body, FVector(0.f, Side * HeadSize * 0.38f, Tall * 0.78f + HeadSize * 0.5f),
-				FVector(HeadSize * 0.25f, HeadSize * 0.25f, HeadSize * 0.6f), FRotator(0.f, 0.f, Side * 20.f));
-		}
+		BuildWorm(Tune, Id, Tall, Wide);
 	}
-
-	if (Weapon == TEXT("Pickaxe"))
+	else if (!BuildPerson(Tune, Id, Body, bHero, Tall, Bulk))
 	{
-		AddPart(Tune, Arm, TEXT("Cube"), Wood, FVector(0.f, 0.f, Tall * 0.25f), FVector(6.f, 6.f, Tall * 0.75f));
-		AddPart(Tune, Arm, TEXT("Cube"), Steel, FVector(0.f, 0.f, Tall * 0.6f), FVector(Tall * 0.6f, 8.f, 9.f));
-	}
-	else if (Weapon == TEXT("Bow"))
-	{
-		AddPart(Tune, Arm, TEXT("Cube"), Wood, FVector(Wide * 0.3f, 0.f, 0.f), FVector(6.f, 5.f, Tall * 0.7f));
-	}
-	else if (Weapon == TEXT("Staff"))
-	{
-		AddPart(Tune, Arm, TEXT("Cylinder"), Wood, FVector(0.f, 0.f, Tall * 0.05f), FVector(6.f, 6.f, Tall * 1.1f));
-		AddPart(Tune, Arm, TEXT("Sphere"), Head, FVector(0.f, 0.f, Tall * 0.62f), FVector(Wide * 0.35f));
-	}
-	else
-	{
-		AddPart(Tune, Arm, TEXT("Sphere"), Head, FVector(Wide * 0.1f, 0.f, 0.f), FVector(Wide * 0.4f));
+		BuildSimplePerson(Tune, Id, bHero, Tall, Wide);
 	}
 }
 
-void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, float DeltaSeconds)
+FVector ACollapseCharacterModel::FromBone(FName BoneName, const FVector& OnBody, FQuat& OutUpright) const
 {
+	const FReferenceSkeleton& Skeleton = Person->GetSkeletalMeshAsset()->GetRefSkeleton();
+	const TArray<FTransform>& Pose = Skeleton.GetRefBonePose();
+	FTransform Resting = FTransform::Identity;
+	for (int32 Index = Skeleton.FindBoneIndex(BoneName); Index >= 0; Index = Skeleton.GetParentIndex(Index))
+	{
+		Resting = Resting * Pose[Index];
+	}
+	OutUpright = Resting.GetRotation().Inverse();
+	return Resting.InverseTransformPosition(OnBody);
+}
+
+bool ACollapseCharacterModel::BuildPerson(const collapse::Tuning& Tune, const char* Id, const FString& Sex, bool bHero, float Tall, float Bulk)
+{
+	const FString MeshPath = CollapseStyle::Text(Tune, "Models", "Bodies", Sex == TEXT("Female") ? "Female" : "Male");
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Mesh)
+	{
+		return false;
+	}
+	const char* const Names[MotionCount] = {"Idle", "Forward", "Back", "Left", "Right", "Jump", "Attack", "AttackTwo", "Hurt", "Death"};
+	for (const char* Name : Names)
+	{
+		Motions.Add(LoadObject<UAnimSequenceBase>(nullptr, *CollapseStyle::Text(Tune, "Models", "Animations", Name), nullptr, LOAD_NoWarn | LOAD_Quiet));
+	}
+
+	const float Scale = Tall / PersonHeight;
+	Person = NewObject<USkeletalMeshComponent>(this);
+	Person->SetupAttachment(Figure);
+	Person->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Person->SetSkeletalMeshAsset(Mesh);
+	Person->SetRelativeTransform(FTransform(FRotator(0.f, -90.f, 0.f), FVector::ZeroVector, FVector(Scale * Bulk, Scale * Bulk, Scale)));
+	Person->RegisterComponent();
+
+	const FString Skin = CollapseStyle::Text(Tune, "Models", Id, "Colour");
+	if (!Skin.IsEmpty())
+	{
+		UMaterialInstanceDynamic* Paint = CollapseStyle::Paint(this, Tune, FLinearColor(FColor::FromHex(Skin)));
+		for (int32 Slot = 0; Slot < Person->GetNumMaterials(); ++Slot)
+		{
+			Person->SetMaterial(Slot, Paint);
+		}
+	}
+
+	const FName HeadBone(TEXT("head"));
+	const FLinearColor EyeColour = CollapseStyle::Colour(Tune, "Models", Id, "Eyes");
+	const float EyeGlow = Tune.Number("Models", "World.Shared", "EyeGlow");
+	const auto OnHead = [&](const TCHAR* ShapeName, const FLinearColor& Colour, const FVector& OnBody, const FVector& Size, const FRotator& Turn, float Glow)
+	{
+		FQuat Upright;
+		const FVector Offset = FromBone(HeadBone, OnBody, Upright);
+		return AddPart(Tune, Person, ShapeName, Colour, Offset, Size, (Upright * Turn.Quaternion()).Rotator(), Glow, HeadBone);
+	};
+	if (bHero)
+	{
+		// A lamp on the forehead.
+		Eyes.Add(OnHead(TEXT("Sphere"), EyeColour, FVector(0.f, 12.f, 174.f), FVector(8.f, 6.f, 8.f), FRotator::ZeroRotator, EyeGlow));
+	}
+	else
+	{
+		for (const float Side : {-1.f, 1.f})
+		{
+			Eyes.Add(OnHead(TEXT("Sphere"), EyeColour, FVector(Side * 4.5f, 12.5f, 167.f), FVector(6.f, 5.f, 5.f), FRotator::ZeroRotator, EyeGlow));
+			if (Tune.Whole("Models", Id, "Horns") != 0)
+			{
+				OnHead(TEXT("Cone"), Bone, FVector(Side * 11.f, 2.f, 186.f), FVector(8.f, 8.f, 30.f), FRotator(Side * -28.f, 0.f, 0.f), 0.f);
+			}
+		}
+	}
+
+	const FName Right = Person->DoesSocketExist(TEXT("HandGrip_R")) ? FName(TEXT("HandGrip_R")) : FName(TEXT("hand_r"));
+	const FName Left_ = Person->DoesSocketExist(TEXT("HandGrip_L")) ? FName(TEXT("HandGrip_L")) : FName(TEXT("hand_l"));
+	BuildWeapon(Tune, Person, Right, Left_, PersonHeight, EyeColour);
+	Play(Idle, true, 1.f);
+	return true;
+}
+
+void ACollapseCharacterModel::BuildWeapon(const collapse::Tuning& Tune, USceneComponent* Parent, FName RightHand, FName LeftHand, float Size, const FLinearColor& Accent)
+{
+	// Built along the hand's up axis, for someone Size units tall.
+	const float S = Size / PersonHeight;
+	if (Weapon == TEXT("Pickaxe"))
+	{
+		AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 26.f * S), FVector(5.f, 5.f, 90.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
+		AddPart(Tune, Parent, TEXT("Cube"), Steel, FVector(0.f, 0.f, 68.f * S), FVector(16.f, 9.f, 11.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
+		for (const float End : {-1.f, 1.f})
+		{
+			AddPart(Tune, Parent, TEXT("Cone"), Steel, FVector(End * 24.f, 0.f, 65.f) * S, FVector(9.f, 9.f, 36.f) * S, FRotator(End * -100.f, 0.f, 0.f), 0.f, RightHand);
+		}
+	}
+	else if (Weapon == TEXT("Club"))
+	{
+		AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 22.f) * S, FVector(8.f, 8.f, 70.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
+		AddPart(Tune, Parent, TEXT("Sphere"), Wood, FVector(0.f, 0.f, 60.f) * S, FVector(22.f, 22.f, 34.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
+	}
+	else if (Weapon == TEXT("Staff"))
+	{
+		AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(0.f, 0.f, 10.f) * S, FVector(5.f, 5.f, 150.f) * S, FRotator::ZeroRotator, 0.f, RightHand);
+		Eyes.Add(AddPart(Tune, Parent, TEXT("Sphere"), Accent, FVector(0.f, 0.f, 92.f) * S, FVector(16.f) * S, FRotator::ZeroRotator,
+			Tune.Number("Models", "World.Shared", "ShotGlow"), RightHand));
+	}
+	else if (Weapon == TEXT("Bow"))
+	{
+		for (const float End : {-1.f, 1.f})
+		{
+			AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(6.f, 0.f, End * 22.f) * S, FVector(4.f, 4.f, 46.f) * S, FRotator(End * 14.f, 0.f, 0.f), 0.f, LeftHand);
+			AddPart(Tune, Parent, TEXT("Cylinder"), Wood, FVector(-7.f, 0.f, End * 56.f) * S, FVector(3.f, 3.f, 34.f) * S, FRotator(End * 32.f, 0.f, 0.f), 0.f, LeftHand);
+		}
+		AddPart(Tune, Parent, TEXT("Cylinder"), Bone, FVector(-16.f, 0.f, 0.f) * S, FVector(1.2f, 1.2f, 140.f) * S, FRotator::ZeroRotator, 0.f, LeftHand);
+	}
+}
+
+void ACollapseCharacterModel::BuildSimplePerson(const collapse::Tuning& Tune, const char* Id, bool bHero, float Tall, float Wide)
+{
+	const FString Skin = CollapseStyle::Text(Tune, "Models", Id, "Colour");
+	const FLinearColor Body = Skin.IsEmpty() ? FLinearColor(0.35f, 0.18f, 0.08f) : FLinearColor(FColor::FromHex(Skin));
+	const FLinearColor EyeColour = CollapseStyle::Colour(Tune, "Models", Id, "Eyes");
+	const float EyeGlow = Tune.Number("Models", "World.Shared", "EyeGlow");
+	const float HeadSize = FMath::Min(Tall * 0.36f, Wide * 0.8f);
+	AddPart(Tune, Figure, TEXT("Cylinder"), Body, FVector(0.f, 0.f, Tall * 0.36f), FVector(Wide * 0.6f, Wide * 0.85f, Tall * 0.66f));
+	AddPart(Tune, Figure, TEXT("Sphere"), Body * 1.3f, FVector(0.f, 0.f, Tall * 0.82f), FVector(HeadSize));
+	for (const float Side : {-1.f, 1.f})
+	{
+		const float Across = bHero ? 0.f : Side * HeadSize * 0.2f;
+		Eyes.Add(AddPart(Tune, Figure, TEXT("Sphere"), EyeColour, FVector(HeadSize * 0.46f, Across, Tall * 0.85f), FVector(HeadSize * 0.16f), FRotator::ZeroRotator, EyeGlow));
+	}
+	Arm = AddJoint(Figure, FVector(Wide * 0.2f, Wide * 0.55f, Tall * 0.5f));
+	BuildWeapon(Tune, Arm, NAME_None, NAME_None, Tall, EyeColour);
+}
+
+void ACollapseCharacterModel::BuildBeast(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide)
+{
+	const FLinearColor Fur = CollapseStyle::Colour(Tune, "Models", Id, "Colour");
+	const FLinearColor Dark = Fur * 0.6f;
+	const float EyeGlow = Tune.Number("Models", "World.Shared", "EyeGlow");
+	const float Long = Wide * 1.5f;
+	// Chest, haunches, neck, head, snout, ears and tail, facing +X.
+	AddPart(Tune, Figure, TEXT("Sphere"), Fur, FVector(Long * 0.24f, 0.f, Tall * 0.62f), FVector(Long * 0.62f, Wide * 0.62f, Tall * 0.58f));
+	AddPart(Tune, Figure, TEXT("Sphere"), Fur, FVector(-Long * 0.26f, 0.f, Tall * 0.58f), FVector(Long * 0.62f, Wide * 0.50f, Tall * 0.48f));
+	AddPart(Tune, Figure, TEXT("Sphere"), Dark, FVector(Long * 0.50f, 0.f, Tall * 0.80f), FVector(Long * 0.34f, Wide * 0.36f, Tall * 0.44f), FRotator(-35.f, 0.f, 0.f));
+	AddPart(Tune, Figure, TEXT("Sphere"), Fur, FVector(Long * 0.66f, 0.f, Tall * 0.88f), FVector(Long * 0.32f, Wide * 0.38f, Tall * 0.36f));
+	AddPart(Tune, Figure, TEXT("Cone"), Dark, FVector(Long * 0.86f, 0.f, Tall * 0.82f), FVector(Wide * 0.20f, Wide * 0.20f, Long * 0.30f), FRotator(-90.f, 0.f, 0.f));
+	AddPart(Tune, Figure, TEXT("Cone"), Dark, FVector(-Long * 0.70f, 0.f, Tall * 0.66f), FVector(Wide * 0.20f, Wide * 0.20f, Long * 0.55f), FRotator(70.f, 0.f, 0.f));
+	for (const float Side : {-1.f, 1.f})
+	{
+		AddPart(Tune, Figure, TEXT("Cone"), Dark, FVector(Long * 0.60f, Side * Wide * 0.12f, Tall * 1.10f), FVector(Wide * 0.12f, Wide * 0.12f, Tall * 0.24f));
+		Eyes.Add(AddPart(Tune, Figure, TEXT("Sphere"), CollapseStyle::Colour(Tune, "Models", Id, "Eyes"),
+			FVector(Long * 0.78f, Side * Wide * 0.11f, Tall * 0.95f), FVector(Wide * 0.09f), FRotator::ZeroRotator, EyeGlow));
+		for (const float End : {1.f, -1.f})
+		{
+			USceneComponent* Leg = AddJoint(Figure, FVector(End * Long * 0.34f, Side * Wide * 0.20f, Tall * 0.46f));
+			AddPart(Tune, Leg, TEXT("Cylinder"), Dark, FVector(0.f, 0.f, -Tall * 0.23f), FVector(Wide * 0.13f, Wide * 0.13f, Tall * 0.46f));
+			Joints.Add(Leg);
+		}
+	}
+}
+
+void ACollapseCharacterModel::BuildWorm(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide)
+{
+	bWorm = true;
+	const FLinearColor Flesh = CollapseStyle::Colour(Tune, "Models", Id, "Colour");
+	const float EyeGlow = Tune.Number("Models", "World.Shared", "EyeGlow");
+	for (int32 I = 0; I < 6; ++I)
+	{
+		const float Size = 1.f - 0.12f * static_cast<float>(I);
+		USceneComponent* Segment = AddJoint(Figure, FVector(Wide * (0.35f - 0.32f * static_cast<float>(I)), 0.f, Tall * 0.42f * Size));
+		AddPart(Tune, Segment, TEXT("Sphere"), I % 2 == 0 ? Flesh : Flesh * 0.7f, FVector::ZeroVector, FVector(Wide * 0.5f, Wide * 0.8f, Tall * 0.9f) * Size);
+		if (I == 0)
+		{
+			for (const float Side : {-1.f, 1.f})
+			{
+				Eyes.Add(AddPart(Tune, Segment, TEXT("Sphere"), CollapseStyle::Colour(Tune, "Models", Id, "Eyes"),
+					FVector(Wide * 0.20f, Side * Wide * 0.18f, Tall * 0.24f), FVector(Wide * 0.10f), FRotator::ZeroRotator, EyeGlow));
+				// Jaws.
+				AddPart(Tune, Segment, TEXT("Cone"), Bone, FVector(Wide * 0.34f, Side * Wide * 0.16f, -Tall * 0.06f),
+					FVector(Wide * 0.10f, Wide * 0.10f, Wide * 0.34f), FRotator(-90.f, Side * -18.f, 0.f));
+			}
+		}
+		Joints.Add(Segment);
+	}
+}
+
+// ---- Moving -----------------------------------------------------------------------
+
+void ACollapseCharacterModel::Play(EMotion Motion, bool bLoop, float Rate)
+{
+	if (!Person || !Motions.IsValidIndex(Motion) || !Motions[Motion])
+	{
+		return;
+	}
+	if (Playing != Motion || !bLoop)
+	{
+		Playing = Motion;
+		Person->PlayAnimation(Motions[Motion], bLoop);
+	}
+	Person->SetPlayRate(Rate);
+}
+
+void ACollapseCharacterModel::Die()
+{
+	if (bDead)
+	{
+		return;
+	}
+	bDead = true;
+	for (UStaticMeshComponent* Eye : Eyes)
+	{
+		Eye->SetVisibility(false);
+	}
+	if (Person)
+	{
+		Play(Death, false, 1.4f);
+	}
+	else
+	{
+		Figure->SetRelativeRotation(FRotator(0.f, Heading, 85.f));
+		Figure->SetRelativeLocation(FVector(0.f, 0.f, 14.f));
+	}
+}
+
+void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, const collapse::Stats& Stats, float JumpTime, float DeltaSeconds)
+{
+	if (!Unit.Alive)
+	{
+		Die();
+		return;
+	}
 	const FVector Goal = CollapseStyle::ToWorld(Unit.Pos);
 	const FVector Here = GetActorLocation();
-	const bool bJump = !bPlaced || FVector::Dist(Here, Goal) > 2.f * CollapseStyle::Block;
-	SetActorLocation(bJump ? Goal : FMath::VInterpTo(Here, Goal, DeltaSeconds, 25.f));
+	const bool bSnap = !bPlaced || FVector::Dist(Here, Goal) > 2.f * CollapseStyle::Block;
+	SetActorLocation(bSnap ? Goal : FMath::VInterpTo(Here, Goal, DeltaSeconds, 25.f));
 
 	const float Wanted = FMath::RadiansToDegrees(FMath::Atan2(Unit.Facing.Y, Unit.Facing.X));
-	Heading = bJump ? Wanted : Heading + FMath::FindDeltaAngleDegrees(Heading, Wanted) * FMath::Min(1.f, DeltaSeconds * 14.f);
+	Heading = bSnap ? Wanted : Heading + FMath::FindDeltaAngleDegrees(Heading, Wanted) * FMath::Min(1.f, DeltaSeconds * 14.f);
 	bPlaced = true;
 
-	const float Speed = Unit.Vel.Length();
-	Stride += DeltaSeconds * Speed * 3.2f;
-	const float Bob = Speed > 0.3f ? FMath::Abs(FMath::Sin(Stride)) * 7.f : 0.f;
-	const float Flinch = FMath::Max(0.f, 1.f - Unit.SinceHurt / 0.15f);
+	const float InAir = Unit.JumpFor > 0.f ? FMath::Sin(UE_PI * FMath::Clamp(Unit.JumpFor / JumpTime, 0.f, 1.f)) : 0.f;
+	Figure->SetRelativeLocation(FVector(0.f, 0.f, InAir * 55.f));
+	Figure->SetRelativeRotation(FRotator(0.f, Heading, 0.f));
+	Animate(Unit, Stats, Unit.Vel.Length(), DeltaSeconds);
+	LastSwing = Unit.SinceSwing;
+	LastHurt = Unit.SinceHurt;
+}
 
-	// Fallen heroes lie on the floor until they are revived.
-	Figure->SetRelativeLocation(FVector(0.f, 0.f, Unit.Alive ? Bob : 20.f));
-	Figure->SetRelativeRotation(FRotator(Unit.Alive ? Flinch * 14.f : 90.f, Heading, 0.f));
-	Figure->SetRelativeScale3D(FVector(1.f + Flinch * 0.12f));
+void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float Speed, float DeltaSeconds)
+{
+	BusyFor -= DeltaSeconds;
+	Stride += DeltaSeconds * Speed * 5.f / FMath::Max(Height, 0.3f);
+	const float Lunge = FMath::Clamp(Unit.SinceSwing / 0.3f, 0.f, 1.f);
+	const float Swing = Lunge < 1.f ? FMath::Sin(Lunge * UE_PI) : 0.f;
 
-	const float Swing = FMath::Clamp(Unit.SinceSwing / 0.28f, 0.f, 1.f);
-	Arm->SetRelativeRotation(FRotator(Swing < 1.f ? -100.f * FMath::Sin(Swing * UE_PI) : 0.f, 0.f, 0.f));
+	if (Person)
+	{
+		const bool bSwung = Unit.SinceSwing < LastSwing;
+		const bool bHit = Unit.SinceHurt < LastHurt;
+		if (Unit.JumpFor > 0.f)
+		{
+			if (Playing != Jump)
+			{
+				Play(Jump, false, 1.5f);
+			}
+			BusyFor = 0.f;
+		}
+		else if (bSwung)
+		{
+			// Fit the whole swing into the time before the next one.
+			bOtherSwing = !bOtherSwing;
+			const EMotion Which = bOtherSwing ? Attack : AttackTwo;
+			BusyFor = FMath::Clamp(Stats.Interval, 0.3f, 0.7f);
+			Play(Which, false, Motions[Which] ? FMath::Clamp(Motions[Which]->GetPlayLength() / BusyFor, 1.f, 3.f) : 1.f);
+		}
+		else if (bHit && BusyFor <= 0.f && Unit.Kind == collapse::UnitKind::Enemy)
+		{
+			BusyFor = 0.25f;
+			Play(Hurt, false, 2.f);
+		}
+		else if (BusyFor <= 0.f)
+		{
+			if (Speed < 0.3f)
+			{
+				Play(Idle, true, 1.f);
+				return;
+			}
+			// Legs go the way the body is moving, whichever way it faces.
+			const collapse::Vec Way = Unit.Vel.Unit();
+			const float Along = Way.Dot(Unit.Facing);
+			const float Across = Unit.Facing.X * Way.Y - Unit.Facing.Y * Way.X;
+			const EMotion Which = FMath::Abs(Along) >= FMath::Abs(Across) ? (Along >= 0.f ? Forward : Back) : (Across > 0.f ? Right : Left);
+			Play(Which, true, FMath::Clamp(Speed / (StrideSpeed * Height), 0.5f, 2.2f));
+		}
+		return;
+	}
+
+	for (int32 I = 0; I < Joints.Num(); ++I)
+	{
+		if (bWorm)
+		{
+			// A wave runs down the body; the head rears up to bite.
+			const float Phase = Stride * 0.8f - static_cast<float>(I) * 0.9f;
+			FVector At = Joints[I]->GetRelativeLocation();
+			At.Y = FMath::Sin(Phase) * 7.f;
+			Joints[I]->SetRelativeLocation(At);
+			Joints[I]->SetRelativeRotation(FRotator(I == 0 ? Swing * 45.f : 0.f, FMath::Cos(Phase) * 12.f, 0.f));
+		}
+		else
+		{
+			// Legs were added as left front, left back, right front, right back: diagonal pairs move together.
+			const float Phase = I == 0 || I == 3 ? 0.f : UE_PI;
+			Joints[I]->SetRelativeRotation(FRotator(FMath::Sin(Stride + Phase) * (Speed > 0.3f ? 38.f : 0.f), 0.f, 0.f));
+		}
+	}
+	if (Arm)
+	{
+		Arm->SetRelativeRotation(FRotator(-100.f * Swing, 0.f, 0.f));
+	}
+	else if (!bWorm)
+	{
+		Figure->SetRelativeLocation(FVector(Unit.Facing.X, Unit.Facing.Y, 0.35f) * (Swing * 28.f));
+	}
 }

@@ -9,7 +9,7 @@
 
 struct Bot
 {
-	bool FightBosses = false;
+	int WantedClass = 1;
 	int Goal = -1;
 	float GoalFor = 0.f;
 	collapse::Vec LastPos;
@@ -44,7 +44,6 @@ struct Bot
 				{
 					if (C.Kind == Tile::Bedrock || (C.Kind == Tile::Gate && M.Solid(NX[D], NY[D]))) continue;
 					Step = M.Diggable(Next) ? 5.f : C.Kind == Tile::Pool ? 60.f : 1.f;
-					if (C.Arena >= 0 && !FightBosses && Next != To) Step = 200.f;
 				}
 				if (Spent + Step < Cost[Next])
 				{
@@ -64,15 +63,7 @@ struct Bot
 		using namespace collapse;
 		const FloorMap& M = S.Map;
 		const int Exit = M.IndexAt(M.Exit);
-		if (FightBosses)
-		{
-			for (const Arena& A : M.Arenas)
-			{
-				const int Middle = M.IndexAt(A.Center());
-				if (A.State != ArenaState::Cleared && M.Cells[A.GateCells[1]].Seen) { Goal = Middle; return; }
-			}
-		}
-		if (M.Cells[Exit].Seen && S.ExitOpen()) { Goal = Exit; return; }
+		if (M.Cells[Exit].Seen && (S.ExitOpen() || !S.FoundLockedExit)) { Goal = Exit; return; }
 		Vec Hint;
 		const bool Compass = S.Compass(Hint);
 		float Best = -1e9f;
@@ -124,15 +115,33 @@ struct Bot
 		{
 			In.Aim = Foe->Pos;
 			In.Attack = true;
+			const bool Shooter = S.StatsOf(Me).Projectile > 0.f;
 			if (Fighting) In.Move = Near > S.StatsOf(Me).Range * 0.8f ? (Foe->Pos - Me.Pos).Unit() : Vec{};
+			if (Shooter && Near < 3.f) In.Move = (Me.Pos - Foe->Pos).Unit();
+			for (int I = 0; I < static_cast<int>(S.Rules.Spells.size()); ++I)
+			{
+				const SpellKind Kind = S.Rules.Spells[I].Kind;
+				if (S.CanCast(I) && (Kind == SpellKind::Bolt || (Kind == SpellKind::Heal && Me.Health < Me.MaxHealth * 0.5f))) In.Spell = I;
+			}
 		}
 		for (const Slam& L : S.Slams)
 		{
 			if ((Me.Pos - L.Pos).Length() < L.Radius + 0.4f) In.Move = (Me.Pos - L.Pos + Vec{0.01f, 0.f}).Unit();
-			if ((Me.Pos - L.Pos).Length() < L.Radius && L.LandsIn < 0.15f) In.Dodge = true;
+			if ((Me.Pos - L.Pos).Length() < L.Radius && L.LandsIn < 0.3f) In.Jump = true;
 		}
+		// Runs when there is breath to spare and no fight on.
+		In.Sprint = !Foe && !In.Attack && S.Sheet().SprintLeft > S.Sheet().MaxSprint * 0.3f;
 		In.Potion = Me.Health < Me.MaxHealth * 0.35f;
 		return In;
+	}
+
+	/** Spends stat points on the class's main stat and Constitution in turn. */
+	void LevelUp(collapse::Simulation& S) const
+	{
+		using namespace collapse;
+		S.ChooseClass(WantedClass);
+		const Attribute Main = WantedClass == 1 ? Attribute::Strength : WantedClass == 2 ? Attribute::Dexterity : Attribute::Intelligence;
+		while (S.Sheet().Unspent > 0) S.SpendPoint(S.Sheet().Unspent % 2 ? Main : Attribute::Constitution);
 	}
 
 	static void Spend(collapse::Simulation& S)

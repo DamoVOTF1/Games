@@ -4,7 +4,7 @@
 
 namespace collapse
 {
-	Simulation::Simulation(const Tuning& InTune) : Cast(Roster::Read(InTune)), Tune(InTune)
+	Simulation::Simulation(const Tuning& InTune) : Cast(Roster::Read(InTune)), Rules(HeroRules::Read(InTune)), Tune(InTune)
 	{
 		FloorCount = FloorPlan::Count(Tune);
 		Purse.Reset(Tune);
@@ -12,13 +12,7 @@ namespace collapse
 
 	const Stats& Simulation::StatsOf(const Unit& U) const
 	{
-		return U.Kind == UnitKind::Hero ? Cast.Heroes[U.Type] : U.Kind == UnitKind::Enemy ? Cast.Enemies[U.Type] : Cast.Bosses[U.Type];
-	}
-
-	int Simulation::XpToLevel() const
-	{
-		return static_cast<int>(Tune.Number("Gameplay", "Levelling", "FirstLevelXp") *
-			std::pow(Tune.Number("Gameplay", "Levelling", "XpGrowth"), static_cast<float>(Level - 1)));
+		return U.Kind == UnitKind::Hero ? Sheets[U.Type].Now : U.Kind == UnitKind::Enemy ? Cast.Enemies[U.Type] : Cast.Bosses[U.Type];
 	}
 
 	bool Simulation::Collapsing() const
@@ -38,7 +32,7 @@ namespace collapse
 	bool Simulation::Compass(Vec& Direction) const
 	{
 		Vec Goal = Map.Exit;
-		if (!ExitOpen())
+		if (FoundLockedExit && !ExitOpen())
 		{
 			// The exit is no use yet, so point at the nearest boss still standing.
 			float Nearest = 1e9f;
@@ -86,27 +80,29 @@ namespace collapse
 
 	// ---- The run ----------------------------------------------------------------
 
-	void Simulation::StartRun(uint32_t Seed, int HeroType)
+	void Simulation::StartRun(uint32_t Seed, int Start)
 	{
 		Rng = Random(Seed);
 		Purse.Reset(Tune);
 		Purse.SetOwned("Potion", Tune.Whole("Gameplay", "Potion", "StartWith"));
-		Level = 1;
-		Xp = 0;
 		Kills = 0;
 		Units.clear();
 
-		const int Types = static_cast<int>(Cast.Heroes.size());
-		Heroes = 1 + std::max(0, std::min(Types - 1, Tune.Whole("Gameplay", "Team", "Companions")));
-		for (int I = 0; I < Heroes; ++I)
+		// One player for now. Each extra player will add a sheet and a unit here.
+		Heroes = 1;
+		HeroSheet Fresh;
+		Fresh.Start = std::max(0, std::min(static_cast<int>(Rules.Starts.size()) - 1, Start));
+		for (int I = 0; I < AttributeCount; ++I)
 		{
-			Unit U;
-			U.Id = NextId++;
-			U.Type = (std::max(0, HeroType) + I) % Types;
-			RefreshHero(U);
-			U.Health = U.MaxHealth;
-			Units.push_back(U);
+			Fresh.Points[I] = Rules.Starts[Fresh.Start].Points[I];
 		}
+		Sheets.assign(1, Fresh);
+		Unit Hero;
+		Hero.Id = NextId++;
+		Hero.Health = 0.f;
+		RefreshHero(Hero);
+		Hero.Health = Hero.MaxHealth;
+		Units.push_back(Hero);
 		EnterFloor(1);
 	}
 
@@ -122,6 +118,8 @@ namespace collapse
 	{
 		Plan = FloorPlan::Read(Tune, Number);
 		Map = FloorMap::Generate(Tune, Plan, Rng);
+		FoundLockedExit = false;
+		FlareFor = 0.f;
 		ExtraTime = Purse.Bonus("Hourglass");
 		Purse.SetOwned("Hourglass", 0);
 		TimeLeft = Plan.TimeLimit + ExtraTime;
@@ -142,9 +140,13 @@ namespace collapse
 			U.Health = U.MaxHealth * std::min(1.f, Share + (1.f - Share) * (Number > 1 ? Mend : 1.f));
 			U.Alive = true;
 			U.Vel = Vec{};
-			U.AttackIn = U.DodgeFor = U.DodgeIn = U.LostFor = 0.f;
+			U.AttackIn = U.JumpFor = U.JumpIn = 0.f;
+			U.Pos = Map.Start;
+			HeroSheet& Sheet = Sheets[U.Type];
+			Sheet.Mana = Sheet.MaxMana;
+			Sheet.SprintLeft = Sheet.MaxSprint;
+			Sheet.Winded = false;
 		}
-		PlaceHeroes(Map.Start);
 
 		for (const Vec& Spot : Map.EnemySpawns)
 		{
@@ -157,18 +159,8 @@ namespace collapse
 			Units.push_back(Boss);
 		}
 		State = Phase::Playing;
-		Announce("Floor " + std::to_string(Number) + " - " + BiomeName(Plan.Theme) +
-			(Plan.ExitLocked ? ": defeat the boss to open the exit gate" : ": find the exit gate"), 4.f);
+		Announce("Floor " + std::to_string(Number) + " - " + BiomeName(Plan.Theme) + ": find the exit gate", 4.f);
 		Think();
-	}
-
-	void Simulation::PlaceHeroes(Vec Where)
-	{
-		for (int I = 0; I < Heroes; ++I)
-		{
-			const float Angle = 2.1f * static_cast<float>(I);
-			Units[I].Pos = I == Controlled ? Where : Where + Vec{std::cos(Angle), std::sin(Angle)} * 1.1f;
-		}
 	}
 
 	Unit Simulation::MakeHostile(UnitKind Kind, int Type, Vec Where)
@@ -187,12 +179,56 @@ namespace collapse
 		return U;
 	}
 
-	void Simulation::RefreshHero(Unit& U) const
+	void Simulation::RefreshHero(Unit& U)
 	{
-		const float Gained = static_cast<float>(Level - 1);
-		U.MaxHealth = StatsOf(U).Health * (1.f + Gained * Tune.Number("Gameplay", "Levelling", "HealthPerLevel")) * (1.f + Purse.Bonus("Armour"));
-		U.Power = (1.f + Gained * Tune.Number("Gameplay", "Levelling", "DamagePerLevel")) * (1.f + Purse.Bonus("Weapon"));
+		HeroSheet& Sheet = Sheets[U.Type];
+		Sheet.Refresh(Tune, Rules, Purse);
+		U.MaxHealth = Sheet.Now.Health;
+		U.Power = 1.f;
 		U.Health = std::min(U.Health, U.MaxHealth);
+		Sheet.Mana = std::min(Sheet.Mana, Sheet.MaxMana);
+		Sheet.SprintLeft = std::min(Sheet.SprintLeft, Sheet.MaxSprint);
+	}
+
+	bool Simulation::SpendPoint(Attribute Which)
+	{
+		Unit& U = Units[Controlled];
+		HeroSheet& Sheet = Sheets[U.Type];
+		if (Sheet.Unspent <= 0)
+		{
+			return false;
+		}
+		--Sheet.Unspent;
+		++Sheet.Points[static_cast<int>(Which)];
+		const float Before = U.MaxHealth;
+		RefreshHero(U);
+		U.Health += U.MaxHealth - Before;
+		return true;
+	}
+
+	bool Simulation::CanChooseClass() const
+	{
+		return Sheet().Class == 0 && Sheet().Level >= Tune.Whole("Characters", "Levelling", "ClassLevel");
+	}
+
+	bool Simulation::ChooseClass(int Class)
+	{
+		if (!CanChooseClass() || Class <= 0 || Class >= static_cast<int>(Rules.Classes.size()))
+		{
+			return false;
+		}
+		Unit& U = Units[Controlled];
+		HeroSheet& Sheet = Sheets[U.Type];
+		Sheet.Class = Class;
+		for (int I = 0; I < AttributeCount; ++I)
+		{
+			Sheet.Points[I] += Rules.Classes[Class].Bonus[I];
+		}
+		const float Before = U.MaxHealth;
+		RefreshHero(U);
+		U.Health += U.MaxHealth - Before;
+		Announce("You are now a " + Rules.Classes[Class].Label, 3.f);
+		return true;
 	}
 
 	void Simulation::FinishFloor()
@@ -218,6 +254,7 @@ namespace collapse
 		const bool WasCollapsing = Collapsing();
 		TimeLeft -= Dt;
 		BannerFor -= Dt;
+		FlareFor -= Dt;
 		if (!WasCollapsing && Collapsing())
 		{
 			Announce("The cave is collapsing!", 4.f);
@@ -240,9 +277,8 @@ namespace collapse
 		{
 			Unit& U = Units[I];
 			U.AttackIn -= Dt;
-			U.HealIn -= Dt;
-			U.DodgeIn -= Dt;
-			U.DodgeFor -= Dt;
+			U.JumpIn -= Dt;
+			U.JumpFor -= Dt;
 			U.SinceSwing += Dt;
 			U.SinceHurt += Dt;
 			if (!U.Alive)
@@ -253,10 +289,6 @@ namespace collapse
 			{
 				RunPlayer(U, Input, Dt);
 			}
-			else if (U.Kind == UnitKind::Hero)
-			{
-				RunCompanion(U, Dt);
-			}
 			else if (U.Kind == UnitKind::Enemy)
 			{
 				RunEnemy(U, Dt);
@@ -265,7 +297,7 @@ namespace collapse
 			{
 				RunBoss(U, Dt);
 			}
-			if (U.Kind == UnitKind::Hero && U.Alive && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Pool)
+			if (U.Kind == UnitKind::Hero && U.Alive && !Airborne(U) && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Pool)
 			{
 				Hurt(U, Tune.Number("Gameplay", "Hazards", "PoolDamage") * Dt);
 			}
@@ -277,7 +309,6 @@ namespace collapse
 		SeparateUnits();
 		MoveShots(Dt);
 		LandSlams(Dt);
-		ReviveHeroes(Dt);
 		if (State != Phase::Playing)
 		{
 			return;
@@ -295,9 +326,10 @@ namespace collapse
 			{
 				FinishFloor();
 			}
-			else if (BannerFor <= 0.f)
+			else if (BannerFor <= 0.f || !FoundLockedExit)
 			{
-				Announce("The exit gate is locked: defeat the boss first", 2.f);
+				FoundLockedExit = true;
+				Announce("The gate is locked. Something down here holds it shut.", 4.f);
 			}
 		}
 	}
@@ -316,14 +348,42 @@ namespace collapse
 			U.Health = std::min(U.MaxHealth, U.Health + Amount);
 			Emit(EventKind::Healed, U.Pos, static_cast<int>(Amount));
 		}
-		if (Input.Dodge && U.DodgeIn <= 0.f)
+		HeroSheet& Sheet = Sheets[U.Type];
+		Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
+		for (float& Wait : Sheet.SpellIn)
 		{
-			const Vec Way = Input.Move.Length() > 0.f ? Input.Move.Unit() : U.Facing;
-			U.Vel = Way * Tune.Number("Gameplay", "Dodge", "Speed");
-			U.DodgeFor = Tune.Number("Gameplay", "Dodge", "Time");
-			U.DodgeIn = Tune.Number("Gameplay", "Dodge", "Cooldown");
+			Wait -= Dt;
+		}
+
+		const bool Moving = Input.Move.Length() > 0.1f;
+		if (Input.Jump && U.JumpIn <= 0.f)
+		{
+			U.JumpFor = Tune.Number("Gameplay", "Jump", "Time");
+			U.JumpIn = Sheet.JumpWait;
+			if (Moving)
+			{
+				const float Speed = Tune.Number("Gameplay", "Jump", "Speed") * (U.Sprinting ? Tune.Number("Gameplay", "Sprint", "Speed") : 1.f);
+				U.Vel = Input.Move.Unit() * Speed;
+			}
+		}
+		U.Sprinting = Input.Sprint && Moving && !Sheet.Winded && Sheet.SprintLeft > 0.f;
+		if (U.Sprinting)
+		{
+			Sheet.SprintLeft -= Dt;
+			Sheet.Winded = Sheet.SprintLeft <= 0.f;
+		}
+		else
+		{
+			Sheet.SprintLeft = std::min(Sheet.MaxSprint, Sheet.SprintLeft + Dt * Tune.Number("Gameplay", "Sprint", "Recovery"));
+			// Out of breath: a quarter has to come back before you can run again.
+			Sheet.Winded = Sheet.Winded && Sheet.SprintLeft < Sheet.MaxSprint * 0.25f;
 		}
 		Drive(U, Input.Move, Dt);
+
+		if (CanCast(Input.Spell))
+		{
+			CastSpell(U, Input.Spell, U.Facing);
+		}
 
 		if (Input.Attack && U.AttackIn <= 0.f)
 		{
@@ -356,14 +416,17 @@ namespace collapse
 			}
 		}
 		ToHeroes = Map.WalkDistances(Standing);
-		ToLeader = Map.WalkDistances({Leader().Pos});
 		LookAround();
 	}
 
 	void Simulation::LookAround()
 	{
 		// Light spreads through open space only, so sealed-off caves stay hidden until dug into.
-		const float Radius = Tune.Number("Gameplay", "Sight", "Radius");
+		float Radius = Tune.Number("Gameplay", "Sight", "Radius");
+		for (const SpellDef& Spell : Rules.Spells)
+		{
+			Radius = Spell.Kind == SpellKind::Light && FlareFor > 0.f ? std::max(Radius, Spell.Radius) : Radius;
+		}
 		for (int I = 0; I < static_cast<int>(Map.Cells.size()); ++I)
 		{
 			if (ToHeroes[I] < 0 && Map.Cells[I].Kind != Tile::Pool)
@@ -438,15 +501,15 @@ namespace collapse
 
 	void Simulation::Drive(Unit& U, Vec Wanted, float Dt)
 	{
-		if (U.DodgeFor <= 0.f)
+		if (!Airborne(U))
 		{
 			float Speed = StatsOf(U).Speed;
-			if (U.Kind == UnitKind::Hero)
+			if (U.Sprinting)
 			{
-				Speed *= 1.f + Purse.Bonus("Boots");
+				Speed *= Tune.Number("Gameplay", "Sprint", "Speed");
 			}
 			const Vec Target = Wanted.Unit() * (Speed * std::min(1.f, Wanted.Length()));
-			// On ice only the player slides; the AI would look foolish and fall behind.
+			// On ice only the player slides; enemies are at home there.
 			const bool Slippery = Plan.Theme == Biome::Ice && &U == &Units[Controlled];
 			const float Grip = Slippery ? 1.f - std::pow(1.f - Tune.Number("Gameplay", "Hazards", "IceGrip"), Dt * 60.f) : 1.f;
 			U.Vel = U.Vel + (Target - U.Vel) * Grip;
@@ -479,9 +542,9 @@ namespace collapse
 					continue;
 				}
 				const Vec Push = (Offset.Length() > 1e-3f ? Offset.Unit() : Vec{1.f, 0.f}) * (Overlap * 0.5f);
-				// Bosses do not get shoved, and companions never push the player around.
-				const bool FirstMoves = First.Kind != UnitKind::Boss && !(static_cast<int>(A) == Controlled && Second.Kind == UnitKind::Hero);
-				const bool SecondMoves = Second.Kind != UnitKind::Boss && !(static_cast<int>(B) == Controlled && First.Kind == UnitKind::Hero);
+				// Bosses do not get shoved.
+				const bool FirstMoves = First.Kind != UnitKind::Boss;
+				const bool SecondMoves = Second.Kind != UnitKind::Boss;
 				if (FirstMoves)
 				{
 					Slide(First, Push * -1.f);

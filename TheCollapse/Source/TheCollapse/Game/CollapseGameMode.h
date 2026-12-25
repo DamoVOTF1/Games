@@ -25,6 +25,8 @@ public:
 	const collapse::Simulation* GetSimulation() const { return Sim.Get(); }
 	const collapse::Tuning* GetTuning() const { return Tune.Get(); }
 	bool IsGamePaused() const { return bPausedByPlayer; }
+	/** The character screen, for spending points and choosing a class. */
+	bool IsCharacterOpen() const { return bCharacterOpen; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -48,6 +50,8 @@ private:
 
 	float Unspent = 0.f; // real time not yet simulated
 	bool bPausedByPlayer = false;
-	bool bWaitingDodge = false;
+	bool bCharacterOpen = false;
+	bool bWaitingJump = false;
 	bool bWaitingPotion = false;
+	int32 WaitingSpell = -1;
 };

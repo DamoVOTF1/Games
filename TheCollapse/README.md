@@ -13,8 +13,10 @@ fight and explore your way to the exit gate before the floor caves in. Built for
 
 If the build fails, build from Visual Studio or Xcode instead to see the errors.
 
-**Status:** the rules are compiled and tested without Unreal (see Tests). The Unreal layer has been
-compiled in Unreal 5.9, but not yet packaged or played.
+**Status:** v0.003 was built and played in Unreal 5.9. Later versions are checked against the Unreal 5.9 headers before release.
+
+The people in the game are the animated bodies that come with Unreal. The build script copies them from your own
+install, so they are not in this repository. Playing from the editor without running the script first shows simple shapes.
 
 ## Make a Windows .exe and play it through Steam
 
@@ -33,18 +35,25 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 |---|---|
 | W A S D | Move |
 | Left mouse (hold) | Dig, swing, shoot towards the cursor |
-| Space | Dodge |
+| Left Shift | Sprint |
+| Space | Jump: clears lava and slams |
+| 1 to 4 | Spells you are clever enough for |
 | Q | Drink a potion |
+| Tab | Your character: spend points, choose a class |
 | Mouse wheel | Zoom |
 | P | Pause |
 | Escape | Pause, or quit from the title or pause screen |
 | R | Reload all tuning files and go back to the title |
 
+- You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman (2, 3, 3, 3), alone.
+- Strength digs faster, Constitution is health, Intelligence is mana and spells, Dexterity is sprint and jumping.
+- Killing things gives XP, about 100 for the weakest, and each block you dig gives 1. Level 2 takes 1000 XP and each
+  level after costs 1.6 times the last. A level is 2 points. At level 3 you become a miner, archer or mage.
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
 - An arrow points to the exit once it is in range. The range grows as time runs out.
-- Red floors are boss rooms. Five seconds after you walk in, the gate seals your whole team inside until the boss dies.
-  Bosses are optional loot, except on floor 10, where the exit stays locked until you win.
-- If your hero falls you take over a companion, and the fallen hero gets back up after a while. If everyone falls, the run ends.
+- Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
+  dies. On floor 10 the exit is locked until you win.
+- If you die, or time runs out, the run is over.
 - Gold and gems buy upgrades between floors. An Hourglass costs gems and adds time to the next floor.
 
 ## Change it
@@ -55,12 +64,14 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 |---|---|---|
 | Floors (size, time, enemies, theme) | `Floors.ini` | `MapDesign/` |
 | Map design (caves, ore, boss rooms) | `MapDesign.ini` | `MapDesign/` |
-| Gameplay (sealing, sight, digging, levelling) | `Gameplay.ini` | `Gameplay/Simulation.cpp`, `Combat.cpp` |
+| Gameplay (sealing, sight, sprint, jump) | `Gameplay.ini` | `Gameplay/Simulation.cpp`, `Combat.cpp` |
 | Economy (rewards, shop) | `Economy.ini` | `Economy/` |
-| Characters (heroes) | `Characters.ini` | `Characters/` |
+| Characters (start, stats, XP) | `Characters.ini` | `Characters/HeroSheet.cpp` |
+| Classes | `Classes.ini` | `Characters/HeroSheet.cpp` |
+| Spells | `Spells.ini` | `Gameplay/Combat.cpp` |
 | Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp` |
 | Bosses | `Bosses.ini` | `Gameplay/Behaviour.cpp` |
-| Models and colours | `Models.ini` | `Models/` |
+| Models, colours and light | `Models.ini` | `Models/` |
 | UI | `UI.ini` | `UI/` |
 | Camera | `Camera.ini` | `Camera/` |
 | Controls | `Controls.ini` | `Controls/` |
@@ -81,4 +92,4 @@ report how many clear each floor, or with `map 7 3` to print floor 7 with seed 3
 
 ## Not in yet
 
-Online co-op, sound, real art and animation, saving, gamepad support.
+Online co-op, sound, final art, saving, gamepad support.

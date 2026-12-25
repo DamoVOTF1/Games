@@ -56,87 +56,6 @@ namespace collapse
 		return Best;
 	}
 
-	bool Simulation::AvoidSlam(const Unit& U, Vec& Away) const
-	{
-		for (const Slam& S : Slams)
-		{
-			const Vec Offset = U.Pos - S.Pos;
-			if (Offset.Length() < S.Radius + 0.4f)
-			{
-				Away = Offset.Length() > 0.05f ? Offset.Unit() : Vec{0.f, 1.f};
-				return true;
-			}
-		}
-		return false;
-	}
-
-	void Simulation::RunCompanion(Unit& U, float Dt)
-	{
-		const Stats& S = StatsOf(U);
-		if (S.HealPower > 0.f && U.HealIn <= 0.f)
-		{
-			Unit* Weakest = nullptr;
-			for (int I = 0; I < Heroes; ++I)
-			{
-				Unit& Ally = Units[I];
-				if (Ally.Alive && Ally.Health < Ally.MaxHealth * 0.9f && (Ally.Pos - U.Pos).Length() < 8.f &&
-					(!Weakest || Ally.Health / Ally.MaxHealth < Weakest->Health / Weakest->MaxHealth))
-				{
-					Weakest = &Ally;
-				}
-			}
-			if (Weakest)
-			{
-				const float Amount = S.HealPower * U.Power;
-				Weakest->Health = std::min(Weakest->MaxHealth, Weakest->Health + Amount);
-				Emit(EventKind::Healed, Weakest->Pos, static_cast<int>(Amount));
-				U.HealIn = S.HealEvery;
-			}
-		}
-
-		// Cut off or left behind for too long: rejoin the player.
-		const int Steps = ToLeader[Map.IndexAt(U.Pos)];
-		const bool Lost = Steps < 0 || static_cast<float>(Steps) > Tune.Number("Gameplay", "Team", "Leash");
-		U.LostFor = Lost ? U.LostFor + Dt : 0.f;
-		if (U.LostFor > 1.5f)
-		{
-			U.Pos = Leader().Pos;
-			U.LostFor = 0.f;
-		}
-
-		Vec Move;
-		const Unit* Foe = NearestFoe(U, std::max(S.Range, 5.f));
-		if (Foe)
-		{
-			const Vec Offset = Foe->Pos - U.Pos;
-			const float Gap = Offset.Length() - StatsOf(*Foe).Radius;
-			if (Gap <= S.Range && U.AttackIn <= 0.f)
-			{
-				Attack(U, Offset.Unit());
-			}
-			if (Gap > S.Range * 0.85f && Steps >= 0 && Steps < 9)
-			{
-				Move = Offset.Unit();
-			}
-			else if (S.Projectile > 0.f && Gap < 2.2f)
-			{
-				Move = Offset.Unit() * -1.f;
-			}
-			U.Facing = Offset.Unit();
-		}
-		if ((!Foe && Steps > 2) || Steps >= 9)
-		{
-			Move = Follow(U, ToLeader);
-			U.Facing = Move.Length() > 0.f ? Move : U.Facing;
-		}
-		Vec Away;
-		if (AvoidSlam(U, Away))
-		{
-			Move = Away;
-		}
-		Drive(U, Move, Dt);
-	}
-
 	void Simulation::RunEnemy(Unit& U, float Dt)
 	{
 		const Stats& S = StatsOf(U);
@@ -259,36 +178,36 @@ namespace collapse
 				{
 					continue;
 				}
-				// The whole team is sealed in together, and no one is left standing in the gateway.
+				// The whole team is sealed in together. Anyone the gate would land on is moved inside.
 				for (int H = 0; H < Heroes; ++H)
 				{
 					Unit& U = Units[H];
-					const bool Clear = Map.ArenaAt(U.Pos) == I && Map.ArenaAt(U.Pos + (U.Pos - A.Center()).Unit() * 0.5f) == I;
-					if (H != Controlled && !Clear)
+					if (H != Controlled && Map.ArenaAt(U.Pos) != I)
 					{
 						U.Pos = Leader().Pos;
 					}
 				}
-				Unit& Player = Units[Controlled];
-				const Vec Inward = A.Center() - Player.Pos;
-				const float Edge = static_cast<float>(A.Radius) - 0.6f;
-				if (Inward.Length() > Edge)
+				A.State = ArenaState::Sealed;
+				for (int H = 0; H < Heroes; ++H)
 				{
-					Player.Pos = Player.Pos + Inward.Unit() * (Inward.Length() - Edge);
+					Unit& U = Units[H];
+					for (int Nudge = 0; Nudge < 100 && !Fits(U.Pos, StatsOf(U).Radius); ++Nudge)
+					{
+						U.Pos = U.Pos + (A.Center() - U.Pos).Unit() * 0.1f;
+					}
 				}
 				for (Unit& U : Units)
 				{
 					if (U.Kind == UnitKind::Boss && U.Arena == I)
 					{
 						U.Awake = true;
-						Announce("Sealed in! Defeat " + StatsOf(U).Label, 3.f);
+						Announce(StatsOf(U).Label, 3.f);
 					}
 					else if (U.Kind == UnitKind::Enemy && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Gate)
 					{
 						U.Pos = U.Pos + (U.Pos - A.Center()).Unit() * 1.5f;
 					}
 				}
-				A.State = ArenaState::Sealed;
 				Changed.insert(Changed.end(), A.GateCells.begin(), A.GateCells.end());
 				ThinkIn = 0.f;
 				Emit(EventKind::GateSealed, A.Center());

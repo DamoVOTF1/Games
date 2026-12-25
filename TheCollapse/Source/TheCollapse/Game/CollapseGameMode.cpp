@@ -52,6 +52,7 @@ void ACollapseGameMode::LoadTuning()
 	Camera->Setup(*Tune);
 	World3D->Clear();
 	bPausedByPlayer = false;
+	bCharacterOpen = false;
 }
 
 void ACollapseGameMode::ShowNewFloor()
@@ -73,7 +74,7 @@ void ACollapseGameMode::HandleMenus(const ACollapsePlayerController& Player)
 	switch (Sim->State)
 	{
 	case Phase::Title:
-		if (Number >= 0 && Number < static_cast<int32>(Sim->Cast.Heroes.size()))
+		if (Number >= 0 && Number < static_cast<int32>(Sim->Rules.Starts.size()))
 		{
 			Sim->StartRun(static_cast<uint32>(FDateTime::Now().GetTicks()), Number);
 			ShowNewFloor();
@@ -99,7 +100,23 @@ void ACollapseGameMode::HandleMenus(const ACollapsePlayerController& Player)
 		}
 		break;
 	case Phase::Playing:
-		if (Player.Pressed(*Tune, "Pause"))
+		if (Player.Pressed(*Tune, "Character") && !bPausedByPlayer)
+		{
+			bCharacterOpen = !bCharacterOpen;
+		}
+		else if (bCharacterOpen && Number >= 0)
+		{
+			// Classes come first; after that the numbers are the four stats.
+			if (Sim->CanChooseClass())
+			{
+				Sim->ChooseClass(Number + 1);
+			}
+			else if (Number < collapse::AttributeCount)
+			{
+				Sim->SpendPoint(static_cast<collapse::Attribute>(Number));
+			}
+		}
+		if (Player.Pressed(*Tune, "Pause") && !bCharacterOpen)
 		{
 			bPausedByPlayer = !bPausedByPlayer;
 		}
@@ -126,7 +143,11 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	}
 	if (Player->Pressed(*Tune, "Quit"))
 	{
-		if (Sim->State == collapse::Phase::Playing && !bPausedByPlayer)
+		if (bCharacterOpen)
+		{
+			bCharacterOpen = false;
+		}
+		else if (Sim->State == collapse::Phase::Playing && !bPausedByPlayer)
 		{
 			bPausedByPlayer = true;
 		}
@@ -136,8 +157,20 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		}
 		return;
 	}
+	// A key that starts a floor should not also cast a spell on it.
+	const bool bWasPlaying = Sim->State == collapse::Phase::Playing;
 	HandleMenus(*Player);
-	if (Sim->State != collapse::Phase::Playing || bPausedByPlayer)
+	if (!bWasPlaying && Sim->State == collapse::Phase::Playing)
+	{
+		return;
+	}
+	if (Sim->State == collapse::Phase::Lost)
+	{
+		// Let the fall play out behind the message.
+		bCharacterOpen = false;
+		World3D->Follow(*Tune, *Sim, {}, {}, -1, DeltaSeconds);
+	}
+	if (Sim->State != collapse::Phase::Playing || bPausedByPlayer || bCharacterOpen)
 	{
 		return;
 	}
@@ -152,16 +185,19 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 
 	collapse::PlayerInput Input = Player->ReadInput(*Tune, Sim->Leader().Pos);
 	// A tap can land on a frame with no simulation step, so remember it until there is one.
-	bWaitingDodge |= Input.Dodge;
+	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
+	WaitingSpell = Input.Spell >= 0 ? Input.Spell : WaitingSpell;
 
 	const float StepTime = 1.f / 60.f;
 	Unspent = FMath::Min(Unspent + DeltaSeconds, 0.1f);
 	while (Unspent >= StepTime)
 	{
-		Input.Dodge = bWaitingDodge;
+		Input.Jump = bWaitingJump;
 		Input.Potion = bWaitingPotion;
-		bWaitingDodge = bWaitingPotion = false;
+		Input.Spell = WaitingSpell;
+		bWaitingJump = bWaitingPotion = false;
+		WaitingSpell = -1;
 		Sim->Step(StepTime, Input);
 		Unspent -= StepTime;
 	}

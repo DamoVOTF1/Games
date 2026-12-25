@@ -11,3 +11,6 @@ Saved/
 *.VC.db
 *.xcworkspace
 *.xcodeproj
+# Copied from your own Unreal install by Tools/PackageWindows.bat
+Content/Characters/
+Content/Materials/

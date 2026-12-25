@@ -14,6 +14,10 @@ void ACollapseCamera::Setup(const collapse::Tuning& Tune)
 {
 	SetActorRotation(FRotator(-Tune.Number("Camera", "View", "Tilt"), Tune.Number("Camera", "View", "Turn"), 0.f));
 	Lens->SetFieldOfView(Tune.Number("Camera", "View", "FieldOfView"));
+	Lens->PostProcessSettings.bOverride_VignetteIntensity = true;
+	Lens->PostProcessSettings.VignetteIntensity = Tune.Number("Camera", "Lens", "Vignette");
+	Lens->PostProcessSettings.bOverride_FilmGrainIntensity = true;
+	Lens->PostProcessSettings.FilmGrainIntensity = Tune.Number("Camera", "Lens", "Grain");
 	Distance = Tune.Number("Camera", "View", "Distance") * CollapseStyle::Block;
 	bSnap = true;
 }
@@ -37,7 +41,8 @@ void ACollapseCamera::Follow(const collapse::Tuning& Tune, const collapse::Simul
 	Shake = FMath::FInterpTo(Shake, 0.f, DeltaSeconds, 7.f);
 	for (const collapse::Event& Event : Events)
 	{
-		if (Event.Kind == collapse::EventKind::SlamLanded || Event.Kind == collapse::EventKind::GateSealed)
+		if (Event.Kind == collapse::EventKind::SlamLanded || Event.Kind == collapse::EventKind::GateSealed ||
+			Event.Kind == collapse::EventKind::Exploded)
 		{
 			Shake = FMath::Max(Shake, Tune.Number("Camera", "Shake", "Slam"));
 		}
