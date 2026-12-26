@@ -2064,6 +2064,74 @@ static void TestThings(const Tuning& T)
 	EXPECT("a spell on a key", S.MoveThing({Place::Book, 1}, {Place::Spell, 4}) && Hero.Spells[4] == 1 && !S.MoveThing({Place::Book, 5}, {Place::Spell, 0}));
 	EXPECT("and only the one", S.MoveThing({Place::Book, 0}, {Place::Spell, 0}) && S.MoveThing({Place::Spell, 0}, {Place::Spell, 4}) && Hero.Spells[4] == 0 && Hero.Spells[0] == 1);
 
+	// Any of the first four keys can have a spell on it. Now 0 is on the fifth spell key, and 1 on the first.
+	Hero.Weapons[0] = Gun("TableLeg");
+	Hero.Held = 0;
+	Hero.Bag.clear();
+	const auto OneThing = [&]() { for (int I = 0; I < WeaponSlots; ++I) if (Hero.Weapons[I] >= 0 && Hero.SpellAt(I) >= 0) return false; return true; };
+	EXPECT("a spell on a free weapon key", S.MoveThing({Place::Book, 0}, {Place::Weapon, 2}) && Hero.SpellAt(2) == 0 && Hero.Spells[4] < 0 && Hero.Weapons[0] == Gun("TableLeg"));
+	EXPECT("in place of a weapon, which moves along and stays in your hand", S.MoveThing({Place::Spell, 0}, {Place::Weapon, 0}) && Hero.SpellAt(0) == 1 && Hero.Weapons[1] == Gun("TableLeg") && Hero.Held == 1 && OneThing());
+	EXPECT("two of them change places", S.MoveThing({Place::Weapon, 0}, {Place::Weapon, 2}) && Hero.SpellAt(0) == 0 && Hero.SpellAt(2) == 1);
+	EXPECT("a weapon and a spell change places", S.MoveThing({Place::Weapon, 1}, {Place::Weapon, 0}) && Hero.Weapons[0] == Gun("TableLeg") && Hero.SpellAt(1) == 0 && Hero.Held == 0 && OneThing());
+	Hero.Bag = {Id("AStick"), Id("PaperHat")};
+	EXPECT("a hat does not push a spell off", !S.MoveThing({Place::Bag, 1}, {Place::Weapon, 1}) && Hero.SpellAt(1) == 0);
+	EXPECT("a weapon does, onto a free key", S.MoveThing({Place::Bag, 0}, {Place::Weapon, 1}) && Hero.Weapons[1] == Gun("AStick") && Hero.SpellAt(1) < 0 && Hero.SlotOf(0) >= 0 && Hero.SlotOf(0) < SpellSlots && Hero.Bag.size() == 1 && OneThing());
+	Hero.Known[2] = Hero.Known[3] = true;
+	EXPECT("spells on all four", S.MoveThing({Place::Book, 0}, {Place::Weapon, 0}) && S.MoveThing({Place::Book, 2}, {Place::Weapon, 1}) && S.MoveThing({Place::Book, 3}, {Place::Weapon, 3}) && S.MoveThing({Place::Book, 2}, {Place::Weapon, 1}) && OneThing());
+	EXPECT("leaves you with your fists, and the weapons in the bag", Hero.FreeSlot() < 0 && Hero.Bag.size() == 3 && Hero.InHand(S.Rules).Id == "Fists");
+	EXPECT("and so does the next one you find", Hero.TakeWeapon(S.Rules, Gun("StabbyThing")) < 0 && Hero.Bag.size() == 4 && OneThing());
+	S.EquipFromBag(1);
+	EXPECT("unless you ask for it", Hero.Weapons[Hero.Held] >= 0 && OneThing());
+	// Pressing the key casts it. Without a spell there it is a weapon like before.
+	S.StartRun(3, 0);
+	S.Units.resize(1);
+	Hero.Known[0] = true;
+	Hero.Points[static_cast<int>(Attribute::Intelligence)] = 5;
+	Hero.Weapons[0] = Gun("TableLeg");
+	Hero.SpellAt(3) = 0;
+	S.Step(Dt, {});
+	Hero.Mana = Hero.MaxMana;
+	PlayerInput Four;
+	Four.Weapon = 3;
+	S.TakeEvents();
+	S.Step(Dt, Four);
+	const std::vector<Event> After = S.TakeEvents();
+	EXPECT("4 casts what is on it", std::any_of(After.begin(), After.end(), [](const Event& E) { return E.Kind == EventKind::SpellCast; }) && Hero.Held == 0 && Hero.Mana < Hero.MaxMana - 5.f);
+
+	// However clever you are, nothing common does for a monster in one.
+	for (int Way = 0; Way < 3; ++Way)
+	{
+		S.StartRun(3, 0);
+		Unit Beast = *std::find_if(S.Units.begin(), S.Units.end(), [](const Unit& U) { return U.Kind == UnitKind::Enemy; });
+		S.Units.resize(1);
+		Beast.Type = S.Cast.FindEnemy(Way == 2 ? "Slinger" : "Grub");
+		Beast.Health = Beast.MaxHealth = 3.f;
+		Beast.FrozenFor = 60.f;
+		Beast.Pos = S.Units[0].Pos + Vec{1.6f, 0.f};
+		S.Units.push_back(Beast);
+		Hero.Points[static_cast<int>(Attribute::Intelligence)] = 30;
+		Hero.Known[0] = true;
+		Hero.Spells[0] = 0;
+		Hero.Weapons[1] = Way == 1 ? Gun("LongStick") : -1;
+		PlayerInput Take;
+		Take.Weapon = 1;
+		S.Step(Dt, Take);
+		int Hits = 0;
+		for (int I = 0; I < 600 && S.Units.size() > 1 && S.Units[1].Alive; ++I)
+		{
+			Hero.Mana = Hero.MaxMana;
+			const float Was = S.Units[1].Health;
+			PlayerInput In;
+			In.Aim = S.Units[1].Pos;
+			In.Spell = Way == 1 ? -1 : 0;
+			In.Attack = Way == 1 && I % 2 == 0;
+			S.Units[0].Pos = S.Map.Start;
+			S.Step(Dt, In);
+			Hits += S.Units.size() < 2 || S.Units[1].Health < Was;
+		}
+		EXPECT("two hits", Hits == 2);
+	}
+
 	const auto Bitten = [&](const char* Name)
 	{
 		S.StartRun(3, 0);

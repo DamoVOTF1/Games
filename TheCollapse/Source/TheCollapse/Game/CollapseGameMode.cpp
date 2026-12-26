@@ -242,7 +242,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 	case Phase::Rest:
 		if (bTradeOpen)
 		{
-			if (bNext || Player.Pressed(*Tune, "Dig", true) || Player.Pressed(*Tune, "Character"))
+			if (bNext || Player.Pressed(*Tune, "Use") || Player.Pressed(*Tune, "Character"))
 			{
 				bTradeOpen = false;
 			}
@@ -258,7 +258,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			}
 			break;
 		}
-		if (Sim->AtKeeper() && !bCharacterOpen && Player.Pressed(*Tune, "Dig", true))
+		if (Sim->AtKeeper() && !bCharacterOpen && Player.Pressed(*Tune, "Use"))
 		{
 			bTradeOpen = true;
 			bMapOpen = false;
@@ -488,10 +488,14 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
 	bWaitingMana |= Input.ManaPotion;
-	bWaitingUse |= Player.Pressed(*Tune, "Dig", true);
+	bWaitingUse |= Player.Pressed(*Tune, "Use");
 	// Not in the first moment, so that fighting on the way in does not put the card away unread.
 	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
+	if (Player.Pressed(*Tune, "Use") && Sim->WareAt() >= 0)
+	{
+		Input.Spell = -1; // the same key, but there is shopping to do
+	}
 	WaitingSpell = Input.Spell >= 0 ? Input.Spell : WaitingSpell;
 	WaitingWeapon = Input.Weapon >= 0 ? Input.Weapon : WaitingWeapon;
 

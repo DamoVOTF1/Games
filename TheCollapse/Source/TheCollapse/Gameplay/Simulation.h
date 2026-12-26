@@ -115,6 +115,7 @@ namespace collapse
 		int Skill = -1;     // which skill a kill counts towards
 		int SkillLook = -1; // as in Unit
 		int Spell = -1;     // the spell it came from, if it did
+		bool Mild = false;  // from something common: see CommonMost in Spells.ini
 		Vec From;
 		float Chill = 0.f;  // what a monster's leaves you with
 		float Burn = 0.f;
@@ -358,6 +359,7 @@ namespace collapse
 		int Swings = 0;          // for items that count them
 		int Shoots = 0;
 		int Counted = 0;         // kills, for the same
+		bool Mild = false; // what is being done right now is, as in Shot
 		int Using = -1; // the skill behind the damage being done right now
 		std::vector<int> ToHeroes; // walking steps to the nearest hero
 		std::vector<Unit> Arrivals; // summoned during a step, added at its end

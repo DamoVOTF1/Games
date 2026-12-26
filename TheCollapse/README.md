@@ -44,15 +44,15 @@ To build without uploading, run `Tools\PackageWindows.bat local`.
 | Key | Does |
 |---|---|
 | W A S D | Move |
-| Left mouse or E (hold) | Swing your pickaxe towards the cursor: it digs, and hits whatever is in the way |
-| Right mouse or Q | Use your weapon towards the cursor: one press, one attack |
+| Left mouse (hold) | Swing your pickaxe towards the cursor: it digs, and hits whatever is in the way |
+| Right mouse | Use your weapon towards the cursor: one press, one attack |
 | Left Ctrl (hold) | Stand still while you aim |
 | E | In a shop: buy, or talk |
 | Mouse, on the Tab screen | Click a thing in your bag to use it, or drag it where you want it. Point at anything to see what it does |
 | Left Shift | Sprint |
 | Space | Jump: clears lava and slams, and takes stamina |
-| 1 to 4 | Choose a weapon |
-| 5 to 0 | Cast a spell, once you have found any |
+| 1 to 4 | Choose a weapon, or cast a spell you have dragged there on the Tab screen |
+| Q, E, then 7 to 0 | Cast a spell, once you have found any |
 | R, F | Drink a potion of health, or of mana: the smallest that will fill you up |
 | M | The big map |
 | Tab or I | Everything about you: stats and skills on the left, you in the middle, your bag on the right, weapons and spells below |

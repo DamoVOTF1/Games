@@ -120,6 +120,7 @@ namespace collapse
 		B.Blast = S.Blast;
 		B.FromHero = U.Kind == UnitKind::Hero;
 		B.Magic = B.FromHero && Sheets[U.Type].HeldKind(Rules) == WeaponKind::Staff;
+		B.Mild = B.Magic && Rules.Gear.Items[Sheets[U.Type].InHand(Rules).Item].Rank == Tier::Common;
 		B.Life = (std::max(S.Range, 6.f) + 1.5f) / Speed;
 		B.Chill = S.Chill;
 		B.Burn = S.Burn;
@@ -484,6 +485,7 @@ namespace collapse
 			B.Blast = S.Radius;
 			B.FromHero = true;
 			B.Spell = Spell;
+			B.Mild = S.Rank == Tier::Common;
 			B.Pos = U.Pos;
 			if (S.Kind == SpellKind::Burst)
 			{
@@ -631,6 +633,7 @@ namespace collapse
 			const float Dt = B.FromHero ? RealDt : RealDt * WorldSpeed();
 			Using = B.Skill;
 			Hitting = B.Magic ? Blow::Magic : Blow::Arrow;
+			Mild = B.Mild && B.SkillLook < 0; // a skill that has been learnt can do what it likes
 			const int Hops = std::max(1, static_cast<int>(std::ceil(B.Vel.Length() * Dt / 0.2f)));
 			for (int Hop = 0; Hop < Hops && B.Life > 0.f; ++Hop)
 			{
@@ -685,6 +688,7 @@ namespace collapse
 		}
 		Hitting = Blow::Hand;
 		Using = -1;
+		Mild = false;
 		Shots.erase(std::remove_if(Shots.begin(), Shots.end(), [](const Shot& B) { return B.Life <= 0.f; }), Shots.end());
 	}
 
@@ -819,6 +823,10 @@ namespace collapse
 		if (U.Kind != UnitKind::Hero && !Exact && Sheet().Can(ItemSkill::FeelTheBenefit) && FloorTime < SkillNumber(ItemSkill::FeelTheBenefit, "Time"))
 		{
 			Amount *= 1.f + SkillNumber(ItemSkill::FeelTheBenefit, "Damage");
+		}
+		if (Mild && U.Kind == UnitKind::Enemy && StatsOf(U).Health > 1.f)
+		{
+			Amount = std::min(Amount, U.MaxHealth * Tune.Number("Spells", "Effects", "CommonMost"));
 		}
 		if (U.Kind == UnitKind::Hero && Sheets[U.Type].Can(ItemSkill::HoldingItAllUp) && U.Health < U.MaxHealth * SkillNumber(ItemSkill::HoldingItAllUp, "Below"))
 		{
