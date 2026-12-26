@@ -128,6 +128,8 @@ private:
 	/** A ring that spreads over the ground. */
 	void Shockwave(const FVector& At, const FLinearColor& Colour, float Radius, float Span);
 	/** The streak a weapon leaves, which grows with the skill behind it. */
+	/** A crooked line of light. */
+	void Lightning(const FVector& From, const FVector& To, const FLinearColor& Colour);
 	void ShowSwing(const collapse::Simulation& Sim);
 	void ShowUltimate(const collapse::Simulation& Sim, int32 Skill);
 	void ShowEvents(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events);
@@ -193,6 +195,7 @@ private:
 
 	TArray<FFlash> Flashes;
 	TArray<FLinearColor> SkillColours; // in the order of Skills.ini
+	TArray<FLinearColor> SpellColours; // in the order of Spells.ini
 	bool bHeldReady = false;           // the attack key has been down long enough
 	TArray<FRubble> Rubble;
 	TArray<FPuff> Puffs;

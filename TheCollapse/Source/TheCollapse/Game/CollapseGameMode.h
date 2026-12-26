@@ -35,6 +35,7 @@ public:
 	/** The character screen, for spending points and choosing a class. */
 	bool IsCharacterOpen() const { return bCharacterOpen; }
 	bool IsMapOpen() const { return bMapOpen; }
+	bool IsBagOpen() const { return bBagOpen; }
 	/** Talking business with a shopkeeper. */
 	bool IsTradeOpen() const { return bTradeOpen; }
 	/** Seconds since the floor or the start screen came up. */
@@ -81,9 +82,11 @@ private:
 	bool bCharacterOpen = false;
 	bool bMapOpen = false;
 	bool bTradeOpen = false;
+	bool bBagOpen = false;
 	int32 ShownMap = 0; // which of the simulation's maps is on the screen
 	bool bWaitingJump = false;
 	bool bWaitingPotion = false;
+	bool bWaitingMana = false;
 	bool bWaitingSkip = false;
 	bool bWaitingUse = false;
 	int32 WaitingSpell = -1;

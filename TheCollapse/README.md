@@ -34,13 +34,16 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 | Key | Does |
 |---|---|
 | W A S D | Move |
-| E (hold) | Dig towards the cursor |
-| Q | Use your weapon towards the cursor: one press, one attack |
+| Left mouse or E (hold) | Swing your pickaxe towards the cursor: it digs, and hits whatever is in the way |
+| Right mouse or Q | Use your weapon towards the cursor: one press, one attack |
+| Left Ctrl (hold) | Stand still while you aim |
+| E | In a shop: buy, or talk |
 | Left Shift | Sprint |
 | Space | Jump: clears lava and slams |
 | 1 to 4 | Choose a weapon |
-| 5 to 0 | Cast a spell you are clever enough for |
-| F | Drink a potion |
+| 5 to 0 | Cast a spell, once you have found any |
+| R, F | Drink a potion of health, or of mana: the smallest that will fill you up |
+| I | Your things: what you wear, your weapons and your bag |
 | M | The big map |
 | Tab | Your character: spend points, choose a class |
 | Mouse wheel | Zoom |
@@ -50,20 +53,29 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 
 You can change the keys, screen, graphics and more in the options.
 
-- You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman (2, 3, 3, 3), alone, with a pickaxe
-  that does 1 damage. Everything else you have to find.
-- One monster in ten drops an item, and every boss does. Items come in four tiers: common, rare, unique and legendary.
-  Each tier has a melee weapon, a ranged weapon, a staff and two charms.
-- Strength digs faster, Constitution is health, Intelligence is mana and spells, Dexterity is sprint and jumping.
-- Killing things gives XP, at least 350 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
+- You are called by your Steam name. You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman
+  (2, 3, 3, 3), alone, with nothing but a pickaxe. It is ethereal: it takes up no slot, and does 0.5 damage to monsters. With no
+  weapon in your hand, you punch.
+- One monster in ten drops an item, and every boss does. There are 100 of them. Common ones (white) have no stat points,
+  uncommon (green) have 1, rare (blue) 2, unique (purple) 4 and a skill, and legendary (orange) 8 and two skills. The skills work by
+  themselves.
+- You wear one thing each on your head, chest, hands, arms, legs, feet and neck, and two rings. You carry four weapons, and only the
+  one in your hand gives its stats. Better things go on by themselves; the rest goes in your bag, to swap or sell.
+- Nobody knows a spell to begin with, and none are shown. A book teaches you one for good. A scroll casts one once, for no mana,
+  whoever you are. There are 19 spells in the same five tiers, and four scrolls that take you somewhere else.
+- Strength digs faster and hits harder up close, Constitution is health, Intelligence is mana, spells and staves, Dexterity is
+  bows, sprint and jumping.
+- Killing things gives XP, at least 500 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
   level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage, and get
   a basic weapon of that kind.
 - With 3 Strength a stone tile takes 3 hits to break. Each point more takes one hit off. Ice and lava rock are harder.
+  Black obsidian cannot be dug at all.
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
-- An arrow points to the exit once it is in range. The range grows as time runs out.
+- An arrow points to the exit once it is in range: half a second in every eight at first, and longer the nearer you get. The range
+  grows as time runs out.
 - There is more to fighting than pressing the button. The game leaves you to find out what.
 - There is a shop near the start of floor 1, and one in the rest area after every floor. What is on the table is rolled from the
-  things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions.
+  things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions and to sell what is in your bag.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
   dies. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
@@ -78,14 +90,15 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Area | Tuning file | Code |
 |---|---|---|
 | Floors (size, time, enemies, theme) | `Floors.ini` | `MapDesign/` |
-| Map design (caves, ore, boss rooms) | `MapDesign.ini` | `MapDesign/` |
+| Map design (caves, ore, obsidian, boss rooms) | `MapDesign.ini` | `MapDesign/` |
 | Gameplay (sealing, sight, sprint, jump) | `Gameplay.ini` | `Gameplay/Simulation.cpp`, `Combat.cpp` |
-| Economy (rewards, potions) | `Economy.ini` | `Economy/` |
-| Shop tables (how many items, prices) | `Items.ini` | `Gameplay/Simulation.cpp` |
+| Economy (rewards) | `Economy.ini` | `Economy/` |
+| Prices, drops, shops and potions | `Items.ini` | `Characters/Gear.cpp`, `Gameplay/Simulation.cpp` |
 | Characters (start, stats, XP) | `Characters.ini` | `Characters/HeroSheet.cpp` |
 | Classes | `Classes.ini` | `Characters/HeroSheet.cpp` |
 | Weapons | `Weapons.ini` | `Characters/Gear.cpp` |
 | Items and their tiers | `Items.ini` | `Characters/Gear.cpp` |
+| What unique and legendary items do | `ItemSkills.ini` | `Gameplay/Combat.cpp` |
 | Spells | `Spells.ini` | `Gameplay/Combat.cpp` |
 | Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp` |
 | Skills learnt by fighting | `Skills.ini` | `Characters/Skills` |
@@ -111,7 +124,7 @@ Needs CMake and a C++20 compiler, not Unreal. Run from this folder:
     ctest --test-dir Tests/build -C Release --output-on-failure
 
 After changing numbers, run the built `collapse_tests` with `balance 100` to have a bot play 100 runs and
-report how many clear each floor, or with `map 7 3` to print floor 7 with seed 3.
+report how many clear each floor, with `economy 200` for what each floor pays, or with `map 7 3` to print floor 7 with seed 3.
 
 The models and textures are made by scripts in `Tools`, which need Python with numpy, scipy, scikit-image,
 fast-simplification, embreex and Pillow. You only need them to change how something is shaped or drawn.

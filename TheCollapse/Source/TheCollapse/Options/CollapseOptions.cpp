@@ -4,6 +4,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Models/CollapseStyle.h"
 
 namespace
 {
@@ -38,9 +39,22 @@ const TArray<FCollapseAction>& FCollapseOptions::Actions()
 {
 	static const TArray<FCollapseAction> All = {
 		{"Up", TEXT("Move up")}, {"Down", TEXT("Move down")}, {"Left", TEXT("Move left")}, {"Right", TEXT("Move right")},
-		{"Dig", TEXT("Dig")}, {"Weapon", TEXT("Use weapon")}, {"Sprint", TEXT("Sprint")}, {"Jump", TEXT("Jump")},
-		{"Potion", TEXT("Drink potion")}, {"Character", TEXT("Character")}, {"Map", TEXT("Map")}, {"Pause", TEXT("Pause")}};
+		{"Dig", TEXT("Pickaxe: dig and hit")}, {"Weapon", TEXT("Use weapon")}, {"Stand", TEXT("Stand still")},
+		{"Sprint", TEXT("Sprint")}, {"Jump", TEXT("Jump")},
+		{"Potion", TEXT("Drink health potion")}, {"ManaPotion", TEXT("Drink mana potion")},
+		{"Character", TEXT("Character")}, {"Bag", TEXT("Your things")}, {"Map", TEXT("Map")}, {"Pause", TEXT("Pause")}};
 	return All;
+}
+
+FString FCollapseOptions::KeyNames(const collapse::Tuning& Tune, const char* Action)
+{
+	TArray<FString> Names;
+	CollapseStyle::Text(Tune, "Controls", "Keys", Action).ParseIntoArray(Names, TEXT(","));
+	for (FString& Name : Names)
+	{
+		Name = FKey(FName(*Name)).GetDisplayName().ToString();
+	}
+	return FString::Join(Names, TEXT(" or "));
 }
 
 const TCHAR* FCollapseOptions::Label(EOption Which)
@@ -93,7 +107,7 @@ void FCollapseOptions::Load()
 	{
 		const FString Name(UTF8_TO_TCHAR(Action.Name));
 		FString Key;
-		if (GConfig->GetString(KeySection, *Name, Key, GGameUserSettingsIni) && FKey(FName(*Key)).IsValid())
+		if (GConfig->GetString(KeySection, *Name, Key, GGameUserSettingsIni) && !Key.IsEmpty())
 		{
 			Keys.Add(Name, Key);
 		}
@@ -261,16 +275,38 @@ bool FCollapseOptions::SetKey(const collapse::Tuning& Tune, int32 Action, const 
 			return false;
 		}
 	}
+	// Each action can have a key and a mouse button. The new one takes the place of the one of its own sort, and whatever
+	// had it before gets the old one in exchange.
+	const bool bMouse = Key.IsMouseButton();
+	const auto Swap = [&](const char* Name, const FString& New)
+	{
+		TArray<FString> Both;
+		CollapseStyle::Text(Tune, "Controls", "Keys", Name).ParseIntoArray(Both, TEXT(","));
+		Both.RemoveAll([bMouse](const FString& Old) { return FKey(FName(*Old)).IsMouseButton() == bMouse; });
+		if (!New.IsEmpty())
+		{
+			Both.Insert(New, bMouse ? Both.Num() : 0);
+		}
+		Keys.Add(FString(UTF8_TO_TCHAR(Name)), FString::Join(Both, TEXT(",")));
+	};
+	const FString Wanted = Key.GetFName().ToString();
 	const char* Mine = Actions()[Action].Name;
-	const std::string Old = Tune.Text("Controls", "Keys", Mine);
-	const std::string New(TCHAR_TO_UTF8(*Key.GetFName().ToString()));
+	FString Before;
+	TArray<FString> Had;
+	CollapseStyle::Text(Tune, "Controls", "Keys", Mine).ParseIntoArray(Had, TEXT(","));
+	for (const FString& Old : Had)
+	{
+		Before = FKey(FName(*Old)).IsMouseButton() == bMouse ? Old : Before;
+	}
 	for (const FCollapseAction& Other : Actions())
 	{
-		if (Other.Name != Mine && Tune.Text("Controls", "Keys", Other.Name) == New)
+		TArray<FString> Theirs;
+		CollapseStyle::Text(Tune, "Controls", "Keys", Other.Name).ParseIntoArray(Theirs, TEXT(","));
+		if (Other.Name != Mine && Theirs.Contains(Wanted))
 		{
-			Keys.Add(FString(UTF8_TO_TCHAR(Other.Name)), FString(UTF8_TO_TCHAR(Old.c_str())));
+			Swap(Other.Name, Before);
 		}
 	}
-	Keys.Add(FString(UTF8_TO_TCHAR(Mine)), Key.GetFName().ToString());
+	Swap(Mine, Wanted);
 	return true;
 }

@@ -10,17 +10,27 @@
 struct Bot
 {
 	int WantedClass = 1;
+	float Veins = 0.f; // goes this many blocks out of its way for gold and gems in view
 	int Goal = -1;
 	float GoalFor = 0.f;
 	collapse::Vec LastPos;
 	float StuckFor = 0.f;
+	bool SameMap = false; // set by whoever knows that no tile has changed, to save looking for the way again
+	std::vector<int> Path;
+	int PathFrom = -1, PathTo = -1;
+	float PathCost = 0.f;
+
+	/** Time to dig through a tile, counted in tiles walked. */
+	static float DigCost(const collapse::Simulation& S)
+	{
+		return 1.f + static_cast<float>(S.HitsToBreak()) * 0.45f * S.StatsOf(S.Leader()).Speed / collapse::Hex::Width;
+	}
 
 	std::vector<int> Route(const collapse::Simulation& S, int To) const
 	{
 		using namespace collapse;
 		const FloorMap& M = S.Map;
-		// Time to dig through a tile, counted in tiles walked.
-		const float DigCost = 1.f + static_cast<float>(S.HitsToBreak()) * 0.45f * S.StatsOf(S.Leader()).Speed / Hex::Width;
+		const float DigCost = Bot::DigCost(S);
 		std::vector<float> Cost(M.Cells.size(), 1e9f);
 		std::vector<int> From(M.Cells.size(), -1);
 		using Node = std::pair<float, int>;
@@ -58,12 +68,35 @@ struct Bot
 		return Path; // last entry is the next cell
 	}
 
+	/** With empty hands: a weapon on the table of the shop on this floor that it has the money for, or -1. */
+	static int WeaponForSale(const collapse::Simulation& S)
+	{
+		using namespace collapse;
+		if (S.State != Phase::Playing || !S.HasShop || S.Sheet().Weapons[S.Sheet().Held] >= 0 || S.TimeLeft < 60.f || !S.Map.Cells[S.Map.IndexAt(S.ShopAt)].Seen) return -1;
+		for (int I = 0; I < static_cast<int>(S.Wares.size()); ++I) if (S.Rules.Gear.Items[S.Wares[I].Item].Weapon >= 0 && S.CanBuyWare(I)) return I;
+		return -1;
+	}
+
 	void PickGoal(const collapse::Simulation& S, collapse::Random& Rng)
 	{
 		using namespace collapse;
 		const FloorMap& M = S.Map;
 		const int Exit = M.IndexAt(M.Exit);
 		for (const Loot& Gift : S.Drops) if ((Gift.Pos - S.Leader().Pos).Length() < 8.f) { Goal = M.IndexAt(Gift.Pos); return; }
+		const int Buy = WeaponForSale(S);
+		if (Buy >= 0) { Goal = M.IndexAt(S.Wares[Buy].Pos + Vec{-0.6f, -0.6f}); return; }
+		if (Veins > 0.f && S.TimeLeft > 45.f)
+		{
+			float Nearest = Veins;
+			int Vein = -1;
+			for (const int Spot : M.Near(S.Leader().Pos, Nearest))
+			{
+				const Cell& C = M.Cells[Spot];
+				const float Far = (M.CenterOf(Spot) - S.Leader().Pos).Length();
+				if (C.Seen && (C.Kind == Tile::Gold || C.Kind == Tile::Gem) && Far < Nearest) { Nearest = Far; Vein = Spot; }
+			}
+			if (Vein >= 0) { Goal = Vein; return; }
+		}
 		if (M.Cells[Exit].Seen && (S.ExitOpen() || !S.FoundLockedExit)) { Goal = Exit; return; }
 		Vec Hint;
 		const bool Compass = S.Compass(Hint);
@@ -94,7 +127,14 @@ struct Bot
 		const bool Fighting = Room >= 0 && M.Arenas[Room].State != ArenaState::Cleared;
 		if (GoalFor <= 0.f || Goal < 0 || M.IndexAt(Me.Pos) == Goal || StuckFor > 3.f) { PickGoal(S, Rng); GoalFor = 1.5f; StuckFor = 0.f; }
 
-		const std::vector<int> Path = Route(S, Goal);
+		const int Here = M.IndexAt(Me.Pos);
+		if (!SameMap || Here != PathFrom || Goal != PathTo || DigCost(S) != PathCost)
+		{
+			Path = Route(S, Goal);
+			PathFrom = Here;
+			PathTo = Goal;
+			PathCost = DigCost(S);
+		}
 		if (!Path.empty())
 		{
 			const Vec To = M.CenterOf(Path.back());
@@ -106,8 +146,10 @@ struct Bot
 				if ((To - Me.Pos).Length() < 1.f) In.Move = Vec{};
 			}
 		}
+		In.Use = S.WareAt() >= 0 && S.WareAt() == WeaponForSale(S);
 		const Unit* Foe = nullptr;
-		float Near = Fighting ? 20.f : S.StatsOf(Me).Range + 0.3f;
+		const WeaponDef& InHand = S.Sheet().Weapons[S.Sheet().Held] < 0 ? S.Rules.Gear.Weapons[S.Rules.Gear.Pickaxe] : S.Sheet().InHand(S.Rules);
+		float Near = Fighting ? 20.f : InHand.Range + 0.3f;
 		for (const Unit& U : S.Units)
 		{
 			const float D = (U.Pos - Me.Pos).Length() - S.StatsOf(U).Radius;
@@ -117,14 +159,19 @@ struct Bot
 		{
 			In.Aim = Foe->Pos;
 			In.Attack = !Me.Holding; // one press after another
-			In.Dig = false;
+			In.Dig = S.Sheet().Weapons[S.Sheet().Held] < 0; // the pickaxe is better than nothing
+			In.Attack = In.Attack && !In.Dig;
 			const bool Shooter = S.StatsOf(Me).Projectile > 0.f;
-			if (Fighting) In.Move = Near > S.StatsOf(Me).Range * 0.8f ? (Foe->Pos - Me.Pos).Unit() : Vec{};
+			if (Fighting) In.Move = Near > InHand.Range * 0.8f ? (Foe->Pos - Me.Pos).Unit() : Vec{};
 			if (Shooter && Near < 3.f) In.Move = (Me.Pos - Foe->Pos).Unit();
-			for (int I = 0; I < static_cast<int>(S.Rules.Spells.size()); ++I)
+			for (int Slot = 0; Slot < SpellSlots; ++Slot)
 			{
+				const int I = S.Sheet().Spells[Slot];
+				if (!S.CanCast(I)) continue;
 				const SpellKind Kind = S.Rules.Spells[I].Kind;
-				if (S.CanCast(I) && (Kind == SpellKind::Bolt || (Kind == SpellKind::Burst && Near < 2.5f) || (Kind == SpellKind::Heal && Me.Health < Me.MaxHealth * 0.5f))) In.Spell = I;
+				const bool Hurting = Me.Health < Me.MaxHealth * 0.5f;
+				if (Kind == SpellKind::Bolt || (Kind == SpellKind::Burst && Near < 2.5f) || (Kind == SpellKind::Chain && Near < 3.5f) || ((Kind == SpellKind::Rain || Kind == SpellKind::Storm) && Near < 6.f) ||
+					((Kind == SpellKind::Heal || Kind == SpellKind::Shield || Kind == SpellKind::Safe) && Hurting) || (Kind == SpellKind::Slow && Fighting)) In.Spell = Slot;
 			}
 		}
 		for (const Slam& L : S.Slams)
@@ -144,6 +191,7 @@ struct Bot
 			if (Rate > Most) { Most = Rate; In.Weapon = Slot; }
 		}
 		In.Potion = Me.Health < Me.MaxHealth * 0.35f;
+		In.ManaPotion = S.Sheet().KnowsMagic() && S.Sheet().Mana < S.Sheet().MaxMana * 0.3f;
 		return In;
 	}
 
@@ -158,22 +206,27 @@ struct Bot
 
 	static void Spend(collapse::Simulation& S)
 	{
-		// First whatever is on the table that beats what is in hand, or is a charm.
-		for (int I = 0; I < static_cast<int>(S.Wares.size()); ++I)
+		using namespace collapse;
+		// Sells what it is not using, then buys whatever is on the table that beats what it has, weapons first, then potions.
+		while (!S.Sheet().Bag.empty()) S.SellFromBag(0);
+		const int Count = static_cast<int>(S.Wares.size());
+		for (int Turn = 0; Turn < 2 * Count; ++Turn)
 		{
-			const int Weapon = S.Rules.Gear.Items[S.Wares[I].Item].Weapon;
-			const float Rate = Weapon < 0 ? 1e9f : S.Sheet().WeaponDamage(S.Rules, Weapon) / S.Rules.Gear.Weapons[Weapon].Interval;
-			if (S.CanBuyWare(I) && Rate > S.Sheet().Worth(S.Rules, S.Sheet().Held)) S.BuyWare(I);
-		}
-		for (bool Bought = true; Bought;)
-		{
-			Bought = false;
-			int Cheapest = -1;
-			for (int I = 0; I < static_cast<int>(S.Purse.Shop.size()); ++I)
+			const int I = Turn % Count;
+			const ItemDef& Item = S.Rules.Gear.Items[S.Wares[I].Item];
+			if ((Item.Weapon >= 0) != (Turn < Count)) continue;
+			bool Better = Item.Spell < 0 || Item.Scroll || S.Sheet().Get(Attribute::Intelligence) >= S.Rules.Spells[Item.Spell].Intelligence;
+			if (Item.Weapon >= 0) Better = S.Sheet().WeaponDamage(S.Rules, Item.Weapon) / S.Rules.Gear.Weapons[Item.Weapon].Interval > S.Sheet().Worth(S.Rules, S.Sheet().Held);
+			for (int Place = 0; Place < WornPlaces; ++Place)
 			{
-				if (S.Purse.CanBuy(I) && (Cheapest < 0 || S.Purse.Shop[I].GoldPrice() < S.Purse.Shop[Cheapest].GoldPrice())) Cheapest = I;
+				const int Now = S.Sheet().Worn[Place];
+				if (SlotOfPlace(Place) == Item.Slot) Better = Now < 0 || S.Rules.Gear.Items[Now].Rank < Item.Rank;
 			}
-			if (Cheapest >= 0) Bought = S.BuyFromKeeper(Cheapest);
+			if (Better) S.BuyWare(I);
+		}
+		for (const int Item : S.KeeperHas)
+		{
+			while (S.Rules.Gear.Items[Item].Slot == ItemSlot::HealthPotion && S.Sheet().PotionCount(S.Rules, ItemSlot::HealthPotion) < 3 && S.CanBuyFromKeeper(Item)) S.BuyFromKeeper(Item);
 		}
 	}
 };

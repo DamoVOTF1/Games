@@ -41,7 +41,8 @@ namespace collapse
 			}
 			return;
 		}
-		C.Health -= Sheets[U.Type].Digging;
+		const bool Clean = Sheets[U.Type].Can(ItemSkill::KeepDigging) && Rng.Unit() < SkillNumber(ItemSkill::KeepDigging, "Chance");
+		C.Health -= Clean ? C.Health : Sheets[U.Type].Digging;
 		if (C.Health > 0.f)
 		{
 			Emit(EventKind::BlockHit, P);
@@ -109,13 +110,12 @@ namespace collapse
 		const Stats& S = StatsOf(U);
 		Shot B;
 		B.Id = NextId++;
-		B.Pos = U.Pos + Direction * S.Radius;
+		B.Pos = B.From = U.Pos + Direction * S.Radius;
 		B.Vel = Direction * Speed;
 		B.Damage = S.Damage * U.Power;
 		B.Blast = S.Blast;
 		B.FromHero = U.Kind == UnitKind::Hero;
-		B.Magic = B.FromHero && Sheets[U.Type].Weapons[Sheets[U.Type].Held] >= 0 &&
-			Rules.Gear.Weapons[Sheets[U.Type].Weapons[Sheets[U.Type].Held]].Kind == WeaponKind::Staff;
+		B.Magic = B.FromHero && Sheets[U.Type].HeldKind(Rules) == WeaponKind::Staff;
 		B.Life = (std::max(S.Range, 6.f) + 1.5f) / Speed;
 		Shots.push_back(B);
 	}
@@ -142,7 +142,44 @@ namespace collapse
 		U.Skill = Skill;
 		U.SkillLook = Skill >= 0 && Sheet.Skills[Skill].Level > 0 ? Rules.Skills.Look(Sheet.Skills[Skill].Level) : -1;
 		Emit(StatsOf(U).Projectile > 0.f ? EventKind::Shot : EventKind::Swung, U.Pos, static_cast<int>(Sheet.HeldKind(Rules)));
-		Attack(U, U.Facing, Skill);
+		if (Sheet.Can(ItemSkill::UnexpectedItem) && ++Shoots % static_cast<int>(SkillNumber(ItemSkill::UnexpectedItem, "Every")) == 0)
+		{
+			std::vector<int> Nasty;
+			for (int I = 0; I < static_cast<int>(Rules.Spells.size()); ++I)
+			{
+				if (Rules.Spells[I].Kind <= SpellKind::Storm)
+				{
+					Nasty.push_back(I);
+				}
+			}
+			Conjure(U, Nasty[Rng.Int(0, static_cast<int>(Nasty.size()) - 1)], U.Pos + U.Facing * 4.f);
+		}
+		if (Attack(U, U.Facing, Skill) && Sheet.Weapons[Sheet.Held] < 0)
+		{
+			Announce(Tune.Text("Gameplay", "Punch", "Say"), Tune.Number("Gameplay", "Punch", "SayFor"));
+		}
+	}
+
+	void Simulation::SwingPickaxe(Unit& U, int Block, int Skill)
+	{
+		const WeaponDef& Pickaxe = Rules.Gear.Weapons[Rules.Gear.Pickaxe];
+		U.Skill = U.SkillLook = -1;
+		U.SinceDig = 0.f;
+		if (DigBoss(U))
+		{
+			U.AttackIn = Pickaxe.Interval;
+			U.SinceSwing = 0.f;
+			return;
+		}
+		if (Block < 0)
+		{
+			Emit(EventKind::Swung, U.Pos, static_cast<int>(Pickaxe.Kind));
+		}
+		Attack(U, U.Facing, Skill, &Pickaxe);
+		if (Block >= 0)
+		{
+			Dig(U, Block);
+		}
 	}
 
 	/** What a skill does once it is an ultimate, on top of the attack itself. */
@@ -215,9 +252,16 @@ namespace collapse
 		}
 	}
 
-	bool Simulation::Attack(Unit& U, Vec Direction, int Skill)
+	bool Simulation::Attack(Unit& U, Vec Direction, int Skill, const WeaponDef* With)
 	{
-		const Stats& S = StatsOf(U);
+		Stats S = StatsOf(U);
+		if (With)
+		{
+			S.Damage = With->Damage;
+			S.Range = With->Range;
+			S.Interval = With->Interval;
+			S.Projectile = With->Projectile;
+		}
 		U.AttackIn = S.Interval;
 		U.SinceSwing = 0.f;
 		U.Facing = Direction;
@@ -254,9 +298,29 @@ namespace collapse
 			{
 				Hurt(Other, Damage);
 				Hit = true;
+				if (ByHero && !With)
+				{
+					AlsoOnHit(Other, Damage, false);
+				}
+				else if (!ByHero && Sheets[Other.Type].Can(ItemSkill::PersonalSpace))
+				{
+					Hurt(U, Damage * SkillNumber(ItemSkill::PersonalSpace, "Share"));
+				}
 			}
 		}
 		Using = Before;
+		if (Hit && ByHero && !With && Sheets[U.Type].Can(ItemSkill::KnockThrough) && ++Swings % static_cast<int>(SkillNumber(ItemSkill::KnockThrough, "Every")) == 0)
+		{
+			const float Wide = SkillNumber(ItemSkill::KnockThrough, "Reach");
+			Emit(EventKind::Knocked, U.Pos, static_cast<int>(Wide));
+			for (Unit& Other : Units)
+			{
+				if (Other.Alive && Other.Kind != UnitKind::Friend && Other.Kind != UnitKind::Hero && (Other.Pos - U.Pos).Length() < Wide + StatsOf(Other).Radius && Map.ClearLine(U.Pos, Other.Pos))
+				{
+					Hurt(Other, Damage);
+				}
+			}
+		}
 		return Hit;
 	}
 
@@ -266,52 +330,259 @@ namespace collapse
 		{
 			return false;
 		}
-		const SpellDef& S = Rules.Spells[Spell];
-		return Sheet().Get(Attribute::Intelligence) >= S.Intelligence && Sheet().Mana >= S.Mana && Sheet().SpellIn[Spell] <= 0.f;
+		if (Rules.Spells[Spell].Kind >= SpellKind::Hop && ShutIn())
+		{
+			return false;
+		}
+		return Sheet().SpellIn[Spell] <= 0.f && (Sheet().CanCastUnaided(Rules, Spell) || Sheet().Scrolls[Spell] > 0);
 	}
 
-	void Simulation::CastSpell(Unit& U, int Spell, Vec Direction)
+	void Simulation::CastSpell(Unit& U, int Spell, Vec Aim)
 	{
 		HeroSheet& Sheet = Sheets[U.Type];
 		const SpellDef& S = Rules.Spells[Spell];
-		const float Power = Sheet.SpellPower(Rules, S);
-		Sheet.Mana -= S.Mana;
-		Sheet.SpellIn[Spell] = S.Wait;
-		U.SinceSwing = 0.f;
-		Emit(EventKind::SpellCast, U.Pos, Spell);
-		if (S.Kind == SpellKind::Heal)
+		if (Sheet.CanCastUnaided(Rules, Spell))
 		{
-			U.Health = std::min(U.MaxHealth, U.Health + Power);
-			Emit(EventKind::Healed, U.Pos, static_cast<int>(Power));
-			Mended(U);
-		}
-		else if (S.Kind == SpellKind::Light)
-		{
-			FlareFor = Power;
-			ThinkIn = 0.f;
-		}
-		else if (S.Kind == SpellKind::Burst)
-		{
-			Shot B;
-			B.Pos = U.Pos;
-			B.Damage = Power;
-			B.Blast = S.Radius;
-			B.FromHero = true;
-			Explode(B);
+			Sheet.Mana -= S.Mana;
 		}
 		else
 		{
+			Sheet.UseScroll(Rules, Spell);
+		}
+		Sheet.SpellIn[Spell] = S.Wait;
+		U.SinceSwing = 0.f;
+		Conjure(U, Spell, Aim);
+	}
+
+	void Simulation::Conjure(Unit& U, int Spell, Vec Aim)
+	{
+		const SpellDef& S = Rules.Spells[Spell];
+		const float Power = Sheets[U.Type].SpellPower(Rules, S);
+		Emit(EventKind::SpellCast, U.Pos, Spell);
+		switch (S.Kind)
+		{
+		case SpellKind::Heal:
+			U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Power);
+			Emit(EventKind::Healed, U.Pos, static_cast<int>(U.MaxHealth * Power));
+			Mended(U);
+			break;
+		case SpellKind::Shield:
+			U.ShieldLeft = Power;
+			U.ShieldFor = S.Span;
+			break;
+		case SpellKind::Safe: U.SafeFor = Power; break;
+		case SpellKind::Haste: U.HasteFor = Power; break;
+		case SpellKind::Slow: SlowFor = Power; break;
+		case SpellKind::Light:
+			FlareFor = Power;
+			ThinkIn = 0.f;
+			break;
+		case SpellKind::Find:
+			for (const int Near : Map.Near(U.Pos, S.Reach))
+			{
+				Cell& C = Map.Cells[Near];
+				if ((C.Kind == Tile::Gold || C.Kind == Tile::Gem) && !C.Seen)
+				{
+					C.Seen = true;
+					Changed.push_back(Near);
+				}
+			}
+			break;
+		case SpellKind::Blink: Blink(U, Spot(U, Aim, S.Reach)); break;
+		case SpellKind::Hop: Blink(U, U.Pos + (Aim - U.Pos).Unit() * std::min(S.Reach, (Aim - U.Pos).Length())); break;
+		case SpellKind::Start: Blink(U, Map.Start); break;
+		case SpellKind::Leave:
+		{
+			// Beside it, so that going through is still up to you.
+			Vec Beside = Map.Exit;
+			for (int Side = 0; Side < 6; ++Side)
+			{
+				const int Next = Map.Neighbour(Map.IndexAt(Map.Exit), Side);
+				Beside = Next >= 0 && Map.Cells[Next].Kind == Tile::Floor ? Map.CenterOf(Next) : Beside;
+			}
+			Blink(U, Beside);
+			break;
+		}
+		case SpellKind::Anywhere:
+			for (int Try = 0; Try < 400; ++Try)
+			{
+				const int Next = Rng.Int(0, Map.Count() - 1);
+				if (Map.Cells[Next].Kind == Tile::Floor && Map.Cells[Next].Arena < 0 && (Map.CenterOf(Next) - U.Pos).Length() > 8.f)
+				{
+					Blink(U, Map.CenterOf(Next));
+					break;
+				}
+			}
+			break;
+		case SpellKind::Tunnel:
+			for (float Far = 0.f; Far <= S.Reach; Far += 0.25f)
+			{
+				const Vec P = U.Pos + U.Facing * Far;
+				const int Block = Map.IndexAt(P);
+				if (Map.SolidAt(P) && !Map.Diggable(Block))
+				{
+					break;
+				}
+				if (Map.Diggable(Block))
+				{
+					Map.Cells[Block].Health = 0.f;
+					Dig(U, Block);
+				}
+			}
+			break;
+		case SpellKind::Chain: Zap(U, S, Spell, Power); break;
+		case SpellKind::Rain:
+		case SpellKind::Storm:
+		{
+			const Vec Middle = S.Kind == SpellKind::Storm ? U.Pos : Spot(U, Aim, S.Reach);
+			for (int I = 0; I < S.Count; ++I)
+			{
+				Strike Next;
+				Next.Id = NextId++;
+				Next.Spell = Spell;
+				const float Turn = Rng.Unit() * 6.2832f;
+				const float Out = std::sqrt(Rng.Unit()) * (S.Kind == SpellKind::Storm ? S.Reach * 0.7f : S.Spread);
+				Next.Pos = Middle + Vec{std::cos(Turn), std::sin(Turn)} * Out;
+				Next.LandsIn = S.Delay + S.Span * static_cast<float>(I) / static_cast<float>(S.Count);
+				Next.Damage = Power;
+				Strikes.push_back(Next);
+			}
+			break;
+		}
+		default:
+		{
 			Shot B;
-			B.Id = NextId++;
-			B.Pos = U.Pos + Direction * StatsOf(U).Radius;
-			B.Vel = Direction * S.Speed;
 			B.Damage = Power;
-			B.Life = 9.f / S.Speed;
+			B.From = U.Pos;
 			B.Blast = S.Radius;
 			B.FromHero = true;
+			B.Spell = Spell;
+			B.Pos = U.Pos;
+			if (S.Kind == SpellKind::Burst)
+			{
+				Explode(B);
+				break;
+			}
+			B.Id = NextId++;
+			B.Pos = U.Pos + U.Facing * StatsOf(U).Radius;
+			B.Vel = U.Facing * S.Speed;
+			B.Life = 9.f / S.Speed;
 			B.Magic = true;
 			Shots.push_back(B);
 		}
+		}
+	}
+
+	Vec Simulation::Spot(const Unit& U, Vec Aim, float Reach) const
+	{
+		const Vec Off = Aim - U.Pos;
+		const float Far = std::min(Reach, Off.Length());
+		Vec Best = U.Pos;
+		for (float D = 0.1f; D <= Far; D += 0.1f)
+		{
+			const Vec P = U.Pos + Off.Unit() * D;
+			if (Map.SolidAt(P))
+			{
+				break;
+			}
+			Best = P;
+		}
+		return Best;
+	}
+
+	void Simulation::Blink(Unit& U, Vec Goal)
+	{
+		// The furthest place on the way that is wide enough to stand in, and not on fire.
+		const Vec From = U.Pos;
+		const float Far = (Goal - From).Length();
+		for (float D = Far; D > 0.3f; D -= 0.1f)
+		{
+			const Vec P = From + (Goal - From).Unit() * D;
+			Vec Away;
+			if (Map.Overlap(P, StatsOf(U).Radius, Away) <= 0.f && Map.Cells[Map.IndexAt(P)].Kind != Tile::Pool)
+			{
+				U.Pos = P;
+				U.Vel = Vec{};
+				break;
+			}
+		}
+		Emit(EventKind::Blinked, U.Pos);
+		Events.back().From = From;
+		ThinkIn = 0.f;
+	}
+
+	/** Lightning, from one thing to the next. */
+	void Simulation::Zap(Unit& U, const SpellDef& S, int Spell, float Damage)
+	{
+		std::vector<int> Hit;
+		Vec From = U.Pos;
+		for (int Jump = 0; Jump < S.Count; ++Jump)
+		{
+			Unit* Next = nullptr;
+			float Nearest = Jump == 0 ? S.Reach : S.Radius;
+			for (Unit& Other : Units)
+			{
+				const Vec Off = Other.Pos - From;
+				const float Gap = Off.Length() - StatsOf(Other).Radius;
+				const bool Ahead = Jump > 0 || Off.Unit().Dot(U.Facing) > 0.5f;
+				if (Other.Alive && !Other.Hidden && (Other.Kind == UnitKind::Enemy || Other.Kind == UnitKind::Boss) && Gap < Nearest && Ahead &&
+					std::find(Hit.begin(), Hit.end(), Other.Id) == Hit.end() && Map.ClearLine(From, Other.Pos))
+				{
+					Nearest = Gap;
+					Next = &Other;
+				}
+			}
+			const Vec To = Next ? Next->Pos : From + U.Facing * (S.Reach * 0.5f);
+			if (Next || Jump == 0)
+			{
+				Emit(EventKind::Zapped, To, Spell);
+				Events.back().From = From;
+			}
+			if (!Next)
+			{
+				return;
+			}
+			Hit.push_back(Next->Id);
+			From = To;
+			Hurt(*Next, Damage);
+			Damage *= Tune.Number("Spells", "Effects", "ChainFade");
+		}
+	}
+
+	void Simulation::LandStrikes(float Dt)
+	{
+		for (Strike& Now : Strikes)
+		{
+			Now.LandsIn -= Dt;
+			if (Now.LandsIn > 0.f)
+			{
+				continue;
+			}
+			const SpellDef& S = Rules.Spells[Now.Spell];
+			if (S.Kind == SpellKind::Storm)
+			{
+				// Lightning looks for somebody.
+				std::vector<Vec> Near;
+				for (const Unit& U : Units)
+				{
+					if (U.Alive && U.Awake && !U.Hidden && (U.Kind == UnitKind::Enemy || U.Kind == UnitKind::Boss) && (U.Pos - Leader().Pos).Length() < S.Reach && Map.ClearLine(Leader().Pos, U.Pos))
+					{
+						Near.push_back(U.Pos);
+					}
+				}
+				Now.Pos = Near.empty() ? Now.Pos : Near[Rng.Int(0, static_cast<int>(Near.size()) - 1)];
+			}
+			Emit(EventKind::Struck, Now.Pos, Now.Spell);
+			for (Unit& U : Units)
+			{
+				if (U.Alive && (U.Kind == UnitKind::Enemy || U.Kind == UnitKind::Boss) && (U.Pos - Now.Pos).Length() < S.Radius + StatsOf(U).Radius)
+				{
+					U.ChillFor = std::max(U.ChillFor, S.Chill);
+					Hurt(U, Now.Damage);
+				}
+			}
+		}
+		Strikes.erase(std::remove_if(Strikes.begin(), Strikes.end(), [](const Strike& Now) { return Now.LandsIn <= 0.f; }), Strikes.end());
 	}
 
 	void Simulation::Explode(const Shot& B)
@@ -326,10 +597,11 @@ namespace collapse
 		}
 	}
 
-	void Simulation::MoveShots(float Dt)
+	void Simulation::MoveShots(float RealDt)
 	{
 		for (Shot& B : Shots)
 		{
+			const float Dt = B.FromHero ? RealDt : RealDt * WorldSpeed();
 			Using = B.Skill;
 			const int Hops = std::max(1, static_cast<int>(std::ceil(B.Vel.Length() * Dt / 0.2f)));
 			for (int Hop = 0; Hop < Hops && B.Life > 0.f; ++Hop)
@@ -346,9 +618,30 @@ namespace collapse
 				{
 					if (U.Alive && !U.Hidden && U.Pose != Posture::Down && U.Kind != UnitKind::Friend && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + 0.15f)
 					{
+						if (B.Spell >= 0)
+						{
+							const SpellDef& S = Rules.Spells[B.Spell];
+							U.ChillFor = std::max(U.ChillFor, S.Chill);
+							if (S.Drain > 0.f)
+							{
+								Unit& Hero = Units[Controlled];
+								Hero.Health = std::min(Hero.MaxHealth, Hero.Health + S.Drain);
+								Emit(EventKind::Healed, Hero.Pos, static_cast<int>(S.Drain));
+								Mended(Hero);
+							}
+						}
 						if (B.Blast <= 0.f)
 						{
+							const bool Own = B.FromHero && B.Spell < 0;
+							if (Own && Sheet().Can(ItemSkill::GrowFonder))
+							{
+								B.Damage *= 1.f + std::min(SkillNumber(ItemSkill::GrowFonder, "Most"), SkillNumber(ItemSkill::GrowFonder, "PerBlock") * (B.Pos - B.From).Length());
+							}
 							Hurt(U, B.Damage);
+							if (Own)
+							{
+								AlsoOnHit(U, B.Damage, true);
+							}
 						}
 						B.Life = 0.f;
 						break;
@@ -363,6 +656,91 @@ namespace collapse
 		}
 		Using = -1;
 		Shots.erase(std::remove_if(Shots.begin(), Shots.end(), [](const Shot& B) { return B.Life <= 0.f; }), Shots.end());
+	}
+
+	void Simulation::AlsoOnHit(Unit& Target, float Damage, bool Shot)
+	{
+		const HeroSheet& Hero = Sheet();
+		if (Hero.Can(ItemSkill::ReadReceipt))
+		{
+			Target.MarkedFor = SkillNumber(ItemSkill::ReadReceipt, "Time");
+		}
+		if (Hero.Can(ItemSkill::SnoozeButton) && Rng.Unit() < SkillNumber(ItemSkill::SnoozeButton, "Chance"))
+		{
+			Freeze(Target, SkillNumber(ItemSkill::SnoozeButton, "Time"));
+		}
+		const ItemSkill Spreads = Hero.Can(ItemSkill::ReplyAll) ? ItemSkill::ReplyAll : ItemSkill::ShockingBehaviour;
+		if (!Shot || !Hero.Can(Spreads))
+		{
+			return;
+		}
+		int Left = Spreads == ItemSkill::ReplyAll ? 1000 : static_cast<int>(SkillNumber(Spreads, "Count"));
+		const float Reach = SkillNumber(Spreads, "Reach");
+		const Vec From = Target.Pos;
+		for (Unit& Other : Units)
+		{
+			if (Left > 0 && &Other != &Target && Other.Alive && !Other.Hidden && (Other.Kind == UnitKind::Enemy || Other.Kind == UnitKind::Boss) &&
+				(Other.Pos - From).Length() < Reach && Map.ClearLine(From, Other.Pos))
+			{
+				--Left;
+				Emit(EventKind::Zapped, Other.Pos, -1);
+				Events.back().From = From;
+				if (Hero.Can(ItemSkill::ReadReceipt))
+				{
+					Other.MarkedFor = Target.MarkedFor;
+				}
+				Hurt(Other, Damage * SkillNumber(Spreads, "Share"));
+			}
+		}
+	}
+
+	void Simulation::Freeze(Unit& U, float Seconds) const
+	{
+		// Bosses shake it off in half the time.
+		U.FrozenFor = std::max(U.FrozenFor, Seconds * (U.Kind == UnitKind::Boss ? 0.5f : 1.f));
+	}
+
+	void Simulation::FreezeAround(Vec Where, float Reach, float Seconds)
+	{
+		Emit(EventKind::Knocked, Where, static_cast<int>(Reach));
+		for (Unit& U : Units)
+		{
+			if (U.Alive && (U.Kind == UnitKind::Enemy || U.Kind == UnitKind::Boss) && (U.Pos - Where).Length() < Reach + StatsOf(U).Radius)
+			{
+				Freeze(U, Seconds);
+			}
+		}
+	}
+
+	void Simulation::Drink(Unit& U, ItemSlot Sort)
+	{
+		HeroSheet& Hero = Sheets[U.Type];
+		const bool Health = Sort == ItemSlot::HealthPotion;
+		const float Missing = Health ? 1.f - U.Health / U.MaxHealth : 1.f - Hero.Mana / std::max(1.f, Hero.MaxMana);
+		const int Potion = Hero.NextPotion(Rules, Sort, Missing);
+		if (Potion < 0 || Missing <= 0.f)
+		{
+			return;
+		}
+		--Hero.Potions[Potion];
+		const float Share = Rules.Gear.Items[Potion].Gives;
+		if (Health)
+		{
+			U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Share);
+			Emit(EventKind::Healed, U.Pos, static_cast<int>(U.MaxHealth * Share));
+			Mended(U);
+		}
+		else
+		{
+			Hero.Mana = std::min(Hero.MaxMana, Hero.Mana + Hero.MaxMana * Share);
+			Emit(EventKind::Refilled, U.Pos, static_cast<int>(Hero.MaxMana * Share));
+		}
+	}
+
+	bool Simulation::ShutIn() const
+	{
+		const int Room = Map.ArenaAt(Leader().Pos);
+		return Room >= 0 && Map.Arenas[Room].State == ArenaState::Sealed;
 	}
 
 	void Simulation::LandSlams(float Dt)
@@ -393,6 +771,28 @@ namespace collapse
 		{
 			return;
 		}
+		if (U.Kind != UnitKind::Hero && !Exact && Sheet().Can(ItemSkill::FeelTheBenefit) && FloorTime < SkillNumber(ItemSkill::FeelTheBenefit, "Time"))
+		{
+			Amount *= 1.f + SkillNumber(ItemSkill::FeelTheBenefit, "Damage");
+		}
+		if (U.Kind == UnitKind::Hero && Sheets[U.Type].Can(ItemSkill::HoldingItAllUp) && U.Health < U.MaxHealth * SkillNumber(ItemSkill::HoldingItAllUp, "Below"))
+		{
+			Amount *= SkillNumber(ItemSkill::HoldingItAllUp, "Share");
+		}
+		if (U.SafeFor > 0.f || U.ShieldLeft > 0.f)
+		{
+			const float Stopped = U.SafeFor > 0.f ? Amount : std::min(Amount, U.ShieldLeft);
+			U.ShieldLeft -= U.SafeFor > 0.f ? 0.f : Stopped;
+			Amount -= Stopped;
+			if (Stopped >= 1.f)
+			{
+				Emit(EventKind::Blocked, U.Pos);
+			}
+			if (Amount <= 0.f)
+			{
+				return;
+			}
+		}
 		if (U.Kind == UnitKind::Boss && !Exact)
 		{
 			Amount = BossTakes(U, Amount);
@@ -404,22 +804,28 @@ namespace collapse
 		{
 			U.SinceHurt = 0.f;
 			Emit(U.Kind == UnitKind::Hero ? EventKind::HeroHurt : EventKind::EnemyHurt, U.Pos, std::max(1, static_cast<int>(std::lround(Amount))));
+			Events.back().Damage = Amount;
+		}
+		if (U.Kind == UnitKind::Hero && U.Health < U.MaxHealth * 0.99f && Sheets[U.Type].Can(ItemSkill::AssistanceRequired) && AssistIn <= 0.f &&
+			U.Health < U.MaxHealth * SkillNumber(ItemSkill::AssistanceRequired, "Below"))
+		{
+			AssistIn = SkillNumber(ItemSkill::AssistanceRequired, "Wait");
+			FreezeAround(U.Pos, SkillNumber(ItemSkill::AssistanceRequired, "Reach"), SkillNumber(ItemSkill::AssistanceRequired, "Time"));
 		}
 		if (U.Health > 0.f)
 		{
 			return;
 		}
-		if (U.Kind == UnitKind::Hero && Sheets[U.Type].Charm(Rules, Effect::SecondWind) > 0.f)
+		if (U.Kind == UnitKind::Hero && Sheets[U.Type].Can(ItemSkill::NotToday) && !SavedHere)
 		{
-			// Cheats death, and burns up doing it.
-			std::vector<int>& Charms = Sheets[U.Type].Charms;
-			const auto Saved = std::find_if(Charms.begin(), Charms.end(), [this](int Item)
-				{ return Rules.Gear.Items[Item].Effects[static_cast<int>(Effect::SecondWind)] > 0.f; });
-			Announce(Rules.Gear.Items[*Saved].Label + " burns up, and you get back on your feet", 4.f);
-			Charms.erase(Saved);
-			RefreshHero(U);
-			U.Health = U.MaxHealth * 0.5f;
+			SavedHere = true;
+			Announce("Not today", 4.f);
+			U.Health = U.MaxHealth * SkillNumber(ItemSkill::NotToday, "Share");
 			Emit(EventKind::Healed, U.Pos, static_cast<int>(U.Health));
+			if (Sheets[U.Type].Can(ItemSkill::ToldYouSo))
+			{
+				FreezeAround(U.Pos, SkillNumber(ItemSkill::ToldYouSo, "Reach"), SkillNumber(ItemSkill::ToldYouSo, "Time"));
+			}
 			return;
 		}
 		U.Health = 0.f;
@@ -449,7 +855,12 @@ namespace collapse
 	{
 		++Kills;
 		const bool IsBoss = U.Kind == UnitKind::Boss;
-		Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : "EnemyGold", Plan.Number, GoldTimes()));
+		const bool Counts = IsBoss || U.Arena < 0; // whatever a boss calls in is worth nothing
+		if (Counts)
+		{
+			const float Cut = Sheet().Can(ItemSkill::TakesItsCut) ? SkillNumber(ItemSkill::TakesItsCut, "Times") : 1.f;
+			Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : "EnemyGold", Plan.Number, GoldTimes() * Cut));
+		}
 		if (IsBoss)
 		{
 			Emit(EventKind::GemFound, U.Pos + Vec{0.6f, 0.6f}, Purse.EarnGems(Tune, "BossGems"));
@@ -474,18 +885,28 @@ namespace collapse
 				}
 			}
 		}
-		const int Earned = static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * (1.f + Sheet().Charm(Rules, Effect::Xp))));
+		const int Earned = !Counts ? 0 : static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * (1.f + (Sheet().Can(ItemSkill::DoublePoints) ? SkillNumber(ItemSkill::DoublePoints, "Xp") : 0.f))));
 		Emit(EventKind::XpGained, U.Pos, Earned);
 		GainXp(Earned);
-		if (Using >= 0 && (IsBoss || U.Arena < 0))
+		if (Using >= 0 && Counts)
 		{
 			Practise(Using, IsBoss ? Rules.Skills.BossWorth : 1);
 		}
 		Unit& Killer = Units[Controlled];
-		if (Killer.Alive)
+		if (Killer.Alive && Counts && Sheet().Can(ItemSkill::GetYouBack))
 		{
-			Killer.Health = std::min(Killer.MaxHealth, Killer.Health + Sheet().Charm(Rules, Effect::LifeOnKill));
-			Sheets[Killer.Type].Mana = std::min(Sheet().MaxMana, Sheet().Mana + Sheet().Charm(Rules, Effect::ManaOnKill));
+			Killer.Health = std::min(Killer.MaxHealth, Killer.Health + SkillNumber(ItemSkill::GetYouBack, "Health"));
+		}
+		if (Counts && Sheet().Can(ItemSkill::CompulsoryPurchase))
+		{
+			for (const int Near : Map.Near(U.Pos, SkillNumber(ItemSkill::CompulsoryPurchase, "Reach")))
+			{
+				if ((Map.Cells[Near].Kind == Tile::Gold || Map.Cells[Near].Kind == Tile::Gem) && Map.Diggable(Near))
+				{
+					Map.Cells[Near].Health = 0.f;
+					Dig(Killer, Near);
+				}
+			}
 		}
 		DropLoot(U);
 	}
@@ -513,7 +934,8 @@ namespace collapse
 			Drops.push_back(Gift);
 			Emit(EventKind::ItemDropped, Where, Item);
 		};
-		if (Rng.Unit() < Tune.Number("Items", "Drops", IsBoss ? "Boss" : "Monster"))
+		const bool Free = ++Counted % static_cast<int>(SkillNumber(ItemSkill::EveryTenth, "Every")) == 0 && Sheet().Can(ItemSkill::EveryTenth);
+		if (Rng.Unit() < Tune.Number("Items", "Drops", IsBoss ? "Boss" : "Monster") || Free)
 		{
 			const float Floor = static_cast<float>(Plan.Number) + (IsBoss ? Tune.Number("Items", "Drops", "BossFloors") : 0.f);
 			Drop(From.Pos, Rules.Gear.RollDrop(Floor, Sheet().Found, Rules.Classes[Sheet().Class].Kind, Rng));
@@ -576,25 +998,42 @@ namespace collapse
 	{
 		HeroSheet& Hero = Sheets[U.Type];
 		const ItemDef& Gift = Rules.Gear.Items[Item];
-		if (Hero.Has(Rules, Item))
+		const bool Potion = Gift.Slot == ItemSlot::HealthPotion || Gift.Slot == ItemSlot::ManaPotion;
+		if (Hero.Has(Rules, Item) || (Potion && Hero.PotionCount(Rules, Gift.Slot) >= Tune.Whole("Items", "Potions", "Most")))
 		{
-			Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, "SpareItemGold", Plan.Number, GoldTimes()));
-			Announce("Another " + Gift.Label + ". You sell it.", 3.f);
+			const int Paid = SellPrice(Item);
+			Purse.Gold += Paid;
+			Purse.GoldEarned += Paid;
+			Emit(EventKind::GoldFound, U.Pos, Paid);
+			Announce((Potion ? "You cannot carry another " : "Another ") + Gift.Label + ". You sell it.", 3.f);
 			return;
 		}
-		Hero.Found.push_back(Item);
+		if (!Gift.Scroll && !Potion)
+		{
+			Hero.Found.push_back(Item);
+		}
 		LastItem = Item;
 		LastItemFor = 7.f;
-		LastSlot = -1;
-		if (Gift.Weapon >= 0)
+		if (Potion)
+		{
+			++Hero.Potions[Item];
+			LastSlot = Gift.Slot == ItemSlot::HealthPotion ? WithHealth : WithMana;
+		}
+		else if (Gift.Weapon >= 0)
 		{
 			LastSlot = Hero.TakeWeapon(Rules, Gift.Weapon);
 			// Swap to it straight away if it is the better one.
-			Hero.Held = Hero.Worth(Rules, LastSlot) > Hero.Worth(Rules, Hero.Held) ? LastSlot : Hero.Held;
+			Hero.Held = LastSlot >= 0 && Hero.Worth(Rules, LastSlot) > Hero.Worth(Rules, Hero.Held) ? LastSlot : Hero.Held;
+			LastSlot = LastSlot < 0 ? InBag : LastSlot;
+		}
+		else if (Gift.Spell >= 0)
+		{
+			const int Slot = Hero.TakeSpell(Rules, Gift.Spell, Gift.Scroll);
+			LastSlot = Slot < 0 ? InBag : WeaponSlots + Slot;
 		}
 		else
 		{
-			Hero.Charms.push_back(Item);
+			LastSlot = Hero.PutOn(Rules, Item) ? PutOn : InBag;
 		}
 		const float Before = U.MaxHealth;
 		RefreshHero(U);
@@ -616,7 +1055,8 @@ namespace collapse
 			{
 				Hero.Xp -= Hero.XpToLevel(Tune);
 				++Hero.Level;
-				Hero.Unspent += Tune.Whole("Characters", "Levelling", "PointsPerLevel");
+				Hero.Unspent += Tune.Whole("Characters", "Levelling", "PointsPerLevel") +
+					(Hero.Can(ItemSkill::RoomToGrow) ? static_cast<int>(SkillNumber(ItemSkill::RoomToGrow, "Points")) : 0);
 				Emit(EventKind::LevelUp, Units[I].Pos, Hero.Level);
 			}
 		}

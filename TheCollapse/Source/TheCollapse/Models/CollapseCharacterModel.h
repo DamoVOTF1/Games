@@ -28,6 +28,8 @@ public:
 	void Hold(const FString& Weapon, bool bLeftHand);
 	/** Moves and animates the body to match the simulation. */
 	void Follow(const collapse::Unit& Unit, const collapse::Stats& Stats, float JumpTime, float DeltaSeconds);
+	/** How fast its animations go, next to the usual. */
+	void SetPace(float Pace);
 	/** Falls down and stays down. */
 	void Die();
 

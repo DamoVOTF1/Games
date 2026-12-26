@@ -78,7 +78,7 @@ void ACollapseGameMode::ShowStage()
 	collapse::SetStage(*Stage, FMath::DegreesToRadians(Tune->Number("Camera", "View", "Turn")));
 	World3D->ShowFloor(*Tune, *Stage);
 	Menu.Reset(EMenuPage::Main);
-	bCharacterOpen = bMapOpen = bTradeOpen = false;
+	bCharacterOpen = bMapOpen = bTradeOpen = bBagOpen = false;
 	Shown = 0.f;
 }
 
@@ -92,7 +92,7 @@ void ACollapseGameMode::ShowNewFloor()
 	ShownMap = Sim->MapNumber;
 	Unspent = 0.f;
 	Shown = 0.f;
-	bCharacterOpen = bMapOpen = bTradeOpen = false;
+	bCharacterOpen = bMapOpen = bTradeOpen = bBagOpen = false;
 	for (const std::string& Key : Tune->Missing())
 	{
 		UE_LOG(LogCollapse, Warning, TEXT("Missing from the tuning files: %s"), *CollapseStyle::ToFString(Key));
@@ -241,23 +241,45 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 	case Phase::Rest:
 		if (bTradeOpen)
 		{
-			if (bNext || Player.Pressed(*Tune, "Dig"))
+			if (bNext || Player.Pressed(*Tune, "Dig", true))
 			{
 				bTradeOpen = false;
 			}
-			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->Purse.Shop.size()))
+			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->KeeperHas.size()))
 			{
-				Sim->BuyFromKeeper(Item);
+				Sim->BuyFromKeeper(Sim->KeeperHas[Item]);
+				Speaker->Hear(*Sim, Sim->TakeEvents());
+			}
+			else if (Hot >= ACollapseHUD::HotBag)
+			{
+				Sim->SellFromBag(Hot - ACollapseHUD::HotBag);
 				Speaker->Hear(*Sim, Sim->TakeEvents());
 			}
 			break;
 		}
-		if (Sim->AtKeeper() && !bCharacterOpen && Player.Pressed(*Tune, "Dig"))
+		if (Sim->AtKeeper() && !bCharacterOpen && Player.Pressed(*Tune, "Dig", true))
 		{
 			bTradeOpen = true;
 			bMapOpen = false;
 			Speaker->Click("Pick");
 			break;
+		}
+		if (Player.Pressed(*Tune, "Bag") || (bBagOpen && Hot == ACollapseHUD::HotNext))
+		{
+			bBagOpen = !bBagOpen;
+			bCharacterOpen = bMapOpen = false;
+			Speaker->Click("Pick");
+			break;
+		}
+		if (bBagOpen && Hot >= ACollapseHUD::HotBag)
+		{
+			Sim->EquipFromBag(Hot - ACollapseHUD::HotBag);
+			Speaker->Click("ItemFound");
+			break;
+		}
+		if (Player.Pressed(*Tune, "Character"))
+		{
+			bBagOpen = false;
 		}
 		if (Player.Pressed(*Tune, "Character") || (bCharacterOpen && Hot == ACollapseHUD::HotNext))
 		{
@@ -280,7 +302,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 				Speaker->Click(Sim->SpendPoint(static_cast<collapse::Attribute>(Pick)) ? "Pick" : "TooDear");
 			}
 		}
-		if (Player.Pressed(*Tune, "Map") && !bCharacterOpen)
+		if (Player.Pressed(*Tune, "Map") && !bCharacterOpen && !bBagOpen)
 		{
 			bMapOpen = !bMapOpen;
 		}
@@ -319,9 +341,9 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	}
 	else if (Player->Pressed(*Tune, "Quit") || (bWasPlaying && Player->Pressed(*Tune, "Pause")))
 	{
-		if (bCharacterOpen || bMapOpen || bTradeOpen)
+		if (bCharacterOpen || bMapOpen || bTradeOpen || bBagOpen)
 		{
-			bCharacterOpen = bMapOpen = bTradeOpen = false;
+			bCharacterOpen = bMapOpen = bTradeOpen = bBagOpen = false;
 		}
 		else if (bWasPlaying)
 		{
@@ -349,7 +371,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		World3D->Follow(*Tune, *Sim, {}, {}, -1, DeltaSeconds);
 	}
 	// A key that starts a floor or shuts a menu should not also do something in the game.
-	if (Sim->Walking() && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen && !bTradeOpen)
+	if (Sim->Walking() && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen && !bTradeOpen && !bBagOpen)
 	{
 		Play(*Player, *Display, DeltaSeconds);
 	}
@@ -370,7 +392,8 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	// A tap can land on a frame with no simulation step, so remember it until there is one.
 	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
-	bWaitingUse |= Player.Pressed(*Tune, "Dig");
+	bWaitingMana |= Input.ManaPotion;
+	bWaitingUse |= Player.Pressed(*Tune, "Dig", true);
 	// Not in the first moment, so that fighting on the way in does not put the card away unread.
 	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
@@ -383,11 +406,12 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	{
 		Input.Jump = bWaitingJump;
 		Input.Potion = bWaitingPotion;
+		Input.ManaPotion = bWaitingMana;
 		Input.Skip = bWaitingSkip;
 		Input.Use = bWaitingUse;
 		Input.Spell = WaitingSpell;
 		Input.Weapon = WaitingWeapon;
-		bWaitingJump = bWaitingPotion = bWaitingSkip = bWaitingUse = false;
+		bWaitingJump = bWaitingPotion = bWaitingMana = bWaitingSkip = bWaitingUse = false;
 		WaitingSpell = WaitingWeapon = -1;
 		Sim->Step(StepTime, Input);
 		Unspent -= StepTime;

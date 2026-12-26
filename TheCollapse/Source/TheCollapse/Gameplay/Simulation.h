@@ -25,13 +25,15 @@ namespace collapse
 	{
 		Vec Move;            // map direction, any length
 		Vec Aim;             // map position under the cursor
-		bool Dig = false;    // held: swing the pickaxe
+		bool Stand = false;  // held: stay put, whatever Move says
+		bool Dig = false;    // held: swing the pickaxe at rock and monsters
 		bool Attack = false; // the weapon key is down: one attack a press, and holding it does something too
 		int Weapon = -1;     // slot to switch to, or -1
 		bool Sprint = false; // held
 		bool Jump = false;
-		bool Potion = false;
-		int Spell = -1; // index into HeroRules::Spells, or -1
+		bool Potion = false;     // of health
+		bool ManaPotion = false;
+		int Spell = -1; // an index into HeroSheet::Spells, or -1
 		bool Use = false;  // buys what you are standing at
 		bool Skip = false; // puts away a boss card
 	};
@@ -80,6 +82,15 @@ namespace collapse
 		int Skill = -1;        // of the last attack, learnt or not: an index into SkillRules::All
 		int SkillLook = -1;    // how grand it looked, or -1 if not learnt
 
+		// Spells on it. The first is anybody; the rest are heroes.
+		float ChillFor = 0.f;
+		float FrozenFor = 0.f; // not moving at all
+		float MarkedFor = 0.f; // the player can see it wherever it is
+		float HasteFor = 0.f;
+		float SafeFor = 0.f;
+		float ShieldFor = 0.f;
+		float ShieldLeft = 0.f; // damage it will still take
+
 		float StillFor = 0.f; // seconds since a hero last did anything
 		// For animation only: seconds since the last swing and the last hit taken.
 		float SinceSwing = 9.f;
@@ -100,6 +111,18 @@ namespace collapse
 		bool Magic = false;
 		int Skill = -1;     // which skill a kill counts towards
 		int SkillLook = -1; // as in Unit
+		int Spell = -1;     // the spell it came from, if it did
+		Vec From;
+	};
+
+	/** Part of a spell, on its way down. */
+	struct Strike
+	{
+		int Id = 0;
+		int Spell = 0;
+		Vec Pos;
+		float LandsIn = 0.f;
+		float Damage = 0.f;
 	};
 
 	struct Slam
@@ -134,13 +157,15 @@ namespace collapse
 
 	enum class EventKind : uint8_t
 	{
-		EnemyHurt, HeroHurt, HeroDown, Healed, SpellCast, Exploded, BlockHit, BlockBroken,
+		EnemyHurt, HeroHurt, HeroDown, Healed, Refilled, SpellCast, Exploded, BlockHit, BlockBroken,
 		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, GateSealed, GateOpened, SlamLanded,
 		BossFell, BossRose, ChildFreed,
 		Swung, Shot,   // an attack by a hero; Amount is the kind of weapon
 		Bought, TooDear,
 		SkillLearnt, SkillGrew, Unleashed, // Amount is the skill
-		WentHome // Amount is the id of whoever left
+		WentHome, // Amount is the id of whoever left
+		Knocked, // Amount is how far it reaches
+		Struck, Zapped, Blocked, Blinked // the first two have the spell as Amount, or -1 for an item, and Zapped and Blinked come From somewhere
 	};
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
@@ -149,6 +174,8 @@ namespace collapse
 		EventKind Kind;
 		Vec Pos;
 		int Amount = 0;
+		float Damage = 0.f; // when somebody is hurt
+		Vec From;
 	};
 
 	class Simulation
@@ -169,17 +196,23 @@ namespace collapse
 		bool AtKeeper() const;
 		bool CanBuyWare(int Which) const;
 		bool BuyWare(int Which);
-		/** One of Economy::Shop. */
-		bool BuyFromKeeper(int Which);
+		/** Buys an item the shopkeeper always has, an index into GearRules::Items. */
+		bool CanBuyFromKeeper(int Item) const;
+		bool BuyFromKeeper(int Item);
+		/** What something costs the player, after any discount. */
+		int Cost(int Gold) const;
+		int SellPrice(int Item) const;
+		/** As if picked up. */
+		void GiveItem(Unit& U, int Item);
+		/** Index into HeroSheet::Bag, for both of these. */
+		void SellFromBag(int Which);
+		void EquipFromBag(int Which);
 
 		/** Puts one unspent point into a stat. */
 		bool SpendPoint(Attribute Which);
 		bool CanChooseClass() const;
 		/** Class is an index into HeroRules::Classes; 0 is not a choice. */
 		bool ChooseClass(int Class);
-		/** Light from charms, in extra blocks. */
-		float ExtraLight() const { return Sheet().Charm(Rules, Effect::Light); }
-
 		// Read by the view. Only the simulation changes these.
 		Phase State = Phase::Title;
 		Roster Cast;
@@ -192,8 +225,10 @@ namespace collapse
 		std::vector<Unit> Units; // heroes first, then everything hostile
 		std::vector<Shot> Shots;
 		std::vector<Slam> Slams;
+		std::vector<Strike> Strikes;
 		std::vector<Loot> Drops;
 		std::vector<Ware> Wares;
+		std::vector<int> KeeperHas; // indexes into GearRules::Items
 		bool HasShop = false; // somewhere on this map
 		Vec ShopAt;
 		int MapNumber = 0;    // goes up whenever the player is somewhere new
@@ -203,11 +238,13 @@ namespace collapse
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
 		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
-		int LastSlot = -1; // the weapon slot it went into, or -1 for a charm
+		int LastSlot = -1; // the slot it went into, counting weapons and then spells, or one of the four below
+		static constexpr int PutOn = -1, InBag = -2, WithHealth = -3, WithMana = -4;
 		float LastItemFor = 0.f;
 		int LastSkill = -1; // the latest skill to be learnt or go up
 		float LastSkillFor = 0.f;
 		float FlareFor = 0.f; // seconds of magical light left
+		float SlowFor = 0.f;  // seconds of everything but the player going slowly
 		bool FoundLockedExit = false;
 		bool HasMap = false; // a boss dropped the map of this floor, and it was picked up
 		std::string Banner; // latest announcement
@@ -223,14 +260,21 @@ namespace collapse
 		const HeroSheet& Sheet() const { return Sheets[Leader().Type]; }
 		const Stats& StatsOf(const Unit& U) const;
 		bool Airborne(const Unit& U) const { return U.JumpFor > 0.f; }
+		/** Either way: with what the player knows, or with a scroll. Spell is an index into HeroRules::Spells. */
 		bool CanCast(int Spell) const;
 		int HeroCount() const { return Heroes; }
 		int XpToLevel() const { return Sheet().XpToLevel(Tune); }
+		/** How fast everything but the player is going: 1, or less while it is slowed. */
+		float WorldSpeed() const { return SlowFor > 0.f ? Tune.Number("Spells", "Effects", "SlowSpeed") : 1.f; }
 		bool Collapsing() const;
+		/** True while a gate is shut behind the player. */
+		bool ShutIn() const;
 		bool ExitOpen() const;
 		/** True when the goal is in compass range; Direction then points to it. The goal is the
 		    exit gate, or the nearest boss once the player has found the exit locked. */
-		bool Compass(Vec& Direction) const;
+		bool Compass(Vec& Direction, float* Distance = nullptr) const;
+		/** How brightly the arrow shows just now, 0 to 1. */
+		float CompassGlow() const;
 		/** Pickaxe hits a plain block on this floor takes. */
 		int HitsToBreak() const { return FloorMap::HitsToBreak(Tune, Plan, Sheet().Digging); }
 		/** The block the player would hit when aiming at Aim, or -1. It may be too hard to dig. */
@@ -247,6 +291,13 @@ namespace collapse
 		int Heroes = 0;
 		int NextId = 1;
 		float ThinkIn = 0.f;
+		float ArrowTime = 0.f;   // seconds into the arrow coming and going
+		float FloorTime = 0.f;   // seconds spent on this floor
+		float AssistIn = 0.f;    // seconds until an item will help again
+		bool SavedHere = false;  // cheated death on this floor already
+		int Swings = 0;          // for items that count them
+		int Shoots = 0;
+		int Counted = 0;         // kills, for the same
 		int Using = -1; // the skill behind the damage being done right now
 		std::vector<int> ToHeroes; // walking steps to the nearest hero
 		std::vector<Unit> Arrivals; // summoned during a step, added at its end
@@ -263,6 +314,8 @@ namespace collapse
 		void RefreshHero(Unit& U);
 		void Announce(const std::string& Text, float Seconds);
 		void Emit(EventKind Kind, Vec Pos, int Amount = 0);
+		/** A number from ItemSkills.ini. */
+		float SkillNumber(ItemSkill Which, const char* Key) const { return Tune.Number("ItemSkills", std::string("ItemSkill.") + ItemSkillName(Which), Key); }
 		void LookAround();
 		void Think();
 		void Drive(Unit& U, Vec Wanted, float Dt);
@@ -277,17 +330,32 @@ namespace collapse
 		void Lose(const std::string& Reason);
 
 		// Combat.cpp
-		bool Attack(Unit& U, Vec Direction, int Skill = -1);
+		/** With is used in place of whatever is in hand. True if something close by was hit. */
+		bool Attack(Unit& U, Vec Direction, int Skill = -1, const WeaponDef* With = nullptr);
 		/** What an attack made right now would count as, or -1 for nothing special. */
 		int SkillNow(const Unit& U, Vec Move, float Still) const;
 		void Swing(Unit& U, int Skill);
+		/** One swing of the pickaxe. Block is a cell in reach, or -1. */
+		void SwingPickaxe(Unit& U, int Block, int Skill);
 		void Unleash(Unit& U, int Skill, Vec Direction, float Damage);
 		void Practise(int Skill, int Worth);
 		void Dig(Unit& U, int CellIndex);
 		void Fire(const Unit& U, Vec Direction, float Speed);
-		void CastSpell(Unit& U, int Spell, Vec Direction);
+		void CastSpell(Unit& U, int Spell, Vec Aim);
+		/** What a spell does, however it came about. */
+		void Conjure(Unit& U, int Spell, Vec Aim);
+		void Drink(Unit& U, ItemSlot Sort);
+		/** What the weapon in hand does to something it has hit, besides hurting it. */
+		void AlsoOnHit(Unit& Target, float Damage, bool Shot);
+		void Freeze(Unit& U, float Seconds) const;
+		void FreezeAround(Vec Where, float Reach, float Seconds);
+		/** Where a spell aimed at Aim ends up: in the open, with nothing in between. */
+		Vec Spot(const Unit& U, Vec Aim, float Reach) const;
+		void Zap(Unit& U, const SpellDef& S, int Spell, float Damage);
+		void Blink(Unit& U, Vec Goal);
+		void LandStrikes(float Dt);
 		void Explode(const Shot& B);
-		void MoveShots(float Dt);
+		void MoveShots(float RealDt);
 		void LandSlams(float Dt);
 		/** Exact = no armour or other rules between the amount and the health lost. */
 		void Hurt(Unit& U, float Amount, bool Exact = false);
@@ -297,8 +365,8 @@ namespace collapse
 		void FreeChild(int CellIndex);
 		void DropLoot(const Unit& From);
 		void PickUpLoot(float Dt);
-		void GiveItem(Unit& U, int Item);
-		float GoldTimes() const { return 1.f + Sheet().Charm(Rules, Effect::Gold); }
+
+		float GoldTimes() const { return 1.f + (Sheet().Can(ItemSkill::DoublePoints) ? SkillNumber(ItemSkill::DoublePoints, "Gold") : 0.f); }
 
 		// Behaviour.cpp
 		Vec Follow(const Unit& U, const std::vector<int>& Field) const;

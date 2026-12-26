@@ -26,6 +26,7 @@ public:
 	static constexpr int32 HotShop = 100;
 	static constexpr int32 HotNext = 200;
 	static constexpr int32 HotStat = 300;
+	static constexpr int32 HotBag = 1000;
 	/** What the mouse is over, going by what was last drawn, or -1. Cursor is in pixels. */
 	int32 HotAt(const FVector2D& Cursor) const;
 	/** How far along a slider the mouse is, from 0 to 1. */
@@ -96,6 +97,23 @@ private:
 	void Panel(float X, float Y, float W, float H, const FLinearColor& Edge);
 	/** One of the Icon_ pictures in Content/Textures. */
 	void Icon(const FString& Name, float X, float Y, float Size, const FLinearColor& Tint = FLinearColor::White);
+	void ItemPicture(const collapse::ItemDef& Item, float X, float Y, float Size);
+	struct FItemLine
+	{
+		FString Text;
+		FLinearColor Tint;
+	};
+	/** Everything there is to say about an item. */
+	TArray<FItemLine> ItemLines(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const;
+	/** Its picture, tier, name, everything it does, and one more line. Returns how tall that was. */
+	float ItemCard(const collapse::Simulation& Sim, const collapse::ItemDef& Item, float X, float Y, float W, const FString& More, const FLinearColor& MoreTint);
+	/** A square with an item in it, or an empty one. True if the mouse is over it. */
+	bool ItemSquare(const collapse::Simulation& Sim, int32 Item, float X, float Y, float Size, int32 Id);
+	/** The bag, in rows. Returns which of it the mouse is over, or -1. */
+	int32 DrawBag(const collapse::Simulation& Sim, float X, float Y, int32 Across);
+	void DrawThings(const collapse::Simulation& Sim);
+	/** Cuts a text into lines no wider than W. */
+	TArray<FString> Wrap(const FString& Text, float W, const char* Size) const;
 	/** The colour of a weapon's tier. */
 	FLinearColor TierColour(const collapse::Simulation& Sim, int32 Weapon) const;
 	FLinearColor Colour(const char* Name) const;

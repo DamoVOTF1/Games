@@ -323,6 +323,14 @@ void ACollapseCharacterModel::Die()
 	}
 }
 
+void ACollapseCharacterModel::SetPace(float Pace)
+{
+	if (Person)
+	{
+		Person->GlobalAnimRateScale = Pace;
+	}
+}
+
 void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, const collapse::Stats& Stats, float JumpTime, float DeltaSeconds)
 {
 	if (!Unit.Alive)
