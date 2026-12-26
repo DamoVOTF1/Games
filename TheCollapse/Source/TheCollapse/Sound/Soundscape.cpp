@@ -143,6 +143,11 @@ namespace collapse
 			{
 				// Obsidian is the same whatever is behind it, down to the blow that lets somebody out and leaves a hole there.
 				const Tile Kind = Sim.Map.Cells[Sim.Map.IndexAt(E.Pos)].Kind;
+				if (Kind == Tile::Gate)
+				{
+					Here("GateHit");
+					break;
+				}
 				Here(Kind == Tile::Bedrock || (Kind == Tile::Floor && Any(EventKind::ChildFreed)) ? "Obsidian" : Ice ? "DigIce" : "Dig");
 				break;
 			}
@@ -161,7 +166,12 @@ namespace collapse
 			case EventKind::Shot: Here(OfWeapon(Weapon, false, E.Amount == static_cast<int>(WeaponKind::Staff) ? "Staff" : "Bow")); break;
 			case EventKind::EnemyHurt:
 			{
-				// Arrows and spells hurt things too. Only what is close enough, just after a swing, was hit with what is in hand.
+				if (E.With != Blow::Hand)
+				{
+					Here(E.With == Blow::Arrow ? "ArrowHit" : "MagicHit");
+					break;
+				}
+				// Spells that fall from above hurt things too. Only what is close enough, just after a swing, was hit with what is in hand.
 				const bool Close = (E.Pos - Me.Pos).Length() < Weapon.Range + 1.5f;
 				Here(Swinging && Close ? OfWeapon(Weapon, true, "Hit") : "Hit");
 				break;
@@ -195,6 +205,7 @@ namespace collapse
 					Here("Healed");
 				}
 				break;
+			case EventKind::Saved: Here("Saved"); break;
 			case EventKind::LevelUp: Here("LevelUp"); break;
 			case EventKind::SkillLearnt: Here("SkillLearnt"); break;
 			case EventKind::SkillGrew: Here("SkillGrew"); break;

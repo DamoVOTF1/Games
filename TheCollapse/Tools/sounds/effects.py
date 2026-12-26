@@ -516,6 +516,40 @@ def paperwork_hit(seed):
     return even(trim(cave(mix((hit(seed, True), 0.8), (iron, 0.45), (band(noise(0.05, seed), 300, 2500) * fall(0.05, 0.02), 0.8), (forms, 0.4, 0.05)), 0.14, 1.0)), -12.5)
 
 
+def arrow_hit(seed):
+    """In it goes, and what is left outside shivers."""
+    r = rng(seed)
+    f = r.uniform(150, 180)
+    shaft = ringing([(f * 2.1, 1, 0.10), (f * 4.6, 0.5, 0.06)], 0.2, seed) * (1 + 0.6 * sine(38, 0.2))
+    wet = swept(noise(0.09, seed + 1), np.linspace(1800, 500, int(0.09 * SR)), 2.5) * fall(0.09, 0.045, 0.006)
+    return even(trim(mix((blow(seed, 0.09, 240), 0.9), (high(noise(0.02, seed), 2500) * fall(0.02, 0.006), 0.7), (wet, 0.9, 0.006), (shaft, 0.35, 0.012))), -14)
+
+
+def magic_hit(seed):
+    r = rng(seed)
+    n = int(0.22 * SR)
+    f = np.geomspace(r.uniform(1300, 1500), 300, n)
+    zing = np.sin(2 * np.pi * np.cumsum(f) / SR + 2.0 * np.sin(2 * np.pi * np.cumsum(f * 1.41) / SR)) * fall(0.22, 0.11, 0.003)
+    fizz = swept(noise(0.26, seed), np.linspace(6000, 1200, int(0.26 * SR)), 2.4) * fall(0.26, 0.13, 0.004)
+    return even(trim(cave(mix((blow(seed, 0.1, 170), 0.8), (zing, 0.4), (fizz, 0.8)), 0.18, 1.0)), -14)
+
+
+def gate_hit(seed):
+    """Iron bars as thick as your arm."""
+    r = rng(seed)
+    f = 262 * r.uniform(0.98, 1.02)
+    bars = ringing([(f, 1, 0.5), (f * 2.3, 0.8, 0.4), (f * 4.21, 0.6, 0.26), (f * 6.8, 0.4, 0.15), (f * 9.9, 0.25, 0.08)], 0.8, seed)
+    rattle = scatter(lambda k: ringing([(1180 + 90 * (k % 5), 1, 0.03), (2700, 0.5, 0.02)], 0.06, k), 0.25, 6, seed, 1.4, 0.6)
+    return even(trim(cave(mix((bars, 0.5), (blow(seed, 0.1, 160), 0.7), (rattle, 0.2, 0.04)), 0.25, 1.6)), -13)
+
+
+def saved():
+    """A heart stops, thinks about it, and a choir that had already started is told to go home."""
+    thump = lambda f: sine(np.geomspace(f, f * 0.5, int(0.2 * SR))) * fall(0.2, 0.12, 0.004)
+    halo = [(bell(f, 1.5), 0.22, 0.42 + 0.06 * k) for k, f in enumerate((587.3, 740, 880, 1174.7, 1480))]
+    return level(trim(cave(mix((thump(95), 1.0), (thump(80), 0.7, 0.16), *halo, (horn(293.7, 1.1), 0.35, 0.46), (horn(440, 1.1), 0.35, 0.46)), 0.4, 2.4, 6500)), 0.75)
+
+
 def twang(seed, windows=False):
     """A rubber band. Whatever is being fired hardly comes into it."""
     r = rng(seed)
@@ -672,6 +706,9 @@ for _k in range(3):
     EFFECTS["Wood_%d" % _k] = lambda k=_k: wood_hit(180 + k)
     EFFECTS["Bread_%d" % _k] = lambda k=_k: bread_hit(190 + 2 * k)
     EFFECTS["Blade_%d" % _k] = lambda k=_k: blade_hit(200 + 2 * k)
+    EFFECTS["ArrowHit_%d" % _k] = lambda k=_k: arrow_hit(280 + 2 * k)
+    EFFECTS["MagicHit_%d" % _k] = lambda k=_k: magic_hit(290 + 2 * k)
+    EFFECTS["GateHit_%d" % _k] = lambda k=_k: gate_hit(300 + 2 * k)
     EFFECTS["Pan_%d" % _k] = lambda k=_k: pan_hit(210 + k)
 for _k in range(2):
     EFFECTS["GhostSwing_%d" % _k] = lambda k=_k: ghost_swing(220 + k)
@@ -690,5 +727,5 @@ EFFECTS.update({
     "GreaterHeal": greater_heal, "IceBolt": ice_bolt, "IceRain": ice_rain, "LightningHands": lightning_hands, "LightningStorm": lightning_storm,
     "Blink": blink, "Haste": haste, "Shield": shield, "Blocked": blocked, "Invulnerability": invulnerability, "Leech": leech, "Tunnel": tunnel,
     "Detector": detector, "BulletTime": bullet_time, "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick,
-    "Till": lambda: till(112), "PutOn": put_on, "InBag": in_bag, "Mana": mana, "Scroll": scroll, "Book": book})
+    "Till": lambda: till(112), "PutOn": put_on, "InBag": in_bag, "Mana": mana, "Scroll": scroll, "Book": book, "Saved": saved})
 LOOPS = {"CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

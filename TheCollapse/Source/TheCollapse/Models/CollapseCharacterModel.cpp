@@ -160,13 +160,22 @@ bool ACollapseCharacterModel::Settle(const collapse::Unit& Unit)
 	return bSit || bFallen;
 }
 
-void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& Outfit)
+bool ACollapseCharacterModel::HasChanged(uint32 Clothing)
 {
-	if (!Person || Outfit == Wearing)
+	const bool bChanged = !bDressed || Clothing != LastClothing;
+	bDressed = true;
+	LastClothing = Clothing;
+	return bChanged;
+}
+
+void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& Outfit, const TArray<FString>& Things)
+{
+	const FString Everything = Outfit + TEXT(" ") + FString::Join(Things, TEXT(" "));
+	if (!Person || Everything == Wearing)
 	{
 		return;
 	}
-	Wearing = Outfit;
+	Wearing = Everything;
 	for (UStaticMeshComponent* Piece : Clothes)
 	{
 		Piece->DestroyComponent();
@@ -175,19 +184,30 @@ void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& 
 
 	// What shows of the body underneath: legs and arms in one colour, trunk and hands in the other.
 	const std::string Section = "Outfit." + std::string(TCHAR_TO_UTF8(*Outfit));
-	const char* const Keys[2] = {"Limbs", "Trunk"};
+	FLinearColor Under[2] = {CollapseStyle::Colour(Tune, "Models", Section.c_str(), "Limbs"), CollapseStyle::Colour(Tune, "Models", Section.c_str(), "Trunk")};
+	for (const FString& Thing : Things)
+	{
+		const std::string Gloves = "Worn." + std::string(TCHAR_TO_UTF8(*Thing));
+		if (Tune.Has("Models", Gloves, "Hands"))
+		{
+			Under[1] = CollapseStyle::Colour(Tune, "Models", Gloves.c_str(), "Hands");
+		}
+	}
 	for (int32 Slot = 0; Slot < FMath::Min(2, Person->GetNumMaterials()); ++Slot)
 	{
-		Person->SetMaterial(Slot, CollapseStyle::Paint(this, Tune, CollapseStyle::Colour(Tune, "Models", Section.c_str(), Keys[Slot])));
+		Person->SetMaterial(Slot, CollapseStyle::Paint(this, Tune, Under[Slot]));
 	}
 
+	TArray<FString> Over;
+	CollapseStyle::Text(Tune, "Models", "Worn", "Over").ParseIntoArray(Over, TEXT(","));
+	FString Sex;
+	Outfit.Split(TEXT("_"), &Sex, nullptr);
 	const FReferenceSkeleton& Skeleton = Person->GetSkeletalMeshAsset()->GetRefSkeleton();
 	const TArray<FTransform>& Pose = Skeleton.GetRefBonePose();
 	for (const TCHAR* Bone : Bones)
 	{
-		const FString Model = Outfit + TEXT("_") + Bone;
 		int32 Index = Skeleton.FindBoneIndex(FName(Bone));
-		if (Index < 0 || !CollapseMesh::Exists(Model))
+		if (Index < 0)
 		{
 			continue;
 		}
@@ -197,7 +217,29 @@ void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& 
 		{
 			Resting = Resting * Pose[Index];
 		}
-		Clothes.Add(AddPart(Person, Model, Resting.Inverse(), FName(Bone)));
+		const FTransform Where = Resting.Inverse();
+		bool bCovered = false;
+		for (const FString& Thing : Things)
+		{
+			FString Model = TEXT("Worn_") + Thing + TEXT("_") + Sex + TEXT("_") + Bone;
+			if (!CollapseMesh::Exists(Model))
+			{
+				Model = TEXT("Worn_") + Thing + TEXT("_") + Bone;
+				if (!CollapseMesh::Exists(Model))
+				{
+					continue;
+				}
+			}
+			Clothes.Add(AddPart(Person, Model, Where, FName(Bone)));
+			bCovered = bCovered || !Over.Contains(Thing);
+		}
+		// Under a hat there is still a head.
+		const bool bHead = FCString::Strcmp(Bone, TEXT("head")) == 0;
+		const FString Model = Outfit + TEXT("_") + (bCovered && bHead ? TEXT("Bare") : Bone);
+		if ((!bCovered || bHead) && CollapseMesh::Exists(Model))
+		{
+			Clothes.Add(AddPart(Person, Model, Where, FName(Bone)));
+		}
 	}
 }
 

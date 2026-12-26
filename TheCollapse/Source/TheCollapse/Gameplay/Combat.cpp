@@ -603,6 +603,7 @@ namespace collapse
 		{
 			const float Dt = B.FromHero ? RealDt : RealDt * WorldSpeed();
 			Using = B.Skill;
+			Hitting = B.Magic ? Blow::Magic : Blow::Arrow;
 			const int Hops = std::max(1, static_cast<int>(std::ceil(B.Vel.Length() * Dt / 0.2f)));
 			for (int Hop = 0; Hop < Hops && B.Life > 0.f; ++Hop)
 			{
@@ -654,6 +655,7 @@ namespace collapse
 				Explode(B);
 			}
 		}
+		Hitting = Blow::Hand;
 		Using = -1;
 		Shots.erase(std::remove_if(Shots.begin(), Shots.end(), [](const Shot& B) { return B.Life <= 0.f; }), Shots.end());
 	}
@@ -805,6 +807,7 @@ namespace collapse
 			U.SinceHurt = 0.f;
 			Emit(U.Kind == UnitKind::Hero ? EventKind::HeroHurt : EventKind::EnemyHurt, U.Pos, std::max(1, static_cast<int>(std::lround(Amount))));
 			Events.back().Damage = Amount;
+			Events.back().With = Hitting;
 		}
 		if (U.Kind == UnitKind::Hero && U.Health < U.MaxHealth * 0.99f && Sheets[U.Type].Can(ItemSkill::AssistanceRequired) && AssistIn <= 0.f &&
 			U.Health < U.MaxHealth * SkillNumber(ItemSkill::AssistanceRequired, "Below"))
@@ -821,7 +824,7 @@ namespace collapse
 			SavedHere = true;
 			Announce("Not today", 4.f);
 			U.Health = U.MaxHealth * SkillNumber(ItemSkill::NotToday, "Share");
-			Emit(EventKind::Healed, U.Pos, static_cast<int>(U.Health));
+			Emit(EventKind::Saved, U.Pos, static_cast<int>(U.Health));
 			if (Sheets[U.Type].Can(ItemSkill::ToldYouSo))
 			{
 				FreezeAround(U.Pos, SkillNumber(ItemSkill::ToldYouSo, "Reach"), SkillNumber(ItemSkill::ToldYouSo, "Time"));

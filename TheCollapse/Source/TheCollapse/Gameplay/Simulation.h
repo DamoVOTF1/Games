@@ -165,8 +165,12 @@ namespace collapse
 		SkillLearnt, SkillGrew, Unleashed, // Amount is the skill
 		WentHome, // Amount is the id of whoever left
 		Knocked, // Amount is how far it reaches
-		Struck, Zapped, Blocked, Blinked // the first two have the spell as Amount, or -1 for an item, and Zapped and Blinked come From somewhere
+		Struck, Zapped, Blocked, Blinked, // the first two have the spell as Amount, or -1 for an item, and Zapped and Blinked come From somewhere
+		Saved // a hero who should have died, and did not
 	};
+
+	/** What somebody was hurt with. */
+	enum class Blow : uint8_t { Hand, Arrow, Magic };
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
 	struct Event
@@ -176,6 +180,7 @@ namespace collapse
 		int Amount = 0;
 		float Damage = 0.f; // when somebody is hurt
 		Vec From;
+		Blow With = Blow::Hand;
 	};
 
 	class Simulation
@@ -361,6 +366,7 @@ namespace collapse
 		void Hurt(Unit& U, float Amount, bool Exact = false);
 		void KillHostile(Unit& U);
 		void KillHero(Unit& U);
+		Blow Hitting = Blow::Hand; // what anyone hurt just now is being hurt with
 		void GainXp(int Amount);
 		void FreeChild(int CellIndex);
 		void DropLoot(const Unit& From);

@@ -58,11 +58,16 @@ if errorlevel 8 goto :failed
 
 :material
 set "MISSING="
+rem Materials made by an older version of the script are thrown away and made again.
+set "RECIPE=%GAME%\Content\Materials\MadeBy.txt"
+fc /b "%GAME%\Tools\make_material.py" "%RECIPE%" >nul 2>nul
+if errorlevel 1 del /q "%GAME%\Content\Materials\M_*.uasset" 2>nul
 for %%M in (M_Cave M_Model M_Tile M_Flow M_Haze) do if not exist "%GAME%\Content\Materials\%%M.uasset" set "MISSING=1"
 if not defined MISSING goto :package
 "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJECT%" -run=pythonscript -script="%GAME%\Tools\make_material.py" -unattended -nosplash
 if not exist "%GAME%\Content\Materials\M_Cave.uasset" goto :failed
 for %%M in (M_Model M_Tile M_Flow M_Haze) do if not exist "%GAME%\Content\Materials\%%M.uasset" echo The %%M material could not be made. The game will run, but parts of it will look plain. Please send me the lines above.
+copy /y "%GAME%\Tools\make_material.py" "%RECIPE%" >nul
 
 :package
 echo [3/3] Packaging, which takes a while the first time

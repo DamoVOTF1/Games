@@ -22,7 +22,7 @@ the player's torch.
 Everything else belongs to somebody else. If you need a change there, say so when you hand back.
 
 ## How to work
-- Models are sculpted in Python as distance fields: `kit.py` has the shapes, `stuff.py` every item, `icons.py` the pictures.
+- Models are sculpted in Python as distance fields: `kit.py` has the shapes, `stuff.py` every item, `worn.py` the same items on a person, `icons.py` the pictures.
   `python3 Tools/make_models.py Name` makes one, and `icons.draw_one("Name")` its picture. Units: 100 to a block, Z up. A weapon
   is held at the origin.
 - Look at what you make. Lay pictures out on a sheet and look at it, and look at a model from more than one side.
