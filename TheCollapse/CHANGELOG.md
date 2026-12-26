@@ -3,6 +3,10 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.021 - 26 December 2026
+
+- Fixed: the build script stopped with "LNK1104 cannot open file ...latest.obj". It kept the address of the downloads page under a name that Microsoft's linker takes orders from
+
 ## v0.020 - 26 December 2026
 
 From the first playtest:
