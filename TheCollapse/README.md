@@ -153,4 +153,5 @@ computer voices, recorded by `Tools/make_voices.py`.
 
 ## Not in yet
 
-Online co-op, saving, gamepad support. When there is co-op: anybody who is not in a boss fight watches it.
+Online co-op, saving, gamepad support. When there is co-op: as soon as a boss's gate
+shuts, everybody who is not inside has to watch the fight, and their map shows where that boss is. The clock is stopped for all of them.
