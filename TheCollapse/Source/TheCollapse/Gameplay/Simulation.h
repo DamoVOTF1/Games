@@ -170,7 +170,7 @@ namespace collapse
 		bool CanBuyWare(int Which) const;
 		bool BuyWare(int Which);
 		/** One of Economy::Shop. */
-		bool BuyUpgrade(int Which);
+		bool BuyFromKeeper(int Which);
 
 		/** Puts one unspent point into a stat. */
 		bool SpendPoint(Attribute Which);
@@ -188,6 +188,7 @@ namespace collapse
 		FloorPlan Plan;
 		FloorMap Map;
 		Economy Purse;
+		std::string PlayerName; // empty if nobody knows
 		std::vector<Unit> Units; // heroes first, then everything hostile
 		std::vector<Shot> Shots;
 		std::vector<Slam> Slams;
@@ -201,7 +202,6 @@ namespace collapse
 		int Kills = 0;
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
-		float ExtraTime = 0.f;
 		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
 		int LastSlot = -1; // the weapon slot it went into, or -1 for a charm
 		float LastItemFor = 0.f;
@@ -218,6 +218,8 @@ namespace collapse
 		float CardFor = 0.f; // seconds it stays up
 
 		const Unit& Leader() const { return Units[Controlled]; }
+		/** What to call the player. */
+		const std::string& HeroName() const { return PlayerName.empty() ? Rules.Starts[Sheet().Start].Name : PlayerName; }
 		const HeroSheet& Sheet() const { return Sheets[Leader().Type]; }
 		const Stats& StatsOf(const Unit& U) const;
 		bool Airborne(const Unit& U) const { return U.JumpFor > 0.f; }

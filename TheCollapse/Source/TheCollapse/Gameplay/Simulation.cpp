@@ -52,7 +52,7 @@ namespace collapse
 		}
 		const Vec Offset = Goal - Leader().Pos;
 		Direction = Offset.Unit();
-		const float Elapsed = Plan.TimeLimit + ExtraTime - TimeLeft;
+		const float Elapsed = Plan.TimeLimit - TimeLeft;
 		const float Range = Tune.Number("Gameplay", "Compass", "Range") + Elapsed * Tune.Number("Gameplay", "Compass", "GrowthPerSecond");
 		return HasMap || Map.Cells[Map.IndexAt(Goal)].Seen || Offset.Length() <= Range;
 	}
@@ -126,9 +126,7 @@ namespace collapse
 		Plan = FloorPlan::Read(Tune, Number);
 		Map = FloorMap::Generate(Tune, Plan, Rng);
 		Arrive();
-		ExtraTime = Purse.Bonus("Hourglass");
-		Purse.SetOwned("Hourglass", 0);
-		TimeLeft = Plan.TimeLimit + ExtraTime;
+		TimeLeft = Plan.TimeLimit;
 		Vec Table;
 		if (Plan.Shop && Map.FindShop(8.f, 17.f, Table, Rng))
 		{
@@ -295,19 +293,11 @@ namespace collapse
 		return true;
 	}
 
-	bool Simulation::BuyUpgrade(int Which)
+	bool Simulation::BuyFromKeeper(int Which)
 	{
-		Unit& U = Units[Controlled];
-		if (!Purse.Buy(Which))
-		{
-			Emit(EventKind::TooDear, U.Pos);
-			return false;
-		}
-		const float Before = U.MaxHealth;
-		RefreshHero(U);
-		U.Health += std::max(0.f, U.MaxHealth - Before);
-		Emit(EventKind::Bought, U.Pos, -1);
-		return true;
+		const bool Bought = Purse.Buy(Which);
+		Emit(Bought ? EventKind::Bought : EventKind::TooDear, Leader().Pos, -1);
+		return Bought;
 	}
 
 	/** Deals the next boss. All of them come up before any comes up again. */
@@ -352,7 +342,7 @@ namespace collapse
 	void Simulation::RefreshHero(Unit& U)
 	{
 		HeroSheet& Sheet = Sheets[U.Type];
-		Sheet.Refresh(Tune, Rules, Purse);
+		Sheet.Refresh(Tune, Rules);
 		U.MaxHealth = Sheet.Now.Health;
 		U.Power = 1.f;
 		U.Health = std::min(U.Health, U.MaxHealth);
@@ -396,8 +386,8 @@ namespace collapse
 		}
 		if (Rules.Classes[Class].Weapon >= 0)
 		{
-			const int Slot = Sheet.TakeWeapon(Rules, Purse, Rules.Classes[Class].Weapon);
-			Sheet.Held = Sheet.Worth(Rules, Purse, Slot) > Sheet.Worth(Rules, Purse, Sheet.Held) ? Slot : Sheet.Held;
+			const int Slot = Sheet.TakeWeapon(Rules, Rules.Classes[Class].Weapon);
+			Sheet.Held = Sheet.Worth(Rules, Slot) > Sheet.Worth(Rules, Sheet.Held) ? Slot : Sheet.Held;
 		}
 		const float Before = U.MaxHealth;
 		RefreshHero(U);

@@ -60,6 +60,19 @@ UFont* ACollapseHUD::LoadFont(const char* Key)
 	Font->FontCacheType = EFontCacheType::Runtime;
 	Font->LegacyFontSize = 24;
 	Font->GetMutableInternalCompositeFont().DefaultTypeface.AppendFont(TEXT("Default"), Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+	// Names can have letters these fonts lack, so those come from the ones that ship with Unreal.
+	const FString Spare = FPaths::EngineContentDir() / TEXT("Slate") / TEXT("Fonts");
+	FCompositeFont& All = Font->GetMutableInternalCompositeFont();
+	if (FPaths::FileExists(Spare / TEXT("Roboto-Bold.ttf")))
+	{
+		FCompositeSubFont& More = All.SubTypefaces.AddDefaulted_GetRef();
+		More.CharacterRanges.Add(FInt32Range(0x100, 0x530)); // the rest of the Latin letters, Greek and Cyrillic
+		More.Typeface.AppendFont(TEXT("Default"), Spare / TEXT("Roboto-Bold.ttf"), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+	}
+	if (FPaths::FileExists(Spare / TEXT("DroidSansFallback.ttf")))
+	{
+		All.FallbackTypeface.Typeface.AppendFont(TEXT("Default"), Spare / TEXT("DroidSansFallback.ttf"), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+	}
 	return Font;
 }
 
@@ -358,7 +371,7 @@ void ACollapseHUD::DrawHero(const collapse::Simulation& Sim)
 	const float W = Layout("BarWidth");
 	const float H = Layout("BarHeight");
 	float Y = High - Edge - 236.f;
-	Write(FString::Printf(TEXT("%s, level %d"), *CollapseStyle::ToFString(Sheet.Now.Label), Sheet.Level), Edge, Y, "Small", Colour("Text"));
+	Write(FString::Printf(TEXT("%s, level %d"), *CollapseStyle::ToFString(Sim.HeroName()), Sheet.Level), Edge, Y, "Small", Colour("Text"));
 	Y += 28.f;
 	Bar(Edge, Y, W, H, Hero.Health / Hero.MaxHealth, Colour("Health"));
 	Write(FString::Printf(TEXT("%d / %d"), FMath::CeilToInt32(Hero.Health), FMath::RoundToInt32(Hero.MaxHealth)), Edge + W + 12.f, Y - 5.f, "Small", Colour("Dim"));
@@ -420,7 +433,7 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim)
 			if (Weapon >= 0)
 			{
 				Icon(CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Weapon].Id), X + Inset, Top + Inset, Size - 2.f * Inset);
-				Note = FString::Printf(TEXT("%s dmg"), *Neat(Sheet.WeaponDamage(Sim.Rules, Sim.Purse, Weapon)));
+				Note = FString::Printf(TEXT("%s dmg"), *Neat(Sheet.WeaponDamage(Sim.Rules, Weapon)));
 				Tint = bHeld ? Colour("Text") : Colour("Dim");
 			}
 		}
@@ -687,7 +700,6 @@ void ACollapseHUD::DrawBoss(const collapse::Simulation& Sim)
 void ACollapseHUD::DrawCard(const collapse::Simulation& Sim)
 {
 	const float Middle = Wide * 0.5f;
-	const collapse::HeroStart& Hero = Sim.Rules.Starts[Sim.Sheet().Start];
 	const collapse::Stats& Boss = Sim.Cast.Bosses[Sim.CardBoss];
 	const float Age = Tune->Number("Gameplay", "Boss", "CardTime") - Sim.CardFor;
 	// The two names come in from either side and meet.
@@ -701,7 +713,7 @@ void ACollapseHUD::DrawCard(const collapse::Simulation& Sim)
 	const auto Faded = [Out](FLinearColor Tint, float Share) { Tint.A *= FMath::Clamp(Share, 0.f, 1.f) * Out; return Tint; };
 	const float Y = High - 340.f;
 	const float Slide = (1.f - In) * Wide * 0.6f;
-	const FString You = CollapseStyle::ToFString(Hero.Name).ToUpper();
+	const FString You = CollapseStyle::ToFString(Sim.HeroName()).ToUpper();
 	const FString Them = CollapseStyle::ToFString(Boss.Label).ToUpper();
 	const float Gap = 56.f;
 	const float Versus = WidthOf(TEXT("VS"), "Menu");
@@ -929,7 +941,8 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 	const float Middle = Wide * 0.5f;
 	const collapse::HeroSheet& Sheet = Sim.Sheet();
 	Backdrop();
-	Write(FString::Printf(TEXT("%s, level %d"), *CollapseStyle::ToFString(Sheet.Now.Label), Sheet.Level), Middle, 130.f, "Large", Colour("Text"), EAlign::Centre);
+	const FString Trade = Sheet.Class == 0 ? FString() : TEXT(" ") + CollapseStyle::ToFString(Sheet.Now.Label).ToLower();
+	Write(FString::Printf(TEXT("%s, level %d%s"), *CollapseStyle::ToFString(Sim.HeroName()), Sheet.Level, *Trade), Middle, 130.f, "Large", Colour("Text"), EAlign::Centre);
 
 	if (Sim.CanChooseClass())
 	{
@@ -996,7 +1009,7 @@ void ACollapseHUD::DrawShop(const collapse::Simulation& Sim)
 	Numbers.Reset();
 	Backdrop();
 	Write(TEXT("What else he has"), Middle, 150.f, "Large", Colour("Title"), EAlign::Centre);
-	Write(TEXT("Upgrades last for the whole run. An hourglass is for the next floor only"), Middle, 240.f, "Medium", Colour("Dim"), EAlign::Centre);
+	Write(FString::Printf(TEXT("Drink one with %s"), *KeyName("Potion")), Middle, 240.f, "Medium", Colour("Dim"), EAlign::Centre);
 	Write(FString::Printf(TEXT("%d gold"), Sim.Purse.Gold), Middle - 30.f, 330.f, "Large", Colour("Gold"), EAlign::Right);
 	Write(FString::Printf(TEXT("%d gems"), Sim.Purse.Gems), Middle + 30.f, 330.f, "Large", Colour("Gems"));
 	for (int32 I = 0; I < static_cast<int32>(Sim.Purse.Shop.size()); ++I)

@@ -274,7 +274,7 @@ namespace collapse
 	{
 		HeroSheet& Sheet = Sheets[U.Type];
 		const SpellDef& S = Rules.Spells[Spell];
-		const float Power = Sheet.SpellPower(Rules, S, Purse);
+		const float Power = Sheet.SpellPower(Rules, S);
 		Sheet.Mana -= S.Mana;
 		Sheet.SpellIn[Spell] = S.Wait;
 		U.SinceSwing = 0.f;
@@ -588,9 +588,9 @@ namespace collapse
 		LastSlot = -1;
 		if (Gift.Weapon >= 0)
 		{
-			LastSlot = Hero.TakeWeapon(Rules, Purse, Gift.Weapon);
+			LastSlot = Hero.TakeWeapon(Rules, Gift.Weapon);
 			// Swap to it straight away if it is the better one.
-			Hero.Held = Hero.Worth(Rules, Purse, LastSlot) > Hero.Worth(Rules, Purse, Hero.Held) ? LastSlot : Hero.Held;
+			Hero.Held = Hero.Worth(Rules, LastSlot) > Hero.Worth(Rules, Hero.Held) ? LastSlot : Hero.Held;
 		}
 		else
 		{

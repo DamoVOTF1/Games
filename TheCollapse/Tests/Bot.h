@@ -140,7 +140,7 @@ struct Bot
 		{
 			const int Weapon = S.Sheet().Weapons[Slot];
 			if (Weapon < 0) continue;
-			const float Rate = S.Sheet().WeaponDamage(S.Rules, S.Purse, Weapon) / S.Rules.Gear.Weapons[Weapon].Interval;
+			const float Rate = S.Sheet().WeaponDamage(S.Rules, Weapon) / S.Rules.Gear.Weapons[Weapon].Interval;
 			if (Rate > Most) { Most = Rate; In.Weapon = Slot; }
 		}
 		In.Potion = Me.Health < Me.MaxHealth * 0.35f;
@@ -162,8 +162,8 @@ struct Bot
 		for (int I = 0; I < static_cast<int>(S.Wares.size()); ++I)
 		{
 			const int Weapon = S.Rules.Gear.Items[S.Wares[I].Item].Weapon;
-			const float Rate = Weapon < 0 ? 1e9f : S.Sheet().WeaponDamage(S.Rules, S.Purse, Weapon) / S.Rules.Gear.Weapons[Weapon].Interval;
-			if (S.CanBuyWare(I) && Rate > S.Sheet().Worth(S.Rules, S.Purse, S.Sheet().Held)) S.BuyWare(I);
+			const float Rate = Weapon < 0 ? 1e9f : S.Sheet().WeaponDamage(S.Rules, Weapon) / S.Rules.Gear.Weapons[Weapon].Interval;
+			if (S.CanBuyWare(I) && Rate > S.Sheet().Worth(S.Rules, S.Sheet().Held)) S.BuyWare(I);
 		}
 		for (bool Bought = true; Bought;)
 		{
@@ -173,7 +173,7 @@ struct Bot
 			{
 				if (S.Purse.CanBuy(I) && (Cheapest < 0 || S.Purse.Shop[I].GoldPrice() < S.Purse.Shop[Cheapest].GoldPrice())) Cheapest = I;
 			}
-			if (Cheapest >= 0) Bought = S.BuyUpgrade(Cheapest);
+			if (Cheapest >= 0) Bought = S.BuyFromKeeper(Cheapest);
 		}
 	}
 };

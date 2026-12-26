@@ -4,7 +4,6 @@
 #include "Characters/Gear.h"
 #include "Characters/Roster.h"
 #include "Characters/Skills.h"
-#include "Economy/Economy.h"
 
 namespace collapse
 {
@@ -101,17 +100,17 @@ namespace collapse
 		/** Total of one effect over all charms. */
 		float Charm(const HeroRules& Rules, Effect Which) const;
 		/** Damage per hit with a weapon, all bonuses included. */
-		float WeaponDamage(const HeroRules& Rules, const Economy& Purse, int Weapon) const;
+		float WeaponDamage(const HeroRules& Rules, int Weapon) const;
 		WeaponKind HeldKind(const HeroRules& Rules) const { return Weapons[Held] >= 0 ? Rules.Gear.Weapons[Weapons[Held]].Kind : WeaponKind::Tool; }
 		/** Damage a second with what is in a slot, or -1 if it is empty. */
-		float Worth(const HeroRules& Rules, const Economy& Purse, int Slot) const;
+		float Worth(const HeroRules& Rules, int Slot) const;
 		/** True if this exact item is carried now. */
 		bool Has(const HeroRules& Rules, int Item) const;
 		/** Puts a weapon in a free slot, or in place of the weakest one. Returns the slot. */
-		int TakeWeapon(const HeroRules& Rules, const Economy& Purse, int Weapon);
-		/** Works out the numbers above, including shop upgrades. */
-		void Refresh(const Tuning& Tune, const HeroRules& Rules, const Economy& Purse);
+		int TakeWeapon(const HeroRules& Rules, int Weapon);
+		/** Works out the numbers above, from everything else. */
+		void Refresh(const Tuning& Tune, const HeroRules& Rules);
 		int XpToLevel(const Tuning& Tune) const;
-		float SpellPower(const HeroRules& Rules, const SpellDef& Spell, const Economy& Purse) const;
+		float SpellPower(const HeroRules& Rules, const SpellDef& Spell) const;
 	};
 }

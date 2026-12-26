@@ -1,4 +1,4 @@
-// Gold, gems and the shop between floors.
+// Gold, gems and what the shopkeeper always has.
 #pragma once
 
 #include "Rules/Tuning.h"
@@ -15,7 +15,6 @@ namespace collapse
 		int Gold = 0;
 		int Gems = 0;
 		float Growth = 1.f;
-		float Effect = 0.f;
 		int Max = 1;
 		int Owned = 0;
 
@@ -41,8 +40,6 @@ namespace collapse
 		bool CanBuy(int Item) const;
 		bool Buy(int Item);
 
-		/** Total effect of an upgrade: levels owned times its Effect. */
-		float Bonus(const char* Id) const;
 		int Owned(const char* Id) const;
 		void SetOwned(const char* Id, int Count);
 	};

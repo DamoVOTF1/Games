@@ -3,6 +3,7 @@
 #include "Camera/CollapseCamera.h"
 #include "Controls/CollapsePlayerController.h"
 #include "Engine/World.h"
+#include "Game/CollapsePlayerName.h"
 #include "Gameplay/Stage.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/DateTime.h"
@@ -57,6 +58,7 @@ void ACollapseGameMode::LoadTuning()
 	ApplyOptions();
 	Speaker->Setup(*Tune);
 	Sim = MakeUnique<collapse::Simulation>(*Tune);
+	Sim->PlayerName = std::string(TCHAR_TO_UTF8(*CollapsePlayerName::OnSteam()));
 	ShowStage();
 }
 
@@ -245,7 +247,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			}
 			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->Purse.Shop.size()))
 			{
-				Sim->BuyUpgrade(Item);
+				Sim->BuyFromKeeper(Item);
 				Speaker->Hear(*Sim, Sim->TakeEvents());
 			}
 			break;

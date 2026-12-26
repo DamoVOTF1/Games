@@ -29,7 +29,6 @@ namespace collapse
 			Item.Gold = Tune.Whole("Economy", Section, "Gold");
 			Item.Gems = Tune.Whole("Economy", Section, "Gems");
 			Item.Growth = Tune.Number("Economy", Section, "Growth");
-			Item.Effect = Tune.Number("Economy", Section, "Effect");
 			Item.Max = Tune.Whole("Economy", Section, "Max");
 			Shop.push_back(Item);
 		}
@@ -72,18 +71,6 @@ namespace collapse
 		Gems -= S.GemPrice();
 		++S.Owned;
 		return true;
-	}
-
-	float Economy::Bonus(const char* Id) const
-	{
-		for (const ShopItem& S : Shop)
-		{
-			if (S.Id == Id)
-			{
-				return S.Effect * static_cast<float>(S.Owned);
-			}
-		}
-		return 0.f;
 	}
 
 	int Economy::Owned(const char* Id) const
