@@ -118,4 +118,4 @@ fast-simplification, embreex and Pillow. You only need them to change how someth
 
 ## Not in yet
 
-Online co-op, sound, saving, gamepad support.
+Online co-op, saving, gamepad support.
