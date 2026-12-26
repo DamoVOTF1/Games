@@ -79,6 +79,13 @@ void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse
 	{
 		BuildWorm(Id);
 	}
+	else if (Body == TEXT("Lump"))
+	{
+		// Just sits there.
+		bLump = true;
+		Figure->SetRelativeScale3D(FVector(Height));
+		AddPart(Figure, Id + TEXT("_0"), FTransform::Identity);
+	}
 	else if (!BuildPerson(Tune, Body))
 	{
 		BuildSimplePerson(Tune, Stats.Radius * 2.f * CollapseStyle::Block);
@@ -472,6 +479,14 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 		return;
 	}
 
+	if (bLump)
+	{
+		// It rocks harder and harder until whatever is in there gets out.
+		const float Soon = FMath::Clamp(1.f - Unit.SpecialFor / 2.f, 0.f, 1.f);
+		Figure->SetRelativeRotation(FRotator(9.f * Soon * FMath::Sin(Unit.SpecialFor * 21.f), Heading, 7.f * Soon * FMath::Sin(Unit.SpecialFor * 17.f)));
+		Figure->SetRelativeScale3D(FVector(Height) * (1.f + 0.05f * FMath::Sin(Unit.SpecialFor * 5.f)));
+		return;
+	}
 	const float Beat = FMath::Clamp(Speed / 1.5f, 0.f, 1.f);
 	if (bWorm)
 	{

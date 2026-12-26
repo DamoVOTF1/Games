@@ -219,6 +219,7 @@ private:
 		bool bLit = false;
 	};
 	TMap<int32, FRelic> Lying;
+	float Dimmed = 1.f; // how much of the torch is getting out
 	int32 GateRoom = -1; // the arena whose gate is on its way up, or -1
 	float GateUp = 1.f;  // and how far it has got
 	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell

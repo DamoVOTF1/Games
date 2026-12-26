@@ -72,6 +72,7 @@ static void TestTuningFiles(const Tuning& T)
 	S.StartRun(1, 0);
 	SkipTo(S, 10);
 	for (const std::string& Key : T.Missing()) { std::printf("missing: %s\n", Key.c_str()); }
+	T.Number("Bosses", "Boss.Shade", "Dark"); // only how it looks
 	EXPECT("every number the rules use is in a tuning file", T.Missing().empty());
 }
 
@@ -1077,6 +1078,7 @@ static void TestItems(const Tuning& T)
 }
 
 /** Puts a hero of a given level alone with one boss. Returns the seconds the boss lasts, or 999. */
+static float Hurting = 0.f; // health lost in the last Duel
 template <class PolicyType>
 static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t Seed)
 {
@@ -1090,7 +1092,6 @@ static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t
 	EXPECT("bosses come in the order they were dealt", Fighter.Type == Type);
 	Fighter.Health = Fighter.MaxHealth = S.Cast.Bosses[Type].Health;
 	Fighter.Power = 1.f;
-	Fighter.SummonIn = 1.f;
 	Fighter.ChillFor = 0.5f; // makes next to no difference to a boss
 	S.Units.resize(1);
 	S.Units.push_back(Fighter);
@@ -1115,6 +1116,7 @@ static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t
 	S.Step(Dt, Away);
 	EXPECT("and can be put away", S.CardFor <= 0.f);
 	float Seconds = 0.f;
+	Hurting = 0.f;
 	for (; Seconds < 200.f; Seconds += Dt)
 	{
 		const Unit* Foe = nullptr;
@@ -1123,6 +1125,7 @@ static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t
 		S.Units[0].Health = S.Units[0].MaxHealth * 0.9f; // this measures the boss, not the hero
 		const float Clock = S.TimeLeft;
 		S.Step(Dt, Policy(S, *Foe));
+		Hurting += std::max(0.f, S.Units[0].MaxHealth * 0.9f - S.Units[0].Health);
 		if (S.State == Phase::Playing && S.ShutIn()) EXPECT("the clock stops for a boss", S.TimeLeft == Clock && S.Tremor() <= 0.f);
 		S.TimeLeft -= Dt; // some of the ways to fight go by it
 		for (const Unit& U : S.Units) if (U.Alive && !U.Hidden && S.Map.SolidAt(U.Pos)) EXPECT("nobody ends up inside a wall", false);
@@ -1140,6 +1143,45 @@ static void TestBosses(const Tuning& T, bool Print)
 		In.Move = (Foe.Pos - S.Leader().Pos).Length() > 1.6f ? Foe.Pos - S.Leader().Pos : Vec{};
 		return In;
 	};
+	/** The same, but gets out of the way of whatever it can see coming. */
+	const auto Careful = [&Brawl](const Simulation& S, const Unit& Foe)
+	{
+		PlayerInput In = Brawl(S, Foe);
+		const Vec Me = S.Leader().Pos;
+		const float Speed = 2.1f;
+		const auto Danger = [&](Vec Way)
+		{
+			float Bad = 0.f;
+			for (const float Ahead : {0.15f, 0.4f, 0.8f})
+			{
+				const Vec At = Me + Way * (Speed * Ahead);
+				if (S.Map.SolidAt(At)) return 50.f;
+				for (const Slam& L : S.Slams) { const float D = (At - L.Pos).Length(); if (std::fabs(L.LandsIn - Ahead) < 0.3f && D < L.Radius + 0.2f && D > L.Inner - 0.2f) Bad += 6.f; }
+				for (const Patch& P : S.Patches) if (P.Hurts > 0.f && P.Wait < Ahead && (At - P.Pos).Length() < P.Radius + 0.15f) Bad += 2.f;
+				for (const Shot& B : S.Shots) if (!B.FromHero && (B.Pos + B.Vel * Ahead - At).Length() < 0.65f) Bad += 3.f;
+				for (int Arm = 0; Arm < 2 && Foe.ArmsOut > 0.f; ++Arm)
+				{
+					const float Angle = Foe.Spin + 3.1416f * static_cast<float>(Arm) + 0.7f * Ahead;
+					const Vec Along{std::cos(Angle), std::sin(Angle)}, Off = At - Foe.Pos;
+					const float Out = Off.Dot(Along);
+					if (Out > 0.f && (Off - Along * Out).Length() < 0.8f) Bad += 5.f;
+				}
+			}
+			return Bad;
+		};
+		const Vec Want = In.Move.Length() > 0.f ? In.Move.Unit() : Vec{};
+		float Best = Danger(Want);
+		In.Move = Want;
+		for (int I = 0; I < 13 && Best > 0.f; ++I)
+		{
+			const Vec Way = I == 12 ? Vec{} : Vec{std::cos(0.5236f * static_cast<float>(I)), std::sin(0.5236f * static_cast<float>(I))};
+			const float Bad = Danger(Way) + 0.4f - 0.4f * Way.Dot((Foe.Pos - Me).Unit());
+			if (Bad < Best) { Best = Bad; In.Move = Way; }
+		}
+		In.Jump = Best > 4.f || (Foe.Way.Length() > 0.5f && Foe.Primed && Foe.Stage == 2 && (Foe.Pos - Me).Length() < 2.2f);
+		if (Foe.BiteIn > 0.f) In.Move = (Me - Foe.Pos).Unit();
+		return In;
+	};
 	/** Walks to the nearest wall of the room and stands against it, facing the middle. */
 	const auto ToWall = [](const Simulation& S)
 	{
@@ -1153,15 +1195,18 @@ static void TestBosses(const Tuning& T, bool Print)
 	};
 	const auto Report = [&](const char* Boss, auto Trick)
 	{
-		float Plain = 0.f, Easy = 0.f;
+		float Plain = 0.f, Easy = 0.f, Pain = 0.f, Slow = 0.f, Careless = 0.f;
 		for (uint32_t Seed = 1; Seed <= 6; ++Seed)
 		{
 			Plain += Duel(T, Boss, Brawl, Seed) / 6.f;
+			Careless += Hurting / 6.f;
+			Slow += Duel(T, Boss, Careful, Seed) / 6.f;
+			Pain += Hurting / 6.f;
 			const float Took = Duel(T, Boss, Trick, Seed);
 			if (Print && Took > 100.f) std::printf("seed %u took %.0f\n", Seed, Took);
 			Easy += Took / 6.f;
 		}
-		if (Print) std::printf("%-12s ordinary fight %4.0f s, with its weakness %4.0f s\n", Boss, Plain, Easy);
+		if (Print) std::printf("%-12s head on %4.0f s and %4.0f health, with care %4.0f s and %4.0f health, with its weakness %4.0f s\n", Boss, Plain, Careless, Slow, Pain, Easy);
 		EXPECT("boss can be beaten head on", Plain < 150.f);
 		EXPECT("weakness makes it much quicker", Easy < Plain * 0.6f && Easy < 45.f);
 	};
@@ -1286,6 +1331,7 @@ static void TestBossOrder(const Tuning& T)
 	for (uint32_t Seed = 1; Seed <= 40; ++Seed)
 	{
 		Simulation S(T);
+		S.KnownBosses = {"King"};
 		S.StartRun(Seed, 0);
 		std::vector<int> Met;
 		const bool Meets = Seed % 2 == 0;
@@ -1338,7 +1384,13 @@ static void TestBossOrder(const Tuning& T)
 		EXPECT("nobody left at the end when you have met them all, and nobody twice", !Meets || (Met.size() == 7 && std::set<int>(Met.begin(), Met.end()).size() == 7));
 		EXPECT("more to come for those who go round them", Meets || Met.size() > 7);
 	}
-	EXPECT("anyone can come first", First.size() == 7);
+	const std::vector<Stats> All = Roster::Read(T).Bosses;
+	int Kings = 0;
+	for (const int Who : First) Kings += All[Who].Id == "King";
+	EXPECT("anyone can come first, but for the one you have met", First.size() == 6 && Kings == 0);
+	Simulation Fresh(T);
+	Fresh.StartRun(5, 0);
+	EXPECT("and he is the first of all until you have", All[Fresh.BossOrder[0]].Id == "King" && std::any_of(Fresh.Units.begin(), Fresh.Units.end(), [&](const Unit& U) { return U.Kind == UnitKind::Boss && All[U.Type].Id == "King"; }));
 
 	// The long way: he gets up ten times.
 	Simulation S(T);
@@ -1976,7 +2028,8 @@ static void TestScenery(const Tuning& T)
 	for (const Stats& Who : S.Cast.Enemies)
 	{
 		const std::string Body = Looks.Has("Models", "Character." + Who.Id, "Body") ? Looks.Text("Models", "Character." + Who.Id, "Body") : "";
-		const bool Shows = Body == "Beast" ? HasModel(Who.Id + "_Body") && HasModel(Who.Id + "_BackLower") : Body == "Worm" ? HasModel(Who.Id + "_0") : !Body.empty() && HasModel(Who.Id + "_head");
+		const std::string Dressed = Looks.Has("Models", "Character." + Who.Id, "Clothes") ? Looks.Text("Models", "Character." + Who.Id, "Clothes") : Who.Id;
+		const bool Shows = Body == "Lump" ? HasModel(Who.Id + "_0") : Body == "Beast" ? HasModel(Who.Id + "_Body") && HasModel(Who.Id + "_BackLower") : Body == "Worm" ? HasModel(Who.Id + "_0") : !Body.empty() && HasModel(Dressed + "_head");
 		if (!Shows) std::printf("nothing to show for %s\n", Who.Id.c_str());
 		EXPECT("every monster has a body", Shows);
 		for (const std::string& Line : Who.Regrets) EXPECT("and every regret has words", T.Has("Gameplay", "Say." + Line, "Words") && T.Has("Gameplay", "Say." + Line, "For"));

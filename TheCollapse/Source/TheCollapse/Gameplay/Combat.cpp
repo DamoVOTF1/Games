@@ -102,13 +102,13 @@ namespace collapse
 		if (Unit* Father = BossIn(C.Arena))
 		{
 			// He stops whatever he was doing.
-			Father->StunFor = StatsOf(*Father).SpecialTime;
+			Father->StunFor = Own(*Father, "Stares");
 			Father->Facing = (P - Father->Pos).Unit();
 			if (Map.BuriedIn(C.Arena).empty())
 			{
 				Father->Stage = 2;
 				Father->StunFor = 0.f;
-				Father->SpecialFor = StatsOf(*Father).SpecialTime + 1.f;
+				Father->SpecialFor = Own(*Father, "Stares") + 1.f;
 				Father->Pose = Posture::Up;
 				Slams.clear();
 				Shots.clear();
@@ -821,9 +821,10 @@ namespace collapse
 				continue;
 			}
 			Emit(EventKind::SlamLanded, S.Pos);
+			Events.back().From = Vec{S.Inner, S.Radius};
 			for (int I = 0; I < Heroes; ++I)
 			{
-				if (Units[I].Alive && !Airborne(Units[I]) && (Units[I].Pos - S.Pos).Length() < S.Radius)
+				if (Units[I].Alive && !Airborne(Units[I]) && (Units[I].Pos - S.Pos).Length() < S.Radius && (Units[I].Pos - S.Pos).Length() >= S.Inner)
 				{
 					Hurt(Units[I], S.Damage);
 				}
@@ -930,7 +931,7 @@ namespace collapse
 			--U.Lives;
 			U.Heat += 1.f;
 			U.Pose = Posture::Down;
-			U.StunFor = StatsOf(U).SpecialEvery;
+			U.StunFor = Own(U, "DownFor");
 			U.Vel = Vec{};
 			Emit(EventKind::BossFell, U.Pos);
 			return;
@@ -953,6 +954,10 @@ namespace collapse
 		{
 			RoomDeath(U);
 		}
+		if (U.Arena >= 0 && U.Kind == UnitKind::Enemy)
+		{
+			Shatter(U, true);
+		}
 		Regret(U);
 		const bool IsBoss = U.Kind == UnitKind::Boss;
 		const bool Counts = IsBoss || U.Arena < 0; // whatever a boss calls in is worth nothing
@@ -971,6 +976,14 @@ namespace collapse
 			Changed.insert(Changed.end(), Room.GateCells.begin(), Room.GateCells.end());
 			ThinkIn = 0.f;
 			Slams.clear();
+			Patches.clear();
+			if (U.Stolen > 0)
+			{
+				// With interest.
+				const int Back = static_cast<int>(std::lround(static_cast<float>(U.Stolen) * Own(U, "Interest")));
+				Purse.Gold += Back;
+				Emit(EventKind::GoldFound, U.Pos + Vec{-0.6f, 0.6f}, Back);
+			}
 			Emit(EventKind::GateOpened, Room.Center);
 			for (Unit& Other : Units)
 			{

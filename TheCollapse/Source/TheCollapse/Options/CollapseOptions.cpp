@@ -115,6 +115,32 @@ void FCollapseOptions::Load()
 	}
 }
 
+std::vector<std::string> FCollapseOptions::BossesMet()
+{
+	TArray<FString> Names;
+	GConfig->GetArray(TEXT("TheCollapse.Met"), TEXT("Boss"), Names, GGameUserSettingsIni);
+	std::vector<std::string> Met;
+	for (const FString& Name : Names)
+	{
+		Met.push_back(TCHAR_TO_UTF8(*Name));
+	}
+	return Met;
+}
+
+void FCollapseOptions::MeetBoss(const std::string& Id, int32 HowMany)
+{
+	TArray<FString> Names;
+	GConfig->GetArray(TEXT("TheCollapse.Met"), TEXT("Boss"), Names, GGameUserSettingsIni);
+	Names.AddUnique(CollapseStyle::ToFString(Id));
+	if (Names.Num() >= HowMany)
+	{
+		// That is all of them, so it starts again.
+		Names.Reset();
+	}
+	GConfig->SetArray(TEXT("TheCollapse.Met"), TEXT("Boss"), Names, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
 void FCollapseOptions::Save() const
 {
 	GConfig->SetFloat(Section, TEXT("Brightness"), Brightness, GGameUserSettingsIni);

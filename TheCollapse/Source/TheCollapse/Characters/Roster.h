@@ -71,25 +71,12 @@ namespace collapse
 		std::vector<std::string> Regrets; // what the narrator might say when you have killed one
 		float RegretChance = 0.f;
 
-		// Bosses. The last few mean something different for each style.
+		// Bosses. What only one of them has is read where it is used, in Bosses.cpp.
 		BossStyle Style = BossStyle::Golem;
 		std::string About;   // for the card that comes up when the fight starts
 		int Lives = 0;       // how many times it gets back up
-		std::string Summons; // an enemy, or empty for any that live here
 		float Guard = 1.f;   // share of ordinary damage that gets through
-		float SpecialEvery = 0.f;
-		float SpecialTime = 0.f;
-		float SpecialPower = 0.f;
 		float Weakness = 0.f;
-		float SlamRadius = 0.f;
-		float SlamDamage = 0.f;
-		float SlamWindup = 0.f;
-		float SlamEvery = 0.f;
-		bool SlamAtHero = false;
-		int VolleyShots = 0;
-		float VolleyEvery = 0.f;
-		int SummonCount = 0;
-		float SummonEvery = 0.f;
 		float EnrageAt = 0.f;
 		float EnrageSpeed = 1.f;
 	};

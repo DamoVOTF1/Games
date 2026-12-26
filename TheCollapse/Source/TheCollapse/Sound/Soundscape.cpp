@@ -240,6 +240,9 @@ namespace collapse
 				break;
 			}
 			case EventKind::PoorThing: Here(Sim.Cast.Enemies[E.Amount].Does == Manner::Follows ? "Whimper" : "Bleat"); break;
+			case EventKind::Hatched: Here("Hatch"); break;
+			case EventKind::Shattered: Here(Any(EventKind::Hatched) ? "Hatch" : "MirrorBreak"); break;
+			case EventKind::Robbed: Here("Robbed"); break;
 			case EventKind::Shrugged: Here("Shrug"); break;
 			case EventKind::RoomEntered: Play("RoomIntro", Out); break;
 			case EventKind::CavedIn: Play("CaveIn", Out); break;
@@ -293,12 +296,14 @@ namespace collapse
 		bool Telly = false;
 		float Fire = 0.f;
 		bool Burning = false;
+		float Roast = 0.f;
 		if (Walking)
 		{
 			const Vec Me = Sim->Leader().Pos;
 			for (const Unit& U : Sim->Units)
 			{
 				Fight = Fight || (U.Kind == UnitKind::Boss && U.Awake && U.Alive);
+				Roast = std::max(Roast, std::min(1.f, U.ArmsOut / 4.f));
 			}
 			for (const Post& Thing : Sim->Map.Posts)
 			{
@@ -358,6 +363,7 @@ namespace collapse
 		Loop("Cave", Fight ? 0.35f : 1.f, 1.f, false, Out);
 		Loop("Fire", Fire, 0.3f, false, Out);
 		Loop("Burning", Burning ? 1.f : 0.f, 0.2f, false, Out);
+		Loop("SpitRoast", Roast, 0.3f, false, Out);
 		Loop("Telly", Telly ? 1.f : 0.f, 0.5f, false, Out);
 		Loop("Rumble", !Walking ? 0.f : Sim->Tremor() > 0.f ? 1.f : Sim->Collapsing() ? 0.25f : 0.f, 0.5f, false, Out);
 	}

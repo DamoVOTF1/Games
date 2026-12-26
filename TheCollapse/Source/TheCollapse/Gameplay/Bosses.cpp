@@ -1,9 +1,12 @@
 // How each boss fights. Stats come from Bosses.ini; Style there picks one of the functions below.
+// No two are the same sort of fight. One never moves, one keeps away, one charges, one is in four places at once, one turns the room
+// into a spit roast, one robs you in the dark, and one just wants to sit down. If you add one, give it an idea of its own.
 // Every boss also has a weakness that nothing in the game points to. Please keep it that way:
 // no messages, colours, sounds or descriptions that give one away.
 #include "Gameplay/Simulation.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace collapse
 {
@@ -24,15 +27,27 @@ namespace collapse
 		return nullptr;
 	}
 
-	void Simulation::StartSlam(const Unit& U, Vec Where, float Radius)
+	float Simulation::Own(const Unit& U, const char* Key) const
+	{
+		return Tune.Number("Bosses", "Boss." + StatsOf(U).Id, Key);
+	}
+
+	float Simulation::Haste(const Unit& U) const
 	{
 		const Stats& S = StatsOf(U);
+		return U.Health < U.MaxHealth * S.EnrageAt ? S.EnrageSpeed : 1.f;
+	}
+
+	void Simulation::StartSlam(const Unit& U, Vec Where, float Radius, float Inner, float Later)
+	{
 		Slam Next;
 		Next.Id = NextId++;
 		Next.Pos = Where;
 		Next.Radius = Radius;
-		Next.LandsIn = Next.Windup = S.SlamWindup;
-		Next.Damage = S.SlamDamage * U.Power;
+		Next.Inner = Inner;
+		Next.Windup = Own(U, "SlamWindup");
+		Next.LandsIn = Next.Windup + Later;
+		Next.Damage = Own(U, "SlamDamage") * U.Power;
 		Slams.push_back(Next);
 	}
 
@@ -54,6 +69,16 @@ namespace collapse
 			U.Primed = false;
 			U.Calm = 0.f;
 			U.Heat = Brittle ? 0.f : std::min(20.f, U.Heat + 1.f);
+			if (!Brittle && ++U.Turns % std::max(1, static_cast<int>(Own(U, "CoalEvery"))) == 0)
+			{
+				Patch Coal;
+				Coal.Pos = Units[Controlled].Pos;
+				Coal.Radius = Own(U, "CoalSize");
+				Coal.Wait = 0.9f;
+				Coal.Life = Own(U, "CoalLife");
+				Coal.Hurts = Own(U, "CoalHurts") * U.Power;
+				Patches.push_back(Coal);
+			}
 			return Brittle ? U.MaxHealth * S.Weakness : Amount * S.Guard;
 		}
 		case BossStyle::Couch:
@@ -93,6 +118,92 @@ namespace collapse
 		}
 	}
 
+	bool Simulation::RunMinion(Unit& U, float Dt)
+	{
+		const std::string& Id = StatsOf(U).Id;
+		if (U.Arena < 0 || (Id != "Egg" && Id != "Reflection"))
+		{
+			return false;
+		}
+		U.SpecialFor -= Dt;
+		const Unit* Boss = BossIn(U.Arena);
+		if (Id == "Egg")
+		{
+			U.Vel = Vec{};
+			if (Boss && U.SpecialFor <= 0.f)
+			{
+				Unit Young = MakeHostile(UnitKind::Enemy, Cast.FindEnemy("Hatchling"), U.Pos);
+				Young.Awake = true;
+				Young.Arena = U.Arena;
+				Arrivals.push_back(Young);
+				Emit(EventKind::Hatched, U.Pos);
+				Emit(EventKind::Shattered, U.Pos, U.Id);
+				U.Alive = false;
+			}
+			return true;
+		}
+		if (Boss)
+		{
+			Circle(U, Units[Controlled], Own(*Boss, "Keeps"), Dt);
+			U.AttackIn = std::max(U.AttackIn, 0.f);
+			if (U.SpecialFor <= 0.f)
+			{
+				U.SpecialFor = Own(*Boss, "ShootEvery");
+				U.SinceSwing = 0.f;
+				Fire(U, U.Facing, Own(*Boss, "ShotSpeed"));
+			}
+		}
+		return true;
+	}
+
+	/** An egg just breaks. A reflection goes off in your face, if it was you that did it. */
+	void Simulation::Shatter(Unit& U, bool Hits)
+	{
+		const std::string& Id = StatsOf(U).Id;
+		if (Id != "Egg" && Id != "Reflection")
+		{
+			return;
+		}
+		U.Alive = false;
+		Emit(EventKind::Shattered, U.Pos, U.Id);
+		const Unit* Boss = BossIn(U.Arena);
+		const int Shards = Hits && Boss && Id == "Reflection" ? static_cast<int>(Own(*Boss, "Shards")) : 0;
+		for (int I = 0; I < Shards; ++I)
+		{
+			const float Angle = 6.2832f * (static_cast<float>(I) + 0.5f) / static_cast<float>(Shards);
+			Fire(U, {std::cos(Angle), std::sin(Angle)}, 5.f);
+		}
+	}
+
+	void Simulation::RunPatches(float Dt)
+	{
+		Unit& Hero = Units[Controlled];
+		// Standing in two of them is no worse than standing in one.
+		float Worst = 0.f;
+		for (Patch& P : Patches)
+		{
+			P.Wait -= Dt;
+			if (P.Wait > 0.f)
+			{
+				continue;
+			}
+			P.Life -= Dt;
+			const bool Cool = P.Kind == PatchKind::Coal && Sheets[Hero.Type].Can(ItemSkill::Toasty);
+			if (!Hero.Alive || Cool || Airborne(Hero) || (Hero.Pos - P.Pos).Length() > P.Radius || P.Hurts <= 0.f)
+			{
+				continue;
+			}
+			Worst = std::max(Worst, P.Hurts);
+			Hero.ChillFor = P.Kind == PatchKind::Line ? std::max(Hero.ChillFor, 0.3f) : Hero.ChillFor;
+		}
+		Patches.erase(std::remove_if(Patches.begin(), Patches.end(), [](const Patch& P) { return P.Wait <= 0.f && P.Life <= 0.f; }), Patches.end());
+		if (Worst > 0.f)
+		{
+			Hurt(Hero, Worst * Dt);
+		}
+	}
+
+
 	/** The young of the brood hunt by sound. True if this one has lost track of the player. */
 	bool Simulation::RunHatchling(Unit& U, float Dt)
 	{
@@ -124,7 +235,7 @@ namespace collapse
 		if (U.Pose == Posture::Down)
 		{
 			// Life runs back into it, and up it gets.
-			U.Health = U.MaxHealth * std::min(1.f, std::max(0.f, 1.f - U.StunFor / std::max(0.1f, StatsOf(U).SpecialEvery)));
+			U.Health = U.MaxHealth * std::min(1.f, std::max(0.f, 1.f - U.StunFor / std::max(0.1f, Own(U, "DownFor"))));
 			if (U.StunFor <= 0.f)
 			{
 				U.Pose = Posture::Up;
@@ -145,126 +256,161 @@ namespace collapse
 			Drive(U, {}, Dt);
 			return;
 		}
-		U.SpecialIn -= Dt;
+		U.SpecialIn -= Dt * Haste(U);
 		U.SpecialFor -= Dt;
-		bool Busy = false;
+		U.SlamIn -= Dt * Haste(U);
 		switch (StatsOf(U).Style)
 		{
-		case BossStyle::Golem: Busy = RunGolem(U, Hero); break;
-		case BossStyle::Brood: Busy = RunBrood(U, Hero, Dt); break;
-		case BossStyle::Charger: Busy = RunCharger(U, Hero, Dt); break;
-		case BossStyle::Hollow: Busy = RunHollow(U, Hero); break;
-		case BossStyle::Furnace: Busy = RunFurnace(U, Dt); break;
-		case BossStyle::Couch: Busy = RunCouch(U, Hero, Dt); break;
-		case BossStyle::Shade: Busy = RunShade(U, Hero, Dt); break;
-		}
-		if (!Busy && U.Alive)
-		{
-			FightOn(U, Hero, Dt);
+		case BossStyle::Golem: RunGolem(U, Hero, Dt); break;
+		case BossStyle::Brood: RunBrood(U, Hero, Dt); break;
+		case BossStyle::Charger: RunCharger(U, Hero, Dt); break;
+		case BossStyle::Hollow: RunHollow(U, Hero, Dt); break;
+		case BossStyle::Furnace: RunFurnace(U, Hero, Dt); break;
+		case BossStyle::Couch: RunCouch(U, Hero, Dt); break;
+		case BossStyle::Shade: RunShade(U, Hero, Dt); break;
 		}
 	}
 
-	/** What they all do: chase, hit, slam, fire rings of shots and call for help. */
-	void Simulation::FightOn(Unit& U, Unit& Hero, float Dt)
+	void Simulation::Chase(Unit& U, const Unit& Hero, float Dt)
 	{
 		const Stats& S = StatsOf(U);
 		const Vec Offset = Hero.Pos - U.Pos;
 		const float Gap = Offset.Length() - StatsOf(Hero).Radius;
+		if (U.BiteIn > 0.f)
+		{
+			// Too far into the swing to change his mind.
+			U.BiteIn -= Dt;
+			Drive(U, {}, Dt);
+			if (U.BiteIn <= 0.f)
+			{
+				Attack(U, U.Facing);
+				U.AttackIn = S.Interval / Haste(U);
+			}
+			return;
+		}
 		U.Facing = Offset.Unit();
-		const float Rush = (U.Health < U.MaxHealth * S.EnrageAt ? S.EnrageSpeed : 1.f) * (1.f + 0.04f * U.Heat);
+		if (Gap <= S.Range * 0.85f && U.AttackIn <= 0.f)
+		{
+			U.BiteIn = S.Windup;
+			return;
+		}
+		Drive(U, Gap > S.Range * 0.7f ? U.Facing : Vec{}, Dt);
+	}
 
-		U.SlamIn -= Dt * Rush;
-		if (S.SlamRadius > 0.f && U.SlamIn <= 0.f)
+	void Simulation::Circle(Unit& U, const Unit& Hero, float Keeps, float Dt)
+	{
+		const Vec Offset = Hero.Pos - U.Pos;
+		const float Far = Offset.Length();
+		const Vec To = Offset.Unit();
+		U.Facing = To;
+		if (U.Way.Length() < 0.5f)
 		{
-			StartSlam(U, S.SlamAtHero ? Hero.Pos : U.Pos, S.SlamRadius);
-			U.SlamIn = S.SlamEvery;
+			U.Way = Vec{Rng.Chance(0.5f) ? 1.f : -1.f, 0.f}; // which way round
 		}
-		U.VolleyIn -= Dt * Rush;
-		if (S.VolleyShots > 0 && U.VolleyIn <= 0.f)
+		const Vec Round = Vec{-To.Y, To.X} * U.Way.X;
+		const Vec Want = Round + To * std::max(-1.6f, std::min(1.6f, (Far - Keeps) * 0.9f));
+		const Vec Before = U.Pos;
+		Drive(U, Want.Unit(), Dt);
+		// Turns back at a wall, and stays in the room.
+		if ((U.Pos - Before).Length() < 0.3f * StatsOf(U).Speed * Tune.Number("Gameplay", "Pace", "Walking") * Dt || Map.ArenaAt(U.Pos) != U.Arena)
 		{
-			const float Turn = Rng.Range(0.f, 6.28f);
-			for (int I = 0; I < S.VolleyShots; ++I)
-			{
-				const float Angle = Turn + 6.2832f * static_cast<float>(I) / static_cast<float>(S.VolleyShots);
-				Fire(U, {std::cos(Angle), std::sin(Angle)}, 5.f);
-			}
-			U.VolleyIn = S.VolleyEvery;
+			U.Pos = Map.ArenaAt(U.Pos) != U.Arena ? Before : U.Pos;
+			U.Way.X = -U.Way.X;
 		}
-		U.SummonIn -= Dt * Rush;
-		if (S.SummonCount > 0 && U.SummonIn <= 0.f)
-		{
-			const long Already = std::count_if(Units.begin(), Units.end(), [&U](const Unit& Other)
-				{ return Other.Kind == UnitKind::Enemy && Other.Alive && Other.Arena == U.Arena; });
-			for (int I = 0; I < S.SummonCount && Already + I < 8; ++I)
-			{
-				const float Angle = Rng.Range(0.f, 6.28f);
-				const int Type = S.Summons.empty() ? Cast.PickEnemy(Plan.Theme, Rng, Plan.Mobs) : Cast.FindEnemy(S.Summons);
-				Unit Helper = MakeHostile(UnitKind::Enemy, Type, Map.Arenas[U.Arena].Center + Vec{std::cos(Angle), std::sin(Angle)} * 2.5f);
-				Helper.Awake = true;
-				Helper.Arena = U.Arena;
-				Arrivals.push_back(Helper);
-			}
-			U.SummonIn = S.SummonEvery;
-		}
-
-		// Stand still while a slam centred on the boss is winding up.
-		const bool Winding = S.SlamRadius > 0.f && !S.SlamAtHero && std::any_of(Slams.begin(), Slams.end(), [&U](const Slam& L) { return (L.Pos - U.Pos).Length() < 0.1f; });
-		if (!Winding && Gap <= S.Range && U.AttackIn <= 0.f)
-		{
-			const float Before = Hero.Health;
-			Attack(U, U.Facing);
-			U.AttackIn = S.Interval / Rush;
-			if (S.Style == BossStyle::Hollow && Hero.Health < Before)
-			{
-				U.Health = std::min(U.MaxHealth, U.Health + (Before - Hero.Health) * S.SpecialPower);
-			}
-		}
-		Drive(U, !Winding && Gap > S.Range * 0.7f ? U.Facing : Vec{}, Dt);
 	}
 
 	// ---- One by one -------------------------------------------------------------------
 
-	/** Thick-skinned, and brings the roof down now and then. */
-	bool Simulation::RunGolem(Unit& U, const Unit& Hero)
+	/** Never moves, never decides. The room does it for him. */
+	void Simulation::RunGolem(Unit& U, const Unit& Hero, float Dt)
 	{
-		const Stats& S = StatsOf(U);
+		const Vec Home = Map.Arenas[U.Arena].Center;
+		Drive(U, (Home - U.Pos).Length() > 0.3f ? (Home - U.Pos).Unit() : Vec{}, Dt);
+		U.Facing = (Hero.Pos - U.Pos).Unit();
+		if (U.SlamIn > 0.f)
+		{
+			return;
+		}
+		U.SlamIn = Own(U, "Every");
+		U.SinceSwing = 0.f;
+		if (++U.Turns % 3 == 0)
+		{
+			// Bits of the roof, and one of them has your name on it.
+			for (int I = 0; I < static_cast<int>(Own(U, "Rocks")); ++I)
+			{
+				const Vec Off = I == 0 ? Vec{} : Vec{Rng.Range(-3.5f, 3.5f), Rng.Range(-3.5f, 3.5f)};
+				StartSlam(U, Hero.Pos + Off, Own(U, "RockSize"), 0.f, 0.25f * static_cast<float>(I));
+			}
+			return;
+		}
+		// Rings of the floor, one after another. There is always one that has been, or is not due yet.
+		const float Band = Own(U, "Band");
+		const bool Outwards = U.Turns % 3 == 1;
+		for (int I = 0; I < 3; ++I)
+		{
+			const int Which = Outwards ? I : 2 - I;
+			StartSlam(U, Home, Band * static_cast<float>(Which + 1), Band * static_cast<float>(Which), Own(U, "Apart") * static_cast<float>(I) / Haste(U));
+		}
+	}
+
+	/** Keeps out of the way behind her young, and has more. */
+	void Simulation::RunBrood(Unit& U, const Unit& Hero, float Dt)
+	{
+		if (Hero.StillFor >= HoldStill)
+		{
+			Drive(U, {}, Dt);
+			return;
+		}
+		Circle(U, Hero, Own(U, "Keeps"), Dt);
 		if (U.SpecialIn <= 0.f)
 		{
-			for (int I = 0; I < static_cast<int>(S.SpecialPower); ++I)
+			U.SpecialIn = Own(U, "EggEvery");
+			const long Already = std::count_if(Units.begin(), Units.end(), [&U](const Unit& Other)
+				{ return Other.Kind == UnitKind::Enemy && Other.Alive && Other.Arena == U.Arena; });
+			if (Already < static_cast<long>(Own(U, "MostYoung")))
 			{
-				const Vec Off{Rng.Range(-3.5f, 3.5f), Rng.Range(-3.5f, 3.5f)};
-				StartSlam(U, Hero.Pos + Off, S.SlamRadius * 0.6f);
+				Unit Egg = MakeHostile(UnitKind::Enemy, Cast.FindEnemy("Egg"), U.Pos - U.Facing * 0.6f);
+				Vec Away;
+				Egg.Pos = Map.Overlap(Egg.Pos, 0.25f, Away) > 0.f || Map.ArenaAt(Egg.Pos) != U.Arena ? U.Pos : Egg.Pos;
+				Egg.Health = Egg.MaxHealth = 1.f;
+				Egg.Awake = true;
+				Egg.Arena = U.Arena;
+				Egg.SpecialFor = Own(U, "HatchAfter");
+				Arrivals.push_back(Egg);
 			}
-			U.SpecialIn = S.SpecialEvery;
 		}
-		return false;
-	}
-
-	/** Slow and well guarded, behind a swarm of her young. */
-	bool Simulation::RunBrood(Unit& U, const Unit& Hero, float Dt)
-	{
-		if (Hero.StillFor < HoldStill)
+		if (U.SlamIn <= 0.f)
 		{
-			return false;
+			U.SlamIn = Own(U, "WebEvery");
+			U.SinceSwing = 0.f;
+			Patch Web;
+			Web.Kind = PatchKind::Web;
+			Web.Pos = Hero.Pos;
+			Web.Radius = Own(U, "WebSize");
+			Web.Wait = 0.7f;
+			Web.Life = Own(U, "WebLife");
+			Patches.push_back(Web);
 		}
-		Drive(U, {}, Dt);
-		return true;
 	}
 
-	/** Lines up, then charges. */
-	bool Simulation::RunCharger(Unit& U, Unit& Hero, float Dt)
+	/** Several charges running, with lines painted behind him, and then the paperwork. */
+	void Simulation::RunCharger(Unit& U, Unit& Hero, float Dt)
 	{
 		const Stats& S = StatsOf(U);
 		const Vec Offset = Hero.Pos - U.Pos;
-		const float Rush = S.SpecialPower * Tune.Number("Gameplay", "Pace", "Walking");
+		const float Rush = Own(U, "ChargeSpeed") * Tune.Number("Gameplay", "Pace", "Walking");
 		if (U.Stage == 0)
 		{
-			if (U.SpecialIn > 0.f)
+			// Writing it all down.
+			Drive(U, {}, Dt);
+			U.Facing = Offset.Unit();
+			if (U.SpecialIn <= 0.f)
 			{
-				return false;
+				U.Stage = 1;
+				U.Turns = static_cast<int>(Own(U, "Charges"));
+				U.SpecialFor = 1.f;
 			}
-			U.Stage = 1;
-			U.SpecialFor = 1.f;
+			return;
 		}
 		if (U.Stage == 1)
 		{
@@ -277,12 +423,27 @@ namespace collapse
 				U.Way = Offset.Unit();
 				U.Primed = true;
 				U.SpecialFor = (Offset.Length() + 0.8f) / Rush;
+				U.Calm = 0.f;
 			}
-			return true;
+			return;
 		}
 		const Vec Before = U.Pos;
 		Slide(U, U.Way * (Rush * Dt));
 		U.Vel = U.Way * Rush;
+		U.Calm += (U.Pos - Before).Length();
+		if (U.Calm > 0.7f)
+		{
+			U.Calm = 0.f;
+			Patch Line;
+			Line.Kind = PatchKind::Line;
+			Line.Pos = U.Pos;
+			Line.Way = U.Way;
+			Line.Radius = 0.55f;
+			Line.Wait = 0.45f;
+			Line.Life = Own(U, "LineLife");
+			Line.Hurts = Own(U, "LineHurts") * U.Power;
+			Patches.push_back(Line);
+		}
 		if (U.Primed && (Hero.Pos - U.Pos).Length() < S.Radius + StatsOf(Hero).Radius + 0.25f)
 		{
 			U.Primed = false;
@@ -295,64 +456,118 @@ namespace collapse
 		const bool Crashed = (U.Pos - Before).Dot(U.Way) < 0.6f * Rush * Dt;
 		if (Crashed || U.SpecialFor <= 0.f)
 		{
-			U.Stage = 0;
 			U.Primed = false;
-			U.SpecialIn = S.SpecialEvery;
+			const bool Again = !Crashed && --U.Turns > 0;
+			U.Stage = Again ? 1 : 0;
+			U.SpecialFor = 0.7f / Haste(U);
+			U.SpecialIn = Own(U, "Writes");
 		}
 		if (Crashed)
 		{
-			U.StunFor = S.SpecialTime;
+			U.StunFor = Own(U, "Stunned");
 			Emit(EventKind::SlamLanded, U.Pos);
 			Hurt(U, U.MaxHealth * S.Weakness, true);
 		}
-		return true;
 	}
 
-	/** Never where you left her. Fires as she arrives, and her touch feeds her. */
-	bool Simulation::RunHollow(Unit& U, const Unit& Hero)
+	/** Never where you left her, never on her own, and never close enough to touch. */
+	void Simulation::RunHollow(Unit& U, const Unit& Hero, float Dt)
 	{
-		const Stats& S = StatsOf(U);
-		if (U.SpecialIn > 0.f)
+		Circle(U, Hero, Own(U, "Keeps"), Dt);
+		if (U.SpecialIn <= 0.f)
 		{
-			return false;
-		}
-		U.SpecialIn = S.SpecialEvery;
-		for (int Try = 0; Try < 30; ++Try)
-		{
-			const float Angle = Rng.Range(0.f, 6.28f);
-			const Vec P = Hero.Pos + Vec{std::cos(Angle), std::sin(Angle)} * S.SpecialTime;
-			Vec Away;
-			if (Map.ArenaAt(P) == U.Arena && Map.Overlap(P, S.Radius, Away) <= 0.f)
+			U.SpecialIn = Own(U, "BlinkEvery");
+			for (Unit& Other : Units)
 			{
-				U.Pos = P;
-				break;
+				if (Other.Alive && Other.Kind == UnitKind::Enemy && Other.Arena == U.Arena)
+				{
+					Shatter(Other, false);
+				}
+			}
+			// All of them round you at once, and she is any one of them.
+			const int Many = static_cast<int>(Own(U, "Copies")) + 1;
+			const float First = Rng.Range(0.f, 6.28f);
+			const float Out = Own(U, "Keeps");
+			for (int I = 0; I < Many; ++I)
+			{
+				const float Angle = First + 6.2832f * static_cast<float>(I) / static_cast<float>(Many);
+				for (float Far = Out; Far > 1.5f; Far -= 0.4f)
+				{
+					const Vec P = Hero.Pos + Vec{std::cos(Angle), std::sin(Angle)} * Far;
+					Vec Away;
+					if (Map.ArenaAt(P) != U.Arena || Map.Overlap(P, StatsOf(U).Radius, Away) > 0.f)
+					{
+						continue;
+					}
+					if (I == 0)
+					{
+						U.Pos = P;
+					}
+					else
+					{
+						Unit Copy = MakeHostile(UnitKind::Enemy, Cast.FindEnemy("Reflection"), P);
+						Copy.Health = Copy.MaxHealth = 1.f;
+						Copy.Awake = true;
+						Copy.Arena = U.Arena;
+						Copy.Facing = (Hero.Pos - P).Unit();
+						Copy.SpecialFor = 0.8f;
+						Arrivals.push_back(Copy);
+					}
+					break;
+				}
+			}
+			U.SpecialFor = 0.8f;
+			Emit(EventKind::Blinked, U.Pos);
+			Events.back().From = U.Pos;
+		}
+		if (U.SpecialFor <= 0.f)
+		{
+			U.SpecialFor = Own(U, "ShootEvery") / Haste(U);
+			U.SinceSwing = 0.f;
+			const Vec Aim = (Hero.Pos - U.Pos).Unit();
+			const int Fan = static_cast<int>(Own(U, "Fan"));
+			for (int I = 0; I < Fan; ++I)
+			{
+				const float Turn = 0.22f * (static_cast<float>(I) - 0.5f * static_cast<float>(Fan - 1));
+				Fire(U, {Aim.X * std::cos(Turn) - Aim.Y * std::sin(Turn), Aim.X * std::sin(Turn) + Aim.Y * std::cos(Turn)}, Own(U, "ShotSpeed"));
 			}
 		}
-		const Vec Aim = (Hero.Pos - U.Pos).Unit();
-		for (int I = -2; I <= 2; ++I)
-		{
-			const float Turn = 0.22f * static_cast<float>(I);
-			Fire(U, {Aim.X * std::cos(Turn) - Aim.Y * std::sin(Turn), Aim.X * std::sin(Turn) + Aim.Y * std::cos(Turn)}, 6.5f);
-		}
-		return false;
 	}
 
-	/** Every blow makes him hotter: faster, and harder hitting. */
-	bool Simulation::RunFurnace(Unit& U, float Dt)
+	/** Two arms of fire go round, and every blow makes them go faster. */
+	void Simulation::RunFurnace(Unit& U, Unit& Hero, float Dt)
 	{
 		U.Calm += Dt;
 		U.Power = Plan.EnemyPower * (1.f + 0.05f * U.Heat);
-		U.Primed = U.Primed || U.Calm > StatsOf(U).SpecialTime;
-		if (!U.Primed)
+		U.Primed = U.Primed || U.Calm > Own(U, "Quiet");
+		U.ArmsOut = U.Primed ? std::max(0.f, U.ArmsOut - 9.f * Dt) : std::min(Own(U, "ArmLength"), U.ArmsOut + 3.5f * Dt);
+		const Vec Offset = Hero.Pos - U.Pos;
+		U.Facing = Offset.Unit();
+		if (U.Primed)
 		{
-			return false;
+			Drive(U, {}, Dt);
+			return;
 		}
-		Drive(U, {}, Dt);
-		return true;
+		Drive(U, Offset.Length() > 2.f ? U.Facing : Vec{}, Dt);
+		U.Spin = std::fmod(U.Spin + Own(U, "Turn") * (1.f + Own(U, "HotterTurn") * U.Heat) * Haste(U) * Dt, 6.2832f);
+		const int Arms = static_cast<int>(Own(U, "Arms"));
+		U.Arms = Arms;
+		for (int I = 0; I < Arms && U.SpecialIn <= 0.f && !Airborne(Hero); ++I)
+		{
+			const float Angle = U.Spin + 6.2832f * static_cast<float>(I) / static_cast<float>(Arms);
+			const Vec Along{std::cos(Angle), std::sin(Angle)};
+			const float Out = Offset.Dot(Along);
+			if (Out > 0.f && Out < U.ArmsOut && (Offset - Along * Out).Length() < 0.3f + StatsOf(Hero).Radius)
+			{
+				U.SpecialIn = 0.8f;
+				Hurt(Hero, Own(U, "ArmDamage") * U.Power);
+				Afflict(Hero, 0.f, 1.5f, Own(U, "ArmDamage"));
+			}
+		}
 	}
 
-	/** Would rather not get up. Gets up. Keeps getting up. */
-	bool Simulation::RunCouch(Unit& U, Unit& Hero, float Dt)
+	/** Would rather not get up. Gets up. Wants to sit down again. */
+	void Simulation::RunCouch(Unit& U, Unit& Hero, float Dt)
 	{
 		const Stats& S = StatsOf(U);
 		if (U.Stage == 2)
@@ -365,35 +580,79 @@ namespace collapse
 				Emit(EventKind::WentHome, U.Pos, U.Id);
 				KillHostile(U);
 			}
-			return true;
+			return;
+		}
+		const auto Sofa = std::find_if(Map.Posts.begin(), Map.Posts.end(), [&](const Post& P) { return P.Kind == Furniture::Sofa && Map.ArenaAt(P.Pos) == U.Arena; });
+		if (U.Stage == 0)
+		{
+			// Throws whatever is within reach of the sofa.
+			if (U.Pose != Posture::Seated)
+			{
+				U.Pose = Posture::Seated;
+				U.Calm = 0.f;
+				U.Heat = U.Health;
+			}
+			U.Calm += Dt;
+			if (U.AttackIn <= 0.f)
+			{
+				const Vec Aim = (Hero.Pos - U.Pos).Unit();
+				const int Many = static_cast<int>(Own(U, "Throws"));
+				for (int I = 0; I < Many; ++I)
+				{
+					const float Turn = 0.32f * (static_cast<float>(I) - 0.5f * static_cast<float>(Many - 1));
+					Fire(U, {Aim.X * std::cos(Turn) - Aim.Y * std::sin(Turn), Aim.X * std::sin(Turn) + Aim.Y * std::cos(Turn)}, 6.f);
+				}
+				U.AttackIn = Own(U, "ThrowEvery");
+				U.SinceSwing = 0.f;
+			}
+			if (U.Calm > Own(U, "SitsFor") || U.Health < U.Heat)
+			{
+				U.Stage = 1;
+				U.Pose = Posture::Up;
+				U.AttackIn = 0.8f;
+				U.SpecialFor = Own(U, "UpFor");
+				if (Sofa != Map.Posts.end())
+				{
+					U.Pos = Sofa->Pos + Sofa->Facing * (Sofa->Radius + S.Radius + 0.05f);
+				}
+				return;
+			}
+			U.Health = U.Heat = std::min(U.MaxHealth, U.Health + Own(U, "Comfort") * Dt);
+			return;
 		}
 		if (U.Stage == 1)
 		{
-			return false;
+			if (U.SlamIn <= 0.f)
+			{
+				U.SlamIn = Own(U, "SlamEvery");
+				StartSlam(U, U.Pos, Own(U, "SlamSize"));
+			}
+			Chase(U, Hero, Dt);
+			if (U.SpecialFor <= 0.f && Sofa != Map.Posts.end())
+			{
+				U.Stage = 3;
+				U.SpecialFor = 7.f;
+			}
+			return;
 		}
-		// Throws whatever is within reach of the sofa.
-		U.Pose = Posture::Seated;
-		U.Calm += Dt;
-		if (U.AttackIn <= 0.f)
+		// Back to the sofa, whatever you think about it. If he cannot get there he gives up and has another go at you.
+		const Vec Seat = Sofa->Pos + Sofa->Facing * (Sofa->Radius + S.Radius + 0.05f);
+		const Vec Off = Seat - U.Pos;
+		if (Off.Length() < 0.35f)
 		{
-			Fire(U, (Hero.Pos - U.Pos).Unit(), 6.f);
-			U.AttackIn = 0.9f;
-			U.SinceSwing = 0.f;
+			U.Pos = Sofa->Pos;
+			U.Facing = Sofa->Facing;
+			U.Vel = Vec{};
+			U.Stage = 0;
+			return;
 		}
-		if (U.Calm > S.SpecialPower || U.Health < U.MaxHealth)
+		U.Facing = Off.Unit();
+		Drive(U, U.Facing, Dt);
+		if (U.SpecialFor <= 0.f)
 		{
 			U.Stage = 1;
-			U.Pose = Posture::Up;
-			U.AttackIn = 0.8f;
-			for (const Post& Sofa : Map.Posts)
-			{
-				if (Sofa.Kind == Furniture::Sofa && (Sofa.Pos - U.Pos).Length() < 0.5f)
-				{
-					U.Pos = Sofa.Pos + Sofa.Facing * (Sofa.Radius + S.Radius + 0.05f);
-				}
-			}
+			U.SpecialFor = Own(U, "UpFor");
 		}
-		return true;
 	}
 
 	/** A sofa and a telly, there from the start. He turns up on it when the gate shuts. */
@@ -405,8 +664,8 @@ namespace collapse
 		Map.Posts.push_back({Furniture::Telly, Middle + Out * 2.6f, Out * -1.f, 0.4f});
 	}
 
-	/** Goes out of sight, comes up behind you, strikes, and is gone again. */
-	bool Simulation::RunShade(Unit& U, Unit& Hero, float Dt)
+	/** Out of sight, up behind you, a blow and a hand in your pocket, and off with it. */
+	void Simulation::RunShade(Unit& U, Unit& Hero, float Dt)
 	{
 		const Stats& S = StatsOf(U);
 		if (U.Primed)
@@ -418,13 +677,13 @@ namespace collapse
 		{
 			U.Hidden = true;
 			U.Stage = 1;
-			U.SpecialFor = S.SpecialEvery;
+			U.SpecialFor = Own(U, "Hides");
 		}
 		if (U.Stage == 1)
 		{
 			if (U.SpecialFor > 0.f)
 			{
-				return true;
+				return;
 			}
 			U.Hidden = false;
 			const Vec Behind = Hero.Pos - Hero.Facing * 1.7f;
@@ -435,7 +694,7 @@ namespace collapse
 				U.Facing = Hero.Facing;
 				U.Stage = 2;
 				U.SpecialFor = 0.6f;
-				return true;
+				return;
 			}
 			// Nowhere to come up but in plain sight.
 			for (float Out = 1.8f; Out > 0.f; Out -= 0.2f)
@@ -447,9 +706,9 @@ namespace collapse
 				}
 			}
 			U.Facing = Hero.Facing * -1.f;
-			U.StunFor = S.SpecialTime;
+			U.StunFor = Own(U, "Dazed");
 			U.Primed = true;
-			return true;
+			return;
 		}
 		if (U.Stage == 2)
 		{
@@ -461,17 +720,39 @@ namespace collapse
 				{
 					const bool BackTurned = Hero.Facing.Dot(Offset.Unit()) < 0.f;
 					U.SinceSwing = 0.f;
-					Hurt(Hero, S.Damage * U.Power * (BackTurned ? S.SpecialPower : 1.f));
+					Hurt(Hero, S.Damage * U.Power * (BackTurned ? Own(U, "BackTimes") : 1.f));
+					const int Taken = Hero.Alive ? std::min(Purse.Gold, std::max(5, static_cast<int>(static_cast<float>(Purse.Gold) * Own(U, "StealShare")))) : 0;
+					if (Taken > 0)
+					{
+						Purse.Gold -= Taken;
+						U.Stolen += Taken;
+						Emit(EventKind::Robbed, Hero.Pos, Taken);
+					}
 				}
 				U.Stage = 3;
-				U.SpecialFor = 2.2f;
+				U.SpecialFor = Own(U, "RunsFor");
+				U.Way = Vec{};
 			}
-			return true;
+			return;
 		}
+		// Legs it.
+		const Vec Off = U.Pos - Hero.Pos;
+		const Vec Past = Vec{-Off.Y, Off.X}.Unit();
+		const Vec Out = Off.Unit();
+		Vec Way = Out;
+		for (const Vec& Try : {Out, (Out + Past).Unit(), (Out - Past).Unit(), Past, Past * -1.f})
+		{
+			if (Map.ArenaAt(U.Pos + Try * 1.4f) == U.Arena && !Map.SolidAt(U.Pos + Try * 1.4f))
+			{
+				Way = Try;
+				break;
+			}
+		}
+		Drive(U, Way, Dt);
+		U.Facing = Way;
 		if (U.SpecialFor <= 0.f)
 		{
 			U.Stage = 0;
 		}
-		return false;
 	}
 }

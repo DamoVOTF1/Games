@@ -744,6 +744,41 @@ def snarl(seed):
     return even(trim(cave(mix((growl, 1.1), (clicks, 0.7)), 0.18, 1.2)), -16)
 
 
+def spit_roast_loop():
+    """Two long arms of fire going round: a slow whoosh over a deep roar."""
+    long, over = 5.0, 0.8
+    whole = long + over
+    t = t_(whole)
+    fade = np.minimum(1, t / over) * np.minimum(1, (whole - t) / over)
+    sweep = 0.5 + 0.5 * np.sin(2 * np.pi * t * 0.8) ** 2
+    roar = band(noise(whole, 350), 70, 520) * (0.75 + 0.25 * np.sin(2 * np.pi * 7 * t)) * fade
+    whoosh = band(noise(whole, 351), 500, 2600) * sweep * fade
+    return level(loop(mix((roar, 1.1), (whoosh, 0.5)), long), 0.55)
+
+
+def hatch():
+    """A wet crack, and something small that is pleased to be out."""
+    squeak = np.sin(2 * np.pi * np.cumsum(np.interp(np.arange(int(0.22 * SR)), [0, 0.1 * SR, 0.22 * SR], [900, 1700, 1150])) / SR) * swell(0.22, 0.05, 0.08)
+    wet = swept(noise(0.3, 360), np.geomspace(2600, 420, int(0.3 * SR)), 1.6) * fall(0.3, 0.09)
+    return level(trim(cave(mix((scatter(grit, 0.12, 16, 361, 1.8), 0.9), (wet, 0.9), (squeak, 0.35, 0.16)), 0.2, 1.2)), 0.75)
+
+
+def mirror_break():
+    """One good pane of glass, and the bits of it."""
+    return level(trim(cave(mix((scatter(shard, 0.45, 46, 370, 2.6), 0.8), (high(noise(0.12, 371), 3500) * fall(0.12, 0.03), 0.8), (bell(1760, 0.5), 0.16)), 0.25, 1.4, 9000)), 0.75)
+
+
+def robbed():
+    """A purse being lifted, and a snigger."""
+    coins = scatter(lambda s: bell(rng(s).choice([2349.0, 2794.0, 3520.0]), 0.18) * rng(s).uniform(0.4, 1), 0.35, 9, 380, 1.4)
+    laugh = []
+    for k in range(4):
+        d = 0.085
+        v = saw(150 + 14 * (k % 2) - 9 * k, d) * swell(d, 0.01, 0.05)
+        laugh.append((band(v, 500, 1100) + 0.5 * band(noise(d, 381 + k), 900, 2600) * swell(d, 0.01, 0.05), 0.9 - 0.12 * k, 0.38 + 0.13 * k))
+    return level(trim(cave(mix((coins, 0.6), *laugh), 0.3, 1.8)), 0.8)
+
+
 def telly_loop():
     """A programme you cannot quite make out, and an audience that thinks it is very funny."""
     long, over = 12.0, 1.0
@@ -1089,7 +1124,7 @@ EFFECTS.update({
         "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
-    "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
+    "Hatch": hatch, "MirrorBreak": mirror_break, "Robbed": robbed, "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
     **{name: lambda name=name: voice(name, 0.5, 3.2, 1.05, 0.5, -14) for name in (
         "Narrator", "NarratorFiver", "NarratorLast", "NarratorPickaxe", "NarratorQuietly")}})
 # Rooms, and who lives in them.
@@ -1111,4 +1146,4 @@ EFFECTS.update({
         (("b", OH, 233, 0.12), ("k", AH, 294, 0.30)))[k]) for k in range(3)},
     **{f"Snore_{k}": lambda k=k: snore(1000 + 10 * k) for k in range(3)},
     "RuneBreak": rune_break, "LockOpen": lock_open, "RoomIntro": room_intro, "Shrug": shrug})
-LOOPS = {"BurningLoop": (burning_loop, SR), "CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}
+LOOPS = {"SpitRoastLoop": (spit_roast_loop, SR), "BurningLoop": (burning_loop, SR), "CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

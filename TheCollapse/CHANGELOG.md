@@ -3,6 +3,20 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.025 - 26 December 2026
+
+- Every boss is a different sort of fight now. They used to share most of it: walk up, hit, a red circle, a ring of shots.
+- The Stone Golem never moves. Rings of the floor go up one after another, and then the roof comes down.
+- The Broodmother keeps away from you, lays eggs that hatch, and covers the floor in webs.
+- The Frost Warden charges three times running, painting double yellow lines you had better not stop on, and then does the paperwork.
+- The Hollow Queen never comes near you. There are three of her, and only one is real.
+- The Magma Tyrant has two long arms of fire that go round him, faster for every blow he takes, and throws hot coals.
+- The Shade turns your torch down, comes up behind you, takes some of your gold and runs for it. Kill him and you get it back with interest.
+- The Undead King throws three things at a time from the sofa and feels better for sitting on it. Get him up, and he will want to sit
+  down again.
+- The game remembers which bosses you have met, and the ones you have not come first. The Undead King comes before all of them until
+  you have met him.
+
 ## v0.024 - 26 December 2026
 
 - Rooms with walls, one or two on the early floors and three further down. There are three kinds: old bricks that come down with

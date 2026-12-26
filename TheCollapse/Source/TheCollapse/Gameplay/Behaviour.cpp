@@ -50,7 +50,7 @@ namespace collapse
 
 	void Simulation::RunEnemy(Unit& U, float Dt)
 	{
-		if (RunHatchling(U, Dt) || RunRoomer(U, Dt))
+		if (RunMinion(U, Dt) || RunHatchling(U, Dt) || RunRoomer(U, Dt))
 		{
 			return;
 		}

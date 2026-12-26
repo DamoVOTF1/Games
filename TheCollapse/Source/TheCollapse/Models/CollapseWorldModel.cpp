@@ -866,9 +866,29 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 			break;
 		case EventKind::ChildFreed: Sparks(Event.Pos, 0.4f, Shine, 14, 0.7f); break;
 		case EventKind::SlamLanded:
+			if (Event.From.X > 0.f)
+			{
+				// All the way round, not in the middle.
+				const float Mid = 0.5f * (Event.From.X + Event.From.Y);
+				const int32 Many = FMath::RoundToInt32(Mid * 4.f);
+				for (int32 I = 0; I < Many; ++I)
+				{
+					const float Angle = UE_TWO_PI * static_cast<float>(I) / static_cast<float>(Many);
+					const collapse::Vec Spot = Event.Pos + collapse::Vec{FMath::Cos(Angle), FMath::Sin(Angle)} * Mid;
+					if (!Sim.Map.SolidAt(Spot))
+					{
+						Burst(Spot, 0.1f, Chip, 3, 1.f);
+						Dust(Spot, 1, 60.f);
+					}
+				}
+				break;
+			}
 			Burst(Event.Pos, 0.1f, Chip, 24, 1.2f);
 			Dust(Event.Pos, 14, 110.f);
 			break;
+		case EventKind::Hatched: Sparks(Event.Pos, 0.4f, FLinearColor(1.f, 0.2f, 0.35f), 14, 0.8f); break;
+		case EventKind::Robbed: Sparks(Event.Pos, 0.9f, Shine, 16, 1.1f); break;
+		case EventKind::Shattered: Sparks(Event.Pos, 0.9f, FLinearColor(0.6f, 0.85f, 1.2f), 22, 1.2f); break;
 		case EventKind::StoneLanded:
 		{
 			Burst(Event.Pos, 0.1f, Chip, 6, 0.6f);
@@ -992,7 +1012,10 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 	// The flame gutters while the ground shakes, and goes out under the roof.
 	const float Gutter = Sim.State == collapse::Phase::Playing ? 1.f - 0.35f * Sim.Tremor() * FMath::Abs(Flicker) : 1.f;
 	const float Smothered = RoofClock < 0.f ? 1.f : FMath::Clamp(4.f - 4.6f * RoofClock / RoofLasts, 0.f, 1.f);
-	Torch->SetIntensity(Steady * Gutter * Smothered * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
+	// Somebody has their hand over it.
+	const bool bRobber = std::any_of(Sim.Units.begin(), Sim.Units.end(), [&Sim](const collapse::Unit& Unit) { return Unit.Kind == collapse::UnitKind::Boss && Unit.Awake && Unit.Alive && Sim.StatsOf(Unit).Style == collapse::BossStyle::Shade; });
+	Dimmed = FMath::FInterpTo(Dimmed, bRobber && Sim.CardFor <= 0.f ? Tune.Number("Bosses", "Boss.Shade", "Dark") : 1.f, DeltaSeconds, 2.f);
+	Torch->SetIntensity(Steady * Gutter * Smothered * Dimmed * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
 	Torch->SetAttenuationRadius(Tune.Number("Models", Shared, "TorchReach") * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
 	TorchAt = CollapseStyle::ToWorld(Sim.Leader().Pos, Tune.Number("Models", Shared, "TorchHeight") * (bFlare ? 1.8f : 1.f));
 	collapse::Vec Around = Sim.Leader().Pos;
@@ -1056,7 +1079,8 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 			if (!bHero)
 			{
 				const std::string Section = "Character." + Stats.Id;
-				Body->Wear(Tune, CollapseStyle::ToFString(Stats.Id));
+				// Some of them only look like somebody else.
+				Body->Wear(Tune, CollapseStyle::ToFString(Tune.Has("Models", Section, "Clothes") ? Tune.Text("Models", Section, "Clothes") : Stats.Id));
 				Body->Hold(CollapseStyle::Text(Tune, "Models", Section.c_str(), "Weapon"), false);
 			}
 		}
@@ -1605,11 +1629,110 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 			Puff(At + Scatter(20.f, 40.f), FVector(0.f, 0.f, 15.f), FLinearColor(0.4f, 0.9f, 0.2f), 0.5f, 22.f, -20.f, 0.f, Soft);
 		}
 	}
+	for (const collapse::Patch& Patch : Sim.Patches)
+	{
+		const FVector At = CollapseStyle::ToWorld(Patch.Pos, 0.05f);
+		const float Wide = Patch.Radius * 2.f * CollapseStyle::Block;
+		const bool bThere = Patch.Wait <= 0.f;
+		const float Strong = bThere ? FMath::Clamp(Patch.Life / 0.8f, 0.f, 1.f) : 0.f;
+		if (Patch.Kind == collapse::PatchKind::Line)
+		{
+			// Double yellow lines.
+			const collapse::Vec Side{-Patch.Way.Y, Patch.Way.X};
+			for (const float Which : {-0.17f, 0.17f})
+			{
+				for (const float Along : {-0.28f, 0.f, 0.28f})
+				{
+					DrawHaze(Soft, CollapseStyle::ToWorld(Patch.Pos + Side * Which + Patch.Way * Along, 0.05f), FQuat::Identity, 34.f, FLinearColor(1.5f, 1.05f, 0.05f) * (bThere ? 0.35f + 0.65f * Strong : 0.25f));
+				}
+			}
+			continue;
+		}
+		if (Patch.Kind == collapse::PatchKind::Web)
+		{
+			const FLinearColor Silk(0.55f, 0.56f, 0.62f);
+			for (const float Share : {1.f, 0.66f, 0.33f})
+			{
+				DrawHaze(Ring, At, FQuat::Identity, Wide * Share, Silk * (bThere ? 0.9f * Strong : 0.35f));
+			}
+			DrawHaze(Soft, At, FQuat::Identity, Wide * 1.2f, Silk * (bThere ? 0.35f * Strong : 0.1f));
+			continue;
+		}
+		const FLinearColor Coals(1.5f, 0.30f, 0.04f);
+		if (!bThere)
+		{
+			// Coming down.
+			DrawHaze(Ring, At, FQuat::Identity, Wide, Coals * 0.8f);
+			const FVector Falling = At + FVector(0.f, 0.f, 900.f * Patch.Wait);
+			Looks[Fire]->AddInstance(FTransform(FRotator(-90.f, 0.f, 0.f), Falling, FVector(0.6f)));
+			DrawHaze(Soft, Falling, FacingCamera, 70.f, Coals);
+			continue;
+		}
+		DrawHaze(Soft, At, FQuat::Identity, Wide * 1.35f, Coals * (0.7f + 0.12f * FMath::Sin(Clock * 9.f + static_cast<float>(At.X))) * Strong);
+		Lamps.Add(FLamp{At + FVector(0.f, 0.f, 45.f), FLinearColor(1.f, 0.4f, 0.1f), 1.6f * Strong, 330.f});
+		if (FMath::FRand() < DeltaSeconds * 26.f * Strong)
+		{
+			const FVector Spread = Scatter(Patch.Radius * 60.f, 0.f);
+			Puff(At + FVector(Spread.X, Spread.Y, 8.f), FVector(0.f, 0.f, FMath::FRandRange(60.f, 130.f)), Coals * 0.8f, 0.45f, 38.f, -50.f, 0.f, Soft);
+		}
+	}
+	for (const collapse::Unit& Unit : Sim.Units)
+	{
+		if (!Unit.Alive || Unit.ArmsOut <= 0.05f)
+		{
+			continue;
+		}
+		const int32 Arms = FMath::Max(1, Unit.Arms);
+		for (int32 I = 0; I < Arms; ++I)
+		{
+			const float Angle = Unit.Spin + UE_TWO_PI * static_cast<float>(I) / static_cast<float>(Arms);
+			const collapse::Vec Along{FMath::Cos(Angle), FMath::Sin(Angle)};
+			for (float Out = 0.7f; Out < Unit.ArmsOut; Out += 0.42f)
+			{
+				const collapse::Vec Spot = Unit.Pos + Along * Out;
+				if (Sim.Map.SolidAt(Spot))
+				{
+					break;
+				}
+				const FVector At = CollapseStyle::ToWorld(Spot, 0.35f + 0.06f * FMath::Sin(Clock * 14.f + 2.f * Out));
+				DrawHaze(Soft, At, FacingCamera, 78.f + 14.f * FMath::Sin(Clock * 17.f + 3.f * Out), FLinearColor(1.4f, 0.42f, 0.06f) * 0.8f);
+				DrawHaze(Soft, CollapseStyle::ToWorld(Spot, 0.04f), FQuat::Identity, 62.f, FLinearColor(1.5f, 0.16f, 0.03f) * 0.7f);
+				if (FMath::FRand() < DeltaSeconds * 9.f)
+				{
+					Puff(At, FVector(-Along.Y * 60.f, Along.X * 60.f, 90.f), FLinearColor(1.f, 0.36f, 0.07f), 0.4f, 34.f, -50.f, 0.f, Soft);
+				}
+			}
+			Lamps.Add(FLamp{CollapseStyle::ToWorld(Unit.Pos + Along * (0.55f * Unit.ArmsOut), 0.7f), FLinearColor(1.f, 0.42f, 0.1f), 3.f, 620.f});
+		}
+	}
 	for (const collapse::Slam& Slam : Sim.Slams)
 	{
+		if (Slam.LandsIn > Slam.Windup)
+		{
+			continue; // not its turn yet
+		}
 		const float Wide = Slam.Radius * 2.f * CollapseStyle::Block;
 		const float Grown = FMath::Clamp(1.f - Slam.LandsIn / Slam.Windup, 0.f, 1.f);
 		const FVector At = CollapseStyle::ToWorld(Slam.Pos, 0.04f);
+		if (Slam.Inner > 0.f)
+		{
+			// A band of the floor, with nothing in the middle.
+			DrawHaze(Ring, At, FQuat::Identity, Wide, FLinearColor(1.6f, 0.10f, 0.05f) * (0.45f + 0.75f * Grown));
+			DrawHaze(Ring, At, FQuat::Identity, Slam.Inner * 2.f * CollapseStyle::Block, FLinearColor(1.6f, 0.10f, 0.05f) * (0.45f + 0.75f * Grown));
+			const float Mid = 0.5f * (Slam.Inner + Slam.Radius);
+			const float Across = (Slam.Radius - Slam.Inner) * CollapseStyle::Block * 1.5f;
+			const int32 Many = FMath::CeilToInt32(UE_TWO_PI * Mid / (0.55f * (Slam.Radius - Slam.Inner)));
+			for (int32 I = 0; I < Many; ++I)
+			{
+				const float Angle = UE_TWO_PI * static_cast<float>(I) / static_cast<float>(Many);
+				const collapse::Vec Spot = Slam.Pos + collapse::Vec{FMath::Cos(Angle), FMath::Sin(Angle)} * Mid;
+				if (!Sim.Map.SolidAt(Spot))
+				{
+					DrawHaze(Soft, CollapseStyle::ToWorld(Spot, 0.06f), FQuat::Identity, Across * (0.3f + 0.7f * Grown), FLinearColor(1.2f, 0.10f, 0.03f) * (0.15f + 0.6f * Grown));
+				}
+			}
+			continue;
+		}
 		DrawHaze(Ring, At, FQuat::Identity, Wide, FLinearColor(1.6f, 0.10f, 0.05f) * (0.45f + 0.75f * Grown));
 		DrawHaze(Soft, At + FVector(0.f, 0.f, 2.f), FQuat::Identity, Wide * 1.25f * Grown, FLinearColor(1.8f, 0.16f, 0.05f));
 	}
@@ -1681,6 +1804,15 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 	RaiseGate(Tune, Sim);
 	for (const collapse::Event& Event : Events)
 	{
+		if (Event.Kind == collapse::EventKind::Shattered)
+		{
+			// Nothing left to lie there.
+			TObjectPtr<ACollapseCharacterModel> Gone;
+			if (Bodies.RemoveAndCopyValue(Event.Amount, Gone) && Gone)
+			{
+				Gone->Destroy();
+			}
+		}
 		if (Event.Kind == collapse::EventKind::WentHome)
 		{
 			SeeOff(Event.Amount);

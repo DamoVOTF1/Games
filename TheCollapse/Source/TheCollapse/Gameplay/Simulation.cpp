@@ -279,6 +279,13 @@ namespace collapse
 		{
 			BossOrder.insert(BossOrder.begin() + Rng.Int(0, I), I);
 		}
+		const auto Known = [this](int Boss) { return std::find(KnownBosses.begin(), KnownBosses.end(), Cast.Bosses[Boss].Id) != KnownBosses.end(); };
+		const std::string First = Tune.Text("Gameplay", "Boss", "First");
+		std::stable_sort(BossOrder.begin(), BossOrder.end(), [&](int A, int B)
+		{
+			const auto Rank = [&](int Boss) { return Known(Boss) ? 2 : Cast.Bosses[Boss].Id == First ? 0 : 1; };
+			return Rank(A) < Rank(B);
+		});
 		EmptyIn = 0.f;
 		Crumbs = Random(Seed ^ 0x5A5Au);
 		Line = 0;
@@ -382,6 +389,7 @@ namespace collapse
 		Units.resize(static_cast<size_t>(Heroes));
 		Shots.clear();
 		Slams.clear();
+		Patches.clear();
 		Strikes.clear();
 		Stones.clear();
 		NextStone = 1.f;
@@ -840,10 +848,6 @@ namespace collapse
 		U.Power = Plan.EnemyPower;
 		const Stats& S = StatsOf(U);
 		U.Health = U.MaxHealth = std::ceil(S.Health * Plan.EnemyPower);
-		U.SlamIn = S.SlamEvery * 0.6f;
-		U.VolleyIn = S.VolleyEvery * 0.8f;
-		U.SummonIn = S.SummonEvery * 0.3f;
-		U.SpecialIn = S.SpecialEvery;
 		U.Lives = S.Lives;
 		return U;
 	}
@@ -1072,6 +1076,7 @@ namespace collapse
 		SeparateUnits();
 		MoveShots(Dt);
 		LandSlams(World);
+		RunPatches(World);
 		LandStrikes(Dt);
 		PickUpLoot(Dt);
 		if (!Walking())
@@ -1347,6 +1352,10 @@ namespace collapse
 				Speed *= 1.f - Tune.Number("Spells", "Effects", U.Kind == UnitKind::Boss ? "ChillSlowBoss" : U.Kind == UnitKind::Hero ? "ChillSlowHero" : "ChillSlow");
 			}
 			Speed *= 1.f - U.Sandy;
+			if (U.Kind == UnitKind::Hero && std::any_of(Patches.begin(), Patches.end(), [&U](const Patch& P) { return P.Kind == PatchKind::Web && P.Wait <= 0.f && (P.Pos - U.Pos).Length() < P.Radius; }))
+			{
+				Speed *= Tune.Number("Gameplay", "Hazards", "WebSpeed");
+			}
 			const Vec Target = Wanted.Unit() * (Speed * std::min(1.f, Wanted.Length()));
 			// On ice only the player slides; enemies are at home there.
 			const bool Slippery = Plan.Theme == Biome::Ice && &U == &Units[Controlled] && !Sheet().Can(ItemSkill::Toasty);
