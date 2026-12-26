@@ -76,6 +76,7 @@ private:
 	bool bMapOpen = false;
 	bool bWaitingJump = false;
 	bool bWaitingPotion = false;
+	bool bWaitingSkip = false;
 	int32 WaitingSpell = -1;
 	int32 WaitingWeapon = -1;
 };

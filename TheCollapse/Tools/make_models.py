@@ -11,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "models"))
 import beasts
+import den
 import icons
 import monsters
 import outfits
@@ -32,6 +33,8 @@ def make(job):
         sex, sculpt = {**outfits.HEROES, **monsters.MONSTERS}[name][:2]
         for bone, mesh in sculpt(sex).build(1.5 if name == "Golem" else 1.0).items():
             mesh.save(name + "_" + bone)
+    elif kind == "scenery":
+        den.SCENERY[name]().save(name)
     elif kind == "world":
         world.build_all()
     else:
@@ -41,6 +44,7 @@ def make(job):
 
 if __name__ == "__main__":
     jobs = [("weapon", n) for n in weapons.WEAPONS] + [("thing", n) for n in things.THINGS] + [("beast", n) for n in beasts.BEASTS]
+    jobs += [("scenery", n) for n in den.SCENERY]
     jobs += [("person", n) for n in list(outfits.HEROES) + list(monsters.MONSTERS)] + [("world", "World"), ("icons", "Icons")]
     if len(sys.argv) > 1:
         jobs = [j for j in jobs if j[1].startswith(sys.argv[1])]

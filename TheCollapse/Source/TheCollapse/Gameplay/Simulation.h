@@ -17,7 +17,8 @@
 namespace collapse
 {
 	enum class Phase : uint8_t { Title, Playing, Shop, Won, Lost };
-	enum class UnitKind : uint8_t { Hero, Enemy, Boss };
+	enum class UnitKind : uint8_t { Hero, Enemy, Boss, Friend }; // nobody fights a friend
+	enum class Posture : uint8_t { Up, Seated, Down };
 
 	/** What the player is doing this frame. */
 	struct PlayerInput
@@ -31,6 +32,7 @@ namespace collapse
 		bool Jump = false;
 		bool Potion = false;
 		int Spell = -1; // index into HeroRules::Spells, or -1
+		bool Skip = false; // puts away a boss card
 	};
 
 	struct Unit
@@ -54,6 +56,9 @@ namespace collapse
 		float SlamIn = 0.f;
 		float VolleyIn = 0.f;
 		float SummonIn = 0.f;
+
+		Posture Pose = Posture::Up;
+		int Lives = 0; // times it will still get back up
 
 		// Bosses only. Each style uses these in its own way: see Bosses.cpp.
 		int Stage = 0;
@@ -108,7 +113,9 @@ namespace collapse
 	enum class EventKind : uint8_t
 	{
 		EnemyHurt, HeroHurt, HeroDown, Healed, SpellCast, Exploded, BlockHit, BlockBroken,
-		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, GateSealed, GateOpened, SlamLanded
+		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, GateSealed, GateOpened, SlamLanded,
+		BossFell, BossRose, ChildFreed,
+		WentHome // Amount is the id of whoever left
 	};
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
@@ -164,6 +171,9 @@ namespace collapse
 		std::string Banner; // latest announcement
 		float BannerFor = 0.f;
 		std::string LostReason;
+		std::vector<int> BossOrder; // which bosses are still to come, next one first
+		int CardBoss = -1;   // whose card is up, an index into Roster::Bosses. The world waits meanwhile
+		float CardFor = 0.f; // seconds it stays up
 
 		const Unit& Leader() const { return Units[Controlled]; }
 		const HeroSheet& Sheet() const { return Sheets[Leader().Type]; }
@@ -210,6 +220,8 @@ namespace collapse
 		void Slide(Unit& U, Vec Delta) const;
 		void SeparateUnits();
 		void RunPlayer(Unit& U, const PlayerInput& Input, float Dt);
+		int NextBoss(std::vector<int>& Here);
+		void FurnishDen(Unit& Boss);
 		void FinishFloor();
 		void Lose(const std::string& Reason);
 
@@ -226,6 +238,7 @@ namespace collapse
 		void KillHostile(Unit& U);
 		void KillHero(Unit& U);
 		void GainXp(int Amount);
+		void FreeChild(int CellIndex);
 		void DropLoot(const Unit& From);
 		void PickUpLoot(float Dt);
 		void GiveItem(Unit& U, int Item);
@@ -235,6 +248,7 @@ namespace collapse
 		Vec Follow(const Unit& U, const std::vector<int>& Field) const;
 		const Unit* NearestFoe(const Unit& U, float Within) const;
 		void RunEnemy(Unit& U, float Dt);
+		void RunFriend(Unit& U, float Dt);
 		void RunGates(float Dt);
 
 		// Bosses.cpp
@@ -246,6 +260,7 @@ namespace collapse
 		bool RunHollow(Unit& U, const Unit& Hero);
 		bool RunFurnace(Unit& U, float Dt);
 		bool RunShade(Unit& U, Unit& Hero, float Dt);
+		bool RunCouch(Unit& U, Unit& Hero, float Dt);
 		bool RunHatchling(Unit& U, float Dt);
 		Unit* BossIn(int Room);
 		float BossTakes(Unit& U, float Amount);

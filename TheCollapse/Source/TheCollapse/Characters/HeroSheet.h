@@ -16,6 +16,7 @@ namespace collapse
 	{
 		std::string Id;
 		std::string Label;
+		std::string Name; // what the boss cards call them
 		int Points[AttributeCount] = {};
 		float Speed = 1.f;
 		float Radius = 0.3f;

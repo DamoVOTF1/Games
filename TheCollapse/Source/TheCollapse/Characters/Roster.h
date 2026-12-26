@@ -9,7 +9,7 @@
 
 namespace collapse
 {
-	enum class BossStyle : uint8_t { Golem, Brood, Charger, Hollow, Furnace, Shade };
+	enum class BossStyle : uint8_t { Golem, Brood, Charger, Hollow, Furnace, Shade, Couch };
 
 	struct Stats
 	{
@@ -25,13 +25,15 @@ namespace collapse
 		float Blast = 0.f;
 
 		// Enemies and bosses
-		Biome Home = Biome::Stone;
+		Biome Home = Biome::Stone; // enemies only
 		float Share = 1.f;
 		float Aggro = 0.f;
 		int Xp = 0;
 
 		// Bosses. The last few mean something different for each style.
 		BossStyle Style = BossStyle::Golem;
+		std::string About;   // for the card that comes up when the fight starts
+		int Lives = 0;       // how many times it gets back up
 		std::string Summons; // an enemy, or empty for any that live here
 		float Guard = 1.f;   // share of ordinary damage that gets through
 		float SpecialEvery = 0.f;
@@ -60,7 +62,5 @@ namespace collapse
 		/** Picks an enemy that lives in Theme, weighted by Share. Returns an index into Enemies. */
 		int PickEnemy(Biome Theme, Random& Rng) const;
 		int FindEnemy(const std::string& Id) const;
-		/** Indexes of the bosses that live in Theme. */
-		std::vector<int> BossesFor(Biome Theme) const;
 	};
 }

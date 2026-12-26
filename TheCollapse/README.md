@@ -62,7 +62,7 @@ You can change the keys, screen, graphics and more in the options.
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
 - An arrow points to the exit once it is in range. The range grows as time runs out.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
-  dies. There are six bosses, each with its own way of fighting. Each drops an item and a map of the floor.
+  dies. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
   On floor 10 the exit is locked until you win.
 - If you die, or time runs out, the run is over.
 - Gold and gems buy upgrades between floors. An Hourglass costs gems and adds time to the next floor.

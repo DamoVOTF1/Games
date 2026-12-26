@@ -27,6 +27,7 @@ namespace collapse
 		int8_t Arena = -1; // which boss room this cell is inside or part of
 		bool Dug = false; // was rock until the player dug it out
 		bool Seen = false;
+		bool Buried = false; // somebody is walled up in here. Nothing shows it
 		float Health = 0.f;
 	};
 
@@ -40,7 +41,17 @@ namespace collapse
 		std::vector<int> GateCells;
 		ArenaState State = ArenaState::Open;
 		float SealIn = 0.f;
+	};
 
+	enum class Furniture : uint8_t { Sofa, Telly };
+
+	/** Something standing on the floor that has to be walked around. */
+	struct Post
+	{
+		Furniture Kind = Furniture::Sofa;
+		Vec Pos;
+		Vec Facing{1.f, 0.f};
+		float Radius = 0.5f;
 	};
 
 	struct FloorPlan
@@ -66,6 +77,7 @@ namespace collapse
 		std::vector<Cell> Cells;
 		std::vector<Arena> Arenas;
 		std::vector<Vec> EnemySpawns;
+		std::vector<Post> Posts;
 		Vec Start;
 		Vec Exit;
 
@@ -94,6 +106,13 @@ namespace collapse
 
 		/** Tiles walked from the nearest source to every cell. -1 = cannot be reached. */
 		std::vector<int> WalkDistances(const std::vector<Vec>& Sources) const;
+
+		/** True if the exit can be reached by walking and digging, without crossing lava or a boss room. */
+		bool ExitReachable() const;
+		/** Walls people up around a boss room, each in a block that takes Tough damage. Returns how many it found room for. */
+		int Bury(int Room, int Count, float Tough, Random& Rng);
+		/** The blocks around a boss room with somebody still inside. */
+		std::vector<int> BuriedIn(int Room) const;
 
 		static FloorMap Generate(const Tuning& Tune, const FloorPlan& Plan, Random& Rng);
 		/** Hits a block on this floor takes from someone who deals Digging a hit. */

@@ -31,6 +31,7 @@ private:
 	TObjectPtr<UCameraComponent> Lens;
 
 	FVector Focus = FVector::ZeroVector;
+	float Meeting = 0.f; // 1 when it is right up to a boss
 	float Distance = 2000.f;
 	float Shake = 0.f;
 	float Clock = 0.f;

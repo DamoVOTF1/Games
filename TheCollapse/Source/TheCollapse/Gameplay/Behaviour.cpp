@@ -34,7 +34,7 @@ namespace collapse
 		float BestDistance = Within;
 		for (const Unit& Other : Units)
 		{
-			if (!Other.Alive || (Other.Kind == UnitKind::Hero) == (U.Kind == UnitKind::Hero) || (Other.Kind == UnitKind::Boss && !Other.Awake))
+			if (!Other.Alive || Other.Kind == UnitKind::Friend || (Other.Kind == UnitKind::Hero) == (U.Kind == UnitKind::Hero) || (Other.Kind == UnitKind::Boss && !Other.Awake))
 			{
 				continue;
 			}
@@ -85,6 +85,29 @@ namespace collapse
 		Drive(U, Move, Dt);
 	}
 
+	/** The king's children look for each other, then go to him. */
+	void Simulation::RunFriend(Unit& U, float Dt)
+	{
+		const Unit* Father = BossIn(U.Arena);
+		Vec Goal = Father ? Father->Pos : U.Pos;
+		float Near = 1.3f;
+		float Best = 1e9f;
+		for (const int Wall : Map.BuriedIn(U.Arena))
+		{
+			const float Far = (Map.CenterOf(Wall) - U.Pos).Length();
+			if (Far < Best)
+			{
+				Best = Far;
+				Goal = Map.CenterOf(Wall);
+				Near = 1.15f;
+			}
+		}
+		const Vec Offset = Goal - U.Pos;
+		U.Facing = Offset.Length() > 0.f ? Offset.Unit() : U.Facing;
+		const Vec Way = Map.ClearLine(U.Pos, Goal) ? U.Facing : Follow(U, Map.WalkDistances({Goal}));
+		Drive(U, Offset.Length() > Near ? Way : Vec{}, Dt);
+	}
+
 	void Simulation::RunGates(float Dt)
 	{
 		const int Room = Map.ArenaAt(Leader().Pos);
@@ -118,6 +141,15 @@ namespace collapse
 					}
 				}
 				A.State = ArenaState::Sealed;
+				// No use hiding the rest of the room any more.
+				for (int Cell = 0; Cell < Map.Count(); ++Cell)
+				{
+					if (Map.Cells[Cell].Arena == I && !Map.Cells[Cell].Seen)
+					{
+						Map.Cells[Cell].Seen = true;
+						Changed.push_back(Cell);
+					}
+				}
 				for (int H = 0; H < Heroes; ++H)
 				{
 					Unit& U = Units[H];
@@ -132,7 +164,13 @@ namespace collapse
 					if (U.Kind == UnitKind::Boss && U.Arena == I)
 					{
 						U.Awake = true;
-						Announce(StatsOf(U).Label, 3.f);
+						if (StatsOf(U).Style == BossStyle::Couch)
+						{
+							FurnishDen(U);
+						}
+						CardBoss = U.Type;
+						CardFor = Tune.Number("Gameplay", "Boss", "CardTime");
+						BannerFor = 0.f;
 					}
 					else if (U.Kind == UnitKind::Enemy && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Gate)
 					{

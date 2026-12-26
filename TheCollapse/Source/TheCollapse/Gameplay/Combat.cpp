@@ -31,6 +31,14 @@ namespace collapse
 		{
 			// Too hard to dig, but it rings like any other block, so it gives nothing away.
 			Emit(EventKind::BlockHit, P);
+			if (C.Buried && Map.Arenas[C.Arena].State == ArenaState::Sealed)
+			{
+				C.Health -= Sheets[U.Type].Digging;
+				if (C.Health <= 0.f)
+				{
+					FreeChild(CellIndex);
+				}
+			}
 			return;
 		}
 		C.Health -= Sheets[U.Type].Digging;
@@ -54,6 +62,46 @@ namespace collapse
 		Emit(EventKind::BlockBroken, P);
 		Changed.push_back(CellIndex);
 		ThinkIn = 0.f; // paths and light change straight away
+	}
+
+	/** Somebody was walled up in there. */
+	void Simulation::FreeChild(int CellIndex)
+	{
+		Cell& C = Map.Cells[CellIndex];
+		C.Kind = Tile::Floor;
+		C.Dug = true;
+		C.Buried = false;
+		C.Health = 0.f;
+		Changed.push_back(CellIndex);
+		ThinkIn = 0.f;
+		const Vec P = Map.CenterOf(CellIndex);
+		Emit(EventKind::BlockBroken, P);
+		Emit(EventKind::ChildFreed, P);
+		Unit Child = MakeHostile(UnitKind::Friend, Cast.FindEnemy("Child"), P);
+		Child.Awake = true;
+		Child.Arena = C.Arena;
+		Child.Facing = (Map.Arenas[C.Arena].Center - P).Unit();
+		Arrivals.push_back(Child);
+		if (Unit* Father = BossIn(C.Arena))
+		{
+			// He stops whatever he was doing.
+			Father->StunFor = StatsOf(*Father).SpecialTime;
+			Father->Facing = (P - Father->Pos).Unit();
+			if (Map.BuriedIn(C.Arena).empty())
+			{
+				Father->Stage = 2;
+				Father->StunFor = 0.f;
+				Father->SpecialFor = StatsOf(*Father).SpecialTime + 1.f;
+				Father->Pose = Posture::Up;
+				Slams.clear();
+				Shots.clear();
+				Announce("They are all out", 3.f);
+			}
+			else
+			{
+				Announce("Somebody small climbs out of the wall", 3.f);
+			}
+		}
 	}
 
 	void Simulation::Fire(const Unit& U, Vec Direction, float Speed)
@@ -88,7 +136,7 @@ namespace collapse
 		for (size_t I = 0; I < Units.size(); ++I)
 		{
 			Unit& Other = Units[I];
-			if (!Other.Alive || (Other.Kind == UnitKind::Hero) == ByHero)
+			if (!Other.Alive || Other.Kind == UnitKind::Friend || (Other.Kind == UnitKind::Hero) == ByHero)
 			{
 				continue;
 			}
@@ -162,7 +210,7 @@ namespace collapse
 		Emit(EventKind::Exploded, B.Pos);
 		for (Unit& U : Units)
 		{
-			if (U.Alive && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < B.Blast + StatsOf(U).Radius)
+			if (U.Alive && U.Kind != UnitKind::Friend && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < B.Blast + StatsOf(U).Radius)
 			{
 				Hurt(U, B.Damage);
 			}
@@ -186,7 +234,7 @@ namespace collapse
 				}
 				for (Unit& U : Units)
 				{
-					if (U.Alive && !U.Hidden && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + 0.15f)
+					if (U.Alive && !U.Hidden && U.Pose != Posture::Down && U.Kind != UnitKind::Friend && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + 0.15f)
 					{
 						if (B.Blast <= 0.f)
 						{
@@ -230,7 +278,7 @@ namespace collapse
 	void Simulation::Hurt(Unit& U, float Amount, bool Exact)
 	{
 		// Bosses cannot be picked off from outside before the gate seals.
-		if (!U.Alive || U.Hidden || (U.Kind == UnitKind::Boss && !U.Awake))
+		if (!U.Alive || U.Hidden || U.Pose == Posture::Down || (U.Kind == UnitKind::Boss && !U.Awake))
 		{
 			return;
 		}
@@ -264,6 +312,17 @@ namespace collapse
 			return;
 		}
 		U.Health = 0.f;
+		if (U.Lives > 0)
+		{
+			// Not for long. See RunBoss.
+			--U.Lives;
+			U.Heat += 1.f;
+			U.Pose = Posture::Down;
+			U.StunFor = StatsOf(U).SpecialEvery;
+			U.Vel = Vec{};
+			Emit(EventKind::BossFell, U.Pos);
+			return;
+		}
 		U.Alive = false;
 		if (U.Kind == UnitKind::Hero)
 		{
@@ -283,7 +342,8 @@ namespace collapse
 		if (IsBoss)
 		{
 			Emit(EventKind::GemFound, U.Pos + Vec{0.6f, 0.6f}, Purse.EarnGems(Tune, "BossGems"));
-			Announce(StatsOf(U).Label + " has fallen", 4.f);
+			const bool Left = StatsOf(U).Style == BossStyle::Couch && U.Stage == 2;
+			Announce(StatsOf(U).Label + (Left ? " has got up off the sofa and gone home with his kids" : " has fallen"), Left ? 6.f : 4.f);
 			Arena& Room = Map.Arenas[U.Arena];
 			Room.State = ArenaState::Cleared;
 			Changed.insert(Changed.end(), Room.GateCells.begin(), Room.GateCells.end());
@@ -293,9 +353,13 @@ namespace collapse
 			for (Unit& Other : Units)
 			{
 				// Anything the boss summoned goes with it.
-				if (Other.Alive && Other.Kind == UnitKind::Enemy && Other.Arena == U.Arena)
+				if (Other.Alive && (Other.Kind == UnitKind::Enemy || Other.Kind == UnitKind::Friend) && Other.Arena == U.Arena)
 				{
 					Other.Alive = false;
+					if (Other.Kind == UnitKind::Friend)
+					{
+						Emit(EventKind::WentHome, Other.Pos, Other.Id);
+					}
 				}
 			}
 		}

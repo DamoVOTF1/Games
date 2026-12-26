@@ -99,6 +99,43 @@ void ACollapseHUD::Write(const FString& Text, float X, float Y, const char* Size
 	DrawText(Text, Tint, LeftOf(W), Y * U, Typeface, Scale);
 }
 
+float ACollapseHUD::WidthOf(const FString& Text, const char* Size) const
+{
+	const float Tall = Tune->Number("UI", "Text", Size) * U;
+	if (UFont* Font = FontFor(Size))
+	{
+		const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+		const float Per100 = static_cast<float>(Measure->GetMaxCharacterHeight(FSlateFontInfo(Font, 100.f)));
+		const FSlateFontInfo Info(Font, FMath::Max(1.f, FMath::RoundToFloat(Tall * 100.f / FMath::Max(Per100, 1.f))));
+		return static_cast<float>(Measure->Measure(Text, Info).X) / U;
+	}
+	return static_cast<float>(Text.Len()) * Tall * 0.45f / U;
+}
+
+float ACollapseHUD::WriteLines(const FString& Text, float X, float Y, float W, const char* Size, const FLinearColor& Tint)
+{
+	TArray<FString> Words;
+	Text.ParseIntoArray(Words, TEXT(" "));
+	const float Step = Tune->Number("UI", "Text", Size) * 1.25f;
+	FString Line;
+	for (const FString& Word : Words)
+	{
+		const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+		if (!Line.IsEmpty() && WidthOf(Longer, Size) > W)
+		{
+			Write(Line, X, Y, Size, Tint, EAlign::Centre);
+			Y += Step;
+			Line = Word;
+		}
+		else
+		{
+			Line = Longer;
+		}
+	}
+	Write(Line, X, Y, Size, Tint, EAlign::Centre);
+	return Y + Step;
+}
+
 void ACollapseHUD::Fit(float Scale)
 {
 	U = static_cast<float>(Canvas->SizeY) / 1080.f * Scale;
@@ -278,6 +315,11 @@ void ACollapseHUD::DrawHUD()
 
 void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 {
+	if (Sim.CardFor > 0.f)
+	{
+		DrawCard(Sim);
+		return;
+	}
 	const float Edge = Layout("Margin");
 	const float Middle = Wide * 0.5f;
 
@@ -528,8 +570,43 @@ void ACollapseHUD::DrawBoss(const collapse::Simulation& Sim)
 		{
 			Write(CollapseStyle::ToFString(Sim.StatsOf(Unit).Label), Middle, 118.f, "Medium", Colour("Text"), EAlign::Centre);
 			Bar(Middle - 300.f, 152.f, 600.f, 18.f, Unit.Health / Unit.MaxHealth, Colour("Health"));
+			for (int32 Life = 0; Life < Unit.Lives; ++Life)
+			{
+				Box(Middle - 300.f + 20.f * static_cast<float>(Life), 178.f, 14.f, 8.f, Colour("Health"));
+			}
 		}
 	}
+}
+
+void ACollapseHUD::DrawCard(const collapse::Simulation& Sim)
+{
+	const float Middle = Wide * 0.5f;
+	const collapse::HeroStart& Hero = Sim.Rules.Starts[Sim.Sheet().Start];
+	const collapse::Stats& Boss = Sim.Cast.Bosses[Sim.CardBoss];
+	const float Age = Tune->Number("Gameplay", "Boss", "CardTime") - Sim.CardFor;
+	// The two names come in from either side and meet.
+	const float In = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(Age / 0.45f, 0.f, 1.f), 3.f);
+	const float Out = FMath::Clamp(Sim.CardFor / 0.3f, 0.f, 1.f);
+	const float Top = 96.f * In * Out;
+	const float Bottom = 372.f * In * Out;
+	Box(0.f, 0.f, Wide, Top, FLinearColor(0.f, 0.f, 0.f, 0.92f));
+	Box(0.f, High - Bottom, Wide, Bottom, FLinearColor(0.f, 0.f, 0.f, 0.88f));
+	Box(0.f, High - Bottom, Wide, 2.f, Colour("Warning"));
+	const auto Faded = [Out](FLinearColor Tint, float Share) { Tint.A *= FMath::Clamp(Share, 0.f, 1.f) * Out; return Tint; };
+	const float Y = High - 340.f;
+	const float Slide = (1.f - In) * Wide * 0.6f;
+	const FString You = CollapseStyle::ToFString(Hero.Name).ToUpper();
+	const FString Them = CollapseStyle::ToFString(Boss.Label).ToUpper();
+	const float Gap = 56.f;
+	const float Versus = WidthOf(TEXT("VS"), "Menu");
+	const float Whole = WidthOf(You, "Large") + WidthOf(Them, "Large") + Versus + 2.f * Gap;
+	float X = Middle - Whole * 0.5f;
+	Write(You, X - Slide, Y, "Large", Faded(Colour("Text"), In));
+	X += WidthOf(You, "Large") + Gap;
+	Write(TEXT("VS"), X, Y + 9.f, "Menu", Faded(Colour("Gold"), (Age - 0.35f) * 5.f));
+	Write(Them, X + Versus + Gap + Slide, Y, "Large", Faded(Colour("Warning"), In));
+	WriteLines(CollapseStyle::ToFString(Boss.About), Middle, Y + 104.f, 1180.f, "Medium", Faded(Colour("Text"), (Age - 0.7f) * 3.f));
+	Write(TEXT("Click to fight"), Middle, High - 52.f, "Small", Faded(Colour("Dim"), (Age - 1.4f) * 3.f), EAlign::Centre);
 }
 
 // ---- Floating numbers -------------------------------------------------------------

@@ -56,6 +56,8 @@ namespace collapse
 			U.Heat = Brittle ? 0.f : std::min(20.f, U.Heat + 1.f);
 			return Brittle ? U.MaxHealth * S.Weakness : Amount * S.Guard;
 		}
+		case BossStyle::Couch:
+			return U.Stage == 2 ? 0.f : Amount * S.Guard;
 		case BossStyle::Shade:
 			return U.Primed ? Amount * S.Weakness : Amount * S.Guard;
 		default:
@@ -119,6 +121,19 @@ namespace collapse
 			return;
 		}
 		U.StunFor -= Dt;
+		if (U.Pose == Posture::Down)
+		{
+			// Life runs back into it, and up it gets.
+			U.Health = U.MaxHealth * std::min(1.f, std::max(0.f, 1.f - U.StunFor / std::max(0.1f, StatsOf(U).SpecialEvery)));
+			if (U.StunFor <= 0.f)
+			{
+				U.Pose = Posture::Up;
+				U.Health = U.MaxHealth;
+				U.AttackIn = 0.6f;
+				Emit(EventKind::BossRose, U.Pos);
+			}
+			return;
+		}
 		if (U.StunFor > 0.f)
 		{
 			Drive(U, {}, Dt);
@@ -140,6 +155,7 @@ namespace collapse
 		case BossStyle::Charger: Busy = RunCharger(U, Hero, Dt); break;
 		case BossStyle::Hollow: Busy = RunHollow(U, Hero); break;
 		case BossStyle::Furnace: Busy = RunFurnace(U, Dt); break;
+		case BossStyle::Couch: Busy = RunCouch(U, Hero, Dt); break;
 		case BossStyle::Shade: Busy = RunShade(U, Hero, Dt); break;
 		}
 		if (!Busy && U.Alive)
@@ -332,6 +348,68 @@ namespace collapse
 		}
 		Drive(U, {}, Dt);
 		return true;
+	}
+
+	/** Would rather not get up. Gets up. Keeps getting up. */
+	bool Simulation::RunCouch(Unit& U, Unit& Hero, float Dt)
+	{
+		const Stats& S = StatsOf(U);
+		if (U.Stage == 2)
+		{
+			// All his children are out. They come to him, and off they go together.
+			Drive(U, {}, Dt);
+			if (U.SpecialFor <= 0.f)
+			{
+				U.Alive = false;
+				Emit(EventKind::WentHome, U.Pos, U.Id);
+				KillHostile(U);
+			}
+			return true;
+		}
+		if (U.Stage == 1)
+		{
+			return false;
+		}
+		// Throws whatever is within reach of the sofa.
+		U.Pose = Posture::Seated;
+		U.Calm += Dt;
+		if (U.AttackIn <= 0.f)
+		{
+			Fire(U, (Hero.Pos - U.Pos).Unit(), 6.f);
+			U.AttackIn = 0.9f;
+			U.SinceSwing = 0.f;
+		}
+		if (U.Calm > S.SpecialPower || U.Health < U.MaxHealth)
+		{
+			U.Stage = 1;
+			U.Pose = Posture::Up;
+			U.AttackIn = 0.8f;
+			for (const Post& Sofa : Map.Posts)
+			{
+				if (Sofa.Kind == Furniture::Sofa && (Sofa.Pos - U.Pos).Length() < 0.5f)
+				{
+					U.Pos = Sofa.Pos + Sofa.Facing * (Sofa.Radius + S.Radius + 0.05f);
+				}
+			}
+		}
+		return true;
+	}
+
+	/** A sofa and a telly. They come up with him, so nothing in the room gives him away before the gate shuts. */
+	void Simulation::FurnishDen(Unit& Boss)
+	{
+		const Arena& Room = Map.Arenas[Boss.Arena];
+		// Turned towards the camera, near enough, so you can see who is on it.
+		const Vec Out{0.f, -1.f};
+		Boss.Facing = Out;
+		Boss.Pose = Posture::Seated;
+		Map.Posts.push_back({Furniture::Sofa, Room.Center, Out, 0.75f});
+		Map.Posts.push_back({Furniture::Telly, Room.Center + Out * 2.6f, Out * -1.f, 0.4f});
+		Boss.Pos = Room.Center;
+		for (int I = 0; I < Heroes; ++I)
+		{
+			Slide(Units[I], {}); // out from under it
+		}
 	}
 
 	/** Goes out of sight, comes up behind you, strikes, and is gone again. */

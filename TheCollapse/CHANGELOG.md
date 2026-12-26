@@ -3,6 +3,14 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.009 - 26 December 2026
+
+- A card comes up when a boss fight starts: you against it, with a word about who it is. The clock waits, and a click
+  puts it away
+- Bosses come in a new order every run, and any of them can turn up on any floor. You meet all of them before any comes back
+- A seventh boss, the Undead King, who has not got off his sofa for some time. He gets back up ten times
+- The heroes have names on the cards: Bram and Wren. Change them in `Characters.ini`
+
 ## v0.008 - 26 December 2026
 
 - A start screen: a cave with the way out glowing in it, and both heroes standing in front. Click one, or use the keys

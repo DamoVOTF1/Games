@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 using namespace collapse;
@@ -236,7 +237,7 @@ static void TestBossGate(const Tuning& T)
 		EXPECT("nothing is announced before the gate seals", !Warned);
 		if (Floor == 10) EXPECT("last exit is locked", !S.ExitOpen());
 		const int Gold = S.Purse.Gold;
-		for (Unit& U : S.Units) if (U.Kind == UnitKind::Boss) U.Health = 1.f;
+		for (Unit& U : S.Units) if (U.Kind == UnitKind::Boss) { U.Health = 1.f; U.Lives = 0; }
 		PlayerInput In;
 		In.Attack = true;
 		for (int I = 0; I < 1200 && Room.State == ArenaState::Sealed; ++I)
@@ -474,11 +475,11 @@ static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t
 	Simulation S(T);
 	S.StartRun(Seed, 0);
 	const int Type = static_cast<int>(std::find_if(S.Cast.Bosses.begin(), S.Cast.Bosses.end(), [Boss](const Stats& B) { return B.Id == Boss; }) - S.Cast.Bosses.begin());
-	const Biome Home = S.Cast.Bosses[Type].Home;
-	SkipTo(S, Home == Biome::Stone ? 1 : Home == Biome::Ice ? 4 : 7);
+	S.BossOrder.assign(4, Type);
+	SkipTo(S, 2);
 	Unit Fighter;
 	for (const Unit& U : S.Units) if (U.Kind == UnitKind::Boss && U.Arena == 0) Fighter = U;
-	Fighter.Type = Type;
+	EXPECT("bosses come in the order they were dealt", Fighter.Type == Type);
 	Fighter.Health = Fighter.MaxHealth = S.Cast.Bosses[Type].Health;
 	Fighter.Power = 1.f;
 	Fighter.SummonIn = 1.f;
@@ -489,6 +490,12 @@ static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t
 	S.Units[0].Pos = S.Map.Arenas[0].Center + Vec{2.f, 1.f};
 	S.Map.Arenas[0].State = ArenaState::Closing;
 	S.Map.Arenas[0].SealIn = 0.f;
+	S.Step(Dt, {});
+	EXPECT("a card comes up when the fight starts", S.CardFor > 0.f && S.CardBoss == Type && !S.Cast.Bosses[Type].About.empty());
+	PlayerInput Away;
+	Away.Skip = true;
+	S.Step(Dt, Away);
+	EXPECT("and can be put away", S.CardFor <= 0.f);
 	float Seconds = 0.f;
 	for (; Seconds < 200.f; Seconds += Dt)
 	{
@@ -570,10 +577,137 @@ static void TestBosses(const Tuning& T, bool Print)
 		if (Foe.StunFor > 0.f) In = Brawl(S, Foe);
 		return In;
 	});
-	// Six of them, two at home in each biome.
-	const Roster Cast = Roster::Read(T);
-	EXPECT("six bosses", Cast.Bosses.size() == 6);
-	for (const Biome Theme : {Biome::Stone, Biome::Ice, Biome::Lava}) EXPECT("two bosses in each biome", Cast.BossesFor(Theme).size() == 2);
+	// Tries the walls one after another, then goes where the children go.
+	std::vector<int> Walls;
+	size_t At = 0;
+	int Swings = 0;
+	float Stay = 0.f;
+	Report("King", [&](const Simulation& S, const Unit&)
+	{
+		if (S.TimeLeft > 9998.f)
+		{
+			Walls.clear();
+			At = 0;
+			Swings = 0;
+			Stay = 0.f;
+			for (int I = 0; I < S.Map.Count(); ++I)
+			{
+				bool Inside = false;
+				for (int Side = 0; Side < 6; ++Side)
+				{
+					const int Next = S.Map.Neighbour(I, Side);
+					Inside = Inside || (Next >= 0 && S.Map.Cells[Next].Arena == 0 && S.Map.Cells[Next].Kind == Tile::Floor);
+				}
+				if (Inside && S.Map.Cells[I].Kind == Tile::Bedrock) Walls.push_back(I);
+			}
+			const Vec Middle = S.Map.Arenas[0].Center;
+			const auto Angle = [&](int I) { const Vec Off = S.Map.CenterOf(I) - Middle; return std::atan2(Off.Y, Off.X); };
+			std::sort(Walls.begin(), Walls.end(), [&](int A, int B) { return Angle(A) < Angle(B); });
+		}
+		const std::vector<int> Left = S.Map.BuriedIn(0);
+		const bool Led = Left.size() < 3 && !Left.empty();
+		int Goal = Walls[At % Walls.size()];
+		if (Led)
+		{
+			const Vec Child = S.Units.back().Pos;
+			Goal = *std::min_element(Left.begin(), Left.end(), [&](int A, int B) { return (S.Map.CenterOf(A) - Child).Length() < (S.Map.CenterOf(B) - Child).Length(); });
+		}
+		PlayerInput In;
+		In.Aim = S.Map.CenterOf(Goal);
+		// Stands on a floor tile beside the block, so that it is the first one in reach.
+		Vec Spot = In.Aim;
+		for (int Side = 0; Side < 6; ++Side)
+		{
+			const int Next = S.Map.Neighbour(Goal, Side);
+			if (Next >= 0 && S.Map.Cells[Next].Arena == 0 && !S.Map.Solid(Next)) Spot = S.Map.CenterOf(Next);
+		}
+		const Vec Off = Spot - S.Leader().Pos;
+		In.Move = Off.Length() > 0.2f ? Off : Vec{};
+		const std::vector<int> Walk = S.Map.WalkDistances({Spot});
+		const int Here = S.Map.IndexAt(S.Leader().Pos);
+		for (int Side = 0; Side < 6 && Walk[Here] > 1; ++Side)
+		{
+			const int Next = S.Map.Neighbour(Here, Side);
+			if (Next >= 0 && Walk[Next] >= 0 && Walk[Next] < Walk[Here]) In.Move = S.Map.CenterOf(Next) - S.Leader().Pos;
+		}
+		In.Dig = Off.Length() < 0.4f;
+		Swings += S.Leader().SinceDig < 0.001f && In.Dig;
+		Stay += Dt;
+		if (!Led && (Swings > 0 || Stay > 4.f)) { ++At; Swings = 0; Stay = 0.f; }
+		return In;
+	});
+	EXPECT("seven bosses", Roster::Read(T).Bosses.size() == 7);
+}
+
+static void TestBossOrder(const Tuning& T)
+{
+	std::set<int> First;
+	for (uint32_t Seed = 1; Seed <= 40; ++Seed)
+	{
+		Simulation S(T);
+		S.StartRun(Seed, 0);
+		std::vector<int> Met;
+		for (int Floor = 1; Floor <= 10; ++Floor)
+		{
+			SkipTo(S, Floor);
+			std::set<int> Here;
+			for (const Unit& U : S.Units)
+			{
+				if (U.Kind != UnitKind::Boss) continue;
+				EXPECT("no boss twice on one floor", Here.insert(U.Type).second);
+				Met.push_back(U.Type);
+				if (S.Cast.Bosses[U.Type].Style != BossStyle::Couch) continue;
+				EXPECT("nothing gives him away beforehand", S.Map.Posts.empty());
+				EXPECT("with three children in the walls", S.Map.BuriedIn(U.Arena).size() == 3);
+				EXPECT("and the way out still open to everyone else", S.Map.ExitReachable());
+				// Digging them all out must not open the room.
+				FloorMap Dug = S.Map;
+				for (Arena& Room : Dug.Arenas) Room.State = ArenaState::Sealed;
+				for (const int Wall : Dug.BuriedIn(U.Arena)) Dug.Cells[Wall].Kind = Tile::Floor;
+				const std::vector<int> Walk = Dug.WalkDistances({Dug.Arenas[U.Arena].Center});
+				bool Leak = false;
+				for (int I = 0; I < Dug.Count(); ++I) Leak = Leak || (Walk[I] >= 0 && Dug.Cells[I].Arena < 0);
+				EXPECT("and no way out through where they were", !Leak);
+			}
+			for (const Unit& U : S.Units) EXPECT("nobody starts inside a wall", !S.Map.SolidAt(U.Pos));
+		}
+		First.insert(Met[0]);
+		std::set<int> Early(Met.begin(), Met.begin() + 7);
+		EXPECT("all seven come up before any comes back", Early.size() == 7 || Met.size() < 7);
+	}
+	EXPECT("anyone can come first", First.size() == 7);
+
+	// The long way: he gets up ten times.
+	Simulation S(T);
+	S.StartRun(3, 0);
+	const auto King = std::find_if(S.Cast.Bosses.begin(), S.Cast.Bosses.end(), [](const Stats& B) { return B.Id == "King"; }) - S.Cast.Bosses.begin();
+	S.BossOrder.assign(4, static_cast<int>(King));
+	SkipTo(S, 2);
+	Unit Boss;
+	for (const Unit& U : S.Units) if (U.Kind == UnitKind::Boss) Boss = U;
+	S.Units.resize(1);
+	S.Units.push_back(Boss);
+	S.Units[0].Pos = Boss.Pos + Vec{0.f, -2.f};
+	S.Map.Arenas[0].State = ArenaState::Closing;
+	S.Map.Arenas[0].SealIn = 0.f;
+	S.TimeLeft = 9999.f;
+	S.Units[0].Pos = Boss.Pos;
+	S.Step(Dt, {});
+	EXPECT("he starts on the sofa", S.Units[1].Pose == Posture::Seated && S.Map.Posts.size() == 2 && S.Map.Posts[0].Kind == Furniture::Sofa);
+	Vec Out;
+	EXPECT("which nobody is left standing in", S.Map.Overlap(S.Units[0].Pos, 0.25f, Out) <= 0.01f);
+	int Fell = 0, Rose = 0;
+	for (int I = 0; I < 60 * 600 && S.Units.size() > 1; ++I)
+	{
+		S.Units[0].Health = S.Units[0].MaxHealth;
+		PlayerInput In;
+		In.Aim = S.Units[1].Pos;
+		In.Move = (In.Aim - S.Units[0].Pos).Length() > 1.4f ? In.Aim - S.Units[0].Pos : Vec{};
+		In.Attack = true;
+		S.Step(Dt, In);
+		for (const Event& E : S.TakeEvents()) { Fell += E.Kind == EventKind::BossFell; Rose += E.Kind == EventKind::BossRose; }
+	}
+	EXPECT("the king gets up ten times and no more", Fell == 10 && Rose == 10 && S.Units.size() == 1);
 }
 
 static void TestMovesSpellsAndCompass(const Tuning& T)
@@ -772,6 +906,7 @@ int main(int Count, char** Args)
 	TestHeroes(T);
 	TestGear(T);
 	TestBosses(T, false);
+	TestBossOrder(T);
 	TestMovesSpellsAndCompass(T);
 	std::vector<FloorTally> Tally;
 	float Gold = 0.f;

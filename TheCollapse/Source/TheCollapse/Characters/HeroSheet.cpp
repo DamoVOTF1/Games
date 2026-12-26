@@ -20,6 +20,7 @@ namespace collapse
 			HeroStart H;
 			H.Id = Section.substr(Section.find('.') + 1);
 			H.Label = Tune.Text("Characters", Section, "Label");
+			H.Name = Tune.Text("Characters", Section, "Name");
 			H.Speed = Tune.Number("Characters", Section, "Speed");
 			H.Radius = Tune.Number("Characters", Section, "Radius");
 			for (int I = 0; I < AttributeCount; ++I)

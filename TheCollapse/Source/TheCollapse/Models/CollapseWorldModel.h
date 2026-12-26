@@ -125,6 +125,9 @@ private:
 	void ShowEvents(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events);
 	void FollowTorch(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
+	void FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
+	/** Somebody leaves in a burst of light instead of falling down. */
+	void SeeOff(int32 Unit);
 	void FollowLoot(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
 	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
@@ -143,6 +146,10 @@ private:
 	/** What lies on the ground, by the id of the drop. */
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UStaticMeshComponent>> LootBodies;
+
+	/** One for each of the map's posts. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Furnishings;
 
 	UPROPERTY()
 	TObjectPtr<UDirectionalLightComponent> Sun;
@@ -187,6 +194,8 @@ private:
 	float TorchReach = 650.f;
 	TOptional<FVector> TorchSpot;
 	int32 LampCount = 0;
+	collapse::Vec MetAt; // where the boss with its card up is
+	float Meeting = 0.f; // 1 while the light is on that boss instead of the player
 	bool bTorchPlaced = false;
 	float Flicker = 0.f;
 	float Clock = 0.f;

@@ -58,6 +58,8 @@ private:
 	void DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size);
 	void DrawCompass(const collapse::Simulation& Sim);
 	void DrawBoss(const collapse::Simulation& Sim);
+	/** You against whatever you have just been shut in with. */
+	void DrawCard(const collapse::Simulation& Sim);
 	void DrawNumbers();
 	void DrawStartScreen(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
 	void DrawHeroes(const collapse::Simulation& Stage, const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
@@ -78,6 +80,9 @@ private:
 	/** Which font a size of text uses. */
 	UFont* FontFor(const char* Size) const;
 	void Write(const FString& Text, float X, float Y, const char* Size, const FLinearColor& Tint, EAlign Align = EAlign::Left);
+	float WidthOf(const FString& Text, const char* Size) const;
+	/** Writes a paragraph in centred lines no wider than W. Returns where it ends. */
+	float WriteLines(const FString& Text, float X, float Y, float W, const char* Size, const FLinearColor& Tint);
 	void Box(float X, float Y, float W, float H, const FLinearColor& Tint);
 	void Bar(float X, float Y, float W, float H, float Share, const FLinearColor& Tint);
 	void Backdrop();

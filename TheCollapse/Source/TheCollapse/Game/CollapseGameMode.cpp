@@ -341,6 +341,9 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	// A tap can land on a frame with no simulation step, so remember it until there is one.
 	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
+	// Not in the first moment, so that fighting on the way in does not put the card away unread.
+	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
+		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
 	WaitingSpell = Input.Spell >= 0 ? Input.Spell : WaitingSpell;
 	WaitingWeapon = Input.Weapon >= 0 ? Input.Weapon : WaitingWeapon;
 
@@ -350,9 +353,10 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	{
 		Input.Jump = bWaitingJump;
 		Input.Potion = bWaitingPotion;
+		Input.Skip = bWaitingSkip;
 		Input.Spell = WaitingSpell;
 		Input.Weapon = WaitingWeapon;
-		bWaitingJump = bWaitingPotion = false;
+		bWaitingJump = bWaitingPotion = bWaitingSkip = false;
 		WaitingSpell = WaitingWeapon = -1;
 		Sim->Step(StepTime, Input);
 		Unspent -= StepTime;

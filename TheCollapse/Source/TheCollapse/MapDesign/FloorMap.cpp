@@ -220,37 +220,6 @@ namespace collapse
 				}
 			}
 		}
-
-		/** True if the exit can be reached by walking and digging, without crossing lava or a boss room. */
-		bool ExitReachable(const FloorMap& Map)
-		{
-			std::vector<char> Visited(Map.Cells.size(), 0);
-			std::vector<int> Queue{Map.IndexAt(Map.Start)};
-			Visited[Queue[0]] = 1;
-			const int Goal = Map.IndexAt(Map.Exit);
-			for (size_t Head = 0; Head < Queue.size(); ++Head)
-			{
-				if (Queue[Head] == Goal)
-				{
-					return true;
-				}
-				for (int Side = 0; Side < 6; ++Side)
-				{
-					const int Next = Map.Neighbour(Queue[Head], Side);
-					if (Next < 0 || Visited[Next])
-					{
-						continue;
-					}
-					const Cell& C = Map.Cells[Next];
-					if (C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && C.Arena < 0)
-					{
-						Visited[Next] = 1;
-						Queue.push_back(Next);
-					}
-				}
-			}
-			return false;
-		}
 	}
 
 	Biome BiomeFromName(const std::string& Name)
@@ -410,6 +379,16 @@ namespace collapse
 				}
 			}
 		}
+		for (const Post& Thing : Posts)
+		{
+			const Vec Offset = P - Thing.Pos;
+			const float Deep = Radius + Thing.Radius - Offset.Length();
+			if (Deep > Worst)
+			{
+				Worst = Deep;
+				Away = Offset.Length() > 1e-3f ? Offset.Unit() : Vec{1.f, 0.f};
+			}
+		}
 		return Worst;
 	}
 
@@ -467,6 +446,102 @@ namespace collapse
 		return Distance;
 	}
 
+	bool FloorMap::ExitReachable() const
+	{
+		std::vector<char> Visited(Cells.size(), 0);
+		std::vector<int> Queue{IndexAt(Start)};
+		Visited[Queue[0]] = 1;
+		const int Goal = IndexAt(Exit);
+		for (size_t Head = 0; Head < Queue.size(); ++Head)
+		{
+			if (Queue[Head] == Goal)
+			{
+				return true;
+			}
+			for (int Side = 0; Side < 6; ++Side)
+			{
+				const int Next = Neighbour(Queue[Head], Side);
+				if (Next < 0 || Visited[Next])
+				{
+					continue;
+				}
+				const Cell& C = Cells[Next];
+				if (C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && C.Arena < 0)
+				{
+					Visited[Next] = 1;
+					Queue.push_back(Next);
+				}
+			}
+		}
+		return false;
+	}
+
+	std::vector<int> FloorMap::BuriedIn(int Room) const
+	{
+		std::vector<int> Out;
+		for (int I = 0; I < Count(); ++I)
+		{
+			if (Cells[I].Buried && Cells[I].Arena == Room)
+			{
+				Out.push_back(I);
+			}
+		}
+		return Out;
+	}
+
+	int FloorMap::Bury(int Room, int Count, float Tough, Random& Rng)
+	{
+		std::vector<int> Walls;
+		for (int I = 0; I < this->Count(); ++I)
+		{
+			if (Cells[I].Arena == Room && Cells[I].Kind == Tile::Bedrock)
+			{
+				Walls.insert(Walls.begin() + Rng.Int(0, static_cast<int>(Walls.size())), I);
+			}
+		}
+		std::vector<int> Chosen;
+		for (const int Wall : Walls)
+		{
+			if (static_cast<int>(Chosen.size()) >= Count)
+			{
+				break;
+			}
+			// Digging this out must not open a way out of the room, so whatever is behind it becomes solid too.
+			bool Fits = std::none_of(Chosen.begin(), Chosen.end(), [&](int Other) { return (CenterOf(Other) - CenterOf(Wall)).Length() < 3.5f; });
+			std::vector<int> Behind;
+			for (int Side = 0; Side < 6 && Fits; ++Side)
+			{
+				const int Next = Neighbour(Wall, Side);
+				Fits = Next >= 0 && Cells[Next].Kind != Tile::Gate && Cells[Next].Kind != Tile::Exit && Cells[Next].Kind != Tile::Pool &&
+					(Cells[Next].Arena < 0 || Cells[Next].Arena == Room) && Next != IndexAt(Start) &&
+					std::none_of(EnemySpawns.begin(), EnemySpawns.end(), [&](Vec P) { return IndexAt(P) == Next; });
+				if (Fits && Cells[Next].Arena < 0)
+				{
+					Behind.push_back(Next);
+				}
+			}
+			if (!Fits)
+			{
+				continue;
+			}
+			const std::vector<Cell> Before = Cells;
+			for (const int Next : Behind)
+			{
+				Cells[Next].Kind = Tile::Bedrock;
+				Cells[Next].Arena = static_cast<int8_t>(Room);
+			}
+			if (!ExitReachable())
+			{
+				Cells = Before;
+				continue;
+			}
+			Cells[Wall].Buried = true;
+			Cells[Wall].Health = Tough;
+			Chosen.push_back(Wall);
+		}
+		return static_cast<int>(Chosen.size());
+	}
+
 	// ---- Building a floor -------------------------------------------------------------
 
 	int FloorMap::HitsToBreak(const Tuning& Tune, const FloorPlan& Plan, float Digging)
@@ -492,7 +567,7 @@ namespace collapse
 			PlaceArenas(Map, Tune, Plan.Arenas, Rng);
 			PlaceStartAndExit(Map, Tune, Rng);
 			PlacePools(Map, Tune.Number("MapDesign", Theme, "PoolShare"), Rng);
-			if (static_cast<int>(Map.Arenas.size()) == Plan.Arenas && ExitReachable(Map))
+			if (static_cast<int>(Map.Arenas.size()) == Plan.Arenas && Map.ExitReachable())
 			{
 				break;
 			}
