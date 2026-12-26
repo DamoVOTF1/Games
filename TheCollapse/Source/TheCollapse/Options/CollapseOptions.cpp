@@ -53,6 +53,8 @@ const TCHAR* FCollapseOptions::Label(EOption Which)
 	case EOption::VSync: return TEXT("Vertical sync");
 	case EOption::FrameLimit: return TEXT("Frame limit");
 	case EOption::Brightness: return TEXT("Brightness");
+	case EOption::Sounds: return TEXT("Sound volume");
+	case EOption::Music: return TEXT("Music volume");
 	case EOption::TextSize: return TEXT("Size of text and icons");
 	case EOption::Shake: return TEXT("Screen shake");
 	case EOption::Mist: return TEXT("Mist in the torchlight");
@@ -74,11 +76,15 @@ void FCollapseOptions::Load()
 		Quality = Level < 0 ? 3 : FMath::Clamp(Level, 0, 3);
 	}
 	GConfig->GetFloat(Section, TEXT("Brightness"), Brightness, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("Sounds"), Sounds, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("Music"), Music, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("TextSize"), TextSize, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Shake"), Shake, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Mist"), bMist, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Lights"), Lights, GGameUserSettingsIni);
 	Brightness = FMath::Clamp(Brightness, 0.5f, 2.5f);
+	Sounds = FMath::Clamp(Sounds, 0.f, 1.f);
+	Music = FMath::Clamp(Music, 0.f, 1.f);
 	TextSize = FMath::Clamp(TextSize, 0.7f, 1.3f);
 	Shake = FMath::Clamp(Shake, 0.f, 1.f);
 	Lights = FMath::Clamp(Lights, 0, 2);
@@ -97,6 +103,8 @@ void FCollapseOptions::Load()
 void FCollapseOptions::Save() const
 {
 	GConfig->SetFloat(Section, TEXT("Brightness"), Brightness, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("Sounds"), Sounds, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("Music"), Music, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("TextSize"), TextSize, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Shake"), Shake, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Mist"), bMist, GGameUserSettingsIni);
@@ -136,6 +144,8 @@ void FCollapseOptions::ApplyTo(collapse::Tuning& Tune) const
 		Tune.Load(Area, std::string("[") + Where + "]\n" + Key + "=" + std::to_string(Plain * Times) + "\n");
 	};
 	Scale("Camera", "Lens", "Brightness", Brightness);
+	Scale("Sounds", "Mix", "Sounds", Sounds);
+	Scale("Sounds", "Mix", "Music", Music);
 	Scale("Camera", "Shake", "Strength", Shake);
 	Scale("UI", "Layout", "Scale", TextSize);
 	Scale("Models", "World.Shared", "Mist", bMist ? 1.f : 0.f);
@@ -151,6 +161,8 @@ float* FCollapseOptions::Slider(EOption Which, float& Low, float& High)
 	switch (Which)
 	{
 	case EOption::Brightness: Low = 0.5f; High = 2.5f; return &Brightness;
+	case EOption::Sounds: Low = 0.f; High = 1.f; return &Sounds;
+	case EOption::Music: Low = 0.f; High = 1.f; return &Music;
 	case EOption::TextSize: Low = 0.7f; High = 1.3f; return &TextSize;
 	case EOption::Shake: Low = 0.f; High = 1.f; return &Shake;
 	default: return nullptr;
@@ -191,6 +203,8 @@ FString FCollapseOptions::Value(EOption Which) const
 	case EOption::VSync: return OnOff(bVSync);
 	case EOption::FrameLimit: return FrameLimit <= 0 ? FString(TEXT("None")) : FString::FromInt(FrameLimit);
 	case EOption::Brightness: return Percent(Brightness);
+	case EOption::Sounds: return Percent(Sounds);
+	case EOption::Music: return Percent(Music);
 	case EOption::TextSize: return Percent(TextSize);
 	case EOption::Shake: return Percent(Shake);
 	case EOption::Mist: return OnOff(bMist);
