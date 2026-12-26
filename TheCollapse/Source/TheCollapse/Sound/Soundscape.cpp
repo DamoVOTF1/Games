@@ -5,6 +5,15 @@
 
 namespace collapse
 {
+	namespace
+	{
+		/** True if there are fewer of something than there were. */
+		bool Fewer(const std::vector<int>& Now, const std::vector<int>& Was, int Which)
+		{
+			return Now.size() == Was.size() && Which >= 0 && Which < static_cast<int>(Now.size()) && Now[Which] < Was[Which];
+		}
+	}
+
 	void Soundscape::Read(const Tuning& Tune, const Finder& Find)
 	{
 		Entries.clear();
@@ -40,6 +49,20 @@ namespace collapse
 				NotFound.push_back(File);
 			}
 			Entries[Section.substr(Section.find('.') + 1)] = E;
+		}
+		ByWeapon.clear();
+		for (const std::string& Section : Tune.Sections("Sounds", "Weapon."))
+		{
+			const auto Named = [&](const char* Key)
+			{
+				const std::string Name = Tune.Has("Sounds", Section, Key) ? Tune.Text("Sounds", Section, Key) : std::string();
+				if (!Name.empty() && Entries.count(Name) == 0)
+				{
+					NotFound.push_back(Name);
+				}
+				return Name;
+			};
+			ByWeapon[Section.substr(Section.find('.') + 1)] = {Named("Swing"), Named("Hit")};
 		}
 	}
 
@@ -88,42 +111,88 @@ namespace collapse
 		}
 	}
 
+	std::string Soundscape::OfWeapon(const WeaponDef& Weapon, bool Hit, const char* Otherwise) const
+	{
+		const auto Found = ByWeapon.find(Weapon.Id);
+		const std::string Own = Found == ByWeapon.end() ? std::string() : Hit ? Found->second.Hit : Found->second.Swing;
+		return Own.empty() ? Otherwise : Own;
+	}
+
 	void Soundscape::Hear(const Simulation& Sim, const std::vector<Event>& Events, Mixer& Out)
 	{
 		const bool Ice = Sim.Plan.Theme == Biome::Ice;
+		const Unit& Me = Sim.Leader();
+		const HeroSheet& Sheet = Sim.Sheet();
+		const auto Any = [&Events](EventKind Kind) { return std::any_of(Events.begin(), Events.end(), [Kind](const Event& E) { return E.Kind == Kind; }); };
+
+		// The pickaxe does not always say that it was swung, so this goes by how long ago it was: whatever it meets sounds the same.
+		const bool Picked = Me.SinceDig < DigWas;
+		DigWas = Me.SinceDig;
+		const WeaponDef& Weapon = Picked ? Sim.Rules.Gear.Weapons[Sim.Rules.Gear.Pickaxe] : Sheet.InHand(Sim.Rules);
+		if (Picked && !Any(EventKind::BlockHit) && !Any(EventKind::BlockBroken))
+		{
+			PlayAt(OfWeapon(Weapon, false, "Swing"), Sim, Me.Pos, Out);
+		}
+		bool Swinging = Picked; // whether whoever is hurt next was hit with it
 		for (const Event& E : Events)
 		{
-			const auto Here = [&](const char* Name, float Volume = 1.f) { PlayAt(Name, Sim, E.Pos, Out, Volume); };
+			const auto Here = [&](const std::string& Name, float Volume = 1.f) { PlayAt(Name, Sim, E.Pos, Out, Volume); };
 			switch (E.Kind)
 			{
-			case EventKind::BlockHit: Here(Ice ? "DigIce" : "Dig"); break;
+			case EventKind::BlockHit:
+			{
+				// Obsidian is the same whatever is behind it, down to the blow that lets somebody out and leaves a hole there.
+				const Tile Kind = Sim.Map.Cells[Sim.Map.IndexAt(E.Pos)].Kind;
+				Here(Kind == Tile::Bedrock || (Kind == Tile::Floor && Any(EventKind::ChildFreed)) ? "Obsidian" : Ice ? "DigIce" : "Dig");
+				break;
+			}
 			case EventKind::BlockBroken: Here(Ice ? "BreakIce" : "Break"); break;
 			case EventKind::GoldFound: Here("Gold"); break;
 			case EventKind::GemFound: Here("Gem"); break;
 			case EventKind::Swung:
-				Here(Sim.Leader().Skill >= 0 && (Sim.Rules.Skills.All[Sim.Leader().Skill].When == SkillWhen::Held || Sim.Leader().SkillLook >= 1) ? "SwingHeavy" : "Swing");
+				Swinging = true;
+				if (!Picked)
+				{
+					const bool Heavy = Me.Skill >= 0 && (Sim.Rules.Skills.All[Me.Skill].When == SkillWhen::Held || Me.SkillLook >= 1);
+					const bool Bare = E.Amount == static_cast<int>(WeaponKind::Tool);
+					Here(Heavy && !Bare ? "SwingHeavy" : OfWeapon(Weapon, false, "Swing"));
+				}
 				break;
-			case EventKind::Shot: Here(E.Amount == static_cast<int>(WeaponKind::Staff) ? "Staff" : "Bow"); break;
-			case EventKind::EnemyHurt: Here("Hit"); break;
+			case EventKind::Shot: Here(OfWeapon(Weapon, false, E.Amount == static_cast<int>(WeaponKind::Staff) ? "Staff" : "Bow")); break;
+			case EventKind::EnemyHurt:
+			{
+				// Arrows and spells hurt things too. Only what is close enough, just after a swing, was hit with what is in hand.
+				const bool Close = (E.Pos - Me.Pos).Length() < Weapon.Range + 1.5f;
+				Here(Swinging && Close ? OfWeapon(Weapon, true, "Hit") : "Hit");
+				break;
+			}
 			case EventKind::HeroHurt: Here("HeroHurt"); break;
 			case EventKind::HeroDown: Here("HeroDown"); break;
 			case EventKind::XpGained: Here("Kill"); break;
 			case EventKind::SpellCast:
 				if (E.Amount >= 0 && E.Amount < static_cast<int>(Sim.Rules.Spells.size()))
 				{
-					Here(Sim.Rules.Spells[E.Amount].Id.c_str());
+					Here(Sim.Rules.Spells[E.Amount].Id);
+				}
+				if (Fewer(Sheet.Scrolls, ScrollsWas, E.Amount))
+				{
+					Here("Scroll");
 				}
 				break;
 			case EventKind::Exploded: Here("Explode"); break;
-			case EventKind::Struck: Here(("Struck" + Sim.Rules.Spells[E.Amount].Id).c_str()); break;
+			case EventKind::Struck: Here("Struck" + Sim.Rules.Spells[E.Amount].Id); break;
 			case EventKind::Blocked: Here("Blocked"); break;
 			case EventKind::Knocked: Here("Knocked"); break;
-			case EventKind::Refilled: Here("Potion"); break;
+			case EventKind::Refilled: Here("Mana"); break;
 			case EventKind::Healed:
-				// Spells bring their own sound.
-				if (std::none_of(Events.begin(), Events.end(), [](const Event& Other) { return Other.Kind == EventKind::SpellCast; }))
+				// Spells bring their own sound, and not everything that heals comes in a mug.
+				if (Drank(Sim))
 				{
 					Here("Potion");
+				}
+				else if (!Any(EventKind::SpellCast))
+				{
+					Here("Healed");
 				}
 				break;
 			case EventKind::LevelUp: Here("LevelUp"); break;
@@ -131,7 +200,13 @@ namespace collapse
 			case EventKind::SkillGrew: Here("SkillGrew"); break;
 			case EventKind::Unleashed: Here("Ultimate"); break;
 			case EventKind::ItemDropped: Here("ItemDrop"); break;
-			case EventKind::ItemFound: Here("ItemFound"); break;
+			case EventKind::ItemFound:
+			{
+				const ItemDef& Item = Sim.Rules.Gear.Items[E.Amount];
+				const bool Known = Sim.LastItem == E.Amount;
+				Here(Item.Spell >= 0 && !Item.Scroll ? "Book" : Known && Sim.LastSlot == Simulation::PutOn ? "PutOn" : Known && Sim.LastSlot == Simulation::InBag ? "InBag" : "ItemFound");
+				break;
+			}
 			case EventKind::MapFound: Here("MapFound"); break;
 			case EventKind::Bought: Here("Buy"); break;
 			case EventKind::TooDear: Here("TooDear"); break;
@@ -144,6 +219,21 @@ namespace collapse
 			case EventKind::WentHome: Play("WentHome", Out); break;
 			}
 		}
+		ScrollsWas = Sheet.Scrolls;
+		PotionsWas = Sheet.Potions;
+	}
+
+	bool Soundscape::Drank(const Simulation& Sim) const
+	{
+		const std::vector<int>& Now = Sim.Sheet().Potions;
+		for (int I = 0; I < static_cast<int>(Now.size()); ++I)
+		{
+			if (Sim.Rules.Gear.Items[I].Slot == ItemSlot::HealthPotion && Fewer(Now, PotionsWas, I))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void Soundscape::Surround(const Simulation* Sim, float Dt, Mixer& Out)

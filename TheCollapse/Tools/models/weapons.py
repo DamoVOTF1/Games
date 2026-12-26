@@ -22,24 +22,10 @@ def grip(s, low, high, r, wrap=LEATHER):
 
 def blade(points, half, edge_soft=0.0):
     """A flat blade in the XZ plane. points is its outline as (x, z), going round."""
-    pts = np.array(points, float)
-
-    def flat(p):
-        q = p[:, [0, 2]]
-        d = np.full(len(p), 1e9)
-        inside = np.zeros(len(p), bool)
-        for i in range(len(pts)):
-            a, b = pts[i], pts[(i + 1) % len(pts)]
-            e = b - a
-            w = q - a
-            t = np.clip((w @ e) / (e @ e), 0, 1)
-            d = np.minimum(d, np.linalg.norm(w - t[:, None] * e, axis=-1))
-            hit = ((a[1] > q[:, 1]) != (b[1] > q[:, 1])) & (q[:, 0] < (b[0] - a[0]) * (q[:, 1] - a[1]) / (b[1] - a[1] + 1e-12) + a[0])
-            inside ^= hit
-        return np.where(inside, -d, d)
+    flat = outline(points)
 
     def f(p):
-        edge = flat(p)
+        edge = flat(p[:, [0, 2]])
         # Thick in the middle, thin at the edge.
         thick = np.minimum(half, 0.35 + 0.42 * np.maximum(-edge, 0))
         return np.maximum(edge, np.abs(p[:, 1]) - thick) * 0.8

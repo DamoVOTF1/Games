@@ -274,7 +274,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 		if (bBagOpen && Hot >= ACollapseHUD::HotBag)
 		{
 			Sim->EquipFromBag(Hot - ACollapseHUD::HotBag);
-			Speaker->Click("ItemFound");
+			Speaker->Click("PutOn");
 			break;
 		}
 		if (Player.Pressed(*Tune, "Character"))

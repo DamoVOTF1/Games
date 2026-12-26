@@ -179,6 +179,27 @@ def level(x, peak=0.85, drive=1.0):
     return x * peak
 
 
+def loudness(x):
+    """How loud it is to an ear rather than to a meter: the loudest 0.4 seconds, in decibels, with the bass counting for less."""
+    s = np.stack([x, x], 1) if x.ndim == 1 else x
+    s = lfilter([1.53512485958697, -2.69169619938640, 1.19839281085285], [1, -1.69065929318241, 0.73248077421585], s, axis=0)
+    s = high(s, 38)
+    total = np.cumsum(np.concatenate([np.zeros(1), (s ** 2).sum(1), np.zeros(int(0.4 * SR))]))
+    n = int(0.4 * SR)
+    return 10 * np.log10(max((total[n:] - total[:-n]).max() / n, 1e-9)) - 0.7
+
+
+def even(x, loud, peak=0.95):
+    """As loud as asked, so that several takes come out alike. Something with a sharp front has it squashed to get there."""
+    x = x / max(np.abs(x).max(), 1e-9)
+    for drive in (0, 1, 1.5, 2, 2.5, 3, 3.5, 4):
+        y = np.tanh(x * drive) / np.tanh(drive) if drive else x
+        gain = 10 ** ((loud - loudness(y)) / 20)
+        if gain <= peak:
+            break
+    return y * min(gain, peak)
+
+
 def trim(x, floor=0.0015):
     loud = np.abs(x).max(1) if x.ndim == 2 else np.abs(x)
     end = np.nonzero(loud > floor)[0]

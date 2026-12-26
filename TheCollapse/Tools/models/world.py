@@ -69,6 +69,66 @@ def lava_block(seed):
     return s
 
 
+class Obsidian(Sculpt):
+    """Volcanic glass, broken the way glass breaks: in shallow scoops that meet in sharp edges. The edges are ground a
+    little flat, and only they are pale, so the block is black but for a thin line round each facet."""
+    EDGE = 1.2
+    GLASS, PALE = hexcol("1D1C20"), hexcol("B0A9C0")
+
+    def __init__(self, seed):
+        super().__init__()
+        rng = np.random.default_rng(seed)
+        self.flats = [(V(np.cos(a), np.sin(a), 0), 59.5) for a in np.radians(range(0, 360, 60))]
+        # Three or four great facets make the top, highest a little off the middle.
+        spin = rng.uniform(0, 6.28)
+        for k in range(4):
+            a, lean = spin + k * 1.571 + rng.uniform(-0.3, 0.3), rng.uniform(0.12, 0.34)
+            way = V(np.cos(a) * lean, np.sin(a) * lean, 1)
+            way /= np.linalg.norm(way)
+            self.flats.append((way, way @ V(rng.uniform(-6, 6), rng.uniform(-6, 6), 101)))
+        # Scoops: great balls that only just reach in.
+        self.scoops = []
+        for k in range(15):
+            a = spin + k * 2.4 + rng.uniform(-0.3, 0.3)
+            up = (0.0, 0.45, 1.0)[k % 3] + rng.uniform(-0.1, 0.25)
+            way = V(np.cos(a) * np.cos(up), np.sin(a) * np.cos(up), np.sin(up))
+            on = V(59 * np.cos(a), 59 * np.sin(a), 45 + 30 * (k % 2)) if k % 3 == 0 else V(46 * np.cos(a), 46 * np.sin(a), 80) if k % 3 == 1 else V(22 * np.cos(a), 22 * np.sin(a), 94)
+            r = rng.uniform(48, 80)
+            self.scoops.append((on + way * (r - rng.uniform(4, 8)), r))
+        self.add(self.shape, SHADE)
+
+    def sides(self, p):
+        """How far each face of it is, and which way it looks."""
+        far = [p @ n - d for n, d in self.flats]
+        way = [np.broadcast_to(n, p.shape) for n, _ in self.flats]
+        for at, r in self.scoops:
+            off = np.linalg.norm(p - at, axis=-1)
+            far.append(r - off)
+            way.append((at - p) / off[:, None])
+        far, way = np.stack(far), np.stack(way)
+        order = np.argsort(-far, axis=0)[:2]
+        a, b = (np.take_along_axis(far, order[k][None], 0)[0] for k in (0, 1))
+        m, n = (np.take_along_axis(way, order[k][None, :, None], 0)[0] for k in (0, 1))
+        return a, b, np.clip((m * n).sum(-1), -1, 1)
+
+    def shape(self, p):
+        a, b, along = self.sides(p)
+        # Taken off where two faces meet: as wide on a blunt edge as on a sharp one.
+        size = np.sqrt(np.maximum(2 + 2 * along, 1e-3))
+        ground = (a + b) / size + self.EDGE * np.sqrt(np.clip(1 - along, 0, 2) / 2)
+        return np.maximum(np.where(along > 0.985, a, np.maximum(a, ground)), -4 - p[:, 2]) * 0.8
+
+    def finish(self, p):
+        a, b, along = self.sides(p)
+        size = np.sqrt(np.maximum(2 + 2 * along, 1e-3))
+        ground = (a + b) / size + self.EDGE * np.sqrt(np.clip(1 - along, 0, 2) / 2)
+        edge = (ground > a + 0.02) & (along <= 0.985)
+        out = np.zeros((len(p), 6))
+        out[:, :3] = np.where(edge[:, None], self.PALE, self.GLASS * (1 + 0.35 * noise(p, 30, 4))[:, None])
+        out[:, 5] = np.where(edge, 0.3, 0.15)
+        return out
+
+
 def surface(mesh, seed, count, low=30, spread=0.0):
     """Points along winding veins on the top and upper sides of a block, with the way out at each."""
     rng = np.random.default_rng(seed)
@@ -340,8 +400,16 @@ def chunk():
     return Sculpt().add(chiselled(box((0, 0, 0), (45, 36, 32), turn((1, 1, 0), 20), soft=8), 40, 16, 6), SHADE)
 
 
+def obsidian(k):
+    s = Obsidian(3 + 8 * k)
+    v, f = thinned(*contour(s.shape, V(-72, -72, -8), V(72, 72, 116), 1.1), 900)
+    f = f[v[f][:, :, 2].max(1) > -3.5]  # nobody sees underneath
+    return Mesh.build(v, f, s.finish, 14, weather=0.0)
+
+
 THEMES = {"Stone": stone_block, "Ice": ice_block, "Lava": lava_block}
 VARIANTS = 4
+OBSIDIANS = 3
 PAVINGS = 3
 
 
@@ -364,6 +432,9 @@ def build_all(go=lambda name, mesh: mesh.save(name)):
             go(f"Prop_{theme}_{4 + k}", bones(theme, 20 + k).mesh(*small, 0.7, 1700))
             glowing = {"Stone": mushrooms, "Ice": frost_flowers, "Lava": vent}[theme](40 + k)
             go(f"Glow_{theme}_{k}", glowing.mesh(*small, 0.8, 1300))
+    # One stone for every kind of floor.
+    for k in range(OBSIDIANS):
+        go(f"Block_Obsidian_{k}", obsidian(k))
     for k in range(2):
         go(f"Prop_Timber_{k}", timber(k).mesh((-34, -34, -3), (38, 34, 34), 0.8, 900))
     go("Exit", exit_arch().mesh((-68, -26, -5), (68, 26, 172), 1.4, 5000))

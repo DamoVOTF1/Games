@@ -20,7 +20,7 @@ def dig(seed, ice=False):
     knock = mix((band(noise(0.25, seed + 1), 180, 900) * fall(0.25, 0.05), 2.2), (sine(np.linspace(210, 90, int(0.12 * SR))) * fall(0.12, 0.05), 0.9))
     crack = high(noise(0.05, seed + 2), 2500) * fall(0.05, 0.012)
     x = mix((metal, 0.32), (knock, 1.0), (crack, 0.5), (scatter(pebble if not ice else shard, 0.22, 7, seed + 3), 0.30, 0.02))
-    return level(trim(cave(x, 0.10, 0.9)), 0.8)
+    return even(level(trim(cave(x, 0.10, 0.9)), 0.8), -21.5)
 
 
 def shard(seed):
@@ -32,7 +32,7 @@ def shard(seed):
 def crumble(seed, ice=False):
     x = mix((low(noise(0.7, seed), 900) * fall(0.7, 0.28), 1.6), (sine(np.linspace(120, 45, int(0.35 * SR))) * fall(0.35, 0.2), 0.9),
             (scatter(shard if ice else pebble, 0.55, 42, seed + 1, 1.6), 0.5), (scatter(grit, 0.6, 60, seed + 2, 1.5), 0.45))
-    return level(trim(cave(x, 0.16, 1.1)), 0.9, 1.6)
+    return even(level(trim(cave(x, 0.16, 1.1)), 0.9, 1.6), -11.5)
 
 
 def coins(seed, count=6, long=0.3):
@@ -141,7 +141,7 @@ def ice_rain():
 
 
 def ice_lands(seed):
-    return level(trim(cave(mix((scatter(shard, 0.2, 16, seed, 2.2), 0.7), (high(noise(0.08, seed), 2500) * fall(0.08, 0.02), 0.6), (sine(np.geomspace(240, 90, int(0.12 * SR))) * fall(0.12, 0.06), 0.6)), 0.2, 1.2, 8000)), 0.6)
+    return even(trim(cave(mix((scatter(shard, 0.2, 16, seed, 2.2), 0.7), (high(noise(0.08, seed), 2500) * fall(0.08, 0.02), 0.6), (sine(np.geomspace(240, 90, int(0.12 * SR))) * fall(0.12, 0.06), 0.6)), 0.2, 1.2, 8000)), -18)
 
 
 def crackle(long, count, seed):
@@ -164,8 +164,8 @@ def thunder(seed):
     long = 1.6
     n = int(long * SR)
     crack = high(noise(0.09, seed), 900) * fall(0.09, 0.03)
-    roll = swept(noise(long, seed + 1), np.geomspace(1500, 90, n), 0.7, "low") * fall(long, 0.9, 0.01)
-    return level(trim(cave(mix((crack, 1.5), (crackle(0.12, 12, seed + 2), 0.8), (roll, 1.5, 0.02), (sine(np.geomspace(80, 34, n)) * fall(long, 0.7), 0.7)), 0.3, 2.2)), 0.9, 1.9)
+    roll = swept(noise(long, seed + 1), np.geomspace(2600, 130, n), 0.7, "low") * fall(long, 0.7, 0.01)
+    return level(trim(cave(mix((crack, 2.0), (crackle(0.14, 14, seed + 2), 1.1), (roll, 1.5, 0.02), (sine(np.geomspace(90, 40, n)) * fall(long, 0.5), 0.5)), 0.3, 2.2)), 0.9, 1.9)
 
 
 def lightning_storm():
@@ -225,9 +225,11 @@ def bullet_time():
     long = 2.6
     n = int(long * SR)
     drop = sine(np.geomspace(520, 38, n)) * fall(long, 1.7, 0.02)
-    air = swept(noise(long, 290), np.geomspace(6500, 220, n), 1.1) * fall(long, 1.5, 0.03)
+    air = swept(noise(long, 290), np.geomspace(6500, 260, n), 1.1) * fall(long, 1.7, 0.03)
+    # The same fall two octaves up, for anybody without big speakers.
+    chord = sum(sine(np.geomspace(f, f * 0.25, n)) for f in (880, 1174.7, 1396.9)) * fall(long, 1.9, 0.02)
     beat = [(sine(np.geomspace(74, 42, int(0.2 * SR))) * fall(0.2, 0.1), a, at) for at, a in ((0.9, 1.0), (1.12, 0.6), (1.9, 0.9), (2.12, 0.5))]
-    return level(trim(cave(mix((drop, 0.7), (air, 0.7), *beat), 0.45, 3.0, 4500)), 0.8)
+    return level(trim(cave(mix((drop, 0.55), (air, 1.5), (chord, 0.16), *beat), 0.45, 3.0, 4500)), 0.8, 1.3)
 
 
 def fireball():
@@ -411,6 +413,177 @@ def pick():
     return level(trim(cave(mix((ringing([(620, 1, 0.09), (1240, 0.5, 0.07), (1980, 0.3, 0.05)], 0.2), 0.8), (band(noise(0.05, 2), 300, 1500) * fall(0.05, 0.02), 0.6)), 0.2, 1.0)), 0.5)
 
 
+# ---- What you hit things with --------------------------------------------------------------------
+# Each has the blow in it already, so it takes the place of a plain hit. They leave the bass to the explosions.
+
+def blow(seed, long=0.12, f=190.0):
+    """A small thump for the front of something else."""
+    f *= rng(seed).uniform(0.93, 1.07)
+    return mix((sine(np.geomspace(f, f * 0.5, int(long * SR))) * fall(long, long * 0.6), 1.0), (band(noise(0.06, seed), 300, 2400) * fall(0.06, 0.02), 0.6))
+
+
+GLASS = ((1.0, 1.0, 0.30), (2.32, 0.7, 0.22), (4.25, 0.45, 0.13), (6.63, 0.25, 0.08))  # the ways a wine glass rings
+
+
+def glass(f, seconds, seed=0, long=1.0):
+    return ringing([(f * a, b, c * long) for a, b, c in GLASS] + [(f * 1.004, 0.6, 0.3 * long)], seconds, seed, 0.002)
+
+
+def ghost_swing(seed):
+    r = rng(seed)
+    long = r.uniform(0.32, 0.36)
+    t = t_(long) / long
+    hump = np.sin(np.pi * t ** 0.8) ** 2
+    air = swept(noise(long, seed), 1500 + 2900 * hump * r.uniform(0.9, 1.1), 2.6) * hump
+    # Three notes that are nearly the same waver against each other.
+    voice = sum(sine(f * (1 + 0.012 * np.sin(np.pi * t))) * a for f, a in ((880, 0.5), (886, 0.5), (1174.7, 0.45), (1183, 0.35), (2349, 0.2))) * hump
+    return even(trim(cave(mix((air, 0.9), (voice, 0.28)), 0.45, 1.3, 7000)), -15)
+
+
+def ghost_hit(seed):
+    puff = low(noise(0.16, seed), 900) * fall(0.16, 0.07, 0.006)
+    through = swept(noise(0.3, seed + 1), np.geomspace(1100, 4200, int(0.3 * SR)), 2.4) * swell(0.3, 0.06, 0.22)
+    note = (587.3, 698.5, 880.0)[seed % 3]
+    return even(trim(cave(mix((puff, 1.3), (blow(seed, 0.1, 210), 0.45), (through, 0.7), (glass(note, 0.5, seed, 1.2) * np.minimum(1, t_(0.5) / 0.012), 0.16, 0.02)), 0.35, 1.2, 6000)), -14)
+
+
+def punch(seed):
+    """A pat, more than anything."""
+    r = rng(seed)
+    n = int(0.08 * SR)
+    pat = low(noise(0.09, seed), 750) * fall(0.09, 0.04, 0.004)
+    body = sine(np.geomspace(r.uniform(225, 255), 150, n)) * fall(0.08, 0.05, 0.004)
+    sleeve = band(noise(0.12, seed + 1), 900, 3200) * swell(0.12, 0.02, 0.09)
+    return even(mix((pat, 1.5), (body, 0.7), (sleeve, 0.22, 0.01)), -16)
+
+
+def obsidian(seed):
+    """Glass a yard thick. It rings, the pick bounces off, and nothing at all comes away."""
+    r = rng(seed)
+    f = 1174.7 * r.uniform(0.985, 1.015)
+    click = high(noise(0.02, seed), 3500) * fall(0.02, 0.006)
+    dead = ringing([(293.7, 1, 0.07), (613, 0.8, 0.05)], 0.12, seed)
+    return even(trim(cave(mix((glass(f, 0.8, seed, 1.5), 0.42), (click, 0.9), (dead, 0.7), (glass(f * 1.5, 0.2, seed + 1, 0.3), 0.13, 0.075), (click, 0.22, 0.075)), 0.16, 1.2, 8000)), -14)
+
+
+def pan_hit(seed):
+    r = rng(seed)
+    f = 440 * r.uniform(0.975, 1.03)
+    bong = ringing([(f, 1, 0.55), (f * 1.008, 0.7, 0.5), (f * 2.02, 0.75, 0.38), (f * 3.17, 0.6, 0.26), (f * 4.71, 0.4, 0.16), (f * 7.3, 0.25, 0.07)], 0.75, seed)
+    return even(trim(cave(mix((bong, 0.45), (blow(seed), 0.9), (high(noise(0.015, seed), 2000) * fall(0.015, 0.005), 0.5)), 0.12, 0.9)), -13)
+
+
+def wood_hit(seed):
+    r = rng(seed)
+    f = r.uniform(400, 480)
+    knock = ringing([(f, 1, 0.075), (f * 2.76, 0.7, 0.045), (f * 5.4, 0.35, 0.025)], 0.16, seed)
+    return even(trim(cave(mix((knock, 0.9), (blow(seed), 0.8), (band(noise(0.04, seed), 700, 4000) * fall(0.04, 0.012), 0.6)), 0.08, 0.7)), -14)
+
+
+def bread_hit(seed):
+    """Three days old: a thock like wood, then the crust goes."""
+    f = rng(seed).uniform(255, 300)
+    thock = ringing([(f, 1, 0.06), (f * 1.9, 0.6, 0.04)], 0.14, seed)
+    crust = scatter(lambda k: band(noise(0.012, k), 1300, 5200) * fall(0.012, 0.005), 0.13, 26, seed, 1.7, 0.6)
+    crumbs = scatter(lambda k: band(noise(0.008, k), 3000, 8000) * fall(0.008, 0.003), 0.3, 12, seed + 1, 1.0, 0.5)
+    return even(trim(mix((thock, 1.0), (low(noise(0.08, seed), 900) * fall(0.08, 0.035), 0.9), (crust, 0.9, 0.012), (crumbs, 0.25, 0.1))), -14)
+
+
+def alarm_hit(seed):
+    """It goes off when it lands. Both bells."""
+    r = rng(seed)
+    out = [(blow(seed), 1.0), (ringing([(1240, 1, 0.04), (3020, 0.7, 0.03)], 0.08, seed), 0.35)]
+    for k in range(9):
+        f = (1760, 2093)[k % 2]
+        out.append((ringing([(f, 1, 0.22), (f * 2.41, 0.5, 0.12), (f * 3.9, 0.25, 0.06)], 0.3, seed + k), 0.26 * r.uniform(0.8, 1) * (1 - 0.06 * k), 0.02 + 0.042 * k))
+    return even(trim(cave(mix(*out), 0.12, 0.9)), -14)
+
+
+def blade_hit(seed):
+    r = rng(seed)
+    n = int(0.16 * SR)
+    slice_ = swept(noise(0.16, seed), np.geomspace(7800, 2100, n), 1.8) * fall(0.16, 0.09, 0.006)
+    f = r.uniform(2250, 2450)
+    steel = ringing([(f, 1, 0.16), (f * 1.47, 0.8, 0.12), (f * 2.09, 0.6, 0.08), (f * 2.9, 0.3, 0.05)], 0.3, seed)
+    wet = swept(noise(0.12, seed + 1), np.linspace(1500, 400, int(0.12 * SR)), 2.5) * fall(0.12, 0.06, 0.012)
+    return even(trim(cave(mix((slice_, 1.2), (steel, 0.17), (blow(seed), 0.35), (wet, 0.9, 0.015)), 0.08, 0.7)), -14)
+
+
+def paperwork_hit(seed):
+    """A sledgehammer with forms nailed to it."""
+    iron = ringing([(233, 1, 0.16), (587, 0.8, 0.13), (1010, 0.6, 0.09), (1630, 0.4, 0.06)], 0.35, seed)
+    forms = scatter(lambda k: band(noise(0.03, k), 1800, 7500) * swell(0.03, 0.006, 0.02), 0.28, 11, seed, 0.9, 0.5)
+    return even(trim(cave(mix((hit(seed, True), 0.8), (iron, 0.45), (band(noise(0.05, seed), 300, 2500) * fall(0.05, 0.02), 0.8), (forms, 0.4, 0.05)), 0.14, 1.0)), -12.5)
+
+
+def twang(seed, windows=False):
+    """A rubber band. Whatever is being fired hardly comes into it."""
+    r = rng(seed)
+    long = 0.34
+    t = t_(long)
+    f = 146.8 * r.uniform(0.97, 1.03) * (1 + 0.55 * np.exp(-t * 30)) * (1 + 0.05 * np.sin(2 * np.pi * 17 * t) * np.exp(-t * 9))
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    band_ = sum(np.sin(phase * k) / k ** 0.8 for k in range(1, 9)) * fall(long, 0.2)
+    snap = band(noise(0.03, seed), 1200, 6000) * fall(0.03, 0.008)
+    away = swept(noise(0.22, seed + 1), np.linspace(3200, 1000, int(0.22 * SR)), 2.2) * fall(0.22, 0.13, 0.015)
+    tinkle = [(scatter(shard, 0.22, 11, seed + 2, 1.2), 0.22, 0.06)] if windows else []
+    return even(trim(mix((high(band_, 170), 0.4), (snap, 0.7), (away, 0.6, 0.01), *tinkle)), -14)
+
+
+def till(seed):
+    """The beep of a till that is about to ask for help."""
+    beep = (sine(1174.7, 0.09) + 0.3 * sine(3524, 0.09)) * swell(0.09, 0.004, 0.02)
+    return even(trim(cave(mix((staff(seed), 0.9), (beep, 0.3, 0.015)), 0.08, 0.8)), -14)
+
+
+# ---- Things --------------------------------------------------------------------------------------
+
+def cloth(seed, long, a=500, b=3800):
+    rub = low(np.abs(noise(long, seed + 1)), 22)
+    return band(noise(long, seed), a, b) * np.clip(rub / rub.max(), 0, 1) ** 2 * swell(long, long * 0.3, long * 0.4)
+
+
+def put_on():
+    pop = lambda k, f: ringing([(f, 1, 0.03), (f * 2.3, 0.6, 0.02)], 0.06, k)
+    return even(trim(cave(mix((cloth(301, 0.26), 1.0), (cloth(302, 0.2, 800, 5000), 0.9, 0.17), (pop(3, 880), 0.45, 0.36), (pop(4, 1174.7), 0.5, 0.47), (bell(1174.7, 0.6), 0.10, 0.47)), 0.16, 1.0)), -15)
+
+
+def in_bag():
+    flop = low(noise(0.16, 311), 520) * fall(0.16, 0.08, 0.008)
+    return even(trim(cave(mix((cloth(312, 0.22, 400, 2600), 0.8), (flop, 1.6, 0.15), (sine(np.geomspace(170, 95, int(0.1 * SR))) * fall(0.1, 0.06), 0.6, 0.15),
+                              (coins(313, 3, 0.06), 0.12, 0.19), (ringing([(1480, 1, 0.03), (2790, 0.6, 0.02)], 0.06, 5), 0.22, 0.36)), 0.12, 0.9)), -15.5)
+
+
+def mana():
+    """The same three gulps as for health, but it fizzes, and it goes to your head."""
+    out = []
+    for k, f in enumerate((440, 523.3, 587.3)):
+        n = int(0.11 * SR)
+        out.append((sine(np.geomspace(f, f * 1.7, n)) * swell(0.11, 0.02, 0.07), 0.7, 0.14 * k))
+        out.append((band(noise(0.1, 320 + k), 500, 1800) * fall(0.1, 0.05), 0.3, 0.14 * k))
+    fizz = scatter(lambda k: sine(rng(k).uniform(3000, 6500), 0.012) * fall(0.012, 0.006), 0.7, 70, 321, 0.8, 0.7)
+    shine = (sine(np.geomspace(587.3, 1174.7, int(0.6 * SR))) + 0.6 * sine(np.geomspace(885, 1770, int(0.6 * SR)))) * swell(0.6, 0.3, 0.28)
+    return even(trim(cave(mix(*out, (fizz, 0.16, 0.12), (shine, 0.11, 0.3)), 0.28, 1.6, 7000)), -14)
+
+
+def scroll():
+    """Unrolled in a hurry. It goes under the spell that is on it, so it is all high up and soon over."""
+    crackles = scatter(lambda k: band(noise(0.02, k), 2600, 9000) * fall(0.02, 0.008), 0.26, 24, 331, 0.9, 0.2)
+    pull = swept(noise(0.28, 332), np.geomspace(2200, 6500, int(0.28 * SR)), 1.6) * swell(0.28, 0.16, 0.06)
+    snap = band(noise(0.03, 333), 1500, 7000) * fall(0.03, 0.01)
+    return even(trim(mix((crackles, 0.7), (pull, 0.8), (snap, 1.1, 0.27))), -15)
+
+
+def book():
+    """The cover, a lot of pages, and then the penny drops."""
+    cover = mix((low(noise(0.12, 341), 700) * fall(0.12, 0.05), 1.4), (sine(np.geomspace(150, 85, int(0.12 * SR))) * fall(0.12, 0.07), 0.7))
+    page = lambda k: swept(noise(0.075, k), np.linspace(1800, 5200, int(0.075 * SR)), 1.5) * swell(0.075, 0.045, 0.025)
+    pages = [(page(342 + k), 0.55, 0.13 + 0.058 * k) for k in range(8)]
+    notes = [(box(f, 1.2), 0.24, 0.56 + 0.10 * k) for k, f in enumerate((587.3, 698.5, 880, 1174.7))]
+    glow = sum(sine(f, 1.3) for f in (293.7, 349.2, 440)) * swell(1.3, 0.35, 0.8)
+    return even(trim(cave(mix((cover, 0.9), *pages, *notes, (glow, 0.07, 0.6)), 0.35, 2.0, 6000)), -13.5)
+
+
 # ---- Loops ---------------------------------------------------------------------------------------
 
 def cave_loop():
@@ -492,6 +665,20 @@ for _k in range(3):
 for _k in range(3):
     EFFECTS["IceLands_%d" % _k] = lambda k=_k: ice_lands(120 + 3 * k)
     EFFECTS["Thunder_%d" % _k] = lambda k=_k: thunder(140 + 5 * k)
+for _k in range(3):
+    EFFECTS["GhostHit_%d" % _k] = lambda k=_k: ghost_hit(150 + k)
+    EFFECTS["Punch_%d" % _k] = lambda k=_k: punch(160 + 2 * k)
+    EFFECTS["Obsidian_%d" % _k] = lambda k=_k: obsidian(170 + 2 * k)
+    EFFECTS["Wood_%d" % _k] = lambda k=_k: wood_hit(180 + k)
+    EFFECTS["Bread_%d" % _k] = lambda k=_k: bread_hit(190 + 2 * k)
+    EFFECTS["Blade_%d" % _k] = lambda k=_k: blade_hit(200 + 2 * k)
+    EFFECTS["Pan_%d" % _k] = lambda k=_k: pan_hit(210 + k)
+for _k in range(2):
+    EFFECTS["GhostSwing_%d" % _k] = lambda k=_k: ghost_swing(220 + k)
+    EFFECTS["AlarmClock_%d" % _k] = lambda k=_k: alarm_hit(230 + 10 * k)
+    EFFECTS["Paperwork_%d" % _k] = lambda k=_k: paperwork_hit(250 + k)
+    EFFECTS["Twang_%d" % _k] = lambda k=_k: twang(260 + 2 * k)
+    EFFECTS["BrokenWindow_%d" % _k] = lambda k=_k: twang(270 + 3 * k, True)
 for _k in range(2):
     EFFECTS["SwingHeavy_%d" % _k] = lambda k=_k: swing(100 + k, True)
     EFFECTS["Staff_%d" % _k] = lambda k=_k: staff(110 + k)
@@ -502,5 +689,6 @@ EFFECTS.update({
     "TooDear": too_dear, "GateSeal": gate_seal, "GateOpen": gate_open, "BossFell": boss_fell, "BossRose": boss_rose, "ChildFreed": child_freed,
     "GreaterHeal": greater_heal, "IceBolt": ice_bolt, "IceRain": ice_rain, "LightningHands": lightning_hands, "LightningStorm": lightning_storm,
     "Blink": blink, "Haste": haste, "Shield": shield, "Blocked": blocked, "Invulnerability": invulnerability, "Leech": leech, "Tunnel": tunnel,
-    "Detector": detector, "BulletTime": bullet_time, "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick})
+    "Detector": detector, "BulletTime": bullet_time, "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick,
+    "Till": lambda: till(112), "PutOn": put_on, "InBag": in_bag, "Mana": mana, "Scroll": scroll, "Book": book})
 LOOPS = {"CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}
