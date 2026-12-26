@@ -1,6 +1,8 @@
 @echo off
 rem Builds The Collapse into Builds\Windows\TheCollapse.exe.
 rem Usage: PackageWindows.bat [Shipping or Development]
+rem The finished game is then copied to Games\The Collapse in your user folder, the same place for every version, so
+rem that Steam always finds the latest. Set COLLAPSE_FOLDER to have it somewhere else.
 setlocal
 set "CONFIG=%~1"
 if "%CONFIG%"=="" set "CONFIG=Shipping"
@@ -41,11 +43,11 @@ if not defined FOUND goto :noengine
 set "UE_ROOT=%FOUND%"
 echo Using Unreal in %UE_ROOT%
 
-echo [1/3] Compiling the game code
+echo [1/4] Compiling the game code
 call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" TheCollapseEditor Win64 Development -Project="%PROJECT%" -WaitMutex
 if errorlevel 1 goto :failed
 
-echo [2/3] Preparing the characters and the cave materials
+echo [2/4] Preparing the characters and the cave materials
 rem Unreal's own animated bodies. They stay on this PC and are not part of the game's repository.
 set "BODIES=%UE_ROOT%\Templates\TemplateResources\High\Characters\Content\Mannequins"
 if not exist "%BODIES%\Meshes\SKM_Manny_Simple.uasset" (
@@ -70,13 +72,36 @@ for %%M in (M_Model M_Tile M_Flow M_Haze) do if not exist "%GAME%\Content\Materi
 copy /y "%GAME%\Tools\make_material.py" "%RECIPE%" >nul
 
 :package
-echo [3/3] Packaging, which takes a while the first time
+echo [3/4] Packaging, which takes a while the first time
 call "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%PROJECT%" -noP4 -platform=Win64 -clientconfig=%CONFIG% -build -cook -stage -pak -prereqs -archive -archivedirectory="%GAME%\Builds" -utf8output
 if errorlevel 1 goto :failed
 if not exist "%GAME%\Builds\Windows\TheCollapse.exe" goto :failed
 
+echo [4/4] Copying the game to where Steam looks for it
+set "HOME_FOLDER=%USERPROFILE%\Games\The Collapse"
+if defined COLLAPSE_FOLDER set "HOME_FOLDER=%COLLAPSE_FOLDER%"
+rem Files of the last version are cleared out as well, so only copy over something that is this game.
+if not exist "%HOME_FOLDER%\" goto :copy
+if exist "%HOME_FOLDER%\TheCollapse.exe" goto :copy
+echo %HOME_FOLDER% has something else in it, so it was left alone.
+goto :notcopied
+
+:copy
+robocopy "%GAME%\Builds\Windows" "%HOME_FOLDER%" /MIR /XD Saved /R:2 /W:2 /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 (
+	echo Some files could not be copied. If the game is running, close it and run this again.
+	goto :notcopied
+)
 echo.
-echo Done, v%VERSION%: %GAME%\Builds\Windows\TheCollapse.exe
+echo Done, v%VERSION%: %HOME_FOLDER%\TheCollapse.exe
+echo Point Steam at that file once. Every version after this one goes to the same place.
+start "" explorer /select,"%HOME_FOLDER%\TheCollapse.exe"
+pause
+exit /b 0
+
+:notcopied
+echo.
+echo v%VERSION% is built, and is here: %GAME%\Builds\Windows\TheCollapse.exe
 start "" explorer /select,"%GAME%\Builds\Windows\TheCollapse.exe"
 pause
 exit /b 0
