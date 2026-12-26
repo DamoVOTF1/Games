@@ -26,8 +26,6 @@ namespace collapse
 			WeaponDef W;
 			W.Id = Section.substr(Section.find('.') + 1);
 			W.Label = Tune.Text("Weapons", Section, "Label");
-			W.Look = Tune.Text("Weapons", Section, "Look");
-			W.Tint = Tune.Text("Weapons", Section, "Tint");
 			W.Kind = WeaponKindNamed(Tune.Text("Weapons", Section, "Kind"));
 			W.Damage = Tune.Number("Weapons", Section, "Damage");
 			W.DamagePerPoint = Tune.Number("Weapons", Section, "DamagePerPoint");

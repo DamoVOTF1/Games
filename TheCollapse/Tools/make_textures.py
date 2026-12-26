@@ -131,3 +131,38 @@ heat *= 1 - np.clip(gaussian_filter(heat, 7, mode="wrap") * 3, 0, 1)
 height = 0.32 * np.clip(plate * 1.7, 0, 1) + 0.16 * ash + 0.12 * grain - 0.2 * split
 colour = blend(rgb("0E0A0A"), rgb("2B201F"), np.clip(0.4 * ash + 0.3 * grain + 0.3 * tone, 0, 1))
 save("LavaFloor", blend(colour, rgb("A8300A"), heat), height, 7)
+
+# ---- Pictures that shine: added on top of whatever is behind them, so black is clear --------------
+
+def shine(name, colour):
+    Image.fromarray((np.clip(colour, 0, 1) * 255).astype("uint8")).save(os.path.join(OUT, name + ".png"))
+
+
+def grey(a):
+    return np.repeat(np.clip(a, 0, 1)[..., None], 3, 2)
+
+
+# Molten rock: a skin that has cooled, torn open by what is underneath.
+swirl = noise(5)
+near, far, _ = cells(46, 130)
+torn = np.clip(1 - (far - near) / 34, 0, 1) ** 1.6
+hot = np.clip(0.15 * swirl + 0.95 * torn + 0.5 * np.clip(noise(3) * 2 - 1.1, 0, 1), 0, 1)
+stops = [(0.0, "120403"), (0.25, "3E0A04"), (0.5, "C22C06"), (0.75, "FF7A18"), (1.0, "FFD873")]
+shine("LavaPool", np.dstack([np.interp(hot, [s for s, _ in stops], [rgb(c)[k] for _, c in stops]) for k in range(3)]))
+
+far = np.hypot(xs - SIZE / 2 + 0.5, ys - SIZE / 2 + 0.5) / (SIZE / 2)
+turn = np.arctan2(ys - SIZE / 2 + 0.5, xs - SIZE / 2 + 0.5)
+fade = np.clip(1 - far, 0, 1)
+shine("Soft", grey(fade ** 2.2))
+shine("Smoke", grey(np.clip(fade * 1.5, 0, 1) ** 1.5 * np.clip(noise(4) * 1.7 - 0.35, 0, 1)))
+
+# The way out: light being pulled round into the middle.
+arms = 0.5 + 0.5 * np.sin(5 * turn + 11 * far ** 0.7 + 3 * noise(4))
+whirl = np.clip(fade * 2.2, 0, 1) * (0.25 + 0.75 * arms ** 2) + 0.9 * np.clip(1 - far * 2.6, 0, 1) ** 1.5
+shine("Portal", grey(whirl))
+
+# The warning on the ground before something lands there.
+band = lambda at, wide: np.clip(1 - np.abs(far - at) / wide, 0, 1)
+teeth = band(0.80, 0.075) * (np.abs((turn / (2 * np.pi) * 24) % 1 - 0.5) < 0.17)
+marks = band(0.60, 0.05) * (np.abs((turn / (2 * np.pi) * 9) % 1 - 0.5) < 0.30)
+shine("Ring", grey(1.2 * band(0.93, 0.035) + 0.9 * teeth + 0.7 * marks + 0.8 * band(0.50, 0.02) + 0.10 * (far < 0.95)))

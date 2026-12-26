@@ -1,5 +1,5 @@
-// The body of one hero, enemy or boss: an animated person, or a beast or worm made of shapes.
-// Which one, and its size, colours and weapon, come from Models.ini.
+// The body of one hero, enemy or boss: an animated person in sculpted clothes, a beast or a worm.
+// Which one, and its size and weapon, come from Models.ini. The models are in Content/Models.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -8,6 +8,7 @@
 #include "CollapseCharacterModel.generated.h"
 
 class UAnimSequenceBase;
+class UMaterialInstanceDynamic;
 class USceneComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
@@ -20,9 +21,11 @@ class ACollapseCharacterModel : public AActor
 public:
 	ACollapseCharacterModel();
 
-	void Build(const collapse::Tuning& Tune, const collapse::Unit& Unit, const collapse::Stats& Stats);
-	/** Puts something else in its hands. Look is Pickaxe, Club, Sword, Axe, Bow, Staff or None. */
-	void Hold(const collapse::Tuning& Tune, const FString& Look, const FLinearColor& Tint);
+	void Build(const collapse::Tuning& Tune, const collapse::Stats& Stats);
+	/** Puts on a set of clothes: the models called Outfit_head, Outfit_pelvis and so on. */
+	void Wear(const collapse::Tuning& Tune, const FString& Outfit);
+	/** Puts something else in its hands: the name of a weapon, or None. */
+	void Hold(const FString& Weapon, bool bLeftHand);
 	/** Moves and animates the body to match the simulation. */
 	void Follow(const collapse::Unit& Unit, const collapse::Stats& Stats, float JumpTime, float DeltaSeconds);
 	/** Falls down and stays down. */
@@ -31,15 +34,12 @@ public:
 private:
 	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, Hurt, Death, MotionCount };
 
-	UStaticMeshComponent* AddPart(const collapse::Tuning& Tune, USceneComponent* Parent, const TCHAR* ShapeName, const FLinearColor& Colour,
-		const FVector& Offset, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator, float Glow = 0.f, FName Bone = NAME_None);
+	UStaticMeshComponent* AddPart(USceneComponent* Parent, const FString& Model, const FTransform& Where, FName Bone = NAME_None);
 	USceneComponent* AddJoint(USceneComponent* Parent, const FVector& Offset);
-	bool BuildPerson(const collapse::Tuning& Tune, const char* Id, const FString& Sex, bool bHero, float Tall, float Bulk);
-	void BuildSimplePerson(const collapse::Tuning& Tune, const char* Id, bool bHero, float Tall, float Wide);
-	void BuildBeast(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide);
-	void BuildWorm(const collapse::Tuning& Tune, const char* Id, float Tall, float Wide);
-	/** Where a point on the resting body is, measured from one of its bones. */
-	FVector FromBone(FName Bone, const FVector& OnBody, FQuat& OutUpright) const;
+	bool BuildPerson(const collapse::Tuning& Tune, const FString& Sex);
+	void BuildSimplePerson(const collapse::Tuning& Tune, float Wide);
+	void BuildBeast(const FString& Id);
+	void BuildWorm(const FString& Id);
 	void Play(EMotion Motion, bool bLoop, float Rate);
 	void Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float Speed, float DeltaSeconds);
 
@@ -53,30 +53,39 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UAnimSequenceBase>> Motions;
 
-	/** Legs of a beast or segments of a worm. */
+	/** Legs of a beast (upper half then lower half, four times), or segments of a worm. */
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> Joints;
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> Head;
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> Tail;
 
 	/** Swings on a body with no animations. */
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Arm;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> Eyes;
+	TArray<TObjectPtr<UStaticMeshComponent>> Clothes;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> WeaponParts;
+	TObjectPtr<UStaticMeshComponent> InHand;
 
-	FString Weapon;
-	FLinearColor WeaponTint = FLinearColor::Black;
-	FName RightHand;
-	FName LeftHand;
-	float WeaponSize = 180.f;
+	/** Shared by every sculpted part, so the whole body can flash and go dark together. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Skin;
+
+	FString Holding;
+	FString Wearing;
 	EMotion Playing = MotionCount;
 	float StrideSpeed = 3.f;
+	float Glow = 1.f;
 	float Height = 1.f;
 	float Stride = 0.f;
 	float Heading = 0.f;
+	float Flash = 0.f;
 	float BusyFor = 0.f; // an attack or flinch still showing
 	float LastSwing = 9.f;
 	float LastHurt = 9.f;

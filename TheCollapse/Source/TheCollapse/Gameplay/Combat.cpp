@@ -49,6 +49,7 @@ namespace collapse
 		}
 		GainXp(Tune.Whole("Characters", "Levelling", "XpPerBlock"));
 		C.Kind = Tile::Floor;
+		C.Dug = true;
 		C.Health = 0.f;
 		Emit(EventKind::BlockBroken, P);
 		Changed.push_back(CellIndex);
