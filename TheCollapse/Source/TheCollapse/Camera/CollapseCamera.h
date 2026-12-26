@@ -33,6 +33,7 @@ private:
 	TObjectPtr<UCameraComponent> Lens;
 
 	FVector Focus = FVector::ZeroVector;
+	float Watching = 0.f; // 1 when it is over at a gate that is shutting
 	float Meeting = 0.f; // 1 when it is right up to a boss
 	float Distance = 2000.f;
 	float Shake = 0.f;

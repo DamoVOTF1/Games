@@ -39,6 +39,9 @@ private:
 	static constexpr int32 Blocks = 4;
 	static constexpr int32 Obsidians = 3;
 	static constexpr int32 Pavings = 3;
+	static constexpr int32 Relics = 3; // sorts of thing each boss leaves about
+	static constexpr int32 Rooms = 4;  // boss rooms on a floor that can have their own
+	static constexpr int32 Lumps = 3; // of dirt, and as many of sand
 	static constexpr int32 PropKinds = 6;
 	static constexpr int32 Pairs = 2;
 
@@ -53,7 +56,11 @@ private:
 		Timber = Prop + PropKinds,
 		GlowProp = Timber + Pairs,
 		Bedrock = GlowProp + Pairs,
-		Unseen = Bedrock + Obsidians,
+		Dirt = Bedrock + Obsidians,
+		Sand = Dirt + Lumps,
+		SoilFloor = Sand + Lumps, // where dirt was, then where sand was
+		Relic = SoilFloor + 2,
+		Unseen = Relic + Relics * Rooms,
 		Stakes, Lava, ExitArch,
 		// From here on the copies are placed again every frame.
 		FirstMoving,
@@ -151,6 +158,10 @@ private:
 	void FollowRoof(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	/** Works out where every block of the roof will land. */
 	void BringDown(const collapse::Simulation& Sim);
+	/** Brings the gate of a boss's cave up out of the ground, with everybody looking. */
+	void RaiseGate(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
+	/** Puts the boss's things round their room, now that there is no hiding whose it is. */
+	void FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room);
 	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
 	void PlaceLamps(const collapse::Simulation& Sim);
@@ -196,6 +207,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UExponentialHeightFogComponent> Mist;
 
+	int32 GateRoom = -1; // the arena whose gate is on its way up, or -1
+	float GateUp = 1.f;  // and how far it has got
 	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell
 	TMap<int32, FLamp> CellLamps;  // lamps that belong to a cell
 	TArray<FLamp> Lamps;           // everything giving off light this frame

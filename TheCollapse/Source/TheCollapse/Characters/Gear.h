@@ -23,6 +23,7 @@ namespace collapse
 		float Interval = 1.f;
 		float Projectile = 0.f;
 		float Blast = 0.f;
+		float Cost = 0.f; // what a shot takes: mana for a staff, stamina for a bow
 		int Item = -1; // the item it is, an index into GearRules::Items
 	};
 

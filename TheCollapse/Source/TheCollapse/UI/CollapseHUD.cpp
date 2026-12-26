@@ -840,15 +840,24 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 		DrawCard(Sim);
 		return;
 	}
+	if (Sim.GateFor > 0.f)
+	{
+		// Nothing to look at but the gate.
+		const float In = FMath::Clamp((Tune->Number("Gameplay", "Boss", "GateTime") - Sim.GateFor) / 0.3f, 0.f, 1.f);
+		Box(0.f, 0.f, Wide, 96.f * In, FLinearColor(0.f, 0.f, 0.f, 0.92f));
+		Box(0.f, High - 96.f * In, Wide, 96.f * In, FLinearColor(0.f, 0.f, 0.f, 0.92f));
+		return;
+	}
 	const float Edge = Layout("Margin");
 	const float Middle = Wide * 0.5f;
 
 	const int32 Seconds = FMath::CeilToInt32(Sim.TimeLeft);
-	const bool bFlash = Sim.Collapsing() && FMath::Fmod(Sim.TimeLeft, 1.f) > 0.5f;
+	const bool bStopped = Sim.ClockStopped();
+	const bool bFlash = Sim.Collapsing() && !bStopped && FMath::Fmod(Sim.TimeLeft, 1.f) > 0.5f;
 	const bool bResting = Sim.State == collapse::Phase::Rest;
 	Write(bResting ? FString(TEXT("Rest")) :FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60), Middle, Edge, "Large",
-		Sim.Collapsing() ? (bFlash ? Colour("Text") : Colour("Warning")) : Colour("Text"), EAlign::Centre);
-	Write(bResting ? FString::Printf(TEXT("The gate leads down to floor %d"), Sim.Plan.Number + 1) : FString::Printf(TEXT("Floor %d of %d"), Sim.Plan.Number, Sim.FloorCount), Middle, Edge + 64.f, "Small", Colour("Dim"), EAlign::Centre);
+		bStopped ? Colour("Dim") : Sim.Collapsing() ? (bFlash ? Colour("Text") : Colour("Warning")) : Colour("Text"), EAlign::Centre);
+	Write(bStopped ? FString(TEXT("The clock has stopped to watch")) : bResting ? FString::Printf(TEXT("The gate leads down to floor %d"), Sim.Plan.Number + 1) : FString::Printf(TEXT("Floor %d of %d"), Sim.Plan.Number, Sim.FloorCount), Middle, Edge + 64.f, "Small", Colour("Dim"), EAlign::Centre);
 
 	Write(FString::Printf(TEXT("%d gold"), Sim.Purse.Gold), Edge, Edge, "Medium", Colour("Gold"));
 	Write(FString::Printf(TEXT("%d gems"), Sim.Purse.Gems), Edge, Edge + 32.f, "Medium", Colour("Gems"));
@@ -867,7 +876,6 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 	DrawMap(Sim, Wide - Edge - Layout("MapSize"), Edge, Layout("MapSize"), Layout("MapReach"));
 	DrawCompass(Sim);
 	DrawBoss(Sim);
-	DrawEffects(Sim, Edge, Edge + 84.f);
 	if (Sim.SayingFor > 0.f)
 	{
 		const float Fade = FMath::Min(1.f, Sim.SayingFor * 3.f);
@@ -875,10 +883,10 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 		Tint.A = Fade;
 		const FString Said = TEXT("\u201C") + CollapseStyle::ToFString(Sim.Saying) + TEXT("\u201D");
 		const float W = WidthOf(Said, "Medium") + 48.f;
-		Box(Middle - W * 0.5f, High - 296.f, W, 52.f, FLinearColor(0.f, 0.f, 0.f, 0.55f * Fade));
-		Write(Said, Middle, High - 288.f, "Medium", Tint, EAlign::Centre);
+		Box(Middle - W * 0.5f, High - 406.f, W, 52.f, FLinearColor(0.f, 0.f, 0.f, 0.55f * Fade));
+		Write(Said, Middle, High - 398.f, "Medium", Tint, EAlign::Centre);
 	}
-	if (!bResting && Sim.TimeLeft <= Tune->Number("Gameplay", "Collapse", "ConstantFrom"))
+	if (!bResting && !bStopped && Sim.TimeLeft <= Tune->Number("Gameplay", "Collapse", "ConstantFrom"))
 	{
 		// The last few seconds, right across the screen.
 		FLinearColor Tint = Colour("Warning");
@@ -896,44 +904,73 @@ void ACollapseHUD::DrawHero(const collapse::Simulation& Sim)
 	const collapse::Unit& Hero = Sim.Leader();
 	const collapse::HeroSheet& Sheet = Sim.Sheet();
 	const float Edge = Layout("Margin");
-	const float W = Layout("BarWidth");
-	const float H = Layout("BarHeight");
-	float Y = High - Edge - 236.f;
-	Write(FString::Printf(TEXT("%s, level %d"), *CollapseStyle::ToFString(Sim.HeroName()), Sheet.Level), Edge, Y, "Small", Colour("Text"));
-	Y += 28.f;
-	Bar(Edge, Y, W, H, Hero.Health / Hero.MaxHealth, Colour("Health"));
-	Write(FString::Printf(TEXT("%d / %d"), FMath::CeilToInt32(Hero.Health), FMath::RoundToInt32(Hero.MaxHealth)), Edge + W + 12.f, Y - 5.f, "Small", Colour("Dim"));
-	if (Hero.SafeFor > 0.f || Hero.ShieldLeft > 0.f)
-	{
-		// The shield lies over the health it is keeping.
-		Bar(Edge, Y, W, H * 0.4f, Hero.SafeFor > 0.f ? 1.f : FMath::Min(1.f, Hero.ShieldLeft / Hero.MaxHealth), Hero.SafeFor > 0.f ? Colour("Gold") : Colour("Mana"));
-		Write(Hero.SafeFor > 0.f ? FString::Printf(TEXT("%.1f"), Hero.SafeFor) : FString::Printf(TEXT("+%d"), FMath::CeilToInt32(Hero.ShieldLeft)),
-			Edge + W + 130.f, Y - 5.f, "Small", Hero.SafeFor > 0.f ? Colour("Gold") : Colour("Mana"));
-	}
-	Y += H + 8.f;
-	if (Sheet.KnowsMagic())
-	{
-		Bar(Edge, Y, W, H * 0.7f, Sheet.MaxMana > 0.f ? Sheet.Mana / Sheet.MaxMana : 0.f, Colour("Mana"));
-	}
-	Y += H * 0.7f + 8.f;
-	Bar(Edge, Y, W, H * 0.6f, Sheet.SprintLeft / Sheet.MaxSprint, Sheet.Winded ? Colour("Dim") : Colour("Sprint"));
-	for (float Jump = Sheet.JumpCost; Jump < Sheet.MaxSprint; Jump += FMath::Max(0.1f, Sheet.JumpCost))
-	{
-		// A notch for each jump there is in it.
-		Box(Edge + W * Jump / Sheet.MaxSprint - 1.f, Y, 2.f, H * 0.6f, FLinearColor(0.f, 0.f, 0.f, 0.8f));
-	}
-	Y += H * 0.6f + 6.f;
-	const int32 Needed = Sim.XpToLevel();
-	Bar(Edge, Y, W, H * 0.4f, static_cast<float>(Sheet.Xp) / static_cast<float>(FMath::Max(1, Needed)), Colour("Xp"));
-	Write(FString::Printf(TEXT("%d / %d XP"), Sheet.Xp, Needed), Edge + W + 12.f, Y - 9.f, "Small", Colour("Dim"));
-	Y += 24.f;
-	const bool bBreath = Sheet.SprintLeft >= Sheet.JumpCost;
-	Write(bBreath ? FString::Printf(TEXT("%s: jump"), *KeyName("Jump")) : FString(TEXT("Not enough breath to jump")), Edge, Y, "Small", bBreath ? Colour("Text") : Colour("Dim"));
 
+	// Top left, under the money: who you are, and what there is to do about it.
+	const float Small = Layout("BarWidth");
+	float Y = Edge + 76.f;
+	Write(FString::Printf(TEXT("%s, level %d"), *CollapseStyle::ToFString(Sim.HeroName()), Sheet.Level), Edge, Y, "Small", Colour("Text"));
+	Y += 32.f;
+	const int32 Needed = Sim.XpToLevel();
+	Bar(Edge, Y, Small, 7.f, static_cast<float>(Sheet.Xp) / static_cast<float>(FMath::Max(1, Needed)), Colour("Xp"));
+	Write(FString::Printf(TEXT("%d / %d XP"), Sheet.Xp, Needed), Edge + Small + 12.f, Y - 12.f, "Small", Colour("Dim"));
+	Y += 16.f;
 	if (Sheet.Unspent > 0 || Sim.CanChooseClass())
 	{
 		const FString What = Sim.CanChooseClass() ? FString(TEXT("choose your class")) : FString::Printf(TEXT("%d points to spend"), Sheet.Unspent);
-		Write(FString::Printf(TEXT("%s: %s"), *KeyName("Character"), *What), Wide * 0.5f, High - 190.f, "Medium", Colour("Xp"), EAlign::Centre);
+		Write(FString::Printf(TEXT("%s: %s"), *KeyName("Character"), *What), Edge, Y, "Medium", Colour("Xp"));
+	}
+
+	// In the middle, over the keys: health, then mana, then stamina.
+	const float W = Layout("HealthWidth");
+	const float H = Layout("HealthHeight");
+	const float Left = (Wide - W) * 0.5f;
+	const float Over = High - Edge - Layout("SlotSize") - 22.f - 16.f;
+	const float Stamina = Over - 10.f;
+	const float Mana = Stamina - 18.f;
+	const float Health = Mana - 10.f - H;
+	const bool bMagic = Sheet.UsesMana(Sim.Rules);
+	if (Sim.WarmFor > 0.f)
+	{
+		// By a fire, and feeling the good of it.
+		const float Beat = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 9.f);
+		const float Glow = FMath::Min(1.f, Sim.WarmFor * 3.f) * (0.35f + 0.65f * Beat);
+		if (UTexture2D* Light = CollapseStyle::Picture(TEXT("Soft")))
+		{
+			DrawTexture(Light, (Left - 90.f) * U, (Health - 46.f) * U, (W + 180.f) * U, (H + 92.f) * U, 0.f, 0.f, 1.f, 1.f, Colour("Heal") * (0.8f * Glow), BLEND_Additive);
+		}
+		Box(Left - 5.f, Health - 5.f, W + 10.f, H + 10.f, Colour("Heal") * FLinearColor(1.f, 1.f, 1.f, Glow));
+		Bar(Left, Health, W, H, Hero.Health / Hero.MaxHealth, FMath::Lerp(Colour("Health"), Colour("Heal"), Glow));
+	}
+	else
+	{
+		Bar(Left, Health, W, H, Hero.Health / Hero.MaxHealth, Colour("Health"));
+	}
+	if (Hero.SafeFor > 0.f || Hero.ShieldLeft > 0.f)
+	{
+		// The shield lies over the health it is keeping.
+		Box(Left, Health, W * (Hero.SafeFor > 0.f ? 1.f : FMath::Min(1.f, Hero.ShieldLeft / Hero.MaxHealth)), H * 0.28f, Hero.SafeFor > 0.f ? Colour("Gold") : Colour("Mana"));
+	}
+	Write(FString::Printf(TEXT("%d / %d"), FMath::CeilToInt32(Hero.Health), FMath::RoundToInt32(Hero.MaxHealth)), Wide * 0.5f, Health + H * 0.5f - 15.f, "Small", Colour("Text"), EAlign::Centre);
+	if (bMagic)
+	{
+		Bar(Left, Mana, W, 11.f, Sheet.MaxMana > 0.f ? Sheet.Mana / Sheet.MaxMana : 0.f, Colour("Mana"));
+	}
+	Bar(Left, Stamina, W, 10.f, Sheet.SprintLeft / Sheet.MaxSprint, Sheet.Winded ? Colour("Dim") : Colour("Sprint"));
+	for (float Jump = Sheet.JumpCost; Jump < Sheet.MaxSprint; Jump += FMath::Max(0.1f, Sheet.JumpCost))
+	{
+		// A notch for each jump there is in it.
+		Box(Left + W * Jump / Sheet.MaxSprint - 1.f, Stamina, 2.f, 10.f, FLinearColor(0.f, 0.f, 0.f, 0.8f));
+	}
+	DrawEffects(Sim, Wide * 0.5f, Health - 96.f);
+
+	if (Sheet.Class > 0)
+	{
+		// What they do for a living, over their head.
+		const FVector Head = Project(CollapseStyle::ToWorld(Hero.Pos, Layout("NameHeight")));
+		if (Head.Z > 0.0)
+		{
+			Write(CollapseStyle::ToFString(Sheet.Now.Label), static_cast<float>(Head.X) / U, static_cast<float>(Head.Y) / U - 26.f, "Small", Colour("Title"), EAlign::Centre);
+		}
 	}
 }
 
@@ -965,8 +1002,8 @@ float ACollapseHUD::DrawHands(const collapse::Simulation& Sim, float X, float To
 		const bool bRightButton = Keys.Contains(TEXT("RightMouseButton"));
 		const FString Button = bLeftButton ? FString(TEXT("Left mouse")) : bRightButton ? FString(TEXT("Right mouse")) : KeyName(Action);
 		Panel(Left, Top, Size, Size, bRight && Weapon >= 0 ? TierColour(Sim, Weapon) : FLinearColor(0.20f, 0.17f, 0.13f, 0.9f));
-		const FString Look = !bRight ? FString(TEXT("Pickaxe")) : Weapon >= 0 ? CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Weapon].Id) : FString(TEXT("Fist"));
-		Icon(Look, Left + Size * 0.05f, Top + Size * 0.05f, Size * 0.9f, bRight ? FLinearColor::White : FLinearColor(0.85f, 1.f, 1.25f, 0.72f));
+		const FString Look = !bRight ? FString(TEXT("EtherealPickaxe")) : Weapon >= 0 ? CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Weapon].Id) : FString(TEXT("Fist"));
+		Icon(Look, Left + 3.f, Top + 3.f, Size - 6.f);
 		if ((bRight ? Hero.SinceSwing : Hero.SinceDig) < 0.25f && (!bRight || Hero.SinceDig > Hero.SinceSwing + 0.01f))
 		{
 			Circle(Left, Top, Size);
@@ -978,7 +1015,7 @@ float ACollapseHUD::DrawHands(const collapse::Simulation& Sim, float X, float To
 		}
 		Write(Button, Middle - W * 0.5f + 30.f, Top - 36.f, "Tiny", Colour("Gold"));
 		const float Damage = bRight ? Sheet.Now.Damage : Sheet.WeaponDamage(Sim.Rules, Sim.Rules.Gear.Pickaxe);
-		Write(!bRight ? FString(TEXT("Ethereal pickaxe")) : Weapon >= 0 ? FString::Printf(TEXT("%s damage"), *Neat(Damage)) : FString(TEXT("Unarmed")), Middle, Top + Size + 5.f, "Tiny", Colour("Text"), EAlign::Centre);
+		Write(!bRight ? FString(TEXT("Ethereal pickaxe")) : Weapon < 0 ? FString(TEXT("Unarmed")) : Sheet.Empty ? FString::Printf(TEXT("%s: %s, as a stick"), Sheet.HeldKind(Sim.Rules) == collapse::WeaponKind::Staff ? TEXT("No mana") : TEXT("Tired"), *Neat(Damage)) : FString::Printf(TEXT("%s damage"), *Neat(Damage)), Middle, Top + Size + 5.f, "Tiny", bRight && Weapon >= 0 && Sheet.Empty ? Colour("Warning") : Colour("Text"), EAlign::Centre);
 	}
 	return Step * 2.f;
 }
@@ -1002,16 +1039,15 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim, bool bSheet)
 	}
 	const int32 PotionSlot = collapse::WeaponSlots + Magic;
 	// Mana only once there is a use for it.
-	const int32 Last = PotionSlot + (Sheet.KnowsMagic() || Sheet.PotionCount(Sim.Rules, collapse::ItemSlot::ManaPotion) > 0 ? 1 : 0);
-	const float Hands = bSheet ? 0.f : 142.f * 2.f + 16.f;
+	const int32 Last = PotionSlot + (Sheet.UsesMana(Sim.Rules) || Sheet.PotionCount(Sim.Rules, collapse::ItemSlot::ManaPotion) > 0 ? 1 : 0);
 	const float Row = Step * static_cast<float>(Last + 1) + 24.f;
-	// In the middle, unless that would run into the bars on the left.
-	const float First = bSheet ? Wide * 0.5f - Row * 0.5f : FMath::Max(Layout("Margin") + Layout("BarWidth") + 170.f, Wide * 0.5f - (Hands + Row) * 0.5f);
+	// In the middle of the screen, with the hands beside them.
+	const float Left = Wide * 0.5f - Row * 0.5f;
 	if (!bSheet)
 	{
-		DrawHands(Sim, First, Top, Size);
+		const float Big = Layout("HandSize");
+		DrawHands(Sim, Left - 142.f * 2.f - 16.f, Top + Size - Big, Big);
 	}
-	const float Left = First + Hands;
 	const FLinearColor Edge(0.20f, 0.17f, 0.13f, 0.9f);
 	const FLinearColor Faded(0.35f, 0.35f, 0.35f, 0.45f);
 	for (int32 Slot = 0; Slot <= Last; ++Slot)
@@ -1086,7 +1122,7 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim, bool bSheet)
 			Panel(X, Top, Size, Size, bCan ? Rank : Edge);
 			if (IsUnderCursor(X, Top, Size, Size))
 			{
-				Write(CollapseStyle::ToFString(Spell.Label + ": " + Spell.About), Wide * 0.5f, Top - (bSheet ? 34.f : 74.f), "Small", Rank, EAlign::Centre);
+				Write(CollapseStyle::ToFString(Spell.Label + ": " + Spell.About), Wide * 0.5f, Top - (bSheet ? 34.f : 206.f), "Small", Rank, EAlign::Centre);
 			}
 			const int32 Scrolls = Sheet.Scrolls[Index];
 			const bool bClever = Sheet.Get(collapse::Attribute::Intelligence) >= Spell.Intelligence;
@@ -1153,15 +1189,20 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	{
 		All.Add({TEXT("IceBolt"), TEXT("Freezing"), FString::Printf(TEXT("You move %.0f%% slower, and should have worn a coat"), Number("Spells", "Effects", "ChillSlowHero") * 100.f), Seconds(Hero.ChillFor), false});
 	}
+	if (Hero.Sandy > 0.001f)
+	{
+		All.Add({TEXT("Sandy"), TEXT("Sand in your boots"), FString::Printf(TEXT("You move %.0f%% slower. Walk it off somewhere less beachy"), Hero.Sandy * 100.f), FString::Printf(TEXT("-%.0f%%"), Hero.Sandy * 100.f), false});
+	}
 	if (Sheet.Winded)
 	{
 		All.Add({TEXT("Winded"), TEXT("Out of breath"), TEXT("No running until you have got some back"), FString(), false});
 	}
 	const float Size = 54.f;
+	const float First = X - ((Size + 14.f) * static_cast<float>(All.Num()) - 14.f) * 0.5f;
 	for (int32 I = 0; I < All.Num(); ++I)
 	{
 		const FEffect& Now = All[I];
-		const float Left = X + (Size + 14.f) * static_cast<float>(I);
+		const float Left = First + (Size + 14.f) * static_cast<float>(I);
 		const FLinearColor Tint = Now.bGood ? Colour("Heal") : Colour("Warning");
 		Panel(Left, Y, Size, Size, Tint);
 		Icon(Now.Picture, Left + 3.f, Y + 3.f, Size - 6.f);
@@ -1170,7 +1211,7 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 		Write(Now.Note, Left + Size * 0.5f, Y + Size + 3.f, "Tiny", Tint, EAlign::Centre);
 		if (IsUnderCursor(Left, Y, Size, Size))
 		{
-			Write(Now.Name + TEXT(": ") + Now.About, X, Y + Size + 28.f, "Small", Tint);
+			Write(Now.Name + TEXT(": ") + Now.About, X, Y - 38.f, "Small", Tint, EAlign::Centre);
 		}
 	}
 }

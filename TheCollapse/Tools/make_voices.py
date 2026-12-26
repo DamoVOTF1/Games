@@ -2,7 +2,8 @@
 
 The voices are Kokoro's (https://github.com/hexgrad/kokoro, Apache 2.0). Needs: pip install kokoro-onnx soundfile, and from
 https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0 the files kokoro-v1.0.onnx and voices-v1.0.bin.
-    python Tools/make_voices.py folder-with-those-two-files
+    python Tools/make_voices.py folder-with-those-two-files          every line
+    python Tools/make_voices.py folder-with-those-two-files Work     only the lines whose names start with Work
 """
 import os
 import sys
@@ -11,11 +12,27 @@ import numpy as np
 import soundfile
 from kokoro_onnx import Kokoro
 
-# Name: what to say, whose voice, and how fast. A pair of voices is a mix of the two.
+# Name: what to say, whose voice, and how fast.
+HE, SHE, NARRATOR = "bm_george", "bf_emma", "bm_lewis"
 LINES = {
-    "WakesFemale": ("Where am I?", "bf_emma", 0.80),
-    "WakesMale": ("Where the fuck am I?", "bm_george", 0.95),
-    "Narrator": ("Welcome, to the dungeon. Best dig your way, to the exit.", "bm_lewis", 0.80)}
+    "WakesFemale": ("Where am I?", SHE, 0.80), "WakesMale": ("Where the fuck am I?", HE, 0.95),
+    "HangoverFemale": ("Ugh. This, is a bad hangover.", SHE, 0.85), "HangoverMale": ("Ugh. This, is a bad hangover.", HE, 0.85),
+    "HappenedFemale": ("What just happened?", SHE, 0.85), "HappenedMale": ("What just happened?", HE, 0.90),
+    "WorkMale": ("Bollocks. I've got work in the morning.", HE, 0.95), "BackMale": ("Ohh. My back, is absolutely buggered.", HE, 0.90),
+    "BedMale": ("Well, this isn't my bed.", HE, 0.85), "AgainMale": ("Oh, for fuck's sake. Not again.", HE, 0.90),
+    "TrousersMale": ("Why are my trousers wet?", HE, 0.85), "KebabMale": ("I knew that kebab was a mistake.", HE, 0.90),
+    "DaveMale": ("This is Dave's fault. It's always bloody Dave.", HE, 1.05),
+    "GravelFemale": ("There is gravel in my knickers.", SHE, 0.85), "StarFemale": ("One star. Would not stay again.", SHE, 0.90),
+    "HoleFemale": ("Brilliant. I'm in a hole.", SHE, 0.85), "DateFemale": ("Worst. First date. Ever.", SHE, 0.90),
+    "WorseFemale": ("Honestly? I've woken up in worse.", SHE, 0.90), "ShoeFemale": ("Where's my other shoe?", SHE, 0.85),
+    "WineFemale": ("Never again. Well. Not until Friday.", SHE, 0.90),
+    "WarmFemale": ("Ahh. That feels good.", SHE, 0.75), "WarmMale": ("Ahh. That feels good.", HE, 0.75),
+    "Narrator": ("Welcome, to the dungeon. Best dig your way, to the exit.", NARRATOR, 0.80),
+    "NarratorFiver": ("Oh. You're alive. Well, that's cost me a fiver.", NARRATOR, 0.85),
+    "NarratorLast": ("That's what the last one said. You're standing in him.", NARRATOR, 0.85),
+    "NarratorPickaxe": ("Nobody's coming to get you. You have a pickaxe. Work it out.", NARRATOR, 0.85),
+    "NarratorQuietly": ("Do try to die quietly. Some of us are working.", NARRATOR, 0.85),
+    "Lost": ("God, you're bad. Here, I'll give you a hand.", NARRATOR, 0.90)}
 
 if __name__ == "__main__":
     folder = sys.argv[1]
@@ -23,6 +40,8 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     speaker = Kokoro(os.path.join(folder, "kokoro-v1.0.onnx"), os.path.join(folder, "voices-v1.0.bin"))
     for name, (words, voice, speed) in LINES.items():
+        if len(sys.argv) > 2 and not name.startswith(sys.argv[2]):
+            continue
         sound, rate = speaker.create(words, voice=voice, speed=speed, lang="en-gb")
         loud = np.nonzero(np.abs(sound) > 0.01)[0]
         sound = sound[max(0, loud[0] - 600):loud[-1] + 2400]

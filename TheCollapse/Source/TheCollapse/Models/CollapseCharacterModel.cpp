@@ -235,7 +235,9 @@ void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& 
 		}
 		// Under a hat there is still a head.
 		const bool bHead = FCString::Strcmp(Bone, TEXT("head")) == 0;
-		const FString Model = Outfit + TEXT("_") + (bCovered && bHead ? TEXT("Bare") : Bone);
+		const FString Bare = Outfit + TEXT("_Bare");
+		const bool bBare = bHead && (bCovered || Tune.Number("Models", "Worn", "OwnHat") <= 0.f) && CollapseMesh::Exists(Bare);
+		const FString Model = bBare ? Bare : Outfit + TEXT("_") + Bone;
 		if ((!bCovered || bHead) && CollapseMesh::Exists(Model))
 		{
 			Clothes.Add(AddPart(Person, Model, Where, FName(Bone)));

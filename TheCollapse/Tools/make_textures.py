@@ -178,3 +178,20 @@ flow, smoke = noise(3, stretch=5), noise(5)
 height = 0.30 * ripple * struck * (0.35 + 0.65 * smoke) + 0.25 * noise(4)
 colour = blend(rgb("66646E"), rgb("8E8C96"), np.clip(0.5 * flow + 0.3 * smoke + 0.2 * rng.random(30)[which], 0, 1))
 save("Obsidian", colour, height, 5)
+
+# ---- Dirt and sand, which are softer than rock and should look it ---------------------------------------
+# Warmer and paler than anything else down there, and smoother.
+rng = np.random.default_rng(77)
+clod, tone = pebbles(260, 26)
+crumb, _ = pebbles(1800, 6)
+damp, grain = noise(4), noise(60, power=0.7)
+root = np.clip(1 - np.abs(noise(5) - 0.5) * 34, 0, 1) * np.clip(noise(4) * 2.4 - 1.1, 0, 1)
+height = 0.34 * clod + 0.16 * crumb + 0.22 * damp + 0.12 * grain + 0.16 * root
+colour = blend(rgb("2E1C10"), rgb("6A4526"), np.clip(0.45 * damp + 0.25 * grain + 0.35 * tone * clod, 0, 1))
+save("Dirt", blend(colour, rgb("8A6A46"), 0.7 * root), height, 8)
+
+drift, fine = noise(3), noise(90, power=0.4)
+wave = 0.5 + 0.5 * np.sin(2 * np.pi * (ys * 14 / SIZE + 1.1 * noise(3) + 0.35 * noise(8)))
+height = 0.30 * wave ** 1.4 + 0.25 * drift + 0.07 * fine
+colour = blend(rgb("7A5C34"), rgb("B8935A"), np.clip(0.45 * drift + 0.25 * wave + 0.35 * fine, 0, 1))
+save("Sand", blend(colour, rgb("D8BC84"), np.clip(fine * 3 - 2.35, 0, 1)), height, 5)

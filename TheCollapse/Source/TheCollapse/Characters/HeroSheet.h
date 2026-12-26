@@ -17,7 +17,8 @@ namespace collapse
 		std::string Id;
 		std::string Label;
 		std::string Name; // what the boss cards call them
-		std::string Wakes; // the first thing they say
+		std::vector<std::string> Wakes; // the first thing they say is one of these, from the Say sections of Gameplay.ini
+		std::string Warms; // and this is by a fire
 		int Points[AttributeCount] = {};
 		float Speed = 1.f;
 		float Radius = 0.3f;
@@ -30,6 +31,7 @@ namespace collapse
 		std::string About;
 		int Bonus[AttributeCount] = {};
 		int Weapon = -1;     // one you are given, an index into GearRules::Weapons, or -1
+		int Spell = -1;      // one you are taught, an index into HeroRules::Spells, or -1
 		WeaponKind Kind = WeaponKind::Tool;
 		float Mastery = 0.f; // extra damage with that kind of weapon
 		float SpellPower = 1.f;
@@ -65,6 +67,7 @@ namespace collapse
 	struct HeroRules
 	{
 		std::vector<HeroStart> Starts;
+		std::vector<std::string> Narrators; // what he may say to somebody who has just woken up
 		std::vector<ClassDef> Classes; // the first one is what everyone is before choosing
 		std::vector<SpellDef> Spells;
 		GearRules Gear;
@@ -100,6 +103,7 @@ namespace collapse
 		float Mana = 0.f;
 		float SprintLeft = 0.f;
 		bool Winded = false; // sprinted to nothing; has to get some back first
+		bool Empty = false;  // too little mana or stamina to shoot what is in hand, so it is something to hit with
 		float UltimateIn = 0.f; // seconds until the next one
 		std::vector<float> SpellIn; // seconds until each spell is ready
 		float PotionIn[2] = {};     // and until the next potion, of health and of mana
@@ -124,6 +128,12 @@ namespace collapse
 		float WeaponDamage(const HeroRules& Rules, int Weapon) const;
 		const WeaponDef& InHand(const HeroRules& Rules) const { return Rules.Gear.Weapons[Weapons[Held] >= 0 ? Weapons[Held] : Rules.Gear.Fists]; }
 		WeaponKind HeldKind(const HeroRules& Rules) const { return InHand(Rules).Kind; }
+		/** Mana for a staff, and stamina for a bow. */
+		float& PoolOf(WeaponKind Kind) { return Kind == WeaponKind::Staff ? Mana : SprintLeft; }
+		/** True if there is not enough left for a shot with what is in hand. */
+		bool TooEmptyToShoot(const HeroRules& Rules) const { return InHand(Rules).Cost > (HeldKind(Rules) == WeaponKind::Staff ? Mana : SprintLeft); }
+		/** True if there is anything to do with mana: a spell, or a staff. */
+		bool UsesMana(const HeroRules& Rules) const;
 		/** Damage a second with what is in a slot, or -1 if it is empty. */
 		float Worth(const HeroRules& Rules, int Slot) const;
 		/** True if this exact item is carried now. */

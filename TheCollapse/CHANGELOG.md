@@ -3,6 +3,29 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.020 - 26 December 2026
+
+From the first playtest:
+- No shop on floor 1. Shops are only between floors, and there is always a weapon on the table for anyone who has none
+- On floor 1, anyone who has not seen the arrow after a minute gets the narrator's opinion of them, and is shown the way
+- The fire feels good, and says so. Your health bar flashes while it heals you
+- Everybody watches the gate come up out of the ground when a boss fight starts
+- Ten things to say on waking up for him, ten for her, and five for the narrator
+- Health, mana and stamina are in the middle of the screen over the keys, with what is helping and hurting you above them
+- New pictures for the pickaxe and the fist, bigger and with some depth to them
+- Choosing a class gives you no weapon and no costume. You look the same, and it says what you are over your head
+- You start without a hat
+- 10% more health
+
+And since then:
+- Staffs take mana for each shot and bows take stamina. Without enough you hit people with them instead, by Strength
+- Mages know Spark from the moment they become one
+- The clock stops during a boss fight
+- Loose dirt takes half the hits. Sand takes a quarter, but each block you break makes you 10% slower, up to 50%, and it wears off by 5% for each clean tile you walk over
+- Every boss has their own things lying about. They turn up when the gate shuts, so they give nothing away before that
+- The build script does everything: it builds the game, copies it for Steam, zips it for friends and puts it on GitHub. It asks what it has to at the start
+- Fixed: seven kinds of monster and boss had been fighting empty-handed since v0.014
+
 ## v0.019 - 26 December 2026
 
 - Tools/ShareWithFriends.bat makes a zip of the finished game, called TheCollapse for Friends and the version, and puts it on GitHub for anyone to download. Your friends need nothing but Windows

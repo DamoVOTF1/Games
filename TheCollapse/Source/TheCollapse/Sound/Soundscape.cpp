@@ -148,10 +148,20 @@ namespace collapse
 					Here("GateHit");
 					break;
 				}
+				if (const Soil Made = Sim.Map.Cells[Sim.Map.IndexAt(E.Pos)].Made; Made != Soil::Firm && Kind == Tile::Rock)
+				{
+					Here("DigDirt");
+					break;
+				}
 				Here(Kind == Tile::Bedrock || (Kind == Tile::Floor && Any(EventKind::ChildFreed)) ? "Obsidian" : Ice ? "DigIce" : "Dig");
 				break;
 			}
-			case EventKind::BlockBroken: Here(Ice ? "BreakIce" : "Break"); break;
+			case EventKind::BlockBroken:
+			{
+				const Soil Made = Sim.Map.Cells[Sim.Map.IndexAt(E.Pos)].Made;
+				Here(Made == Soil::Sand ? "BreakSand" : Made == Soil::Dirt ? "BreakDirt" : Ice ? "BreakIce" : "Break");
+				break;
+			}
 			case EventKind::GoldFound: Here("Gold"); break;
 			case EventKind::GemFound: Here("Gem"); break;
 			case EventKind::Swung:
@@ -208,7 +218,7 @@ namespace collapse
 			case EventKind::Saved: Here("Saved"); break;
 			case EventKind::StoneLanded: Here("StoneLands", 0.5f + 0.5f * E.Damage); break;
 			case EventKind::CavedIn: Play("CaveIn", Out); break;
-			case EventKind::Spoke: Play(E.Amount == 0 ? "Wakes" + Sim.Rules.Starts[Sheet.Start].Id : "Narrator", Out); break;
+			case EventKind::Spoke: Play(Sim.SayingId, Out); break;
 			case EventKind::LevelUp: Here("LevelUp"); break;
 			case EventKind::SkillLearnt: Here("SkillLearnt"); break;
 			case EventKind::SkillGrew: Here("SkillGrew"); break;

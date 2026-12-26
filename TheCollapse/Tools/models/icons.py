@@ -296,21 +296,6 @@ SPELLS = {"Spark": spark, "Flare": flare, "Detector": detector, "IceBolt": ice_b
           "NeverMind": lambda: portal("back"), "ImOff": lambda: portal("off")}
 
 
-def fist():
-    """For when there is nothing in it."""
-    skin = Finish("D09870", 0.6, second="9A5E3C", grain=9, amount=0.45)
-    s = Sculpt()
-    s.add(box((0, 0, 0), (11, 7, 9), soft=5), skin)
-    for k in range(4):
-        x = -8.4 + 5.6 * k
-        s.add(path([(x, 5, 7.6), (x, 10.5, 5.4), (x, 10.8, -1.6), (x, 6.5, -4.4)], [3.5, 3.4, 3.2, 2.8]), skin, 0.5)
-        s.add(ball((x, 5.4, 9.2), (3.0, 3.2, 2.2)), skin, 1.0)
-    s.add(path([(-12, 3, -5), (-9, 11.5, -7), (0, 13.4, -6.2), (4.4, 12.6, -5.4)], [4.2, 3.7, 3.3, 2.8]), skin, 0.8)
-    s.add(rod((0, -3, -8), (0, -6, -24), 6.6, 7.6), skin, 2)
-    s.add(ring((0, -5.4, -21), 7.8, 2.6, squash=(1, 0.92)), Finish("7A5230", 0.92, second="3E2614", grain=8))
-    return s
-
-
 def puffed():
     """Out of breath."""
     s = Sculpt()
@@ -322,7 +307,22 @@ def puffed():
     return s
 
 
-OTHERS = {"Fist": fist, "Winded": puffed}
+def boots():
+    """Half full of beach."""
+    s = Sculpt()
+    leather, sand = Finish("6A4426", 0.7, second="38220F", grain=8), Finish("E0BC78", 0.95, second="B08A4C", grain=5, amount=0.8)
+    s.add(rod((-4, 0, -14), (-5, 0, 10), 8.5, 9.5), leather, 3)
+    s.add(rod((-4, 0, -15), (13, 0, -17), 8, 6.6), leather, 4)
+    s.add(box((4, 0, -23), (16, 8, 2), soft=1), Finish("241810", 0.8))
+    s.add(ring((-5, 0, 11), 9.4, 1.8), leather)
+    s.add(ball((-5, 0, 13), (9.4, 9.4, 6)), sand)
+    s.add(ball((14, 0, -24), (13, 9, 4.4)), sand, 2)
+    for x, z, r in ((6.4, 7, 2.0), (8.6, -1, 1.5), (7.6, -7, 1.2)):
+        s.add(ball((x, 3, z), r), sand)
+    return s
+
+
+OTHERS = {"Winded": puffed, "Sandy": boots}
 
 # How far round to look at the weapons that are flat the other way.
 TURNS = {"FryingPanOfBreakfast": 66}
@@ -333,7 +333,7 @@ def draw_one(name, size=160):
     import things
     import weapons
     if name in OTHERS:
-        picture = draw(OTHERS[name]().carve((-34, -16, -34), (34, 22, 34), 0.6, 2600), size, 20 if name == "Fist" else 0, 14)
+        picture = draw(OTHERS[name]().carve((-34, -16, -34), (34, 22, 34), 0.6, 2600), size, 0, 14)
     elif name in SPELLS:
         picture = draw(SPELLS[name]().carve((-30, -16, -30), (32, 16, 32), 0.6, 2600), size, 8, 6)
     elif name in stuff.WEAPONS_FOUND or name in weapons.WEAPONS:
@@ -358,8 +358,11 @@ def circle(size=256):
 
 
 def draw_all():
+    import hands
     import stuff
     circle()
+    for name, make in hands.HANDS.items():
+        make().save(os.path.join(PICTURES, "Icon_" + name + ".png"))
     for name in [*WEAPONS, *THINGS, *stuff.WEAPONS_FOUND, *stuff.STUFF, *SPELLS, *OTHERS]:
         if name != "NineIron":
             draw_one(name)

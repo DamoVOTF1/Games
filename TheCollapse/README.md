@@ -13,7 +13,7 @@ fight and explore your way to the exit gate before the floor caves in. Built for
 
 If the build fails, build from Visual Studio or Xcode instead to see the errors.
 
-**Status:** v0.003 was built and played in Unreal 5.9. Later versions are checked against the Unreal 5.9 headers before release.
+**Status:** built and played in Unreal 5.9 up to v0.018. Later versions are checked against the Unreal 5.9 headers before release.
 
 The people in the game are clothes and armour hung on the animated bodies that come with Unreal. The build script copies them from your own
 install, so they are not in this repository. Playing from the editor without running the script first shows simple shapes.
@@ -21,7 +21,8 @@ install, so they are not in this repository. Playing from the editor without run
 ## Make a Windows .exe and play it through Steam
 
 1. Double-click `Tools/PackageWindows.bat`. The first run is slow. It makes the game in `Builds/Windows`, then
-   copies it to `Games\The Collapse` in your user folder. Every version goes to that same folder.
+   copies it to `Games\The Collapse` in your user folder. Every version goes to that same folder. After that it puts a copy on
+   GitHub for your friends: see below.
 2. In Steam: Games > Add a Non-Steam Game to My Library > Browse, and pick `TheCollapse.exe` in that folder. You only do this once.
 
 The tuning files are packed inside, so run it again after changing them. For a build that writes logs, run
@@ -31,10 +32,12 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 
 ## Share it with friends
 
-Double-click `Tools/ShareWithFriends.bat`. It builds this version if it has to, zips the finished game as `TheCollapse-for-Friends-v` and
-the number, and puts it on the [releases page](https://github.com/DamoVOTF1/Games/releases/latest), where anyone can download it. That link always
-leads to the latest version. The first time, it offers to install GitHub's uploader and asks you to sign in to GitHub. If you would rather not,
-it opens the page for you to drop the zip on. `Tools\ShareWithFriends.bat zip` only makes the zip.
+`Tools/PackageWindows.bat` does this as well. When the game is built, it zips it as `TheCollapse-for-Friends-v` and the number, and puts it
+on the [releases page](https://github.com/DamoVOTF1/Games/releases/latest), where anyone can download it. That link always leads to the
+latest version. The first time, it installs GitHub's uploader and asks you to sign in to GitHub, before it starts building. If either of
+those does not work, it opens the page for you to drop the zip on.
+
+To build without uploading, run `Tools\PackageWindows.bat local`.
 
 ## Play
 
@@ -75,24 +78,26 @@ You can change the keys, screen, graphics and more in the options.
   soon you can drink another health potion. Intelligence is mana, spells, staves and mana potions. Dexterity is bows, sprinting,
   how many jumps your stamina is good for, and what you get for things you sell: 10% of what they are worth, up to 50% at 10.
 - Killing things gives XP, at least 500 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
-  level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage, and get
-  a basic weapon of that kind.
+  level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage. It says so over your head,
+  and a mage knows Spark from then on. Nobody is given a weapon.
+- A bow takes stamina for each shot and a staff takes mana. Without enough, you hit people with it instead, and that goes by Strength.
 - With 3 Strength a stone tile takes 3 hits to break. Each point more takes one hit off. Ice and lava rock are harder.
-  Black obsidian cannot be dug at all.
+  Black obsidian cannot be dug at all. Loose dirt takes half the hits and sand a quarter, but each block of sand you break slows you by
+  10%, up to 50%. It wears off by 5% for each clean tile you walk over.
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
 - An arrow points to the exit once it is in range: half a second in every eight at first, and longer the nearer you get. The range
-  grows as time runs out.
+  grows as time runs out. On floor 1, if you have not seen it after a minute, you are told what you are doing wrong and shown the way.
 - There is more to fighting than pressing the button. The game leaves you to find out what.
 - To leave a floor, walk through the arch from the south. There is a little more gold and a gem or two round it. From floor 2, one floor
   in ten has its exit inside a boss's cave.
 - The ground shakes with a minute left, with 30 seconds and with 15, and does not stop for the last five. Then the roof comes in.
 - Frost monsters slow you down and lava ones set you on fire. What is helping and hurting you shows at the top left.
 - The small map has you in the middle and opens out as you explore.
-- There is a shop near the start of floor 1, and one in the rest area after every floor. What is on the table is rolled from the
+- There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
-  dies. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
+  dies, and the clock stops meanwhile. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
   On floor 10 the exit is locked until you win.
 - If you die, or time runs out, the run is over.
 - Gold and gems are for the shops.
@@ -137,13 +142,15 @@ Needs CMake and a C++20 compiler, not Unreal. Run from this folder:
     cmake --build Tests/build --config Release
     ctest --test-dir Tests/build -C Release --output-on-failure
 
+To run only some of them: `collapse_tests only Soil,Maps`. The names are at the end of `Tests/RulesTests.cpp`.
+
 After changing numbers, run the built `collapse_tests` with `balance 100` to have a bot play 100 runs and
 report how many clear each floor, with `economy 200` for what each floor pays, or with `map 7 3` to print floor 7 with seed 3.
 
 The models and textures are made by scripts in `Tools`, which need Python with numpy, scipy, scikit-image,
-fast-simplification, embreex and Pillow. You only need them to change how something is shaped or drawn. The three spoken lines are
+fast-simplification, embreex and Pillow. You only need them to change how something is shaped or drawn. The spoken lines are
 computer voices, recorded by `Tools/make_voices.py`.
 
 ## Not in yet
 
-Online co-op, saving, gamepad support.
+Online co-op, saving, gamepad support. When there is co-op: anybody who is not in a boss fight watches it.

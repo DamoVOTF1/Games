@@ -69,6 +69,44 @@ def lava_block(seed):
     return s
 
 
+def dirt_block(seed):
+    """A heap of clods, with stones and roots sticking out of it."""
+    s = Sculpt()
+    rng = np.random.default_rng(seed)
+
+    def f(p):
+        _, _, own = cells(p, 34, seed)
+        near = cells(p, 21, seed + 2)[0]
+        body = smax(hexagon(60.5, -4, 200)(p), p[:, 2] - (86 + 9 * noise(p * np.array([1, 1, 0]), 46, seed) + 5 * own), 14)
+        return (body + 6.5 * (near / 21) ** 2 - 3 + 1.4 * noise(p, 6, seed + 4)) * 0.75
+    s.add(f, Finish("FFFFFF", 0.95, second="A8A8A8", grain=16, amount=0.8))
+    stone = Finish("B8B4AE", 0.8, second="6E6A64", grain=12, amount=0.6)
+    for _ in range(9):
+        a = rng.uniform(0, 6.28)
+        if rng.random() < 0.6:
+            s.add(ball((57 * np.cos(a), 57 * np.sin(a), rng.uniform(14, 74)), rng.uniform(4, 8.5)), stone, 1)
+        else:
+            r = rng.uniform(6, 44)
+            s.add(ball((r * np.cos(a), r * np.sin(a), 86), rng.uniform(5, 9)), stone, 1)
+    return s
+
+
+def sand_block(seed):
+    """Wind-blown, or it would be if there were any wind: a low dune with ripples running over it."""
+    s = Sculpt()
+    a = 0.6 + 0.9 * seed
+
+    def f(p):
+        flat = p * np.array([1, 1, 0])
+        far = np.max([np.abs(p @ n) for n in NORMALS], axis=0) / 60
+        along = p[:, 0] * np.cos(a) + p[:, 1] * np.sin(a) + 7 * noise(flat, 40, seed)
+        top = 84 - 15 * far ** 3 + 5 * noise(flat, 60, seed + 1) + 1.7 * np.sin(along * 0.52)
+        # The sides have run, a little further out the lower they are.
+        side = hexagon(60.5, -4, 200)(p) + 1.6 * np.sin(p[:, 2] * 0.35 + 3 * noise(p, 30, seed)) * np.clip(1 - p[:, 2] / 90, 0, 1)
+        return smax(side, p[:, 2] - top, 20) * 0.8
+    return s.add(f, Finish("FFFFFF", 0.95, second="D2D2D2", grain=30, amount=0.5))
+
+
 class Obsidian(Sculpt):
     """Volcanic glass, broken the way glass breaks: in shallow scoops that meet in sharp edges. The edges are ground a
     little flat, and only they are pale, so the block is black but for a thin line round each facet."""
@@ -413,6 +451,16 @@ OBSIDIANS = 3
 PAVINGS = 3
 
 
+def soils(go=lambda name, mesh: mesh.save(name)):
+    """What is softer than rock, for every kind of floor as well."""
+    for k in range(3):
+        go(f"Block_Dirt_{k}", dirt_block(3 + 7 * k).mesh((-72, -72, -10), (72, 72, 120), 2.2, 1100, crease=50, weather=0.7))
+        go(f"Block_Sand_{k}", sand_block(1 + k).mesh((-72, -72, -10), (72, 72, 120), 2.0, 900, crease=70, weather=0.3))
+    lie = lambda deep, size: Sculpt().add(lambda p: np.maximum(hexagon(60, -10, 0)(p), p[:, 2] + 1.6 + deep * noise(p * np.array([1, 1, 0]), size, 9)) * 0.8, SHADE)
+    go("Floor_Dirt", lie(1.6, 15).mesh((-64, -72, -13), (64, 72, 3), 1.7, 700, weather=0.5))
+    go("Floor_Sand", lie(1.2, 26).mesh((-64, -72, -13), (64, 72, 3), 1.7, 500, weather=0.3))
+
+
 def build_all(go=lambda name, mesh: mesh.save(name)):
     box_ = ((-72, -72, -10), (72, 72, 130))
     for theme, block in THEMES.items():
@@ -435,6 +483,7 @@ def build_all(go=lambda name, mesh: mesh.save(name)):
     # One stone for every kind of floor.
     for k in range(OBSIDIANS):
         go(f"Block_Obsidian_{k}", obsidian(k))
+    soils(go)
     for k in range(2):
         go(f"Prop_Timber_{k}", timber(k).mesh((-34, -34, -3), (38, 34, 34), 0.8, 900))
     go("Exit", exit_arch().mesh((-68, -26, -5), (68, 26, 172), 1.4, 5000))

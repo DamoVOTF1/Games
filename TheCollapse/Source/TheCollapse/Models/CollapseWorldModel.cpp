@@ -159,7 +159,7 @@ void ACollapseWorldModel::MakeLooks(const collapse::Tuning& Tune)
 	Looks.SetNum(LookCount);
 	for (int32 Look = 0; Look < LookCount; ++Look)
 	{
-		const bool bFlat = (Look >= Floor && Look < Prop) || Look == Unseen || Look == Lava || Look == ExitArch;
+		const bool bFlat = (Look >= Floor && Look < Prop) || Look == Unseen || Look == Lava || Look == ExitArch || Look == SoilFloor || Look == SoilFloor + 1;
 		const bool bShines = Look >= GlowProp && Look < GlowProp + Pairs;
 		AddLook(Look, !bFlat && !bShines && (Look < Highlight || Look == Boulder));
 	}
@@ -235,6 +235,18 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	{
 		Shape(Bedrock + I, FString::Printf(TEXT("Block_Obsidian_%d"), I));
 		TextureLook(Tune, Bedrock + I, "Obsidian", "Colour", "Texture");
+	}
+	for (int32 Kind = 0; Kind < 2; ++Kind)
+	{
+		// The same on every floor of the dungeon, so that nobody has to learn them again.
+		const char* const Own = Kind == 0 ? "Dirt" : "Sand";
+		for (int32 I = 0; I < Lumps; ++I)
+		{
+			Shape((Kind == 0 ? Dirt : Sand) + I, FString::Printf(TEXT("Block_%s_%d"), UTF8_TO_TCHAR(Own), I));
+			TextureLook(Tune, (Kind == 0 ? Dirt : Sand) + I, Own, "Colour", "Texture");
+		}
+		Shape(SoilFloor + Kind, FString::Printf(TEXT("Floor_%s"), UTF8_TO_TCHAR(Own)));
+		TextureLook(Tune, SoilFloor + Kind, Own, "FloorColour", "Texture");
 	}
 	TextureLook(Tune, Chip, Where, "Rock", "RockTexture");
 	Shape(Boulder, FString::Printf(TEXT("Block_%s_0"), *Name));
@@ -445,6 +457,11 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 	switch (C.Kind)
 	{
 	case Tile::Rock:
+		if (C.Made != collapse::Soil::Firm)
+		{
+			AddPiece(Cell, (C.Made == collapse::Soil::Dirt ? Dirt : Sand) + CellPick(Cell, 2, Lumps), FTransform(Turn, At, FVector(1.f, 1.f, 0.92f + 0.18f * CellNoise(Cell, 1))));
+			break;
+		}
 		Boulder(-1);
 		break;
 	case Tile::Gold:
@@ -467,7 +484,14 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		Paving();
 		if (Map.Arenas[C.Arena].State == collapse::ArenaState::Sealed)
 		{
-			AddPiece(Cell, Stakes, FTransform(At));
+			// On its way up it comes out of the ground, one end before the other, and drops the last little bit into place.
+			const float Turn_ = C.Arena == GateRoom ? FMath::Clamp(GateUp * 1.7f - 0.7f * CellNoise(Cell, 71), 0.f, 1.f) : 1.f;
+			const float Up = Turn_ >= 1.f ? 1.f : 1.12f * FMath::InterpEaseOut(0.f, 1.f, Turn_, 3.f);
+			AddPiece(Cell, Stakes, FTransform(At + FVector(0.f, 0.f, -175.f * (1.f - Up))));
+			if (GateUp < 1.f && C.Arena == GateRoom)
+			{
+				CellLamps.Add(Cell, FLamp{At + FVector(0.f, 0.f, 60.f), LavaColour, 1.6f, 380.f});
+			}
 		}
 		break;
 	case Tile::Exit:
@@ -476,6 +500,11 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		AddPiece(Cell, ExitArch, FTransform(FRotator(0.f, -45.f, 0.f), At, FVector(DoorScale)));
 		break;
 	default:
+		if (C.Dug && C.Made != collapse::Soil::Firm)
+		{
+			AddPiece(Cell, SoilFloor + (C.Made == collapse::Soil::Dirt ? 0 : 1), FTransform(Turn, At));
+			break;
+		}
 		Paving();
 		DrawClutter(Map, Cell, At);
 		break;
@@ -1014,7 +1043,9 @@ void ACollapseWorldModel::DressHero(ACollapseCharacterModel& Body, const collaps
 {
 	const collapse::Stats& Stats = Sim.StatsOf(Unit);
 	const collapse::HeroSheet& Sheet = Sim.Sheets[Unit.Type];
-	uint32 Clothing = GetTypeHash(Sheet.Class);
+	// Everyone keeps the clothes they came in, unless Models.ini gives each class its own.
+	const int32 Clothes = Tune.Number("Models", "Worn", "ClassClothes") > 0.f ? Sheet.Class : 0;
+	uint32 Clothing = GetTypeHash(Clothes);
 	for (const int Item : Sheet.Worn)
 	{
 		Clothing = HashCombine(Clothing, GetTypeHash(Item));
@@ -1029,7 +1060,7 @@ void ACollapseWorldModel::DressHero(ACollapseCharacterModel& Body, const collaps
 				Things.Add(CollapseStyle::ToFString(Sim.Rules.Gear.Items[Item].Look));
 			}
 		}
-		Body.Wear(Tune, CollapseStyle::ToFString(Stats.Id + "_" + Sim.Rules.Classes[Sheet.Class].Id), Things);
+		Body.Wear(Tune, CollapseStyle::ToFString(Stats.Id + "_" + Sim.Rules.Classes[Clothes].Id), Things);
 	}
 	// The pickaxe is only there while it is being swung.
 	const int32 InHand = Sheet.Weapons[Sheet.Held];
@@ -1090,6 +1121,108 @@ FVector ACollapseWorldModel::ShowPortrait(const collapse::Tuning& Tune, const co
 	Torch->SetIntensity(Tune.Number("Models", Shared, "TorchStrength"));
 	Limelight->SetRelativeLocation(At + Near * 260.f - Aside * 120.f + FVector(0.f, 0.f, 120.f));
 	return At;
+}
+
+void ACollapseWorldModel::FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room)
+{
+	if (Sim.CardBoss < 0 || Room < 0 || Room >= static_cast<int32>(Sim.Map.Arenas.size()))
+	{
+		return;
+	}
+	const FString Boss = CollapseStyle::ToFString(Sim.Cast.Bosses[Sim.CardBoss].Id);
+	const std::string Section = "Relics." + Sim.Cast.Bosses[Sim.CardBoss].Id;
+	const FLinearColor Light = CollapseStyle::Colour(Tune, "Models", Section.c_str(), "Light");
+	const int32 First = Relic + Relics * (Room % Rooms);
+	for (int32 I = 0; I < Relics; ++I)
+	{
+		Shape(First + I, FString::Printf(TEXT("Relic_%s_%d"), *Boss, I));
+		SculptLook(Tune, First + I, Tune.Number("Models", Shared, "ModelGlow"));
+	}
+	const collapse::FloorMap& Map = Sim.Map;
+	const collapse::Vec Middle = Map.Arenas[Room].Center;
+	const float Many = Tune.Number("Models", "Relics", "AlongTheWall");
+	const float Few = Tune.Number("Models", "Relics", "InTheOpen");
+	int32 Next = 0;
+	for (int32 Cell = 0; Cell < Pieces.Num(); ++Cell)
+	{
+		if (Map.Cells[Cell].Arena != Room || Map.Cells[Cell].Kind != collapse::Tile::Floor)
+		{
+			continue;
+		}
+		const collapse::Vec At = Map.CenterOf(Cell);
+		// Out of the way of the gate, the way out, and any furniture of theirs.
+		bool bClear = (At - Map.Exit).Length() > 2.6f;
+		for (const int Gate : Map.Arenas[Room].GateCells)
+		{
+			bClear = bClear && (At - Map.CenterOf(Gate)).Length() > 1.5f;
+		}
+		for (const collapse::Post& Post : Map.Posts)
+		{
+			bClear = bClear && (At - Post.Pos).Length() > Post.Radius + 1.3f;
+		}
+		int32 Wall = -1;
+		for (int32 Side = 0; Side < 6 && Wall < 0; ++Side)
+		{
+			const int32 Beside = Map.Neighbour(Cell, Side);
+			Wall = Beside >= 0 && Map.Solid(Beside) ? Side : -1;
+		}
+		if (!bClear || CellNoise(Cell, 81) > (Wall >= 0 ? Many : Few))
+		{
+			continue;
+		}
+		// Whatever was there makes way. The big things stand with their backs to the wall, and what lies in the open is small.
+		RemoveCell(Cell);
+		AddPiece(Cell, Floor + CellPick(Cell, 4, Pavings), FTransform(FRotator(0.f, 60.f * static_cast<float>(CellPick(Cell, 3, 6)), 0.f), CollapseStyle::ToWorld(At)));
+		const collapse::Vec Out = Wall >= 0 ? collapse::Hex::SideNormal(Wall) : (At - Middle).Unit();
+		const FVector Spot = CollapseStyle::ToWorld(At + (Wall >= 0 ? Out * 0.18f : collapse::Vec{}));
+		// The front of a model is its +Y.
+		const float Turned = FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)) - 90.f + 50.f * (CellNoise(Cell, 82) - 0.5f);
+		const int32 Which = Wall >= 0 ? Next++ % Relics : 1 + CellPick(Cell, 83, 2);
+		AddPiece(Cell, First + Which, FTransform(FRotator(0.f, Turned, 0.f), Spot, FVector(Wall >= 0 ? 0.92f + 0.16f * CellNoise(Cell, 84) : 0.62f)));
+		if (Wall >= 0 && Which == 0)
+		{
+			CellLamps.Add(Cell, FLamp{Spot + FVector(0.f, 0.f, 95.f), Light, 1.f, 380.f});
+		}
+	}
+}
+
+void ACollapseWorldModel::RaiseGate(const collapse::Tuning& Tune, const collapse::Simulation& Sim)
+{
+	const bool bRising = Sim.GateFor > 0.f && Sim.GateRoom >= 0;
+	if (!bRising && GateRoom < 0)
+	{
+		return;
+	}
+	const int32 Room = bRising ? Sim.GateRoom : GateRoom;
+	const float Before = bRising && GateRoom < 0 ? 0.f : GateUp;
+	if (bRising && GateRoom < 0)
+	{
+		FurnishRoom(Tune, Sim, Room);
+	}
+	GateRoom = Room;
+	// The camera gets there first. Then it takes half of the time that is left.
+	GateUp = bRising ? FMath::Clamp((1.f - Sim.GateFor / FMath::Max(0.1f, Tune.Number("Gameplay", "Boss", "GateTime")) - 0.3f) / 0.35f, 0.f, 1.f) : 1.f;
+	if (Room < static_cast<int32>(Sim.Map.Arenas.size()))
+	{
+		for (const int Cell : Sim.Map.Arenas[Room].GateCells)
+		{
+			RemoveCell(Cell);
+			DrawCell(Sim.Map, Cell);
+			const collapse::Vec At = Sim.Map.CenterOf(Cell);
+			if (GateUp > 0.f && GateUp < 1.f)
+			{
+				Burst(At, 0.1f, Chip, 1, 0.6f);
+				Sparks(At, 0.2f, LavaColour, 1, 0.8f);
+			}
+			else if (Before < 1.f && GateUp >= 1.f)
+			{
+				Burst(At, 0.1f, Chip, 14, 1.1f);
+				Dust(At, 9, 110.f);
+				Sparks(At, 0.9f, LavaColour, 10, 1.1f);
+			}
+		}
+	}
+	GateRoom = bRising ? Room : -1;
 }
 
 void ACollapseWorldModel::BringDown(const collapse::Simulation& Sim)
@@ -1460,6 +1593,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 	}
 	Clock += DeltaSeconds;
 	Lamps.Reset();
+	RaiseGate(Tune, Sim);
 	for (const collapse::Event& Event : Events)
 	{
 		if (Event.Kind == collapse::EventKind::WentHome)

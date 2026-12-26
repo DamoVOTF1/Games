@@ -74,10 +74,24 @@ void ACollapseCamera::Follow(const collapse::Tuning& Tune, const collapse::Simul
 			Look = CollapseStyle::ToWorld(Unit.Pos, Card("Height"));
 		}
 	}
+	const bool bGate = Sim.GateFor > 0.f && Sim.GateRoom >= 0 && Sim.GateRoom < static_cast<int>(Sim.Map.Arenas.size());
+	const auto Gate = [&Tune](const char* Key) { return Tune.Number("Camera", "BossGate", Key); };
+	if (bGate && !Sim.Map.Arenas[Sim.GateRoom].GateCells.empty())
+	{
+		// Over to the gate, to see it shut.
+		collapse::Vec Middle;
+		const std::vector<int>& Cells = Sim.Map.Arenas[Sim.GateRoom].GateCells;
+		for (const int Cell : Cells)
+		{
+			Middle = Middle + Sim.Map.CenterOf(Cell) * (1.f / static_cast<float>(Cells.size()));
+		}
+		Look = CollapseStyle::ToWorld(Middle, Gate("Height"));
+	}
+	Watching = bSnap ? 0.f : FMath::FInterpTo(Watching, bGate ? 1.f : 0.f, DeltaSeconds, Gate("Speed"));
 	Meeting = bSnap ? 0.f : FMath::FInterpTo(Meeting, Sim.CardFor > 0.f ? 1.f : 0.f, DeltaSeconds, Card("Speed"));
 	SetActorRotation(FRotator(-FMath::Lerp(Tune.Number("Camera", "View", "Tilt"), Card("Tilt"), Meeting), Tune.Number("Camera", "View", "Turn"), 0.f));
-	const float Reach = FMath::Lerp(Distance, Card("Distance") * CollapseStyle::Block, Meeting);
-	Focus = bSnap ? Goal : FMath::VInterpTo(Focus, Look, DeltaSeconds, Sim.CardFor > 0.f ? Card("Speed") : Tune.Number("Camera", "View", "FollowSpeed"));
+	const float Reach = FMath::Lerp(FMath::Lerp(Distance, Gate("Distance") * CollapseStyle::Block, Watching), Card("Distance") * CollapseStyle::Block, Meeting);
+	Focus = bSnap ? Goal : FMath::VInterpTo(Focus, Look, DeltaSeconds, bGate ? Gate("Speed") : Sim.CardFor > 0.f ? Card("Speed") : Tune.Number("Camera", "View", "FollowSpeed"));
 	bSnap = false;
 
 	Shake = FMath::FInterpTo(Shake, 0.f, DeltaSeconds, 7.f);
