@@ -1,19 +1,30 @@
 #!/bin/bash
-# Publishes a version of The Collapse: .claude/release.sh "v0.017: what changed"
+# Publishes a version of The Collapse: .claude/release.sh "v0.018: what changed"
 # Set the version in DefaultGame.ini and write the changelog first. This commits everything, points the download link in
-# README.md at the new version, merges the-collapse into main, and gives it a branch, so that the zip GitHub makes has its name
-# and number.
+# README.md at the new version, merges the-collapse into main, and puts the zip on the downloads branch. That branch only
+# ever has one commit with the latest zip in it, so it does not grow. No version gets a branch of its own.
 set -e
 cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^ProjectVersion=//p' TheCollapse/Config/DefaultGame.ini | tr -d '\r')
 NAME="TheCollapse-v$VERSION"
-if git ls-remote --exit-code --heads origin "$NAME" >/dev/null; then echo "$NAME is already out: raise the version first"; exit 1; fi
 grep -q "^## v$VERSION " TheCollapse/CHANGELOG.md || { echo "CHANGELOG.md says nothing about v$VERSION"; exit 1; }
 sed -i -E "s/(TheCollapse-|The Collapse )v[0-9]+\.[0-9]+/\1v$VERSION/g" README.md
+grep -q "raw/downloads/$NAME.zip" README.md || { echo "The download link in README.md is missing"; exit 1; }
 git add -A . && git commit -qm "$1" && git push -q origin the-collapse
 git fetch -q origin main && git checkout -q main && git merge -q --ff-only origin/main
 git merge -q --no-ff the-collapse -m "Merge The Collapse v$VERSION"
+
+# The zip goes up before the link to it does.
+WORK=$(mktemp -d)
+git archive --format=zip --prefix="$NAME/" -o "$WORK/$NAME.zip" main:TheCollapse
+BLOB=$(git hash-object -w "$WORK/$NAME.zip")
+TREE=$(printf '100644 blob %s\t%s\n' "$BLOB" "$NAME.zip" | git mktree)
+COMMIT=$(git commit-tree "$TREE" -m "The Collapse v$VERSION")
+git push -q --force origin "$COMMIT:refs/heads/downloads"
 git push -q origin main
-git push -q origin "main:refs/heads/$NAME"
 git checkout -q the-collapse
-git ls-remote --heads origin main "$NAME"
+
+LINK=$(grep -o "https://[^)]*$NAME.zip" README.md | head -1)
+curl -sSL --fail -o "$WORK/got.zip" "$LINK" && cmp "$WORK/got.zip" "$WORK/$NAME.zip" && echo "The link in README.md works: $LINK"
+rm -rf "$WORK"
+git ls-remote --heads origin

@@ -20,8 +20,9 @@ install, so they are not in this repository. Playing from the editor without run
 
 ## Make a Windows .exe and play it through Steam
 
-1. Double-click `Tools/PackageWindows.bat`. The first run is slow. It makes `Builds/Windows/TheCollapse.exe`.
-2. In Steam: Games > Add a Non-Steam Game to My Library > Browse, and pick that .exe.
+1. Double-click `Tools/PackageWindows.bat`. The first run is slow. It makes the game in `Builds/Windows`, then
+   copies it to `Games\The Collapse` in your user folder. Every version goes to that same folder.
+2. In Steam: Games > Add a Non-Steam Game to My Library > Browse, and pick `TheCollapse.exe` in that folder. You only do this once.
 
 To share it, zip the whole `Builds/Windows` folder; the .exe does not work on its own. The tuning files are packed
 inside, so run the script again after changing them. For a build that writes logs, run

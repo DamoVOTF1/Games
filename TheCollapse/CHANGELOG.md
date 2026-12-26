@@ -3,6 +3,11 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.017 - 26 December 2026
+
+- The build script copies the finished game to the same folder every time, Games\The Collapse in your user folder, so Steam always opens the latest version
+- One link on the front page of the repository always downloads the latest version, named after its number
+
 ## v0.016 - 26 December 2026
 
 - What you wear shows on your character: every hat, top, glove, bracer, trouser, shoe and necklace, on both bodies. Rings are too small to see. It can be turned off with Show in the Worn section of Models.ini
