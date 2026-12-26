@@ -1,4 +1,4 @@
-// Draws the floor: blocks, ore, gates, lava, shots, slam markers, rubble and lights.
+// Draws the floor: blocks, ore, clutter, gates, lava, loot, shots, warnings, sparks, smoke and all the lights.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -8,10 +8,11 @@
 
 class ACollapseCharacterModel;
 class UDirectionalLightComponent;
+class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
 class UStaticMesh;
-class UTexture2D;
+class UStaticMeshComponent;
 
 UCLASS()
 class ACollapseWorldModel : public AActor
@@ -29,14 +30,29 @@ public:
 	void Clear();
 
 private:
-	/** Each look is one instanced mesh with one colour. */
+	static constexpr int32 Blocks = 4;
+	static constexpr int32 Pavings = 3;
+	static constexpr int32 PropKinds = 6;
+	static constexpr int32 Pairs = 2;
+
+	/** Each look is one model with one material, drawn many times over. */
 	enum ELook
 	{
-		Rock, RockAlt, RockThird, Ground, GroundAlt, Bedrock, Unseen, GoldBit, GemBit, GateBar, Lava, ExitGate,
-		// From here on the instances are rebuilt every frame.
+		Block,
+		Gold = Block + Blocks,
+		Gem = Gold + Blocks,
+		Floor = Gem + Blocks,
+		Prop = Floor + Pavings,
+		Timber = Prop + PropKinds,
+		GlowProp = Timber + Pairs,
+		Bedrock = GlowProp + Pairs,
+		Unseen, Stakes, Lava, ExitArch,
+		// From here on the copies are placed again every frame.
 		FirstMoving,
-		SlamMark = FirstMoving, SlamFill, HeroShot, MagicShot, EnemyShot, Highlight, Chip, GoldChip, GemChip,
-		LootCommon, LootRare, LootUnique, LootLegendary, LootMap,
+		Arrow = FirstMoving, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip,
+		// Pictures that shine. Each copy has its own colour.
+		FirstHaze,
+		Soft = FirstHaze, Smoke, Portal, Ring,
 		LookCount
 	};
 
@@ -51,20 +67,64 @@ private:
 	{
 		FVector Pos;
 		FVector Vel;
+		FRotator Turn;
 		float Life;
+		float Size;
 		int32 Look;
 	};
 
-	void AddLook(int32 Look, UStaticMesh* Shape, bool bShadow);
+	/** A spark, a puff of smoke or a speck of dust. */
+	struct FPuff
+	{
+		FVector Pos;
+		FVector Vel;
+		FLinearColor Colour;
+		float Life;
+		float Span;      // how long it lasts in all
+		float Size;
+		float Grow;      // units a second
+		float Fall;      // how hard it is pulled down; negative rises
+		int32 Look;
+		bool bLit;       // only shows in the torchlight
+	};
+
+	/** Something that gives off light. The nearest few get a real light each. */
+	struct FLamp
+	{
+		FVector Pos;
+		FLinearColor Colour;
+		float Strength;
+		float Reach;
+	};
+
+	void MakeLooks(const collapse::Tuning& Tune);
+	void DressLooks(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
+	void AddLook(int32 Look, bool bShadow);
+	void Shape(int32 Look, const FString& Model);
 	/** Gives a look one of the textures, with a shade over it. */
 	void TextureLook(const collapse::Tuning& Tune, int32 Look, const char* Theme, const char* Shade, const char* TextureKey);
 	void PaintLook(const collapse::Tuning& Tune, int32 Look, const FLinearColor& Colour, float Glow = 0.f);
-	void AddPiece(int32 Cell, int32 Look, const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
+	void SculptLook(const collapse::Tuning& Tune, int32 Look, float Glow, const FLinearColor& Tint = FLinearColor::White);
+	void HazeLook(const collapse::Tuning& Tune, int32 Look, const TCHAR* Picture, float Spin);
+
+	void AddPiece(int32 Cell, int32 Look, const FTransform& Where);
 	void DrawCell(const collapse::FloorMap& Map, int32 Cell);
+	void DrawClutter(const collapse::FloorMap& Map, int32 Cell, const FVector& At);
 	void RemoveCell(int32 Cell);
-	void Burst(collapse::Vec At, float Height, int32 Look, int32 Count);
+
+	void Burst(collapse::Vec At, float Up, int32 Look, int32 Count, float Force = 1.f);
+	void Puff(const FVector& At, const FVector& Vel, const FLinearColor& Colour, float Span, float Size, float Grow, float Fall, int32 Look, bool bLit = false);
+	void Sparks(collapse::Vec At, float Up, const FLinearColor& Colour, int32 Count, float Force = 1.f);
+	void Dust(collapse::Vec At, int32 Count, float Size);
+	void DrawHaze(int32 Look, const FVector& At, const FQuat& Turn, float Size, const FLinearColor& Colour);
+
+	void ShowEvents(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events);
 	void FollowTorch(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
+	void FollowLoot(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
+	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
+	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
+	void PlaceLamps(const collapse::Simulation& Sim);
 
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Looks;
@@ -72,12 +132,13 @@ private:
 	UPROPERTY()
 	TMap<int32, TObjectPtr<ACollapseCharacterModel>> Bodies;
 
-	UPROPERTY()
-	TMap<FString, TObjectPtr<UTexture2D>> Pictures;
-
 	/** Bodies of the fallen, which remove themselves after a while. */
 	UPROPERTY()
 	TArray<TObjectPtr<ACollapseCharacterModel>> Corpses;
+
+	/** What lies on the ground, by the id of the drop. */
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UStaticMeshComponent>> LootBodies;
 
 	UPROPERTY()
 	TObjectPtr<UDirectionalLightComponent> Sun;
@@ -88,11 +149,38 @@ private:
 	UPROPERTY()
 	TObjectPtr<UPointLightComponent> Torch;
 
+	/** Only falls on people and monsters, from the camera's side, so they stand out from the rock. */
 	UPROPERTY()
-	TObjectPtr<UPointLightComponent> ExitLight;
+	TObjectPtr<UPointLightComponent> Limelight;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> LampLights;
+
+	UPROPERTY()
+	TObjectPtr<UExponentialHeightFogComponent> Mist;
 
 	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell
+	TMap<int32, FLamp> CellLamps;  // lamps that belong to a cell
+	TArray<FLamp> Lamps;           // everything giving off light this frame
 	TArray<FRubble> Rubble;
+	TArray<FPuff> Puffs;
+	FQuat FacingCamera = FQuat::Identity;
+	FVector TorchAt = FVector::ZeroVector;
+	collapse::Biome Theme = collapse::Biome::Stone;
+	FLinearColor LavaColour = FLinearColor::Red;
+	FLinearColor GlowColour = FLinearColor::White;
+	FLinearColor GemColour = FLinearColor::White;
+	FLinearColor ExitColour = FLinearColor::Green;
+	FLinearColor MagicColour = FLinearColor::Blue;
+	FLinearColor EnemyColour = FLinearColor::Red;
+	FLinearColor DustColour = FLinearColor::Gray;
+	FLinearColor MoteColour = FLinearColor::White;
+	float MoteRise = 0.f;
+	int32 MoteCount = 0;
+	float ClutterShare = 0.f;
+	float LampPower = 1.f;
+	int32 StartCell = -1;
+	float TorchReach = 650.f;
 	float Flicker = 0.f;
 	float Clock = 0.f;
 };

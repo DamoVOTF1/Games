@@ -43,7 +43,7 @@ namespace CollapseStyle
 		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Name, Name));
 	}
 
-	UTexture2D* LoadPicture(const FString& Name)
+	static UTexture2D* ReadPicture(const FString& Name)
 	{
 		const FString Path = FPaths::ProjectContentDir() / TEXT("Textures") / Name + TEXT(".png");
 		FImage Image;
@@ -91,7 +91,8 @@ namespace CollapseStyle
 					const FColor& C = Pixels[(2 * Y + 1) * Wide + 2 * X];
 					const FColor& D = Pixels[(2 * Y + 1) * Wide + 2 * X + 1];
 					Smaller[Y * (Wide / 2) + X] = FColor(static_cast<uint8>((A.R + B.R + C.R + D.R) / 4),
-						static_cast<uint8>((A.G + B.G + C.G + D.G) / 4), static_cast<uint8>((A.B + B.B + C.B + D.B) / 4), 255);
+						static_cast<uint8>((A.G + B.G + C.G + D.G) / 4), static_cast<uint8>((A.B + B.B + C.B + D.B) / 4),
+						static_cast<uint8>((A.A + B.A + C.A + D.A) / 4));
 				}
 			}
 			Pixels = MoveTemp(Smaller);
@@ -100,6 +101,42 @@ namespace CollapseStyle
 		}
 		Picture->UpdateResource();
 		return Picture;
+	}
+
+	UTexture2D* Picture(const FString& Name)
+	{
+		static TMap<FString, TWeakObjectPtr<UTexture2D>> Loaded;
+		if (const TWeakObjectPtr<UTexture2D>* Known = Loaded.Find(Name); Known && Known->IsValid())
+		{
+			return Known->Get();
+		}
+		UTexture2D* Read = ReadPicture(Name);
+		if (Read)
+		{
+			// Kept until the game closes, so nothing has to be read twice.
+			Read->AddToRoot();
+			Loaded.Add(Name, Read);
+		}
+		return Read;
+	}
+
+	UMaterialInstanceDynamic* Special(UObject* Owner, const collapse::Tuning& Tune, const char* Which)
+	{
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *Text(Tune, "Models", "Material", Which), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		return Base ? UMaterialInstanceDynamic::Create(Base, Owner) : nullptr;
+	}
+
+	UMaterialInstanceDynamic* Sculpted(UObject* Owner, const collapse::Tuning& Tune, float Glow, const FLinearColor& Tint)
+	{
+		UMaterialInstanceDynamic* Material = Special(Owner, Tune, "Model");
+		if (!Material)
+		{
+			// Playing from the editor before PackageWindows.bat has made the materials.
+			return Paint(Owner, Tune, Tint * 0.3f);
+		}
+		Material->SetVectorParameterValue(TEXT("Color"), Tint);
+		Material->SetScalarParameterValue(TEXT("Glow"), Glow);
+		return Material;
 	}
 
 	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour, float Glow)

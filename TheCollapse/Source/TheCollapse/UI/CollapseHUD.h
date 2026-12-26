@@ -49,6 +49,12 @@ private:
 	void Box(float X, float Y, float W, float H, const FLinearColor& Tint);
 	void Bar(float X, float Y, float W, float H, float Share, const FLinearColor& Tint);
 	void Backdrop();
+	/** A dark panel with a thin edge. */
+	void Panel(float X, float Y, float W, float H, const FLinearColor& Edge);
+	/** One of the Icon_ pictures in Content/Textures. */
+	void Icon(const FString& Name, float X, float Y, float Size, const FLinearColor& Tint = FLinearColor::White);
+	/** The colour of a weapon's tier. */
+	FLinearColor TierColour(const collapse::Simulation& Sim, int32 Weapon) const;
 	FLinearColor Colour(const char* Name) const;
 	float Layout(const char* Name) const;
 	/** What a control's key is called, for example "Left Mouse Button". */

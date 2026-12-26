@@ -3,6 +3,18 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.007 - 26 December 2026
+
+- New models for everything: heroes with their own clothes, faces and hair, a different outfit for each class, 7 monsters,
+  6 bosses, 13 weapons, 8 charms, and cave blocks and floors for stone, ice and lava
+- Bones, rubble, crystals, glowing mushrooms, barrels and lava vents along the walls
+- Gold and gems grow in veins on the rock. The exit is a stone arch with light turning in it
+- Items on the ground show what they are
+- Light from lava, crystals, spells, loot and the exit, mist in the torchlight, and dust, snow or embers in the air
+- Sparks, smoke, flying rubble, and a flash when something is hit
+- The torch lights further and more evenly, and people and monsters stand out from the rock
+- Pictures of your weapons, spells and items on the screen
+
 ## v0.006 - 26 December 2026
 
 - You start with a pickaxe and nothing else. It always does 1 damage, and monster health is now counted in pickaxe hits

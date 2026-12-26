@@ -15,7 +15,7 @@ If the build fails, build from Visual Studio or Xcode instead to see the errors.
 
 **Status:** v0.003 was built and played in Unreal 5.9. Later versions are checked against the Unreal 5.9 headers before release.
 
-The people in the game are the animated bodies that come with Unreal. The build script copies them from your own
+The people in the game are clothes and armour hung on the animated bodies that come with Unreal. The build script copies them from your own
 install, so they are not in this repository. Playing from the editor without running the script first shows simple shapes.
 
 ## Make a Windows .exe and play it through Steam
@@ -82,7 +82,8 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Spells | `Spells.ini` | `Gameplay/Combat.cpp` |
 | Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp` |
 | Bosses | `Bosses.ini` | `Gameplay/Bosses.cpp` |
-| Models, colours and light | `Models.ini` | `Models/` |
+| Colours, light and effects | `Models.ini` | `Models/` |
+| Models | files in `Content/Models` | `Tools/make_models.py` and `Tools/models/` |
 | Rock and floor textures | pictures in `Content/Textures` | `Tools/make_textures.py` |
 | UI | `UI.ini` | `UI/` |
 | Camera | `Camera.ini` | `Camera/` |
@@ -102,6 +103,9 @@ Needs CMake and a C++20 compiler, not Unreal. Run from this folder:
 After changing numbers, run the built `collapse_tests` with `balance 100` to have a bot play 100 runs and
 report how many clear each floor, or with `map 7 3` to print floor 7 with seed 3.
 
+The models and textures are made by scripts in `Tools`, which need Python with numpy, scipy, scikit-image,
+fast-simplification, embreex and Pillow. You only need them to change how something is shaped or drawn.
+
 ## Not in yet
 
-Online co-op, sound, final art, saving, gamepad support.
+Online co-op, sound, saving, gamepad support.

@@ -25,6 +25,7 @@ namespace collapse
 	{
 		Tile Kind = Tile::Rock;
 		int8_t Arena = -1; // which boss room this cell is inside or part of
+		bool Dug = false; // was rock until the player dug it out
 		bool Seen = false;
 		float Health = 0.f;
 	};

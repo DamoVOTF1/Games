@@ -16,8 +16,6 @@ namespace collapse
 	{
 		std::string Id;
 		std::string Label;
-		std::string Look; // what the model holds
-		std::string Tint;
 		WeaponKind Kind = WeaponKind::Melee;
 		float Damage = 0.f;
 		float DamagePerPoint = 0.f;

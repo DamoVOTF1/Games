@@ -57,10 +57,12 @@ robocopy "%BODIES%" "%GAME%\Content\Characters\Mannequins" /E /XF ABP_* AO_* BS_
 if errorlevel 8 goto :failed
 
 :material
-if exist "%GAME%\Content\Materials\M_Cave.uasset" if exist "%GAME%\Content\Materials\M_Rock.uasset" goto :package
+set "MISSING="
+for %%M in (M_Cave M_Model M_Tile M_Flow M_Haze) do if not exist "%GAME%\Content\Materials\%%M.uasset" set "MISSING=1"
+if not defined MISSING goto :package
 "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJECT%" -run=pythonscript -script="%GAME%\Tools\make_material.py" -unattended -nosplash
 if not exist "%GAME%\Content\Materials\M_Cave.uasset" goto :failed
-if not exist "%GAME%\Content\Materials\M_Rock.uasset" goto :failed
+for %%M in (M_Model M_Tile M_Flow M_Haze) do if not exist "%GAME%\Content\Materials\%%M.uasset" echo The %%M material could not be made. The game will run, but parts of it will look plain. Please send me the lines above.
 
 :package
 echo [3/3] Packaging, which takes a while the first time

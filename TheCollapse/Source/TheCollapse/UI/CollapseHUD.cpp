@@ -3,6 +3,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Game/CollapseGameMode.h"
 #include "InputCoreTypes.h"
@@ -73,6 +74,36 @@ void ACollapseHUD::Backdrop()
 	FLinearColor Panel = Colour("Panel");
 	Panel.A = Tune->Number("UI", "Colours", "PanelOpacity");
 	Box(0.f, 0.f, Wide, High, Panel);
+}
+
+void ACollapseHUD::Panel(float X, float Y, float W, float H, const FLinearColor& Edge)
+{
+	Box(X - 2.f, Y - 2.f, W + 4.f, H + 4.f, Edge);
+	FLinearColor Inside = Colour("Panel");
+	Inside.A = 0.94f;
+	Box(X, Y, W, H, Inside);
+	// A little lighter along the top, as if lit from above.
+	Box(X, Y, W, 2.f, FLinearColor(1.f, 1.f, 1.f, 0.07f));
+}
+
+void ACollapseHUD::Icon(const FString& Name, float X, float Y, float Size, const FLinearColor& Tint)
+{
+	if (UTexture2D* Picture = CollapseStyle::Picture(TEXT("Icon_") + Name))
+	{
+		DrawTexture(Picture, X * U, Y * U, Size * U, Size * U, 0.f, 0.f, 1.f, 1.f, Tint, BLEND_Translucent);
+	}
+}
+
+FLinearColor ACollapseHUD::TierColour(const collapse::Simulation& Sim, int32 Weapon) const
+{
+	for (const collapse::ItemDef& Item : Sim.Rules.Gear.Items)
+	{
+		if (Item.Weapon == Weapon)
+		{
+			return Colour(collapse::TierName(Item.Rank));
+		}
+	}
+	return Colour("Dim");
 }
 
 // ---- Entry point ------------------------------------------------------------------
@@ -171,7 +202,7 @@ void ACollapseHUD::DrawHero(const collapse::Simulation& Sim)
 	const float Edge = Layout("Margin");
 	const float W = Layout("BarWidth");
 	const float H = Layout("BarHeight");
-	float Y = High - Edge - 262.f;
+	float Y = High - Edge - 236.f;
 	Write(FString::Printf(TEXT("%s, level %d"), *CollapseStyle::ToFString(Sheet.Now.Label), Sheet.Level), Edge, Y, "Small", Colour("Text"));
 	Y += 28.f;
 	Bar(Edge, Y, W, H, Hero.Health / Hero.MaxHealth, Colour("Health"));
@@ -185,62 +216,80 @@ void ACollapseHUD::DrawHero(const collapse::Simulation& Sim)
 	Bar(Edge, Y, W, H * 0.4f, static_cast<float>(Sheet.Xp) / static_cast<float>(FMath::Max(1, Needed)), Colour("Xp"));
 	Write(FString::Printf(TEXT("%d / %d XP"), Sheet.Xp, Needed), Edge + W + 12.f, Y - 9.f, "Small", Colour("Dim"));
 	Y += 24.f;
-	Write(FString::Printf(TEXT("%s: potion (%d)"), *KeyName("Potion"), Sim.Purse.Owned("Potion")),
-		Edge, Y, "Small", Sim.Purse.Owned("Potion") > 0 ? Colour("Heal") : Colour("Dim"));
-	Y += 26.f;
 	Write(Hero.JumpIn <= 0.f ? FString::Printf(TEXT("%s: jump"), *KeyName("Jump")) : FString::Printf(TEXT("Jump in %.1f"), Hero.JumpIn),
 		Edge, Y, "Small", Hero.JumpIn <= 0.f ? Colour("Text") : Colour("Dim"));
 
 	if (Sheet.Unspent > 0 || Sim.CanChooseClass())
 	{
 		const FString What = Sim.CanChooseClass() ? FString(TEXT("choose your class")) : FString::Printf(TEXT("%d points to spend"), Sheet.Unspent);
-		Write(FString::Printf(TEXT("%s: %s"), *KeyName("Character"), *What), Wide * 0.5f, High - 160.f, "Medium", Colour("Xp"), EAlign::Centre);
+		Write(FString::Printf(TEXT("%s: %s"), *KeyName("Character"), *What), Wide * 0.5f, High - 190.f, "Medium", Colour("Xp"), EAlign::Centre);
 	}
 }
 
 void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim)
 {
-	// Ten slots along the bottom: weapons on 1 to 4, spells on 5 to 0.
+	// Ten slots along the bottom: weapons on 1 to 4, spells on 5 to 0. Then the potions.
 	const collapse::HeroSheet& Sheet = Sim.Sheet();
-	const float W = FMath::Min(150.f, (Wide - 2.f * Layout("Margin")) / 10.f - 6.f);
-	const float Tall = 58.f;
-	const float Top = High - Layout("Margin") - Tall;
-	for (int32 Slot = 0; Slot < 10; ++Slot)
+	const float Size = Layout("SlotSize");
+	const float Step = Size + 10.f;
+	const float Top = High - Layout("Margin") - Size - 22.f;
+	const float Left = Wide * 0.5f - Step * 5.5f - 12.f;
+	const FLinearColor Edge(0.20f, 0.17f, 0.13f, 0.9f);
+	const FLinearColor Faded(0.35f, 0.35f, 0.35f, 0.45f);
+	for (int32 Slot = 0; Slot < 11; ++Slot)
 	{
-		const float X = Wide * 0.5f + (static_cast<float>(Slot) - 5.f) * (W + 6.f) + 3.f + (Slot < collapse::WeaponSlots ? -10.f : 10.f);
-		FLinearColor Panel = Colour("Panel");
-		Panel.A = Tune->Number("UI", "Colours", "PanelOpacity");
-		FString Name;
+		const bool bWeapon = Slot < collapse::WeaponSlots;
+		const bool bPotion = Slot == 10;
+		const float X = Left + static_cast<float>(Slot) * Step + (bWeapon ? 0.f : bPotion ? 24.f : 12.f);
+		const float Inset = Size * 0.06f;
 		FString Note;
+		FString Key = bPotion ? KeyName("Potion") : FString::FromInt((Slot + 1) % 10);
 		FLinearColor Tint = Colour("Dim");
-		if (Slot < collapse::WeaponSlots)
+		if (bPotion)
+		{
+			const int32 Potions = Sim.Purse.Owned("Potion");
+			Panel(X, Top, Size, Size, Edge);
+			Icon(TEXT("Potion"), X + Inset, Top + Inset, Size - 2.f * Inset, Potions > 0 ? FLinearColor::White : Faded);
+			Note = FString::Printf(TEXT("x %d"), Potions);
+			Tint = Potions > 0 ? Colour("Heal") : Colour("Dim");
+		}
+		else if (bWeapon)
 		{
 			const int32 Weapon = Sheet.Weapons[Slot];
-			if (Slot == Sheet.Held)
+			const bool bHeld = Slot == Sheet.Held && Weapon >= 0;
+			if (bHeld)
 			{
-				Box(X - 2.f, Top - 2.f, W + 4.f, Tall + 4.f, Colour("Gold"));
+				Box(X - 5.f, Top - 5.f, Size + 10.f, Size + 10.f, Colour("Gold"));
 			}
+			Panel(X, Top, Size, Size, Weapon >= 0 ? TierColour(Sim, Weapon) : Edge);
 			if (Weapon >= 0)
 			{
-				Name = CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Weapon].Label);
-				Note = FString::Printf(TEXT("%s damage"), *Neat(Sheet.WeaponDamage(Sim.Rules, Sim.Purse, Weapon)));
-				Tint = Colour("Text");
+				Icon(CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Weapon].Id), X + Inset, Top + Inset, Size - 2.f * Inset);
+				Note = FString::Printf(TEXT("%s dmg"), *Neat(Sheet.WeaponDamage(Sim.Rules, Sim.Purse, Weapon)));
+				Tint = bHeld ? Colour("Text") : Colour("Dim");
 			}
 		}
-		else if (Slot - collapse::WeaponSlots < static_cast<int32>(Sim.Rules.Spells.size()))
+		else
 		{
 			const int32 Index = Slot - collapse::WeaponSlots;
-			const collapse::SpellDef& Spell = Sim.Rules.Spells[Index];
-			const bool bKnown = Sheet.Get(collapse::Attribute::Intelligence) >= Spell.Intelligence;
-			Name = CollapseStyle::ToFString(Spell.Label);
-			Note = !bKnown ? FString::Printf(TEXT("needs %d Int"), Spell.Intelligence)
-				: Sheet.SpellIn[Index] > 0.f ? FString::Printf(TEXT("%.1f"), Sheet.SpellIn[Index]) : FString::Printf(TEXT("%.0f mana"), Spell.Mana);
-			Tint = Sim.CanCast(Index) ? Colour("Text") : Colour("Dim");
+			Panel(X, Top, Size, Size, Index < static_cast<int32>(Sim.Rules.Spells.size()) && Sim.CanCast(Index) ? Colour("Mana") : Edge);
+			if (Index < static_cast<int32>(Sim.Rules.Spells.size()))
+			{
+				const collapse::SpellDef& Spell = Sim.Rules.Spells[Index];
+				const bool bKnown = Sheet.Get(collapse::Attribute::Intelligence) >= Spell.Intelligence;
+				Icon(CollapseStyle::ToFString(Spell.Id), X + Inset, Top + Inset, Size - 2.f * Inset, bKnown && Sheet.Mana >= Spell.Mana ? FLinearColor::White : Faded);
+				if (bKnown && Sheet.SpellIn[Index] > 0.f)
+				{
+					// The shade drains away as the spell comes back.
+					const float Share = FMath::Clamp(Sheet.SpellIn[Index] / FMath::Max(0.1f, Spell.Wait), 0.f, 1.f);
+					Box(X, Top + Size * (1.f - Share), Size, Size * Share, FLinearColor(0.f, 0.f, 0.f, 0.7f));
+				}
+				Note = bKnown ? FString::Printf(TEXT("%.0f mana"), Spell.Mana) : FString::Printf(TEXT("%d Int"), Spell.Intelligence);
+				Tint = Sim.CanCast(Index) ? Colour("Text") : Colour("Dim");
+			}
 		}
-		Box(X, Top, W, Tall, Panel);
-		Write(FString::FromInt((Slot + 1) % 10), X + 6.f, Top + 4.f, "Small", Colour("Gold"));
-		Write(Name, X + 24.f, Top + 4.f, "Small", Tint);
-		Write(Note, X + 24.f, Top + 30.f, "Small", Colour("Dim"));
+		Write(Key, X + 5.f, Top + 2.f, "Tiny", Colour("Gold"));
+		Write(Note, X + Size * 0.5f, Top + Size + 5.f, "Tiny", Tint, EAlign::Centre);
 	}
 }
 
@@ -252,15 +301,14 @@ void ACollapseHUD::DrawFind(const collapse::Simulation& Sim)
 	}
 	const collapse::ItemDef& Item = Sim.Rules.Gear.Items[Sim.LastItem];
 	const FLinearColor Tint = Colour(collapse::TierName(Item.Rank));
-	const float Middle = Wide * 0.5f;
-	FLinearColor Panel = Colour("Panel");
-	Panel.A = Tune->Number("UI", "Colours", "PanelOpacity");
-	Box(Middle - 330.f, 300.f, 660.f, 150.f, Panel);
-	Box(Middle - 330.f, 300.f, 660.f, 4.f, Tint);
-	Write(UTF8_TO_TCHAR(collapse::TierName(Item.Rank)), Middle, 314.f, "Small", Tint, EAlign::Centre);
-	Write(CollapseStyle::ToFString(Item.Label), Middle, 336.f, "Large", Tint, EAlign::Centre);
+	const float Left = Wide * 0.5f - 320.f;
+	const float Top = 290.f;
+	Panel(Left, Top, 640.f, 150.f, Tint);
+	Icon(CollapseStyle::ToFString(Item.Weapon >= 0 ? Sim.Rules.Gear.Weapons[Item.Weapon].Id : Item.Id), Left + 10.f, Top + 10.f, 130.f);
+	Write(FString(UTF8_TO_TCHAR(collapse::TierName(Item.Rank))), Left + 160.f, Top + 14.f, "Small", Tint);
+	Write(CollapseStyle::ToFString(Item.Label), Left + 160.f, Top + 40.f, "Large", Tint);
 	const FString Where = Sim.LastSlot >= 0 ? FString::Printf(TEXT(" (slot %d)"), Sim.LastSlot + 1) : FString();
-	Write(CollapseStyle::ToFString(Item.About) + Where, Middle, 408.f, "Small", Colour("Text"), EAlign::Centre);
+	Write(CollapseStyle::ToFString(Item.About) + Where, Left + 160.f, Top + 108.f, "Small", Colour("Text"));
 }
 
 void ACollapseHUD::DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size)
@@ -508,8 +556,9 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 		for (int32 I = 0; I < static_cast<int32>(Sheet.Charms.size()); ++I)
 		{
 			const collapse::ItemDef& Item = Sim.Rules.Gear.Items[Sheet.Charms[I]];
-			const float X = Middle + (I % 2 == 0 ? -400.f : 20.f);
-			const float Y = 665.f + 28.f * static_cast<float>(I / 2);
+			const float X = Middle + (I % 2 == 0 ? -430.f : 10.f);
+			const float Y = 662.f + 44.f * static_cast<float>(I / 2);
+			Icon(CollapseStyle::ToFString(Item.Id), X - 46.f, Y - 9.f, 40.f);
 			Write(CollapseStyle::ToFString(Item.Label) + TEXT(": ") + CollapseStyle::ToFString(Item.About), X, Y, "Small", Colour(collapse::TierName(Item.Rank)));
 		}
 	}
