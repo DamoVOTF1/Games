@@ -336,6 +336,7 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 	DrawHero(Sim);
 	DrawSlots(Sim);
 	DrawFind(Sim);
+	DrawSkill(Sim);
 	DrawMap(Sim, Wide - Edge - Layout("MapSize"), Edge, Layout("MapSize"));
 	DrawCompass(Sim);
 	DrawBoss(Sim);
@@ -459,6 +460,60 @@ void ACollapseHUD::DrawFind(const collapse::Simulation& Sim)
 	Write(CollapseStyle::ToFString(Item.Label), Left + 160.f, Top + 38.f, "Large", Tint);
 	const FString Where = Sim.LastSlot >= 0 ? FString::Printf(TEXT(" (slot %d)"), Sim.LastSlot + 1) : FString();
 	Write(CollapseStyle::ToFString(Item.About) + Where, Left + 160.f, Top + 108.f, "Small", Colour("Text"));
+}
+
+void ACollapseHUD::DrawSkill(const collapse::Simulation& Sim)
+{
+	if (Sim.LastSkillFor <= 0.f || Sim.LastSkill < 0)
+	{
+		return;
+	}
+	const collapse::SkillDef& Skill = Sim.Rules.Skills.All[Sim.LastSkill];
+	const int32 Level = Sim.Sheet().Skills[Sim.LastSkill].Level;
+	const bool bFinal = Level >= Sim.Rules.Skills.Ultimate;
+	const FString Name = CollapseStyle::ToFString(Skill.Name(Sim.Sheet().HeldKind(Sim.Rules)));
+	const FString Said = Level == 1 ? FString(TEXT("You have learnt")) : bFinal ? Name + TEXT(" has become") : FString(TEXT("You are getting better at"));
+	FLinearColor Tint = CollapseStyle::Colour(*Tune, "Models", ("Skill." + Skill.Id).c_str(), "Colour");
+	const float Shown = FMath::Clamp(Sim.LastSkillFor * 2.f, 0.f, 1.f);
+	Tint.A = Shown;
+	FLinearColor Dim = Colour("Dim");
+	Dim.A = Shown;
+	const float Middle = Wide * 0.5f;
+	const float Top = Sim.LastItemFor > 0.f ? 460.f : 290.f;
+	Write(Said, Middle, Top, "Medium", Dim, EAlign::Centre);
+	Write(bFinal ? CollapseStyle::ToFString(Skill.Final) : Name, Middle, Top + 34.f, "Large", Tint, EAlign::Centre);
+	if (Level > 1 && !bFinal)
+	{
+		Write(FString::Printf(TEXT("Level %d"), Level), Middle, Top + 102.f, "Medium", Dim, EAlign::Centre);
+	}
+}
+
+void ACollapseHUD::DrawSkills(const collapse::Simulation& Sim)
+{
+	const collapse::HeroSheet& Sheet = Sim.Sheet();
+	const float W = 330.f;
+	const float X = Wide - Layout("Margin") - W;
+	float Y = 290.f;
+	for (int32 I = 0; I < static_cast<int32>(Sheet.Skills.size()); ++I)
+	{
+		const collapse::SkillProgress& Own = Sheet.Skills[I];
+		if (Own.Level <= 0)
+		{
+			continue;
+		}
+		if (Y < 291.f)
+		{
+			// Only once there is something to show, so that nobody goes looking for it.
+			Write(TEXT("Skills"), X, 236.f, "Medium", Colour("Gold"));
+		}
+		const collapse::SkillDef& Skill = Sim.Rules.Skills.All[I];
+		const int32 Needed = Sim.Rules.Skills.KillsFor(Own.Level);
+		const FLinearColor Tint = CollapseStyle::Colour(*Tune, "Models", ("Skill." + Skill.Id).c_str(), "Colour");
+		Write(CollapseStyle::ToFString(Needed > 0 ? Skill.Name(Sheet.HeldKind(Sim.Rules)) : Skill.Final), X, Y, "Medium", Tint);
+		Write(FString::FromInt(Own.Level), X + W, Y, "Medium", Colour("Text"), EAlign::Right);
+		Bar(X, Y + 38.f, W, 6.f, Needed > 0 ? static_cast<float>(Own.Kills) / static_cast<float>(Needed) : 1.f, Tint);
+		Y += 66.f;
+	}
 }
 
 void ACollapseHUD::DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size)
@@ -799,7 +854,7 @@ void ACollapseHUD::DrawHelp()
 	const TPair<FString, FString> Lines[] = {
 		{Key("Up") + TEXT(" ") + Key("Left") + TEXT(" ") + Key("Down") + TEXT(" ") + Key("Right"), TEXT("Move")},
 		{Key("Dig"), TEXT("Dig towards the mouse. Gold and gems buy upgrades between floors")},
-		{Key("Weapon"), TEXT("Use your weapon towards the mouse")},
+		{Key("Weapon"), TEXT("Use your weapon towards the mouse. One press, one attack")},
 		{TEXT("1 to 4"), TEXT("Choose a weapon. You start with a pickaxe; the rest you find")},
 		{TEXT("5 to 0"), TEXT("Cast a spell, once you have the Intelligence for it")},
 		{Key("Sprint"), TEXT("Sprint, for as long as your Dexterity allows")},
@@ -880,6 +935,7 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 			Write(CollapseStyle::ToFString(Item.Label) + TEXT(": ") + CollapseStyle::ToFString(Item.About), X, Y, "Small", Colour(collapse::TierName(Item.Rank)));
 		}
 	}
+	DrawSkills(Sim);
 	Next(FString::Printf(TEXT("Carry on (%s)"), *KeyName("Character")), 870.f);
 }
 

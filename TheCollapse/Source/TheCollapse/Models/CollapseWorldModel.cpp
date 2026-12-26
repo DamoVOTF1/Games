@@ -260,6 +260,11 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	HazeLook(Tune, Portal, TEXT("Portal"), 0.7f);
 	HazeLook(Tune, Ring, TEXT("Ring"), 0.4f);
 
+	SkillColours.Reset();
+	for (const collapse::SkillDef& Skill : Sim.Rules.Skills.All)
+	{
+		SkillColours.Add(CollapseStyle::Colour(Tune, "Models", ("Skill." + Skill.Id).c_str(), "Colour"));
+	}
 	LavaColour = Pick(Shared, "Lava");
 	GemColour = Pick(Shared, "Gem");
 	ExitColour = Pick(Shared, "Exit");
@@ -341,6 +346,7 @@ void ACollapseWorldModel::Clear()
 	CellLamps.Empty();
 	Rubble.Empty();
 	Puffs.Empty();
+	Flashes.Empty();
 	Torch->SetVisibility(false);
 	Limelight->SetVisibility(false);
 	for (UPointLightComponent* Light : LampLights)
@@ -536,6 +542,100 @@ void ACollapseWorldModel::Dust(collapse::Vec At, int32 Count, float Size)
 	}
 }
 
+void ACollapseWorldModel::Flash(const FVector& At, const FLinearColor& Colour, float Strength, float Reach, float Span)
+{
+	Flashes.Add(FFlash{FLamp{At, Colour, Strength, Reach}, Span, Span});
+}
+
+void ACollapseWorldModel::Shockwave(const FVector& At, const FLinearColor& Colour, float Radius, float Span)
+{
+	const float Wide = Radius * 2.f * CollapseStyle::Block;
+	Puff(At, FVector::ZeroVector, Colour, Span, Wide * 0.2f, Wide * 0.8f / Span, 0.f, Ring);
+	Puffs.Last().bFlat = true;
+}
+
+void ACollapseWorldModel::ShowSwing(const collapse::Simulation& Sim)
+{
+	using collapse::SkillWhen;
+	const collapse::Unit& Hero = Sim.Leader();
+	const bool bKnown = Hero.SkillLook >= 0 && SkillColours.IsValidIndex(Hero.Skill);
+	const int32 Look = bKnown ? Hero.SkillLook : 0;
+	const SkillWhen When = Hero.Skill >= 0 ? Sim.Rules.Skills.All[Hero.Skill].When : SkillWhen::Run;
+	const bool bOver = Hero.Skill >= 0 && (When == SkillWhen::Air || When == SkillWhen::Leap || When == SkillWhen::Held);
+	const bool bThrust = Hero.Skill >= 0 && When == SkillWhen::Still;
+	const float Grand = static_cast<float>(Look);
+	const FLinearColor Tint = bKnown ? SkillColours[Hero.Skill] * (0.9f + 0.4f * Grand) : FLinearColor(0.16f, 0.16f, 0.18f);
+	const float Reach = Sim.StatsOf(Hero).Range * CollapseStyle::Block * (0.72f + 0.14f * Grand);
+	const FVector Middle = CollapseStyle::ToWorld(Hero.Pos, Hero.JumpFor > 0.f ? 0.95f : 0.6f);
+	const FVector Ahead(Hero.Facing.X, Hero.Facing.Y, 0.f);
+	const FVector Aside(-Hero.Facing.Y, Hero.Facing.X, 0.f);
+	const int32 Count = bKnown ? 22 + 10 * Look : 14;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		// The end of the swing lasts longest, so it looks as if it was drawn from one side to the other.
+		const float Share = static_cast<float>(I) / static_cast<float>(Count - 1);
+		const float Angle = bOver ? FMath::Lerp(1.95f, -0.35f, Share) : FMath::Lerp(-1.25f, 1.25f, Share);
+		const FVector Off = bThrust ? Ahead * (Reach * (0.3f + 1.1f * Share))
+			: Ahead * (FMath::Cos(Angle) * Reach) + (bOver ? FVector::UpVector : Aside) * (FMath::Sin(Angle) * Reach);
+		Puff(Middle + Off, Off.GetSafeNormal() * 35.f, Tint, 0.10f + 0.16f * Share + 0.04f * Grand, (bKnown ? 22.f : 13.f) + 10.f * Grand, 20.f, 0.f, Soft);
+	}
+	if (Look >= 1)
+	{
+		const collapse::Vec End = Hero.Pos + Hero.Facing * (Reach / CollapseStyle::Block);
+		Sparks(End, 0.6f, SkillColours[Hero.Skill], 6 + 6 * Look, 0.6f + 0.25f * Grand);
+		Flash(Middle + Ahead * Reach, SkillColours[Hero.Skill], 1.2f + 1.2f * Grand, 320.f + 80.f * Grand, 0.22f);
+		if (Look >= 2)
+		{
+			Shockwave(CollapseStyle::ToWorld(End, 0.05f), SkillColours[Hero.Skill] * 1.3f, 0.9f + 0.2f * Grand, 0.3f);
+			Dust(End, 5, 60.f);
+		}
+	}
+}
+
+void ACollapseWorldModel::ShowUltimate(const collapse::Simulation& Sim, int32 Skill)
+{
+	if (!SkillColours.IsValidIndex(Skill))
+	{
+		return;
+	}
+	const collapse::SkillDef& Move = Sim.Rules.Skills.All[Skill];
+	const collapse::Unit& Hero = Sim.Leader();
+	const FLinearColor Tint = SkillColours[Skill];
+	const FVector At = CollapseStyle::ToWorld(Hero.Pos, 0.6f);
+	Flash(At, Tint, 9.f, 1000.f, 0.55f);
+	Puff(At, FVector::ZeroVector, Tint * 2.5f, 0.3f, 200.f, 500.f, 0.f, Soft);
+	if (Move.Shape == collapse::SkillShape::Ring)
+	{
+		const collapse::Vec Middle = Hero.Pos + Hero.Facing * (Move.When == collapse::SkillWhen::Held ? 0.f : 1.2f);
+		Shockwave(CollapseStyle::ToWorld(Middle, 0.05f), Tint * 2.4f, Move.Size, 0.45f);
+		Shockwave(CollapseStyle::ToWorld(Middle, 0.07f), Tint * 1.3f, Move.Size * 0.65f, 0.6f);
+		Burst(Middle, 0.1f, Chip, 34, 1.4f);
+		Sparks(Middle, 0.3f, Tint, 40, 1.8f);
+		Dust(Middle, 18, 120.f);
+	}
+	else if (Move.Shape == collapse::SkillShape::Line)
+	{
+		// The hero may have gone through with it already, so it runs both ways from there.
+		const float From = Move.When == collapse::SkillWhen::Run ? -0.5f * Move.Size : 0.f;
+		for (int32 I = 0; I < 26; ++I)
+		{
+			const float Share = static_cast<float>(I) / 25.f;
+			const collapse::Vec Spot = Hero.Pos + Hero.Facing * (From + Move.Size * Share);
+			Puff(CollapseStyle::ToWorld(Spot, 0.6f), Scatter(20.f, 20.f), Tint * 2.2f, 0.18f + 0.35f * Share, 90.f, -60.f, 0.f, Soft);
+			if (I % 5 == 0)
+			{
+				Sparks(Spot, 0.5f, Tint, 6, 1.2f);
+				Shockwave(CollapseStyle::ToWorld(Spot, 0.05f), Tint * 1.2f, 0.9f, 0.35f);
+				Dust(Spot, 2, 80.f);
+			}
+		}
+	}
+	else
+	{
+		Sparks(Hero.Pos, 0.7f, Tint, 34, 1.6f);
+	}
+}
+
 void ACollapseWorldModel::DrawHaze(int32 Look, const FVector& At, const FQuat& Turn, float Size, const FLinearColor& Colour)
 {
 	const int32 Instance = Looks[Look]->AddInstance(FTransform(Turn, At, FVector(Size / CollapseStyle::Block)));
@@ -570,6 +670,27 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 			Burst(Event.Pos, 0.6f, GemChip, 6);
 			Sparks(Event.Pos, 0.6f, GemColour, 8);
 			break;
+		case EventKind::Swung: ShowSwing(Sim); break;
+		case EventKind::Shot:
+			if (Sim.Leader().SkillLook >= 1 && SkillColours.IsValidIndex(Sim.Leader().Skill))
+			{
+				const collapse::Unit& Hero = Sim.Leader();
+				Sparks(Hero.Pos + Hero.Facing * 0.5f, 0.6f, SkillColours[Hero.Skill], 5 + 6 * Hero.SkillLook, 0.7f);
+				Flash(CollapseStyle::ToWorld(Hero.Pos + Hero.Facing * 0.5f, 0.6f), SkillColours[Hero.Skill], 1.5f + static_cast<float>(Hero.SkillLook), 350.f, 0.2f);
+			}
+			break;
+		case EventKind::Unleashed: ShowUltimate(Sim, Event.Amount); break;
+		case EventKind::SkillLearnt:
+		case EventKind::SkillGrew:
+			if (SkillColours.IsValidIndex(Event.Amount))
+			{
+				Shockwave(CollapseStyle::ToWorld(Event.Pos, 0.05f), SkillColours[Event.Amount] * 1.6f, 1.6f, 0.7f);
+				for (int32 I = 0; I < 22; ++I)
+				{
+					Puff(CollapseStyle::ToWorld(Event.Pos, 0.1f) + Scatter(45.f, 40.f), FVector(0.f, 0.f, FMath::FRandRange(80.f, 240.f)), SkillColours[Event.Amount] * 1.6f, FMath::FRandRange(0.6f, 1.3f), 16.f, -6.f, 0.f, Soft);
+				}
+			}
+			break;
 		case EventKind::EnemyHurt: Sparks(Event.Pos, 0.6f, Gore, 7, 0.8f); break;
 		case EventKind::HeroHurt: Sparks(Event.Pos, 0.7f, Gore, 5, 0.7f); break;
 		case EventKind::ItemDropped: Sparks(Event.Pos, 0.5f, Shine, 18, 1.1f); break;
@@ -596,6 +717,7 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 			break;
 		case EventKind::Exploded:
 			Sparks(Event.Pos, 0.5f, LavaColour, 26, 1.5f);
+			Flash(CollapseStyle::ToWorld(Event.Pos, 0.6f), LavaColour, 6.f, 800.f, 0.4f);
 			Puff(CollapseStyle::ToWorld(Event.Pos, 0.6f), FVector::ZeroVector, LavaColour * 3.f, 0.28f, 170.f, 700.f, 0.f, Soft);
 			Dust(Event.Pos, 8, 100.f);
 			break;
@@ -634,6 +756,31 @@ void ACollapseWorldModel::FollowAir(const collapse::Simulation& Sim, float Delta
 		Looks[Bit.Look]->AddInstance(FTransform(Bit.Turn, Bit.Pos, FVector(Bit.Size * FMath::Min(1.f, Bit.Life * 4.f))));
 	}
 
+	for (int32 I = Flashes.Num() - 1; I >= 0; --I)
+	{
+		Flashes[I].Life -= DeltaSeconds;
+		if (Flashes[I].Life <= 0.f)
+		{
+			Flashes.RemoveAtSwap(I);
+			continue;
+		}
+		Lamps.Add(Flashes[I].Lamp);
+		Lamps.Last().Strength *= FMath::Square(Flashes[I].Life / Flashes[I].Span);
+	}
+
+	// Holding an attack long enough shows at the hand.
+	const bool bReady = Sim.State == collapse::Phase::Playing && Sim.Leader().Alive && Sim.Leader().HeldFor >= Sim.Rules.Skills.HoldTime;
+	const FVector Hand = CollapseStyle::ToWorld(Sim.Leader().Pos + Sim.Leader().Facing * 0.35f, 0.75f);
+	if (bReady && !bHeldReady)
+	{
+		Puff(Hand, FVector::ZeroVector, FLinearColor(1.f, 0.85f, 0.6f) * 1.6f, 0.2f, 70.f, 60.f, 0.f, Soft);
+	}
+	if (bReady && FMath::FRand() < DeltaSeconds * 30.f)
+	{
+		Puff(Hand + Scatter(12.f, 12.f), Scatter(20.f, 60.f), FLinearColor(1.f, 0.8f, 0.5f), 0.3f, 10.f, -14.f, 0.f, Soft);
+	}
+	bHeldReady = bReady;
+
 	// A steady number of specks drifting round the player: dust, snow or embers.
 	int32 Motes = 0;
 	for (int32 I = Puffs.Num() - 1; I >= 0; --I)
@@ -661,7 +808,7 @@ void ACollapseWorldModel::FollowAir(const collapse::Simulation& Sim, float Delta
 		{
 			Strength *= FMath::Square(FMath::Clamp(1.f - static_cast<float>(FVector::Dist(Bit.Pos, TorchAt)) / TorchReach, 0.f, 1.f));
 		}
-		DrawHaze(Bit.Look, Bit.Pos, FacingCamera, Bit.Size, Bit.Colour * Strength);
+		DrawHaze(Bit.Look, Bit.Pos, Bit.bFlat ? FQuat::Identity : FacingCamera, Bit.Size, Bit.Colour * Strength);
 	}
 	for (int32 I = Motes; I < MoteCount; ++I)
 	{
@@ -884,9 +1031,23 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 		const FRotator Way(0.f, FMath::RadiansToDegrees(FMath::Atan2(Shot.Vel.Y, Shot.Vel.X)), 0.f);
 		const float Size = Look == Fire ? 1.1f + 0.35f * Shot.Blast : 1.f;
 		Looks[Look]->AddInstance(FTransform(Way, At, FVector(Size)));
-		if (Look == Arrow && !bBig)
+		const bool bSkill = Shot.SkillLook >= 0 && SkillColours.IsValidIndex(Shot.Skill);
+		if (Look == Arrow && !bBig && !bSkill)
 		{
 			continue;
+		}
+		if (bSkill)
+		{
+			// The streak behind it is as grand as the skill.
+			const FLinearColor Streak = SkillColours[Shot.Skill];
+			const float Grand = static_cast<float>(Shot.SkillLook);
+			DrawHaze(Soft, At, FacingCamera, 60.f + 32.f * Grand, Streak * (0.8f + 0.4f * Grand));
+			Puff(At, Scatter(10.f, 10.f), Streak * (0.8f + 0.3f * Grand), 0.16f + 0.10f * Grand, 24.f + 12.f * Grand, -30.f, 0.f, Soft);
+			Lamps.Add(FLamp{At, Streak, 0.8f + 0.7f * Grand, 280.f + 60.f * Grand});
+			if (Look == Arrow && !bBig)
+			{
+				continue;
+			}
 		}
 		const FLinearColor Tint = Look == Orb ? MagicColour : Look == EnemyShot ? EnemyColour : LavaColour;
 		DrawHaze(Soft, At, FacingCamera, 70.f * Size, Tint * 0.8f);

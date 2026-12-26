@@ -116,7 +116,7 @@ struct Bot
 		if (Foe)
 		{
 			In.Aim = Foe->Pos;
-			In.Attack = true;
+			In.Attack = !Me.Holding; // one press after another
 			In.Dig = false;
 			const bool Shooter = S.StatsOf(Me).Projectile > 0.f;
 			if (Fighting) In.Move = Near > S.StatsOf(Me).Range * 0.8f ? (Foe->Pos - Me.Pos).Unit() : Vec{};

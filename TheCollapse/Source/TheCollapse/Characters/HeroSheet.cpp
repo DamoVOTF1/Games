@@ -15,6 +15,7 @@ namespace collapse
 	{
 		HeroRules R;
 		R.Gear = GearRules::Read(Tune);
+		R.Skills = SkillRules::Read(Tune);
 		for (const std::string& Section : Tune.Sections("Characters", "Hero."))
 		{
 			HeroStart H;
@@ -101,6 +102,7 @@ namespace collapse
 		MaxSprint = Tune.Number(Area, "Dexterity", "SprintBase") + Dexterity * Tune.Number(Area, "Dexterity", "SprintPerPoint");
 		JumpWait = std::max(Tune.Number(Area, "Dexterity", "JumpWaitShortest"),
 			Tune.Number(Area, "Dexterity", "JumpWaitBase") - Dexterity * Tune.Number(Area, "Dexterity", "JumpWaitLessPerPoint"));
+		Skills.resize(Rules.Skills.All.size());
 		SpellIn.resize(Rules.Spells.size(), 0.f);
 	}
 

@@ -120,15 +120,123 @@ namespace collapse
 		Shots.push_back(B);
 	}
 
-	bool Simulation::Attack(Unit& U, Vec Direction)
+	int Simulation::SkillNow(const Unit& U, Vec Move, float Still) const
+	{
+		const SkillRules& All = Rules.Skills;
+		if (Airborne(U))
+		{
+			return All.Find(U.Leaping ? SkillWhen::Leap : SkillWhen::Air);
+		}
+		if (Move.Length() > 0.1f)
+		{
+			return Move.Unit().Dot(U.Facing) < -0.6f ? All.Find(SkillWhen::Retreat) : U.Sprinting ? All.Find(SkillWhen::Run) : -1;
+		}
+		return Still >= All.StandTime ? All.Find(SkillWhen::Still) : -1;
+	}
+
+	/** One attack by a hero, with whatever skill goes with it. */
+	void Simulation::Swing(Unit& U, int Skill)
+	{
+		const HeroSheet& Sheet = Sheets[U.Type];
+		U.Wants = false;
+		U.Skill = Skill;
+		U.SkillLook = Skill >= 0 && Sheet.Skills[Skill].Level > 0 ? Rules.Skills.Look(Sheet.Skills[Skill].Level) : -1;
+		Emit(StatsOf(U).Projectile > 0.f ? EventKind::Shot : EventKind::Swung, U.Pos, static_cast<int>(Sheet.HeldKind(Rules)));
+		Attack(U, U.Facing, Skill);
+	}
+
+	/** What a skill does once it is an ultimate, on top of the attack itself. */
+	void Simulation::Unleash(Unit& U, int Skill, Vec Direction, float Damage)
+	{
+		const SkillDef& S = Rules.Skills.All[Skill];
+		Sheets[U.Type].UltimateIn = Rules.Skills.UltimateEvery;
+		Emit(EventKind::Unleashed, U.Pos, Skill);
+		if (S.Shape == SkillShape::Fan)
+		{
+			const int Count = std::max(2, static_cast<int>(S.Size));
+			for (int I = 0; I < Count; ++I)
+			{
+				const float Turn = -0.85f + 1.7f * static_cast<float>(I) / static_cast<float>(Count - 1);
+				Fire(U, {Direction.X * std::cos(Turn) - Direction.Y * std::sin(Turn), Direction.X * std::sin(Turn) + Direction.Y * std::cos(Turn)}, 13.f);
+				Shots.back().Damage = Damage * S.Share;
+				Shots.back().Skill = Skill;
+				Shots.back().SkillLook = 3;
+			}
+			return;
+		}
+		const Vec From = U.Pos;
+		const Vec Middle = From + Direction * (S.When == SkillWhen::Held ? 0.f : 1.2f);
+		for (size_t I = 0; I < Units.size(); ++I)
+		{
+			Unit& Other = Units[I];
+			if (!Other.Alive || Other.Kind == UnitKind::Hero || Other.Kind == UnitKind::Friend || !Map.ClearLine(From, Other.Pos))
+			{
+				continue;
+			}
+			const float Wide = StatsOf(Other).Radius;
+			const Vec Off = Other.Pos - From;
+			const float Along = Off.Dot(Direction);
+			const float Across = std::fabs(Off.X * Direction.Y - Off.Y * Direction.X);
+			if (S.Shape == SkillShape::Ring ? (Other.Pos - Middle).Length() < S.Size + Wide : Along > 0.f && Along < S.Size + Wide && Across < 0.8f + Wide)
+			{
+				Hurt(Other, Damage * S.Share);
+			}
+		}
+		if (S.When == SkillWhen::Run)
+		{
+			Slide(U, Direction * (S.Size * 0.5f)); // goes through with it
+		}
+	}
+
+	/** A kill made with a skill, or the one that teaches it. */
+	void Simulation::Practise(int Skill, int Worth)
+	{
+		const SkillRules& All = Rules.Skills;
+		SkillProgress& Own = Sheets[Units[Controlled].Type].Skills[Skill];
+		const int Before = Own.Level;
+		if (Own.Level == 0)
+		{
+			Own.Level = 1; // the kill that teaches it does not count towards the next level
+		}
+		else if (Own.Level < All.Ultimate)
+		{
+			Own.Kills += Worth;
+			while (Own.Level < All.Ultimate && Own.Kills >= All.KillsFor(Own.Level))
+			{
+				Own.Kills -= All.KillsFor(Own.Level);
+				++Own.Level;
+			}
+		}
+		if (Own.Level != Before)
+		{
+			LastSkill = Skill;
+			LastSkillFor = 5.f;
+			Emit(Before == 0 ? EventKind::SkillLearnt : EventKind::SkillGrew, Units[Controlled].Pos, Skill);
+		}
+	}
+
+	bool Simulation::Attack(Unit& U, Vec Direction, int Skill)
 	{
 		const Stats& S = StatsOf(U);
 		U.AttackIn = S.Interval;
 		U.SinceSwing = 0.f;
 		U.Facing = Direction;
+		const int Level = Skill >= 0 ? Sheets[U.Type].Skills[Skill].Level : 0;
+		const float Damage = S.Damage * U.Power * (Skill >= 0 ? Rules.Skills.All[Skill].Power * Rules.Skills.Times(Level) : 1.f);
+		const float Reach = S.Range * (1.f + Rules.Skills.ReachPerLook * static_cast<float>(Rules.Skills.Look(Level)));
+		const int Before = Using;
+		Using = Skill;
+		if (Level >= Rules.Skills.Ultimate && Sheets[U.Type].UltimateIn <= 0.f)
+		{
+			Unleash(U, Skill, Direction, Damage);
+		}
 		if (S.Projectile > 0.f)
 		{
 			Fire(U, Direction, S.Projectile);
+			Shots.back().Damage = Damage;
+			Shots.back().Skill = Skill;
+			Shots.back().SkillLook = Level > 0 ? Rules.Skills.Look(Level) : -1;
+			Using = Before;
 			return true;
 		}
 		bool Hit = false;
@@ -141,13 +249,14 @@ namespace collapse
 				continue;
 			}
 			const Vec Offset = Other.Pos - U.Pos;
-			const bool InReach = Offset.Length() <= S.Range + StatsOf(Other).Radius;
+			const bool InReach = Offset.Length() <= Reach + StatsOf(Other).Radius;
 			if (InReach && Offset.Unit().Dot(Direction) > 0.3f && Map.ClearLine(U.Pos, Other.Pos))
 			{
-				Hurt(Other, S.Damage * U.Power);
+				Hurt(Other, Damage);
 				Hit = true;
 			}
 		}
+		Using = Before;
 		return Hit;
 	}
 
@@ -221,6 +330,7 @@ namespace collapse
 	{
 		for (Shot& B : Shots)
 		{
+			Using = B.Skill;
 			const int Hops = std::max(1, static_cast<int>(std::ceil(B.Vel.Length() * Dt / 0.2f)));
 			for (int Hop = 0; Hop < Hops && B.Life > 0.f; ++Hop)
 			{
@@ -251,6 +361,7 @@ namespace collapse
 				Explode(B);
 			}
 		}
+		Using = -1;
 		Shots.erase(std::remove_if(Shots.begin(), Shots.end(), [](const Shot& B) { return B.Life <= 0.f; }), Shots.end());
 	}
 
@@ -366,6 +477,10 @@ namespace collapse
 		const int Earned = static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * (1.f + Sheet().Charm(Rules, Effect::Xp))));
 		Emit(EventKind::XpGained, U.Pos, Earned);
 		GainXp(Earned);
+		if (Using >= 0 && (IsBoss || U.Arena < 0))
+		{
+			Practise(Using, IsBoss ? Rules.Skills.BossWorth : 1);
+		}
 		Unit& Killer = Units[Controlled];
 		if (Killer.Alive)
 		{

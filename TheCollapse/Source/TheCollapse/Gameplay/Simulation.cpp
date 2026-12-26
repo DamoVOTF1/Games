@@ -125,6 +125,7 @@ namespace collapse
 		HasMap = false;
 		FlareFor = 0.f;
 		LastItemFor = 0.f;
+		LastSkillFor = 0.f;
 		ExtraTime = Purse.Bonus("Hourglass");
 		Purse.SetOwned("Hourglass", 0);
 		TimeLeft = Plan.TimeLimit + ExtraTime;
@@ -146,7 +147,8 @@ namespace collapse
 			U.Health = U.MaxHealth * std::min(1.f, Share + (1.f - Share) * (Number > 1 ? Mend : 1.f));
 			U.Alive = true;
 			U.Vel = Vec{};
-			U.AttackIn = U.JumpFor = U.JumpIn = 0.f;
+			U.AttackIn = U.JumpFor = U.JumpIn = U.HeldFor = 0.f;
+			U.Holding = U.Wants = false;
 			U.Pos = Map.Start;
 			HeroSheet& Sheet = Sheets[U.Type];
 			Sheet.Mana = Sheet.MaxMana;
@@ -302,6 +304,7 @@ namespace collapse
 		BannerFor -= Dt;
 		FlareFor -= Dt;
 		LastItemFor -= Dt;
+		LastSkillFor -= Dt;
 		if (!WasCollapsing && Collapsing())
 		{
 			Announce("The cave is collapsing!", 4.f);
@@ -404,6 +407,7 @@ namespace collapse
 		}
 		HeroSheet& Sheet = Sheets[U.Type];
 		Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
+		Sheet.UltimateIn -= Dt;
 		for (float& Wait : Sheet.SpellIn)
 		{
 			Wait -= Dt;
@@ -414,6 +418,7 @@ namespace collapse
 		{
 			U.JumpFor = Tune.Number("Gameplay", "Jump", "Time");
 			U.JumpIn = Sheet.JumpWait;
+			U.Leaping = U.Sprinting && Moving;
 			if (Moving)
 			{
 				const float Speed = Tune.Number("Gameplay", "Jump", "Speed") * (U.Sprinting ? Tune.Number("Gameplay", "Sprint", "Speed") : 1.f);
@@ -421,6 +426,7 @@ namespace collapse
 			}
 		}
 		const bool Busy = Moving || Input.Dig || Input.Attack || Input.Jump || Input.Spell >= 0;
+		const float Still = U.StillFor;
 		U.StillFor = Busy ? 0.f : U.StillFor + Dt;
 		U.Sprinting = Input.Sprint && Moving && !Sheet.Winded && Sheet.SprintLeft > 0.f;
 		if (U.Sprinting)
@@ -446,9 +452,18 @@ namespace collapse
 			Sheet.Held = Input.Weapon;
 			RefreshHero(U);
 		}
-		if (U.AttackIn <= 0.f && Input.Attack)
+		// One attack for each press. Keep hold of the key and letting go is an attack of its own.
+		U.Wants = U.Wants || (Input.Attack && !U.Holding);
+		const bool LetGo = U.Holding && !Input.Attack && U.HeldFor >= Rules.Skills.HoldTime;
+		U.HeldFor = Input.Attack ? U.HeldFor + Dt : 0.f;
+		U.Holding = Input.Attack;
+		if (LetGo)
 		{
-			Attack(U, U.Facing);
+			Swing(U, Rules.Skills.Find(SkillWhen::Held));
+		}
+		else if (U.AttackIn <= 0.f && U.Wants)
+		{
+			Swing(U, SkillNow(U, Input.Move, Still));
 		}
 		else if (U.AttackIn <= 0.f && Input.Dig)
 		{

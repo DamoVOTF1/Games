@@ -76,7 +76,7 @@ void ACollapseCamera::Follow(const collapse::Tuning& Tune, const collapse::Simul
 	for (const collapse::Event& Event : Events)
 	{
 		if (Event.Kind == collapse::EventKind::SlamLanded || Event.Kind == collapse::EventKind::GateSealed ||
-			Event.Kind == collapse::EventKind::Exploded)
+			Event.Kind == collapse::EventKind::Exploded || Event.Kind == collapse::EventKind::Unleashed)
 		{
 			Shake = FMath::Max(Shake, Tune.Number("Camera", "Shake", "Slam"));
 		}
