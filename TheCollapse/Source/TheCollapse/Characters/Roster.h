@@ -29,6 +29,8 @@ namespace collapse
 		float Share = 1.f;
 		float Aggro = 0.f;
 		int Xp = 0;
+		float Chill = 0.f; // seconds of each that whoever it hits is left with
+		float Burn = 0.f;
 
 		// Bosses. The last few mean something different for each style.
 		BossStyle Style = BossStyle::Golem;

@@ -19,6 +19,9 @@ namespace
 {
 	const char* Shared = "World.Shared";
 
+	/** The arch is this much bigger than it was sculpted, so that there is room to walk through it. Its sides are in FloorMap.cpp. */
+	constexpr float DoorScale = 1.25f;
+
 	/** The same number from 0 to 1 for a cell every time, so blocks do not change shape when redrawn. */
 	float CellNoise(int32 Cell, int32 Salt)
 	{
@@ -158,7 +161,7 @@ void ACollapseWorldModel::MakeLooks(const collapse::Tuning& Tune)
 	{
 		const bool bFlat = (Look >= Floor && Look < Prop) || Look == Unseen || Look == Lava || Look == ExitArch;
 		const bool bShines = Look >= GlowProp && Look < GlowProp + Pairs;
-		AddLook(Look, !bFlat && !bShines && Look < Highlight);
+		AddLook(Look, !bFlat && !bShines && (Look < Highlight || Look == Boulder));
 	}
 	Shape(Lava, TEXT("Plain"));
 	Shape(Stakes, TEXT("Stakes"));
@@ -234,6 +237,8 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 		TextureLook(Tune, Bedrock + I, "Obsidian", "Colour", "Texture");
 	}
 	TextureLook(Tune, Chip, Where, "Rock", "RockTexture");
+	Shape(Boulder, FString::Printf(TEXT("Block_%s_0"), *Name));
+	TextureLook(Tune, Boulder, Where, "Rock", "RockTexture");
 	// Solid rock as far as anyone knows, only darker, whatever is really there.
 	Shape(Unseen, FString::Printf(TEXT("Block_%s_1"), *Name));
 	TextureLook(Tune, Unseen, Where, "Unseen", "RockTexture");
@@ -328,6 +333,14 @@ void ACollapseWorldModel::Clear()
 		}
 	}
 	Bodies.Empty();
+	if (Portrait)
+	{
+		Portrait->Destroy();
+		Portrait = nullptr;
+	}
+	bStudio = false;
+	Roof.Reset();
+	RoofClock = -1.f;
 	for (ACollapseCharacterModel* Corpse : Corpses)
 	{
 		if (IsValid(Corpse))
@@ -460,7 +473,7 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 	case Tile::Exit:
 		// Turned towards the camera.
 		Paving();
-		AddPiece(Cell, ExitArch, FTransform(FRotator(0.f, -45.f, 0.f), At));
+		AddPiece(Cell, ExitArch, FTransform(FRotator(0.f, -45.f, 0.f), At, FVector(DoorScale)));
 		break;
 	default:
 		Paving();
@@ -783,6 +796,19 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 			Burst(Event.Pos, 0.1f, Chip, 24, 1.2f);
 			Dust(Event.Pos, 14, 110.f);
 			break;
+		case EventKind::StoneLanded:
+		{
+			Burst(Event.Pos, 0.1f, Chip, 6, 0.6f);
+			Dust(Event.Pos, 2, 60.f);
+			// Leaves some rubble lying there, if there is nothing there yet.
+			const int32 Cell = Sim.Map.IndexAt(Event.Pos);
+			if (Sim.Map.Cells[Cell].Kind == collapse::Tile::Floor && Pieces[Cell].Num() == 1)
+			{
+				AddPiece(Cell, Prop + 2 + CellPick(Cell, 55, 2), FTransform(FRotator(0.f, 360.f * CellNoise(Cell, 52), 0.f), CollapseStyle::ToWorld(Event.Pos), FVector(0.45f + 0.35f * Event.Damage)));
+			}
+			break;
+		}
+		case EventKind::CavedIn: BringDown(Sim); break;
 		case EventKind::Exploded:
 			Sparks(Event.Pos, 0.5f, LavaColour, 26, 1.5f);
 			Flash(CollapseStyle::ToWorld(Event.Pos, 0.6f), LavaColour, 6.f, 800.f, 0.4f);
@@ -791,13 +817,6 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 			break;
 		default: break;
 		}
-	}
-	if (Sim.Collapsing() && FMath::FRand() < 0.4f)
-	{
-		// Bits of the roof come down around the player.
-		const collapse::Vec Near{Sim.Leader().Pos.X + FMath::FRandRange(-6.f, 6.f), Sim.Leader().Pos.Y + FMath::FRandRange(-6.f, 6.f)};
-		Burst(Near, 4.f, Chip, 2, 0.4f);
-		Dust(Near, 1, 120.f);
 	}
 }
 
@@ -895,7 +914,10 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 	const bool bFlare = Sim.FlareFor > 0.f;
 	const float Steady = Tune.Number("Models", Shared, bFlare ? "FlareStrength" : "TorchStrength");
 	Torch->SetLightColor(CollapseStyle::Colour(Tune, "Models", Shared, bFlare ? "FlareColour" : "TorchColour"));
-	Torch->SetIntensity(Steady * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
+	// The flame gutters while the ground shakes, and goes out under the roof.
+	const float Gutter = Sim.State == collapse::Phase::Playing ? 1.f - 0.35f * Sim.Tremor() * FMath::Abs(Flicker) : 1.f;
+	const float Smothered = RoofClock < 0.f ? 1.f : FMath::Clamp(4.f - 4.6f * RoofClock / RoofLasts, 0.f, 1.f);
+	Torch->SetIntensity(Steady * Gutter * Smothered * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
 	Torch->SetAttenuationRadius(Tune.Number("Models", Shared, "TorchReach") * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
 	TorchAt = CollapseStyle::ToWorld(Sim.Leader().Pos, Tune.Number("Models", Shared, "TorchHeight") * (bFlare ? 1.8f : 1.f));
 	collapse::Vec Around = Sim.Leader().Pos;
@@ -922,7 +944,7 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 	bTorchPlaced = true;
 	Torch->SetRelativeLocation(TorchAt);
 	Limelight->SetLightColor(CollapseStyle::Colour(Tune, "Models", Shared, "LimelightColour"));
-	Limelight->SetIntensity(Tune.Number("Models", Shared, "LimelightStrength"));
+	Limelight->SetIntensity(Tune.Number("Models", Shared, "LimelightStrength") * Smothered);
 	Limelight->SetLightFalloffExponent(Tune.Number("Models", Shared, "TorchFalloff"));
 	Limelight->SetAttenuationRadius(TorchReach * 1.15f);
 	Limelight->SetRelativeLocation(CollapseStyle::ToWorld(Around) + FacingCamera.GetAxisZ() * 260.f);
@@ -965,35 +987,7 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		}
 		if (bHero)
 		{
-			const collapse::HeroSheet& Sheet = Sim.Sheets[Unit.Type];
-			uint32 Clothing = GetTypeHash(Sheet.Class);
-			for (const int Item : Sheet.Worn)
-			{
-				Clothing = HashCombine(Clothing, GetTypeHash(Item));
-			}
-			if (Body->HasChanged(Clothing))
-			{
-				TArray<FString> Things;
-				for (const int Item : Sheet.Worn)
-				{
-					if (Item >= 0 && Tune.Number("Models", "Worn", "Show") > 0.f)
-					{
-						Things.Add(CollapseStyle::ToFString(Sim.Rules.Gear.Items[Item].Look));
-					}
-				}
-				Body->Wear(Tune, CollapseStyle::ToFString(Stats.Id + "_" + Sim.Rules.Classes[Sheet.Class].Id), Things);
-			}
-			// The pickaxe is only there while it is being swung.
-			const int32 InHand = Sheet.Weapons[Sheet.Held];
-			if (Unit.SinceDig < 0.7f || InHand < 0)
-			{
-				Body->Hold(Unit.SinceDig < 0.7f ? TEXT("Pickaxe") : TEXT("None"), false);
-			}
-			else
-			{
-				const collapse::WeaponDef& Weapon = Sim.Rules.Gear.Weapons[InHand];
-				Body->Hold(CollapseStyle::ToFString(Weapon.Id), Weapon.Kind == collapse::WeaponKind::Bow);
-			}
+			DressHero(*Body, Tune, Sim, Unit);
 		}
 		const float Pace = bHero ? 1.f : Unit.FrozenFor > 0.f ? 0.f : Sim.WorldSpeed();
 		Body->SetPace(Pace);
@@ -1014,6 +1008,156 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		}
 	}
 	Corpses.RemoveAll([](const TObjectPtr<ACollapseCharacterModel>& Corpse) { return !IsValid(Corpse); });
+}
+
+void ACollapseWorldModel::DressHero(ACollapseCharacterModel& Body, const collapse::Tuning& Tune, const collapse::Simulation& Sim, const collapse::Unit& Unit)
+{
+	const collapse::Stats& Stats = Sim.StatsOf(Unit);
+	const collapse::HeroSheet& Sheet = Sim.Sheets[Unit.Type];
+	uint32 Clothing = GetTypeHash(Sheet.Class);
+	for (const int Item : Sheet.Worn)
+	{
+		Clothing = HashCombine(Clothing, GetTypeHash(Item));
+	}
+	if (Body.HasChanged(Clothing))
+	{
+		TArray<FString> Things;
+		for (const int Item : Sheet.Worn)
+		{
+			if (Item >= 0 && Tune.Number("Models", "Worn", "Show") > 0.f)
+			{
+				Things.Add(CollapseStyle::ToFString(Sim.Rules.Gear.Items[Item].Look));
+			}
+		}
+		Body.Wear(Tune, CollapseStyle::ToFString(Stats.Id + "_" + Sim.Rules.Classes[Sheet.Class].Id), Things);
+	}
+	// The pickaxe is only there while it is being swung.
+	const int32 InHand = Sheet.Weapons[Sheet.Held];
+	if (Unit.SinceDig < 0.7f || InHand < 0)
+	{
+		Body.Hold(Unit.SinceDig < 0.7f ? TEXT("Pickaxe") : TEXT("None"), false);
+	}
+	else
+	{
+		const collapse::WeaponDef& Weapon = Sim.Rules.Gear.Weapons[InHand];
+		Body.Hold(CollapseStyle::ToFString(Weapon.Id), Weapon.Kind == collapse::WeaponKind::Bow);
+	}
+}
+
+FVector ACollapseWorldModel::ShowPortrait(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
+{
+	// Well away from the floor, where there is nothing but the dark.
+	const collapse::Vec Spot{-80.f, -80.f};
+	const FVector At = CollapseStyle::ToWorld(Spot);
+	Clock += DeltaSeconds;
+	collapse::Unit Standing = Sim.Leader();
+	const collapse::Stats& Stats = Sim.StatsOf(Standing);
+	if (!Portrait)
+	{
+		Portrait = GetWorld()->SpawnActor<ACollapseCharacterModel>();
+		if (!Portrait)
+		{
+			return At;
+		}
+		Portrait->Build(Tune, Stats);
+	}
+	if (!bStudio)
+	{
+		bStudio = true;
+		for (int32 I = 0; I < 7; ++I)
+		{
+			const collapse::Vec Off = I == 0 ? collapse::Vec{} : collapse::Hex::SideNormal(I - 1) * collapse::Hex::Width;
+			Looks[Floor + I % Pavings]->AddInstance(FTransform(CollapseStyle::ToWorld(Spot + Off)));
+		}
+	}
+	// Turns a little from side to side, to be looked at.
+	const float Facing = FMath::DegreesToRadians(Tune.Number("Camera", "View", "Turn") + 180.f) + 0.45f * FMath::Sin(Clock * 0.6f);
+	Standing.Pos = Spot;
+	Standing.Vel = collapse::Vec{};
+	Standing.Facing = collapse::Vec{FMath::Cos(Facing), FMath::Sin(Facing)};
+	Standing.Alive = true;
+	Standing.Pose = collapse::Posture::Up;
+	Standing.JumpFor = 0.f;
+	Standing.SinceSwing = Standing.SinceHurt = Standing.SinceDig = 9.f;
+	DressHero(*Portrait, Tune, Sim, Standing);
+	Portrait->Follow(Standing, Stats, 1.f, DeltaSeconds);
+
+	// The torch and the light on people go along, and are fetched back as soon as the game carries on.
+	const float Way = FMath::DegreesToRadians(Tune.Number("Camera", "View", "Turn"));
+	const FVector Near(-FMath::Cos(Way), -FMath::Sin(Way), 0.f);
+	const FVector Aside(FMath::Sin(Way), -FMath::Cos(Way), 0.f);
+	Torch->SetRelativeLocation(At + Near * 190.f + Aside * 150.f + FVector(0.f, 0.f, 215.f));
+	Torch->SetIntensity(Tune.Number("Models", Shared, "TorchStrength"));
+	Limelight->SetRelativeLocation(At + Near * 260.f - Aside * 120.f + FVector(0.f, 0.f, 120.f));
+	return At;
+}
+
+void ACollapseWorldModel::BringDown(const collapse::Simulation& Sim)
+{
+	Roof.Reset();
+	RoofClock = 0.f;
+	const collapse::Vec Here = Sim.Leader().Pos;
+	constexpr float Far = 13.f;
+	for (const int Cell : Sim.Map.Near(Here, Far))
+	{
+		if (!Sim.Map.Solid(Cell))
+		{
+			// From the edges inwards, and last of all on whoever is in the middle.
+			const float Away = (Sim.Map.CenterOf(Cell) - Here).Length() / Far;
+			const float When = 0.72f * (1.f - Away) + 0.10f * CellNoise(Cell, 91);
+			Roof.Add(FFalling{Sim.Map.CenterOf(Cell), FMath::Min(0.74f, When + 0.06f), 1.25f + 0.35f * CellNoise(Cell, 92), 60.f * static_cast<float>(CellPick(Cell, 93, 6)), false});
+		}
+	}
+}
+
+void ACollapseWorldModel::FollowRoof(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
+{
+	for (const collapse::Stone& Bit : Sim.Stones)
+	{
+		// Falls faster and faster, turning as it goes.
+		const FVector At = CollapseStyle::ToWorld(Bit.Pos, 0.15f) + FVector(0.f, 0.f, 1500.f * Bit.LandsIn * (0.35f + Bit.LandsIn));
+		const float Turn = static_cast<float>(At.Z) * 0.7f + Bit.Pos.X * 50.f;
+		Looks[Boulder]->AddInstance(FTransform(FRotator(Turn, Turn * 0.6f, 0.f), At, FVector(0.24f * Bit.Size)));
+		if (FMath::FRand() < DeltaSeconds * 30.f)
+		{
+			Puff(CollapseStyle::ToWorld(Bit.Pos, 2.2f) + Scatter(25.f, 40.f), FVector(0.f, 0.f, -90.f), DustColour, 0.7f, 40.f, 45.f, 0.f, Smoke, true);
+		}
+	}
+	const float Tremor = Sim.State == collapse::Phase::Playing ? Sim.Tremor() : 0.f;
+	if (Tremor > 0.f && FMath::FRand() < DeltaSeconds * 34.f * Tremor)
+	{
+		// Dust and grit shaken loose everywhere.
+		const collapse::Vec Near{Sim.Leader().Pos.X + FMath::FRandRange(-8.f, 8.f), Sim.Leader().Pos.Y + FMath::FRandRange(-8.f, 8.f)};
+		Burst(Near, 3.f, Chip, 2, 0.35f);
+		Puff(CollapseStyle::ToWorld(Near, 2.4f), FVector(0.f, 0.f, -110.f), DustColour, 1.2f, 90.f, 80.f, 0.f, Smoke, true);
+	}
+	if (RoofClock < 0.f)
+	{
+		return;
+	}
+	RoofClock += DeltaSeconds;
+	RoofLasts = FMath::Max(0.5f, Tune.Number("Models", "CaveIn", "Lasts"));
+	int32 Loud = 0;
+	for (FFalling& Slab : Roof)
+	{
+		const float Left = Slab.LandsAt * RoofLasts - RoofClock;
+		if (Left > 0.75f)
+		{
+			continue;
+		}
+		const float Height = Left > 0.f ? 1500.f * Left * (0.3f + Left) : 0.f;
+		// Each one is a whole tile of rock, so in the end there is nowhere left that is not.
+		Looks[Boulder]->AddInstance(FTransform(FRotator(Left > 0.f ? 14.f * FMath::Sin(Left * 9.f) : 0.f, Slab.Turn, 0.f), CollapseStyle::ToWorld(Slab.At) + FVector(0.f, 0.f, Height), FVector(1.f, 1.f, Slab.Tall)));
+		if (Left <= 0.f && !Slab.bLanded)
+		{
+			Slab.bLanded = true;
+			if (++Loud <= 6)
+			{
+				Burst(Slab.At, 0.3f, Chip, 5, 1.1f);
+				Dust(Slab.At, 2, 130.f);
+			}
+		}
+	}
 }
 
 void ACollapseWorldModel::SeeOff(int32 Unit)
@@ -1254,9 +1398,9 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 	if (Sim.ExitOpen() && Sim.Map.Cells[Sim.Map.IndexAt(Sim.Map.Exit)].Seen)
 	{
 		// The way out turns inside its arch.
-		const FVector At = CollapseStyle::ToWorld(Sim.Map.Exit, 0.72f);
+		const FVector At = CollapseStyle::ToWorld(Sim.Map.Exit, 0.72f * DoorScale);
 		const FQuat Facing = FRotationMatrix::MakeFromZ(FVector(-1.f, -1.f, 0.f)).ToQuat();
-		DrawHaze(Portal, At, Facing, 132.f, ExitColour * (1.7f + 0.3f * FMath::Sin(Clock * 3.f)));
+		DrawHaze(Portal, At, Facing, 132.f * DoorScale, ExitColour * (1.7f + 0.3f * FMath::Sin(Clock * 3.f)));
 		DrawHaze(Soft, At, FacingCamera, 260.f, ExitColour * 0.35f);
 		Lamps.Add(FLamp{At + FVector(-40.f, -40.f, 10.f), ExitColour, 3.f, 620.f});
 		if (FMath::FRand() < DeltaSeconds * 14.f)
@@ -1329,6 +1473,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 	FollowLoot(Tune, Sim);
 	FollowShots(Sim, DeltaSeconds);
 	ShowEvents(Sim, Events);
+	FollowRoof(Tune, Sim, DeltaSeconds);
 	FollowAir(Sim, DeltaSeconds);
 	PlaceLamps(Sim);
 	if (HighlightCell >= 0)

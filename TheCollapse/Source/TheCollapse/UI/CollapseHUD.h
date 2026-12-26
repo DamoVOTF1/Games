@@ -24,8 +24,14 @@ public:
 
 	// What a click can land on, besides the rows of a menu, which count up from 0.
 	static constexpr int32 HotShop = 100;
+	static constexpr int32 HotWare = 150;
 	static constexpr int32 HotNext = 200;
 	static constexpr int32 HotStat = 300;
+	// From here on, things that can be picked up and dropped somewhere else.
+	static constexpr int32 HotWeapon = 400;
+	static constexpr int32 HotWorn = 500;
+	static constexpr int32 HotSpell = 600;
+	static constexpr int32 HotBook = 700;
 	static constexpr int32 HotBag = 1000;
 	/** What the mouse is over, going by what was last drawn, or -1. Cursor is in pixels. */
 	int32 HotAt(const FVector2D& Cursor) const;
@@ -53,16 +59,24 @@ private:
 
 	void DrawPlaying(const collapse::Simulation& Sim);
 	void DrawHero(const collapse::Simulation& Sim);
-	void DrawSlots(const collapse::Simulation& Sim);
+	/** bSheet is for the character screen, where every slot shows and things can be dropped on them. */
+	void DrawSlots(const collapse::Simulation& Sim, bool bSheet = false);
+	/** The pickaxe and whatever the other button does, each with its button. Returns how wide that was. */
+	float DrawHands(const collapse::Simulation& Sim, float X, float Top, float Size);
+	/** A mouse, with one of its buttons lit. */
+	void DrawMouse(float X, float Y, bool bRight);
+	/** What is being done to you, for good or ill, and how long it lasts. */
+	void DrawEffects(const collapse::Simulation& Sim, float X, float Y);
 	void DrawFind(const collapse::Simulation& Sim);
 	/** A skill just learnt, or gone up. */
 	/** Prices over a shop table, and what you are standing at. */
 	void DrawWares(const collapse::Simulation& Sim);
 	void DrawSkill(const collapse::Simulation& Sim);
 	/** The skills learnt so far, down the side of the character screen. */
-	void DrawSkills(const collapse::Simulation& Sim);
-	/** The floor as far as the player knows it, in a square Size across. */
-	void DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size);
+	void DrawSkills(const collapse::Simulation& Sim, float X, float Y, float W);
+	/** The floor as far as the player knows it, in a square Size across with the player in the middle. It takes in more as
+	    more is known, up to Most blocks each way. */
+	void DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size, float Most);
 	void DrawCompass(const collapse::Simulation& Sim);
 	void DrawBoss(const collapse::Simulation& Sim);
 	/** You against whatever you have just been shut in with. */
@@ -75,8 +89,13 @@ private:
 	/** A line of text to click on. Lit up when it is picked out. */
 	void Choice(const FString& Text, float X, float Y, float W, const char* Size, bool bPicked, int32 Id);
 	void Next(const FString& Text, float Y);
-	void DrawCharacter(const collapse::Simulation& Sim);
-	void DrawShop(const collapse::Simulation& Sim);
+	/** The one screen for everything of yours: stats, what you wear, your bag and your slots. In a shop, what there is to buy
+	    takes the place of the stats. Dragging is what the mouse is holding, or -1. */
+	void DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 Dragging);
+	/** The four stats to put points into, or the classes to choose from. */
+	void DrawPoints(const collapse::Simulation& Sim, float X, float Y, float W);
+	/** What something would take the place of. */
+	FString InsteadOf(const collapse::Simulation& Sim, int32 Item) const;
 	void DrawEnd(const collapse::Simulation& Sim);
 
 	/** Positions and sizes below are for a screen this many units high; U turns them into pixels. */
@@ -97,6 +116,8 @@ private:
 	void Panel(float X, float Y, float W, float H, const FLinearColor& Edge);
 	/** One of the Icon_ pictures in Content/Textures. */
 	void Icon(const FString& Name, float X, float Y, float Size, const FLinearColor& Tint = FLinearColor::White);
+	/** The red circle round whatever is in use. */
+	void Circle(float X, float Y, float Size);
 	void ItemPicture(const collapse::ItemDef& Item, float X, float Y, float Size);
 	struct FItemLine
 	{
@@ -109,9 +130,8 @@ private:
 	float ItemCard(const collapse::Simulation& Sim, const collapse::ItemDef& Item, float X, float Y, float W, const FString& More, const FLinearColor& MoreTint);
 	/** A square with an item in it, or an empty one. True if the mouse is over it. */
 	bool ItemSquare(const collapse::Simulation& Sim, int32 Item, float X, float Y, float Size, int32 Id);
-	/** The bag, in rows. Returns which of it the mouse is over, or -1. */
-	int32 DrawBag(const collapse::Simulation& Sim, float X, float Y, int32 Across);
-	void DrawThings(const collapse::Simulation& Sim);
+	/** The bag, in rows that fill W by H. Returns which of it the mouse is over, or -1. */
+	int32 DrawBag(const collapse::Simulation& Sim, float X, float Y, float W, float H, bool bSelling);
 	/** Cuts a text into lines no wider than W. */
 	TArray<FString> Wrap(const FString& Text, float W, const char* Size) const;
 	/** The colour of a weapon's tier. */

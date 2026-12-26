@@ -20,8 +20,130 @@ namespace collapse
 		return State == Phase::Playing && TimeLeft <= Tune.Number("Gameplay", "Collapse", "Warning");
 	}
 
+	namespace
+	{
+		/** The three times the ground shakes before it shakes for good, in Gameplay.ini. */
+		const char* const Shakes[] = {"First", "Second", "Third"};
+	}
+
+	float Simulation::Tremor() const
+	{
+		const auto Number = [this](const std::string& Key) { return Tune.Number("Gameplay", "Collapse", Key); };
+		if (State == Phase::Lost && TimeLeft <= 0.f)
+		{
+			return 1.f;
+		}
+		if (State != Phase::Playing)
+		{
+			return 0.f;
+		}
+		if (TimeLeft <= Number("ConstantFrom"))
+		{
+			return 1.f;
+		}
+		for (const std::string Which : Shakes)
+		{
+			const float Into = Number(Which + "At") - TimeLeft;
+			const float Lasts = Number(Which + "For");
+			if (Into >= 0.f && Into < Lasts)
+			{
+				// Dies away over the last part of it.
+				return std::min(1.f, (Lasts - Into) / std::max(0.05f, Lasts * 0.4f));
+			}
+		}
+		return 0.f;
+	}
+
+	void Simulation::CrumbleAway(float Was, float Dt)
+	{
+		const auto Number = [this](const std::string& Key) { return Tune.Number("Gameplay", "Collapse", Key); };
+		for (const std::string Which : Shakes)
+		{
+			const float At = Number(Which + "At");
+			if (Was > At && TimeLeft <= At)
+			{
+				Announce(Tune.Text("Gameplay", "Collapse", Which + "Say"), 4.f);
+			}
+		}
+		// Bits of the roof come down round the player, mostly while the ground shakes.
+		if (TimeLeft <= Number("FirstAt"))
+		{
+			NextStone -= Dt * (Number("Stones") + Tremor() * Number("ShakingStones"));
+			for (int Try = 0; Try < 12 && NextStone <= 0.f; ++Try)
+			{
+				const float Angle = Crumbs.Range(0.f, 6.2832f);
+				const Vec P = Leader().Pos + Vec{std::cos(Angle), std::sin(Angle)} * Crumbs.Range(Number("StoneNear"), Number("StoneFar"));
+				const Cell& C = Map.Cells[Map.IndexAt(P)];
+				if (C.Kind == Tile::Floor && C.Seen)
+				{
+					Stones.push_back({P, Number("StoneFall"), Crumbs.Range(0.6f, 1.4f)});
+					NextStone += Crumbs.Range(0.6f, 1.4f);
+				}
+			}
+			NextStone = std::max(0.f, NextStone);
+		}
+		for (Stone& Bit : Stones)
+		{
+			Bit.LandsIn -= Dt;
+			if (Bit.LandsIn <= 0.f)
+			{
+				Emit(EventKind::StoneLanded, Bit.Pos);
+				Events.back().Damage = Bit.Size;
+			}
+		}
+		Stones.erase(std::remove_if(Stones.begin(), Stones.end(), [](const Stone& Bit) { return Bit.LandsIn <= 0.f; }), Stones.end());
+	}
+
+	void Simulation::Speak(float Dt)
+	{
+		const auto Number = [this](const char* Key) { return Tune.Number("Gameplay", "Intro", Key); };
+		SayingFor -= Dt;
+		if (Line > 1)
+		{
+			return;
+		}
+		LineIn -= Dt;
+		if (LineIn <= 0.f)
+		{
+			Saying = Line == 0 ? Rules.Starts[Sheet().Start].Wakes : Tune.Text("Gameplay", "Intro", "Narrator");
+			SayingFor = Number(Line == 0 ? "WakesFor" : "NarratorFor");
+			LineIn = SayingFor + Number("Gap");
+			Emit(EventKind::Spoke, Leader().Pos, Line++);
+		}
+	}
+
+	void Simulation::TryDoor(Vec Was)
+	{
+		const int Way = Map.ThroughDoor(Was, Leader().Pos);
+		if (Way < 0)
+		{
+			Announce(Tune.Text("Gameplay", "Exit", "WrongWay"), 4.f);
+		}
+		if (State == Phase::Rest)
+		{
+			if (Way > 0)
+			{
+				NextFloor();
+			}
+			return;
+		}
+		if (Way > 0 && ExitOpen())
+		{
+			FinishFloor();
+		}
+		else if (!ExitOpen() && (Leader().Pos - Map.Exit).Length() < 0.9f && (BannerFor <= 0.f || !FoundLockedExit))
+		{
+			FoundLockedExit = true;
+			Announce("The gate is locked. Something down here holds it shut.", 4.f);
+		}
+	}
+
 	bool Simulation::ExitOpen() const
 	{
+		if (const int Room = Map.Cells[Map.IndexAt(Map.Exit)].Arena; Room >= 0 && Map.Arenas[Room].State != ArenaState::Cleared)
+		{
+			return false;
+		}
 		if (!Plan.ExitLocked)
 		{
 			return true;
@@ -32,7 +154,7 @@ namespace collapse
 	bool Simulation::Compass(Vec& Direction, float* Distance) const
 	{
 		Vec Goal = Map.Exit;
-		if (FoundLockedExit && !ExitOpen())
+		if (FoundLockedExit && !ExitOpen() && Map.Cells[Map.IndexAt(Map.Exit)].Arena < 0)
 		{
 			// The exit is no use yet, so point at the nearest boss still standing.
 			float Nearest = 1e9f;
@@ -120,6 +242,11 @@ namespace collapse
 		Kills = 0;
 		BossOrder.clear();
 		CardFor = 0.f;
+		Crumbs = Random(Seed ^ 0x5A5Au);
+		Line = 0;
+		LineIn = Tune.Number("Gameplay", "Intro", "Wait");
+		SayingFor = 0.f;
+		EtherealIn = 0.f;
 		Units.clear();
 
 		// One player for now. Each extra player will add a sheet and a unit here.
@@ -211,6 +338,8 @@ namespace collapse
 		Shots.clear();
 		Slams.clear();
 		Strikes.clear();
+		Stones.clear();
+		NextStone = 1.f;
 		SlowFor = 0.f;
 		Drops.clear();
 		Wares.clear();
@@ -226,7 +355,8 @@ namespace collapse
 			U.Health = U.MaxHealth * std::min(1.f, Share);
 			U.Alive = true;
 			U.Vel = Vec{};
-			U.AttackIn = U.JumpFor = U.JumpIn = U.HeldFor = 0.f;
+			U.AttackIn = U.JumpFor = U.HeldFor = 0.f;
+			U.ChillFor = U.BurnFor = 0.f;
 			U.Holding = U.Wants = false;
 			U.Pos = Map.Start;
 			HeroSheet& Sheet = Sheets[U.Type];
@@ -248,6 +378,7 @@ namespace collapse
 		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.6f - Right * 1.6f, (Up * 0.8f + Right * 0.6f).Unit(), 0.f});
 		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.9f + Right * 1.2f, (Up * 0.9f - Right * 0.4f).Unit(), 0.f});
 		OpenShop(Middle + Up * 3.4f);
+		Map.StandDoor();
 		State = Phase::Rest;
 		Announce("Floor " + std::to_string(Plan.Number) + " cleared. " + std::to_string(static_cast<int>(TimeLeft)) + " seconds left: +" + std::to_string(TimeBonus) + " gold", 5.f);
 		Think();
@@ -350,7 +481,31 @@ namespace collapse
 	int Simulation::SellPrice(int Item) const
 	{
 		const int Own = Rules.Gear.Items[Item].Sells;
-		return Own >= 0 ? Own : static_cast<int>(std::lround(static_cast<float>(Rules.Gear.GoldPrice(Item)) * Tune.Number("Items", "Shop", "SellShare")));
+		return Own >= 0 ? Own : static_cast<int>(std::lround(static_cast<float>(Rules.Gear.GoldPrice(Item)) * SellShare()));
+	}
+
+	float Simulation::SellShare() const
+	{
+		const auto Number = [this](const char* Key) { return Tune.Number("Items", "Selling", Key); };
+		const float Along = (static_cast<float>(Sheet().Get(Attribute::Dexterity)) - Number("FromDexterity")) / std::max(1.f, Number("ToDexterity") - Number("FromDexterity"));
+		return Number("Least") + (Number("Most") - Number("Least")) * std::max(0.f, std::min(1.f, Along));
+	}
+
+	void Simulation::SellWeapon(int Slot)
+	{
+		HeroSheet& Hero = Sheets[Leader().Type];
+		if (Slot < 0 || Slot >= WeaponSlots || Hero.Weapons[Slot] < 0)
+		{
+			return;
+		}
+		// By way of the bag, like anything else.
+		Hero.Bag.push_back(Rules.Gear.Weapons[Hero.Weapons[Slot]].Item);
+		Hero.Weapons[Slot] = -1;
+		SellFromBag(static_cast<int>(Hero.Bag.size()) - 1);
+		Unit& U = Units[Controlled];
+		const float Share = U.Health / U.MaxHealth;
+		RefreshHero(U);
+		U.Health = U.MaxHealth * Share;
 	}
 
 	bool Simulation::CanBuyFromKeeper(int Item) const
@@ -395,6 +550,94 @@ namespace collapse
 		Sheets[U.Type].Equip(Rules, Which);
 		RefreshHero(U);
 		U.Health = U.MaxHealth * Share;
+	}
+
+	void Simulation::HoldWeapon(int Slot)
+	{
+		HeroSheet& Hero = Sheets[Leader().Type];
+		if (Slot >= 0 && Slot < WeaponSlots && Hero.Weapons[Slot] >= 0 && Slot != Hero.Held)
+		{
+			Hero.Held = Slot;
+			RefreshHero(Units[Controlled]);
+		}
+	}
+
+	bool Simulation::MoveThing(ThingAt From, ThingAt To)
+	{
+		Unit& U = Units[Controlled];
+		HeroSheet& Hero = Sheets[U.Type];
+		const GearRules& Gear = Rules.Gear;
+		if (From.Where == Place::Spell || From.Where == Place::Book)
+		{
+			// Spells only go on keys, and only ones there is a way to cast.
+			if (To.Where != Place::Spell || To.Index < 0 || To.Index >= SpellSlots)
+			{
+				return false;
+			}
+			const int Spell = From.Where == Place::Book ? From.Index : From.Index >= 0 && From.Index < SpellSlots ? Hero.Spells[From.Index] : -1;
+			if (Spell < 0 || Spell >= static_cast<int>(Rules.Spells.size()) || (!Hero.Known[Spell] && Hero.Scrolls[Spell] <= 0))
+			{
+				return false;
+			}
+			const int Was = Hero.SlotOf(Spell);
+			if (Was >= 0)
+			{
+				std::swap(Hero.Spells[Was], Hero.Spells[To.Index]);
+			}
+			Hero.Spells[To.Index] = Spell;
+			return true;
+		}
+		// Everything else is an item, wherever it is. Reads one place, or writes it.
+		const auto Fits = [&](ThingAt Where) { return Where.Index >= 0 && Where.Index < (Where.Where == Place::Weapon ? WeaponSlots : Where.Where == Place::Worn ? WornPlaces : static_cast<int>(Hero.Bag.size())); };
+		const auto Read = [&](ThingAt Where)
+		{
+			if (!Fits(Where))
+			{
+				return -1;
+			}
+			const int Weapon = Where.Where == Place::Weapon ? Hero.Weapons[Where.Index] : -1;
+			return Where.Where == Place::Weapon ? (Weapon < 0 ? -1 : Gear.Weapons[Weapon].Item) : Where.Where == Place::Worn ? Hero.Worn[Where.Index] : Hero.Bag[Where.Index];
+		};
+		const auto Goes = [&](int Item, Place Where, int Index)
+		{
+			return Item < 0 || Where == Place::Bag || (Where == Place::Weapon ? Gear.Items[Item].Weapon >= 0 : SlotOfPlace(Index) == Gear.Items[Item].Slot);
+		};
+		const int Moving = Read(From);
+		if (Moving < 0 || To.Where == Place::Spell || To.Where == Place::Book || (To.Where != Place::Bag && !Fits(To)))
+		{
+			return false;
+		}
+		const int Back = Read(To);
+		if (!Goes(Moving, To.Where, To.Index) || !Goes(Back, From.Where, From.Index))
+		{
+			return false;
+		}
+		const auto Write = [&](ThingAt Where, int Item)
+		{
+			if (Where.Where == Place::Weapon)
+			{
+				Hero.Weapons[Where.Index] = Item < 0 ? -1 : Gear.Items[Item].Weapon;
+			}
+			else if (Where.Where == Place::Worn)
+			{
+				Hero.Worn[Where.Index] = Item;
+			}
+			else if (Fits(Where))
+			{
+				Hero.Bag[Where.Index] = Item;
+			}
+			else
+			{
+				Hero.Bag.push_back(Item); // onto an empty square
+			}
+		};
+		Write(To, Moving);
+		Write(From, Back);
+		Hero.Bag.erase(std::remove(Hero.Bag.begin(), Hero.Bag.end(), -1), Hero.Bag.end());
+		const float Share = U.Health / U.MaxHealth;
+		RefreshHero(U);
+		U.Health = U.MaxHealth * Share;
+		return true;
 	}
 
 	/** Deals the next boss. All of them come up before any comes up again. */
@@ -526,7 +769,8 @@ namespace collapse
 			return;
 		}
 		const bool Resting = State == Phase::Rest;
-		const bool WasCollapsing = Collapsing();
+		const float TimeWas = TimeLeft;
+		const Vec PlaceWas = Leader().Pos;
 		SlowFor -= Dt;
 		const float World = Dt * WorldSpeed(); // everything but the player
 		TimeLeft -= Resting ? 0.f : World;
@@ -542,13 +786,16 @@ namespace collapse
 		FlareFor -= Dt;
 		LastItemFor -= Dt;
 		LastSkillFor -= Dt;
-		if (!WasCollapsing && Collapsing())
+		EtherealIn -= Dt;
+		Speak(Dt);
+		if (!Resting)
 		{
-			Announce("The cave is collapsing!", 4.f);
+			CrumbleAway(TimeWas, World);
 		}
 		if (!Resting && TimeLeft <= 0.f)
 		{
 			TimeLeft = 0.f;
+			Emit(EventKind::CavedIn, Leader().Pos);
 			Lose("The floor caved in before you reached the exit gate.");
 			return;
 		}
@@ -565,12 +812,12 @@ namespace collapse
 			Unit& U = Units[I];
 			const float Pace = U.Kind == UnitKind::Hero ? Dt : World;
 			U.AttackIn -= Pace;
-			U.JumpIn -= Pace;
 			U.JumpFor -= Pace;
 			U.SinceSwing += Pace;
 			U.SinceDig += Pace;
 			U.SinceHurt += Pace;
 			U.ChillFor -= Pace;
+			U.BurnFor -= Pace;
 			U.FrozenFor -= Pace;
 			U.MarkedFor -= Pace;
 			U.HasteFor -= Pace;
@@ -600,6 +847,10 @@ namespace collapse
 			else
 			{
 				RunBoss(U, Pace);
+			}
+			if (U.Kind == UnitKind::Hero && U.Alive && U.BurnFor > 0.f)
+			{
+				Hurt(U, U.BurnHurts * Pace);
 			}
 			if (U.Kind == UnitKind::Hero && U.Alive && !Airborne(U) && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Pool && !Sheet().Can(ItemSkill::Toasty))
 			{
@@ -634,24 +885,8 @@ namespace collapse
 			{
 				U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Tune.Number("Gameplay", "Rest", "FireHeal") * Dt);
 			}
-			if ((U.Pos - Map.Exit).Length() < 0.8f)
-			{
-				NextFloor();
-			}
-			return;
 		}
-		if ((Leader().Pos - Map.Exit).Length() < 0.8f)
-		{
-			if (ExitOpen())
-			{
-				FinishFloor();
-			}
-			else if (BannerFor <= 0.f || !FoundLockedExit)
-			{
-				FoundLockedExit = true;
-				Announce("The gate is locked. Something down here holds it shut.", 4.f);
-			}
-		}
+		TryDoor(PlaceWas);
 	}
 
 	void Simulation::RunPlayer(Unit& U, const PlayerInput& Input, float Dt)
@@ -677,16 +912,18 @@ namespace collapse
 		HeroSheet& Sheet = Sheets[U.Type];
 		Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
 		Sheet.UltimateIn -= Dt;
+		Sheet.PotionIn[0] -= Dt;
+		Sheet.PotionIn[1] -= Dt;
 		for (float& Wait : Sheet.SpellIn)
 		{
 			Wait -= Dt;
 		}
 
 		const bool Moving = Move.Length() > 0.1f;
-		if (Input.Jump && U.JumpIn <= 0.f)
+		if (Input.Jump && U.JumpFor <= 0.f && Sheet.SprintLeft >= Sheet.JumpCost)
 		{
 			U.JumpFor = Tune.Number("Gameplay", "Jump", "Time");
-			U.JumpIn = Sheet.JumpWait;
+			Sheet.SprintLeft -= Sheet.JumpCost;
 			U.Leaping = U.Sprinting && Moving;
 			if (Moving)
 			{
@@ -721,11 +958,7 @@ namespace collapse
 			CastSpell(U, Spell, Input.Aim);
 		}
 
-		if (Input.Weapon >= 0 && Input.Weapon < WeaponSlots && Sheet.Weapons[Input.Weapon] >= 0 && Input.Weapon != Sheet.Held)
-		{
-			Sheet.Held = Input.Weapon;
-			RefreshHero(U);
-		}
+		HoldWeapon(Input.Weapon);
 		// One attack for each press. Keep hold of the key and letting go is an attack of its own.
 		U.Wants = U.Wants || (Input.Attack && !U.Holding);
 		const bool LetGo = U.Holding && !Input.Attack && U.HeldFor >= Rules.Skills.HoldTime;
@@ -863,7 +1096,7 @@ namespace collapse
 			}
 			if (U.ChillFor > 0.f)
 			{
-				Speed *= 1.f - Tune.Number("Spells", "Effects", U.Kind == UnitKind::Boss ? "ChillSlowBoss" : "ChillSlow");
+				Speed *= 1.f - Tune.Number("Spells", "Effects", U.Kind == UnitKind::Boss ? "ChillSlowBoss" : U.Kind == UnitKind::Hero ? "ChillSlowHero" : "ChillSlow");
 			}
 			const Vec Target = Wanted.Unit() * (Speed * std::min(1.f, Wanted.Length()));
 			// On ice only the player slides; enemies are at home there.

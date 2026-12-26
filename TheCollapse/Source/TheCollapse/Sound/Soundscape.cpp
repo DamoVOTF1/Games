@@ -206,6 +206,9 @@ namespace collapse
 				}
 				break;
 			case EventKind::Saved: Here("Saved"); break;
+			case EventKind::StoneLanded: Here("StoneLands", 0.5f + 0.5f * E.Damage); break;
+			case EventKind::CavedIn: Play("CaveIn", Out); break;
+			case EventKind::Spoke: Play(E.Amount == 0 ? "Wakes" + Sim.Rules.Starts[Sheet.Start].Id : "Narrator", Out); break;
 			case EventKind::LevelUp: Here("LevelUp"); break;
 			case EventKind::SkillLearnt: Here("SkillLearnt"); break;
 			case EventKind::SkillGrew: Here("SkillGrew"); break;
@@ -296,6 +299,6 @@ namespace collapse
 		Loop("Cave", Fight ? 0.35f : 1.f, 1.f, false, Out);
 		Loop("Fire", Fire, 0.3f, false, Out);
 		Loop("Telly", Telly ? 1.f : 0.f, 0.5f, false, Out);
-		Loop("Rumble", Walking && Sim->Collapsing() ? 1.f : 0.f, 1.5f, false, Out);
+		Loop("Rumble", !Walking ? 0.f : Sim->Tremor() > 0.f ? 1.f : Sim->Collapsing() ? 0.25f : 0.f, 0.5f, false, Out);
 	}
 }

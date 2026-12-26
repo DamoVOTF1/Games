@@ -32,10 +32,13 @@ public:
 	const collapse::Tuning* GetTuning() const { return Tune.Get(); }
 	const FCollapseMenu& GetMenu() const { return Menu; }
 	const FCollapseOptions& GetOptions() const { return Options; }
-	/** The character screen, for spending points and choosing a class. */
-	bool IsCharacterOpen() const { return bCharacterOpen; }
+	/** The screen for everything of yours, on its own or while buying and selling. */
+	bool IsSheetOpen() const { return bCharacterOpen || bTradeOpen; }
+	/** What the mouse has picked up on it, one of the numbers in ACollapseHUD, or -1. */
+	int32 GetDragging() const { return bDragging ? Grabbed : -1; }
 	bool IsMapOpen() const { return bMapOpen; }
-	bool IsBagOpen() const { return bBagOpen; }
+	/** How far the roof has got on its way down, from just over 0 to 1. 0 when it is not coming down. */
+	float IsFalling() const;
 	/** Talking business with a shopkeeper. */
 	bool IsTradeOpen() const { return bTradeOpen; }
 	/** Seconds since the floor or the start screen came up. */
@@ -57,6 +60,9 @@ private:
 	void RunMenu(const ACollapsePlayerController& Player, const ACollapseHUD& Display);
 	void Choose(const FMenuRow& Row, int32 Step);
 	void RunScreens(const ACollapsePlayerController& Player, int32 Hot);
+	/** Clicking on things and dragging them about, while the sheet is open. */
+	void RunSheet(const ACollapsePlayerController& Player, const ACollapseHUD& Display);
+	void ClickThing(int32 Id);
 	void Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds);
 
 	// Order matters: the simulations keep a reference to the tuning, so they must go first.
@@ -82,7 +88,10 @@ private:
 	bool bCharacterOpen = false;
 	bool bMapOpen = false;
 	bool bTradeOpen = false;
-	bool bBagOpen = false;
+	int32 Grabbed = -1; // what the mouse went down on
+	FVector2D GrabbedAt = FVector2D::ZeroVector;
+	bool bDragging = false;
+	float Fallen = 0.f; // seconds since the roof started to come down
 	int32 ShownMap = 0; // which of the simulation's maps is on the screen
 	bool bWaitingJump = false;
 	bool bWaitingPotion = false;

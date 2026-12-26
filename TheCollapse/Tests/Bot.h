@@ -146,9 +146,17 @@ struct Bot
 				if ((To - Me.Pos).Length() < 1.f) In.Move = Vec{};
 			}
 		}
+		if (Goal == M.IndexAt(M.Exit) && (M.Exit - Me.Pos).Length() < 1.7f && !In.Dig)
+		{
+			// Round to the front of the door, and in.
+			const Vec North = FloorMap::Inwards, East{North.Y, -North.X};
+			const float Deep = (Me.Pos - M.Exit).Dot(North), Side = (Me.Pos - M.Exit).Dot(East);
+			const Vec Out = East * (Side < 0.f ? -1.f : 1.f);
+			In.Move = std::fabs(Side) < 0.3f && Deep < 0.15f ? North : Deep > -0.6f ? (std::fabs(Side) < 1.05f ? Out : North * -1.f) : Out * -1.f;
+		}
 		In.Use = S.WareAt() >= 0 && S.WareAt() == WeaponForSale(S);
 		const Unit* Foe = nullptr;
-		const WeaponDef& InHand = S.Sheet().Weapons[S.Sheet().Held] < 0 ? S.Rules.Gear.Weapons[S.Rules.Gear.Pickaxe] : S.Sheet().InHand(S.Rules);
+		const WeaponDef& InHand = S.Sheet().InHand(S.Rules);
 		float Near = Fighting ? 20.f : InHand.Range + 0.3f;
 		for (const Unit& U : S.Units)
 		{
@@ -159,8 +167,7 @@ struct Bot
 		{
 			In.Aim = Foe->Pos;
 			In.Attack = !Me.Holding; // one press after another
-			In.Dig = S.Sheet().Weapons[S.Sheet().Held] < 0; // the pickaxe is better than nothing
-			In.Attack = In.Attack && !In.Dig;
+			In.Dig = false;
 			const bool Shooter = S.StatsOf(Me).Projectile > 0.f;
 			if (Fighting) In.Move = Near > InHand.Range * 0.8f ? (Foe->Pos - Me.Pos).Unit() : Vec{};
 			if (Shooter && Near < 3.f) In.Move = (Me.Pos - Foe->Pos).Unit();

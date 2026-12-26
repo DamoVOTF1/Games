@@ -7,6 +7,10 @@ namespace collapse
 {
 	namespace
 	{
+		/** The sides of the exit: how far each is from the middle, and how thick. In blocks, to match its model. */
+		constexpr float DoorSide = 0.6f;
+		constexpr float DoorPost = 0.12f;
+
 		bool OnEdge(const FloorMap& Map, int CellIndex)
 		{
 			const int Column = CellIndex % Map.Columns;
@@ -166,8 +170,11 @@ namespace collapse
 			return std::none_of(Around.begin(), Around.end(), [&Map](int I) { return Map.Cells[I].Arena >= 0; });
 		}
 
-		void PlaceStartAndExit(FloorMap& Map, const Tuning& Tune, Random& Rng)
+		/** Room is the boss room to put the exit in, or -1 for somewhere of its own. */
+		void PlaceStartAndExit(FloorMap& Map, const Tuning& Tune, int Room, Random& Rng)
 		{
+			// Against the wall at the top of the screen, so that its front looks out over the room.
+			const int Inside = Room >= 0 ? Map.IndexAt(Map.Arenas[Room].Center + FloorMap::Inwards * 3.4f) : -1;
 			const float Clearing = Tune.Number("MapDesign", "Placement", "StartClearing");
 			const float Wanted = Tune.Number("MapDesign", "Placement", "ExitDistance") * Map.Extent();
 			int Start = Map.Count() / 2 + Map.Columns / 2;
@@ -177,9 +184,9 @@ namespace collapse
 			for (int Try = 0; Try < 3000 && Best < Wanted; ++Try)
 			{
 				const int A = Rng.Int(0, Map.Count() - 1);
-				const int B = Rng.Int(0, Map.Count() - 1);
+				const int B = Inside >= 0 ? Inside : Rng.Int(0, Map.Count() - 1);
 				const float D = (Map.CenterOf(A) - Map.CenterOf(B)).Length();
-				if (D > Best && FreeSpot(Map, Map.CenterOf(A), Clearing) && FreeSpot(Map, Map.CenterOf(B), Hex::Width))
+				if (D > Best && FreeSpot(Map, Map.CenterOf(A), Clearing) && (Inside >= 0 || FreeSpot(Map, Map.CenterOf(B), Hex::Width)))
 				{
 					Best = D;
 					Start = A;
@@ -208,6 +215,22 @@ namespace collapse
 				{
 					Map.Cells[I].Kind = Ore;
 					--Left;
+					I = Map.Neighbour(I, Rng.Int(0, 5));
+				}
+			}
+		}
+
+		/** A few more seams close to the exit, so that getting there early is worth something. */
+		void PlaceSeams(FloorMap& Map, float Reach, int Tiles, int Length, Tile Ore, Random& Rng)
+		{
+			const std::vector<int> Around = Map.Near(Map.Exit, Reach);
+			for (int Try = 0; Try < 400 && Tiles > 0; ++Try)
+			{
+				int I = Around[Rng.Int(0, static_cast<int>(Around.size()) - 1)];
+				for (int Step = 0; Step < Length && Tiles > 0 && I >= 0 && Map.Cells[I].Kind == Tile::Rock; ++Step)
+				{
+					Map.Cells[I].Kind = Ore;
+					--Tiles;
 					I = Map.Neighbour(I, Rng.Int(0, 5));
 				}
 			}
@@ -271,6 +294,7 @@ namespace collapse
 		P.EnemyPower = Tune.Number("Floors", Section, "EnemyPower");
 		P.ExitLocked = Tune.Whole("Floors", Section, "ExitLocked") != 0;
 		P.Shop = Tune.Whole("Floors", Section, "Shop") != 0;
+		P.BossDoor = Number >= Tune.Whole("MapDesign", "Arena", "DoorFromFloor") ? Tune.Number("MapDesign", "Arena", "DoorChance") : 0.f;
 		return P;
 	}
 
@@ -473,6 +497,7 @@ namespace collapse
 		std::vector<int> Queue{IndexAt(Start)};
 		Visited[Queue[0]] = 1;
 		const int Goal = IndexAt(Exit);
+		const int Room = Cells[Goal].Arena; // the one it is in, if it is in one
 		for (size_t Head = 0; Head < Queue.size(); ++Head)
 		{
 			if (Queue[Head] == Goal)
@@ -487,7 +512,7 @@ namespace collapse
 					continue;
 				}
 				const Cell& C = Cells[Next];
-				if (C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && C.Arena < 0)
+				if (C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && (C.Arena < 0 || C.Arena == Room))
 				{
 					Visited[Next] = 1;
 					Queue.push_back(Next);
@@ -495,6 +520,28 @@ namespace collapse
 			}
 		}
 		return false;
+	}
+
+	void FloorMap::StandDoor()
+	{
+		const Vec Across{Inwards.Y, -Inwards.X};
+		for (const float Side : {-1.f, 1.f})
+		{
+			Posts.push_back({Furniture::Space, Exit + Across * (Side * DoorSide), Inwards, DoorPost});
+		}
+	}
+
+	int FloorMap::ThroughDoor(Vec From, Vec To) const
+	{
+		const float Before = (From - Exit).Dot(Inwards);
+		const float After = (To - Exit).Dot(Inwards);
+		const Vec Across{Inwards.Y, -Inwards.X};
+		// Nobody walks further than this in one go, so anything longer was magic.
+		if (std::fabs((To - Exit).Dot(Across)) > DoorSide || (To - From).Length() > 0.5f)
+		{
+			return 0;
+		}
+		return Before < 0.f && After >= 0.f ? 1 : Before >= 0.f && After < 0.f ? -1 : 0;
 	}
 
 	std::vector<int> FloorMap::BuriedIn(int Room) const
@@ -621,6 +668,8 @@ namespace collapse
 		const std::string Theme = BiomeName(Plan.Theme);
 		FloorMap Map;
 		std::vector<Vec> Spares;
+		Random Luck = Rng;
+		const bool Through = Plan.Arenas > 0 && Luck.Chance(Plan.BossDoor);
 		for (int Attempt = 0; Attempt < 20; ++Attempt)
 		{
 			Map = FloorMap();
@@ -633,7 +682,7 @@ namespace collapse
 			}
 			CarveCaves(Map, Tune, Rng);
 			PlaceArenas(Map, Tune, Plan.Arenas + Tune.Whole("MapDesign", "Obsidian", "Decoys"), Rng);
-			PlaceStartAndExit(Map, Tune, Rng);
+			PlaceStartAndExit(Map, Tune, Through && !Map.Arenas.empty() ? 0 : -1, Rng);
 			Spares = EmptySpares(Map, Plan.Arenas);
 			PlaceVeins(Map, Tune.Number("MapDesign", "Obsidian", "Share"), Tune.Whole("MapDesign", "Obsidian", "Length"), Tile::Bedrock, Rng);
 			PlacePools(Map, Tune.Number("MapDesign", Theme, "PoolShare"), Rng);
@@ -644,6 +693,9 @@ namespace collapse
 		}
 		PlaceVeins(Map, Tune.Number("MapDesign", "Veins", "GoldShare"), Tune.Whole("MapDesign", "Veins", "GoldLength"), Tile::Gold, Rng);
 		PlaceVeins(Map, Tune.Number("MapDesign", "Veins", "GemShare"), Tune.Whole("MapDesign", "Veins", "GemLength"), Tile::Gem, Rng);
+		const float Reach = Tune.Number("MapDesign", "ExitSeams", "Reach");
+		PlaceSeams(Map, Reach, Tune.Whole("MapDesign", "ExitSeams", "Gold"), Tune.Whole("MapDesign", "Veins", "GoldLength"), Tile::Gold, Rng);
+		PlaceSeams(Map, Reach, Tune.Whole("MapDesign", "ExitSeams", "Gems"), Tune.Whole("MapDesign", "Veins", "GemLength"), Tile::Gem, Rng);
 
 		const float Tough = Tune.Number("MapDesign", Theme, "BlockHealth");
 		const float OreTough = Tough * Tune.Number("MapDesign", "Ore", "Toughness");
@@ -664,6 +716,7 @@ namespace collapse
 				Map.EnemySpawns.push_back(P);
 			}
 		}
+		Map.StandDoor();
 		return Map;
 	}
 }

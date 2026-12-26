@@ -55,7 +55,6 @@ namespace collapse
 
 		float AttackIn = 0.f;
 		float JumpFor = 0.f; // seconds left in the air
-		float JumpIn = 0.f;  // seconds until the next jump
 		float SlamIn = 0.f;
 		float VolleyIn = 0.f;
 		float SummonIn = 0.f;
@@ -82,6 +81,8 @@ namespace collapse
 		int Skill = -1;        // of the last attack, learnt or not: an index into SkillRules::All
 		int SkillLook = -1;    // how grand it looked, or -1 if not learnt
 
+		float BurnFor = 0.f;   // on fire, and how much that hurts every second
+		float BurnHurts = 0.f;
 		// Spells on it. The first is anybody; the rest are heroes.
 		float ChillFor = 0.f;
 		float FrozenFor = 0.f; // not moving at all
@@ -113,6 +114,8 @@ namespace collapse
 		int SkillLook = -1; // as in Unit
 		int Spell = -1;     // the spell it came from, if it did
 		Vec From;
+		float Chill = 0.f;  // what a monster's leaves you with
+		float Burn = 0.f;
 	};
 
 	/** Part of a spell, on its way down. */
@@ -166,7 +169,10 @@ namespace collapse
 		WentHome, // Amount is the id of whoever left
 		Knocked, // Amount is how far it reaches
 		Struck, Zapped, Blocked, Blinked, // the first two have the spell as Amount, or -1 for an item, and Zapped and Blinked come From somewhere
-		Saved // a hero who should have died, and did not
+		Saved, // a hero who should have died, and did not
+		StoneLanded, // a bit of the roof
+		CavedIn,     // all of it
+		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
 	};
 
 	/** What somebody was hurt with. */
@@ -181,6 +187,14 @@ namespace collapse
 		float Damage = 0.f; // when somebody is hurt
 		Vec From;
 		Blow With = Blow::Hand;
+	};
+
+	/** A bit of the roof on its way down. Only for show: it does nobody any harm. */
+	struct Stone
+	{
+		Vec Pos;
+		float LandsIn = 0.f;
+		float Size = 1.f;
 	};
 
 	class Simulation
@@ -207,11 +221,28 @@ namespace collapse
 		/** What something costs the player, after any discount. */
 		int Cost(int Gold) const;
 		int SellPrice(int Item) const;
+		/** What share of the price the shopkeeper pays, which goes by Dexterity. */
+		float SellShare() const;
+		/** Sells what is in one of the weapon slots. */
+		void SellWeapon(int Slot);
 		/** As if picked up. */
 		void GiveItem(Unit& U, int Item);
 		/** Index into HeroSheet::Bag, for both of these. */
 		void SellFromBag(int Which);
 		void EquipFromBag(int Which);
+		/** Takes the weapon in this slot in hand. */
+		void HoldWeapon(int Slot);
+		/** Breath enough for a jump. */
+		bool CanJump() const { return Leader().JumpFor <= 0.f && Sheet().SprintLeft >= Sheet().JumpCost; }
+		/** Somewhere a thing of the hero's can be. Book is every spell there is, whether or not it is on a key. */
+		enum class Place : uint8_t { Bag, Weapon, Worn, Spell, Book };
+		struct ThingAt
+		{
+			Place Where = Place::Bag;
+			int Index = -1;
+		};
+		/** Moves something from one place to another, and what was there back the other way. False if it does not go there. */
+		bool MoveThing(ThingAt From, ThingAt To);
 
 		/** Puts one unspent point into a stat. */
 		bool SpendPoint(Attribute Which);
@@ -252,6 +283,9 @@ namespace collapse
 		float SlowFor = 0.f;  // seconds of everything but the player going slowly
 		bool FoundLockedExit = false;
 		bool HasMap = false; // a boss dropped the map of this floor, and it was picked up
+		std::vector<Stone> Stones;
+		std::string Saying; // what somebody is saying out loud
+		float SayingFor = 0.f;
 		std::string Banner; // latest announcement
 		float BannerFor = 0.f;
 		std::string LostReason;
@@ -272,6 +306,8 @@ namespace collapse
 		/** How fast everything but the player is going: 1, or less while it is slowed. */
 		float WorldSpeed() const { return SlowFor > 0.f ? Tune.Number("Spells", "Effects", "SlowSpeed") : 1.f; }
 		bool Collapsing() const;
+		/** How hard the ground is shaking, from 0 to 1. It comes in bursts, and at the very end it does not stop. */
+		float Tremor() const;
 		/** True while a gate is shut behind the player. */
 		bool ShutIn() const;
 		bool ExitOpen() const;
@@ -299,6 +335,11 @@ namespace collapse
 		float ArrowTime = 0.f;   // seconds into the arrow coming and going
 		float FloorTime = 0.f;   // seconds spent on this floor
 		float AssistIn = 0.f;    // seconds until an item will help again
+		Random Crumbs;           // where bits of the roof fall, kept apart so that it changes nothing else
+		float NextStone = 0.f;
+		int Line = 0;            // which of the lines at the start comes next
+		float LineIn = 0.f;
+		float EtherealIn = 0.f;  // seconds until the pickaxe is mentioned again
 		bool SavedHere = false;  // cheated death on this floor already
 		int Swings = 0;          // for items that count them
 		int Shoots = 0;
@@ -319,6 +360,12 @@ namespace collapse
 		void RefreshHero(Unit& U);
 		void Announce(const std::string& Text, float Seconds);
 		void Emit(EventKind Kind, Vec Pos, int Amount = 0);
+		/** Warnings, falling stones and the end of the floor. Was is how long there was left before this step. */
+		void CrumbleAway(float Was, float Dt);
+		/** Waking up, and being told where you are. */
+		void Speak(float Dt);
+		/** Going through the door, or trying to. */
+		void TryDoor(Vec Was);
 		/** A number from ItemSkills.ini. */
 		float SkillNumber(ItemSkill Which, const char* Key) const { return Tune.Number("ItemSkills", std::string("ItemSkill.") + ItemSkillName(Which), Key); }
 		void LookAround();
@@ -362,6 +409,8 @@ namespace collapse
 		void Explode(const Shot& B);
 		void MoveShots(float RealDt);
 		void LandSlams(float Dt);
+		/** Leaves somebody cold or on fire. Damage is what the blow did. */
+		void Afflict(Unit& U, float Chill, float Burn, float Damage);
 		/** Exact = no armour or other rules between the amount and the health lost. */
 		void Hurt(Unit& U, float Amount, bool Exact = false);
 		void KillHostile(Unit& U);

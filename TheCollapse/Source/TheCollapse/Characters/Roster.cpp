@@ -37,6 +37,8 @@ namespace collapse
 			ReadHostile(Tune, "Enemies", Section, S);
 			S.Home = BiomeFromName(Tune.Text("Enemies", Section, "Biome"));
 			S.Share = Tune.Number("Enemies", Section, "Share");
+			S.Chill = Tune.Has("Enemies", Section, "Chill") ? Tune.Number("Enemies", Section, "Chill") : 0.f;
+			S.Burn = Tune.Has("Enemies", Section, "Burn") ? Tune.Number("Enemies", Section, "Burn") : 0.f;
 			R.Enemies.push_back(S);
 		}
 		for (const std::string& Section : Tune.Sections("Bosses", "Boss."))

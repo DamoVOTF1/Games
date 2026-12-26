@@ -1,6 +1,6 @@
 # Games
 
-**[Download The Collapse v0.017](https://github.com/DamoVOTF1/Games/raw/downloads/TheCollapse-v0.017.zip)**: always the latest version. Unzip it and run `Tools/PackageWindows.bat`.
+**[Download The Collapse v0.018](https://github.com/DamoVOTF1/Games/raw/downloads/TheCollapse-v0.018.zip)**: always the latest version. Unzip it and run `Tools/PackageWindows.bat`.
 
 One folder per game. Each game is developed on its own branch and merged here when it is ready.
 

@@ -3,6 +3,25 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.018 - 26 December 2026
+
+- Tab brings up everything on one screen: stats, points and skills on the left, your character in the middle with what they are wearing round them, your bag on the right, and weapons, spells and potions along the bottom. Click a thing to use it or drag it where you want it. The shop uses the same screen, so you can see what you have while you buy
+- Sell anything at the shop by clicking it. The price goes by Dexterity: 10% of what it is worth to begin with, up to 50% at 10
+- Pointing at a skill, stat, spell or item says what it does
+- The main screen shows what is helping and hurting you: haste, shields, bullet time, being on fire, freezing, out of breath
+- Two boxes show what the mouse buttons do: the ethereal pickaxe on the left, your fists or your weapon on the right. Hitting a monster with the pickaxe tells you why it hardly works. A punch does 1
+- What you are using is circled in red
+- The small map keeps you in the middle and opens out as you explore
+- The ground shakes for a second with a minute left, for 2 with 30 seconds and for 3 with 15, and without stopping for the last 5
+- The collapse can be seen: dust and stones fall as time runs out, torches gutter, and at the end the whole roof comes in
+- Voices when you wake up, and a narrator. The words are on the screen too
+- You leave a floor by walking through the arch from the south. There is a little more gold and a gem or two round it
+- From floor 2, one floor in ten has its exit inside a boss's cave
+- Jumping takes stamina. Dexterity makes each jump cheaper
+- At 10 Strength a swing also hits the tile behind
+- Potions have a wait: health by Constitution, mana by Intelligence
+- Monsters are tougher and hit harder. Frost ones slow you down and lava ones set you on fire
+
 ## v0.017 - 26 December 2026
 
 - The build script copies the finished game to the same folder every time, Games\The Collapse in your user folder, so Steam always opens the latest version

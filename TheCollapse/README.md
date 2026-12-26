@@ -39,14 +39,14 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 | Right mouse or Q | Use your weapon towards the cursor: one press, one attack |
 | Left Ctrl (hold) | Stand still while you aim |
 | E | In a shop: buy, or talk |
+| Mouse, on the Tab screen | Click a thing in your bag to use it, or drag it where you want it. Point at anything to see what it does |
 | Left Shift | Sprint |
-| Space | Jump: clears lava and slams |
+| Space | Jump: clears lava and slams, and takes stamina |
 | 1 to 4 | Choose a weapon |
 | 5 to 0 | Cast a spell, once you have found any |
 | R, F | Drink a potion of health, or of mana: the smallest that will fill you up |
-| I | Your things: what you wear, your weapons and your bag |
 | M | The big map |
-| Tab | Your character: spend points, choose a class |
+| Tab or I | Everything about you: stats and skills on the left, you in the middle, your bag on the right, weapons and spells below |
 | Mouse wheel | Zoom |
 | P | Pause |
 | Escape | Pause, or go back a page in the menus |
@@ -56,7 +56,7 @@ You can change the keys, screen, graphics and more in the options.
 
 - You are called by your Steam name. You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman
   (2, 3, 3, 3), alone, with nothing but a pickaxe. It is ethereal: it takes up no slot, and does 0.5 damage to monsters. With no
-  weapon in your hand, you punch.
+  weapon in your hand, you punch for 1. Two boxes at the bottom of the screen show what each mouse button does.
 - One monster in ten drops an item, and every boss does. There are 100 of them. Common ones (white) have no stat points,
   uncommon (green) have 1, rare (blue) 2, unique (purple) 4 and a skill, and legendary (orange) 8 and two skills. The skills work by
   themselves.
@@ -65,8 +65,9 @@ You can change the keys, screen, graphics and more in the options.
   all but the rings.
 - Nobody knows a spell to begin with, and none are shown. A book teaches you one for good. A scroll casts one once, for no mana,
   whoever you are. There are 19 spells in the same five tiers, and four scrolls that take you somewhere else.
-- Strength digs faster and hits harder up close, Constitution is health, Intelligence is mana, spells and staves, Dexterity is
-  bows, sprint and jumping.
+- Strength digs faster and hits harder up close, and at 10 each swing reaches the tile behind as well. Constitution is health and how
+  soon you can drink another health potion. Intelligence is mana, spells, staves and mana potions. Dexterity is bows, sprinting,
+  how many jumps your stamina is good for, and what you get for things you sell: 10% of what they are worth, up to 50% at 10.
 - Killing things gives XP, at least 500 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
   level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage, and get
   a basic weapon of that kind.
@@ -76,8 +77,13 @@ You can change the keys, screen, graphics and more in the options.
 - An arrow points to the exit once it is in range: half a second in every eight at first, and longer the nearer you get. The range
   grows as time runs out.
 - There is more to fighting than pressing the button. The game leaves you to find out what.
+- To leave a floor, walk through the arch from the south. There is a little more gold and a gem or two round it. From floor 2, one floor
+  in ten has its exit inside a boss's cave.
+- The ground shakes with a minute left, with 30 seconds and with 15, and does not stop for the last five. Then the roof comes in.
+- Frost monsters slow you down and lava ones set you on fire. What is helping and hurting you shows at the top left.
+- The small map has you in the middle and opens out as you explore.
 - There is a shop near the start of floor 1, and one in the rest area after every floor. What is on the table is rolled from the
-  things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions and to sell what is in your bag.
+  things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
   dies. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
@@ -129,7 +135,8 @@ After changing numbers, run the built `collapse_tests` with `balance 100` to hav
 report how many clear each floor, with `economy 200` for what each floor pays, or with `map 7 3` to print floor 7 with seed 3.
 
 The models and textures are made by scripts in `Tools`, which need Python with numpy, scipy, scikit-image,
-fast-simplification, embreex and Pillow. You only need them to change how something is shaped or drawn.
+fast-simplification, embreex and Pillow. You only need them to change how something is shaped or drawn. The three spoken lines are
+computer voices, recorded by `Tools/make_voices.py`.
 
 ## Not in yet
 
