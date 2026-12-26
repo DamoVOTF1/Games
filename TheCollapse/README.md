@@ -41,21 +41,26 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 | 1 to 4 | Choose a weapon |
 | 5 to 0 | Cast a spell you are clever enough for |
 | F | Drink a potion |
+| M | The big map |
 | Tab | Your character: spend points, choose a class |
 | Mouse wheel | Zoom |
 | P | Pause |
 | Escape | Pause, or quit from the title or pause screen |
 | R | Reload all tuning files and go back to the title |
 
-- You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman (2, 3, 3, 3), alone.
+- You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman (2, 3, 3, 3), alone, with a pickaxe
+  that does 1 damage. Everything else you have to find.
+- One monster in ten drops an item, and every boss does. Items come in four tiers: common, rare, unique and legendary.
+  Each tier has a melee weapon, a ranged weapon, a staff and two charms.
 - Strength digs faster, Constitution is health, Intelligence is mana and spells, Dexterity is sprint and jumping.
 - Killing things gives XP, at least 350 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
-  level after costs 1.6 times the last. A level is 2 points. At level 3 you become a miner, archer or mage.
+  level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage, and get
+  a basic weapon of that kind.
 - With 3 Strength a stone tile takes 3 hits to break. Each point more takes one hit off. Ice and lava rock are harder.
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
 - An arrow points to the exit once it is in range. The range grows as time runs out.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
-  dies. There are six bosses, each with its own way of fighting, and each drops an item: common, rare, unique or legendary.
+  dies. There are six bosses, each with its own way of fighting. Each drops an item and a map of the floor.
   On floor 10 the exit is locked until you win.
 - If you die, or time runs out, the run is over.
 - Gold and gems buy upgrades between floors. An Hourglass costs gems and adds time to the next floor.

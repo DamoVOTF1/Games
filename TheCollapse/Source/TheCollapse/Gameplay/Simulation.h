@@ -1,7 +1,7 @@
 // The whole game, without graphics. Unreal feeds it input and draws what it holds;
 // Tests/ runs it with no engine at all.
 //   Simulation.cpp  the run: floors, clock, levelling, sight, movement
-//   Combat.cpp      attacks, digging, spells, shots, damage and rewards
+//   Combat.cpp      attacks, digging, spells, shots, damage, loot and rewards
 //   Behaviour.cpp   what enemies decide to do, and boss gates
 //   Bosses.cpp      how each boss fights
 #pragma once
@@ -96,10 +96,19 @@ namespace collapse
 		float Damage = 0.f;
 	};
 
+	/** Something lying on the ground. */
+	struct Loot
+	{
+		int Id = 0;
+		Vec Pos;
+		int Item = -1; // an index into GearRules::Items, or -1 for a map of the floor
+		float Age = 0.f;
+	};
+
 	enum class EventKind : uint8_t
 	{
 		EnemyHurt, HeroHurt, HeroDown, Healed, SpellCast, Exploded, BlockHit, BlockBroken,
-		GoldFound, GemFound, XpGained, LevelUp, ItemFound, GateSealed, GateOpened, SlamLanded
+		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, GateSealed, GateOpened, SlamLanded
 	};
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
@@ -139,17 +148,19 @@ namespace collapse
 		std::vector<Unit> Units; // heroes first, then everything hostile
 		std::vector<Shot> Shots;
 		std::vector<Slam> Slams;
+		std::vector<Loot> Drops;
 		int Controlled = 0; // which unit the player is steering
 		int FloorCount = 0;
 		int Kills = 0;
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
 		float ExtraTime = 0.f;
-		int LastItem = -1; // the latest boss drop, an index into GearRules::Items
+		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
 		int LastSlot = -1; // the weapon slot it went into, or -1 for a charm
 		float LastItemFor = 0.f;
 		float FlareFor = 0.f; // seconds of magical light left
 		bool FoundLockedExit = false;
+		bool HasMap = false; // a boss dropped the map of this floor, and it was picked up
 		std::string Banner; // latest announcement
 		float BannerFor = 0.f;
 		std::string LostReason;
@@ -215,6 +226,8 @@ namespace collapse
 		void KillHostile(Unit& U);
 		void KillHero(Unit& U);
 		void GainXp(int Amount);
+		void DropLoot(const Unit& From);
+		void PickUpLoot(float Dt);
 		void GiveItem(Unit& U, int Item);
 		float GoldTimes() const { return 1.f + Sheet().Charm(Rules, Effect::Gold); }
 

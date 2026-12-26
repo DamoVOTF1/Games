@@ -34,7 +34,8 @@ private:
 	void DrawHero(const collapse::Simulation& Sim);
 	void DrawSlots(const collapse::Simulation& Sim);
 	void DrawFind(const collapse::Simulation& Sim);
-	void DrawMinimap(const collapse::Simulation& Sim);
+	/** The floor as far as the player knows it, in a square Size across. */
+	void DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size);
 	void DrawCompass(const collapse::Simulation& Sim);
 	void DrawBoss(const collapse::Simulation& Sim);
 	void DrawNumbers();

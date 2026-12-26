@@ -3,6 +3,16 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.006 - 26 December 2026
+
+- You start with a pickaxe and nothing else. It always does 1 damage, and monster health is now counted in pickaxe hits
+- Monsters drop an item one time in ten. Bosses always drop one, and it is usually better
+- Items lie on the ground, lit in the colour of their tier. Walk over one to pick it up
+- Each of the 4 tiers has a melee weapon, a ranged weapon, a staff and two charms
+- Bosses also drop a map of the floor. M opens the big map
+- You are more likely to find weapons for your class. An item you already have is sold for gold
+- Floors 2 to 10 are harder
+
 ## v0.005 - 25 December 2026
 
 - Hexagon tiles, on bigger maps: 64 by 64 on floor 1 up to 112 by 112

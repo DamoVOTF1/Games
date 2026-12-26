@@ -14,3 +14,4 @@ Saved/
 # Copied from your own Unreal install by Tools/PackageWindows.bat
 Content/Characters/
 Content/Materials/
+__pycache__/

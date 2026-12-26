@@ -10,6 +10,11 @@ namespace collapse
 		return Names[static_cast<int>(Which)];
 	}
 
+	WeaponKind WeaponKindNamed(const std::string& Name)
+	{
+		return Name == "Melee" ? WeaponKind::Melee : Name == "Bow" ? WeaponKind::Bow : Name == "Staff" ? WeaponKind::Staff : WeaponKind::Tool;
+	}
+
 	GearRules GearRules::Read(const Tuning& Tune)
 	{
 		static const char* const EffectNames[EffectCount] = {
@@ -23,8 +28,7 @@ namespace collapse
 			W.Label = Tune.Text("Weapons", Section, "Label");
 			W.Look = Tune.Text("Weapons", Section, "Look");
 			W.Tint = Tune.Text("Weapons", Section, "Tint");
-			const std::string Kind = Tune.Text("Weapons", Section, "Kind");
-			W.Kind = Kind == "Bow" ? WeaponKind::Bow : Kind == "Staff" ? WeaponKind::Staff : WeaponKind::Melee;
+			W.Kind = WeaponKindNamed(Tune.Text("Weapons", Section, "Kind"));
 			W.Damage = Tune.Number("Weapons", Section, "Damage");
 			W.DamagePerPoint = Tune.Number("Weapons", Section, "DamagePerPoint");
 			W.Range = Tune.Number("Weapons", Section, "Range");
@@ -33,6 +37,7 @@ namespace collapse
 			W.Blast = Tune.Number("Weapons", Section, "Blast");
 			R.Weapons.push_back(W);
 		}
+		R.ClassWeapon = Tune.Number("Items", "Drops", "ClassWeapon");
 		for (int I = 0; I < TierCount; ++I)
 		{
 			const std::string Section = std::string("Tier.") + TierName(static_cast<Tier>(I));
@@ -75,13 +80,13 @@ namespace collapse
 		return -1;
 	}
 
-	int GearRules::RollDrop(int Floor, const std::vector<int>& Found, Random& Rng) const
+	int GearRules::RollDrop(float Floor, const std::vector<int>& Found, WeaponKind Favourite, Random& Rng) const
 	{
 		float Total = 0.f;
 		float Weights[TierCount];
 		for (int I = 0; I < TierCount; ++I)
 		{
-			Weights[I] = std::max(0.f, Chance[I] + PerFloor[I] * static_cast<float>(Floor - 1));
+			Weights[I] = std::max(0.f, Chance[I] + PerFloor[I] * (Floor - 1.f));
 			Total += Weights[I];
 		}
 		float Roll = Rng.Unit() * Total;
@@ -105,6 +110,25 @@ namespace collapse
 			}
 		}
 		const std::vector<int>& From = Fresh.empty() ? Any : Fresh;
-		return From.empty() ? -1 : From[Rng.Int(0, static_cast<int>(From.size()) - 1)];
+		const auto Weight = [&](int Item)
+		{
+			const int Weapon = Items[Item].Weapon;
+			return Weapon >= 0 && Favourite != WeaponKind::Tool && Weapons[Weapon].Kind == Favourite ? ClassWeapon : 1.f;
+		};
+		float Left = 0.f;
+		for (const int Item : From)
+		{
+			Left += Weight(Item);
+		}
+		Left *= Rng.Unit();
+		for (const int Item : From)
+		{
+			Left -= Weight(Item);
+			if (Left < 0.f)
+			{
+				return Item;
+			}
+		}
+		return From.empty() ? -1 : From.back();
 	}
 }

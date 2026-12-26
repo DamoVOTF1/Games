@@ -35,6 +35,7 @@ namespace collapse
 			C.Label = Tune.Text("Classes", Section, "Label");
 			C.About = Tune.Text("Classes", Section, "About");
 			C.Weapon = R.Gear.FindWeapon(Tune.Text("Classes", Section, "Weapon"));
+			C.Kind = WeaponKindNamed(Tune.Text("Classes", Section, "Kind"));
 			C.Mastery = Tune.Number("Classes", Section, "Mastery");
 			C.SpellPower = Tune.Number("Classes", Section, "SpellPower");
 			for (int I = 0; I < AttributeCount; ++I)
@@ -115,11 +116,26 @@ namespace collapse
 	float HeroSheet::WeaponDamage(const HeroRules& Rules, const Economy& Purse, int Weapon) const
 	{
 		const WeaponDef& W = Rules.Gear.Weapons[Weapon];
+		if (W.Kind == WeaponKind::Tool)
+		{
+			return W.Damage;
+		}
 		const Attribute Behind = W.Kind == WeaponKind::Bow ? Attribute::Dexterity : W.Kind == WeaponKind::Staff ? Attribute::Intelligence : Attribute::Strength;
 		const ClassDef& Job = Rules.Classes[Class];
-		const bool Mastered = Job.Weapon >= 0 && Rules.Gear.Weapons[Job.Weapon].Kind == W.Kind;
 		return (W.Damage + W.DamagePerPoint * static_cast<float>(Get(Behind))) *
-			(1.f + Purse.Bonus("Weapon") + Charm(Rules, Effect::Damage) + (Mastered ? Job.Mastery : 0.f));
+			(1.f + Purse.Bonus("Weapon") + Charm(Rules, Effect::Damage) + (Job.Kind == W.Kind ? Job.Mastery : 0.f));
+	}
+
+	float HeroSheet::Worth(const HeroRules& Rules, const Economy& Purse, int Slot) const
+	{
+		return Weapons[Slot] < 0 ? -1.f : WeaponDamage(Rules, Purse, Weapons[Slot]) / Rules.Gear.Weapons[Weapons[Slot]].Interval;
+	}
+
+	bool HeroSheet::Has(const HeroRules& Rules, int Item) const
+	{
+		const int Weapon = Rules.Gear.Items[Item].Weapon;
+		return Weapon >= 0 ? std::find(Weapons, Weapons + WeaponSlots, Weapon) != Weapons + WeaponSlots
+			: std::find(Charms.begin(), Charms.end(), Item) != Charms.end();
 	}
 
 	int HeroSheet::TakeWeapon(const HeroRules& Rules, const Economy& Purse, int Weapon)
@@ -128,14 +144,13 @@ namespace collapse
 		float Weakest = 1e18f;
 		for (int I = 0; I < WeaponSlots; ++I)
 		{
-			const float Worth = Weapons[I] < 0 ? -1.f : WeaponDamage(Rules, Purse, Weapons[I]) / Rules.Gear.Weapons[Weapons[I]].Interval;
 			if (Weapons[I] == Weapon)
 			{
 				return I;
 			}
-			if (Worth < Weakest)
+			if (Worth(Rules, Purse, I) < Weakest)
 			{
-				Weakest = Worth;
+				Weakest = Worth(Rules, Purse, I);
 				Slot = I;
 			}
 		}

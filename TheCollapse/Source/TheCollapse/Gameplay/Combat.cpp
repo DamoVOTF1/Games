@@ -239,10 +239,11 @@ namespace collapse
 		}
 		U.Health -= Amount;
 		U.Awake = true;
-		if (Amount >= 1.f)
+		// Burning a little every frame does not count as a blow.
+		if (Amount >= (U.Kind == UnitKind::Hero ? 1.f : 0.2f))
 		{
 			U.SinceHurt = 0.f;
-			Emit(U.Kind == UnitKind::Hero ? EventKind::HeroHurt : EventKind::EnemyHurt, U.Pos, static_cast<int>(std::lround(Amount)));
+			Emit(U.Kind == UnitKind::Hero ? EventKind::HeroHurt : EventKind::EnemyHurt, U.Pos, std::max(1, static_cast<int>(std::lround(Amount))));
 		}
 		if (U.Health > 0.f)
 		{
@@ -306,9 +307,67 @@ namespace collapse
 			Killer.Health = std::min(Killer.MaxHealth, Killer.Health + Sheet().Charm(Rules, Effect::LifeOnKill));
 			Sheets[Killer.Type].Mana = std::min(Sheet().MaxMana, Sheet().Mana + Sheet().Charm(Rules, Effect::ManaOnKill));
 		}
-		if (IsBoss)
+		DropLoot(U);
+	}
+
+	void Simulation::DropLoot(const Unit& From)
+	{
+		const bool IsBoss = From.Kind == UnitKind::Boss;
+		if (!IsBoss && From.Arena >= 0)
 		{
-			GiveItem(Killer, Rules.Gear.RollDrop(Plan.Number, Sheet().Found, Rng));
+			return; // summoned by a boss
+		}
+		const auto Drop = [this](Vec Where, int Item)
+		{
+			Loot Gift;
+			Gift.Id = NextId++;
+			Gift.Pos = Where;
+			Gift.Item = Item;
+			Drops.push_back(Gift);
+			Emit(EventKind::ItemDropped, Where, Item);
+		};
+		if (Rng.Unit() < Tune.Number("Items", "Drops", IsBoss ? "Boss" : "Monster"))
+		{
+			const float Floor = static_cast<float>(Plan.Number) + (IsBoss ? Tune.Number("Items", "Drops", "BossFloors") : 0.f);
+			Drop(From.Pos, Rules.Gear.RollDrop(Floor, Sheet().Found, Rules.Classes[Sheet().Class].Kind, Rng));
+		}
+		if (IsBoss && Rng.Unit() < Tune.Number("Items", "Drops", "BossMap"))
+		{
+			// Beside the item, on the side with room for it.
+			const Vec Inward = (Map.Arenas[From.Arena].Center - From.Pos).Unit();
+			Drop(From.Pos + (Inward.Length() > 0.f ? Inward : Vec{1.f, 0.f}) * 1.1f, -1);
+		}
+	}
+
+	void Simulation::PickUpLoot(float Dt)
+	{
+		const float Reach = Tune.Number("Items", "Drops", "PickUp");
+		for (size_t I = 0; I < Drops.size();)
+		{
+			// Lies there long enough to be seen first.
+			Drops[I].Age += Dt;
+			Unit* Finder = nullptr;
+			for (int H = 0; H < Heroes && !Finder && Drops[I].Age > 0.6f; ++H)
+			{
+				Finder = Units[H].Alive && (Units[H].Pos - Drops[I].Pos).Length() < Reach ? &Units[H] : nullptr;
+			}
+			if (!Finder)
+			{
+				++I;
+				continue;
+			}
+			const Loot Found = Drops[I];
+			Drops.erase(Drops.begin() + static_cast<long>(I));
+			if (Found.Item >= 0)
+			{
+				GiveItem(*Finder, Found.Item);
+			}
+			else
+			{
+				HasMap = true;
+				Announce("You found a map of this floor", 4.f);
+				Emit(EventKind::MapFound, Found.Pos);
+			}
 		}
 	}
 
@@ -328,12 +387,14 @@ namespace collapse
 
 	void Simulation::GiveItem(Unit& U, int Item)
 	{
-		if (Item < 0)
-		{
-			return;
-		}
 		HeroSheet& Hero = Sheets[U.Type];
 		const ItemDef& Gift = Rules.Gear.Items[Item];
+		if (Hero.Has(Rules, Item))
+		{
+			Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, "SpareItemGold", Plan.Number, GoldTimes()));
+			Announce("Another " + Gift.Label + ". You sell it.", 3.f);
+			return;
+		}
 		Hero.Found.push_back(Item);
 		LastItem = Item;
 		LastItemFor = 7.f;
@@ -341,6 +402,8 @@ namespace collapse
 		if (Gift.Weapon >= 0)
 		{
 			LastSlot = Hero.TakeWeapon(Rules, Purse, Gift.Weapon);
+			// Swap to it straight away if it is the better one.
+			Hero.Held = Hero.Worth(Rules, Purse, LastSlot) > Hero.Worth(Rules, Purse, Hero.Held) ? LastSlot : Hero.Held;
 		}
 		else
 		{
