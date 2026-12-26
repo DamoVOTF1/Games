@@ -106,10 +106,7 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 		{
 			const FCollapseAction& Action = FCollapseOptions::Actions()[I];
 			FMenuRow& Row = Add(EMenuDoes::Rebind, Action.Label, I);
-			FString Name = CollapseStyle::Text(Tune, "Controls", "Keys", Action.Name);
-			FString Others;
-			Name.Split(TEXT(","), &Name, &Others);
-			Row.Value = Waiting == I ? FString(TEXT("Press a key")) : FKey(FName(*Name)).GetDisplayName().ToString();
+			Row.Value = Waiting == I ? FString(TEXT("Press a key or a mouse button")) : FCollapseOptions::KeyNames(Tune, Action.Name);
 		}
 		Add(EMenuDoes::ResetKeys, TEXT("Put them all back"));
 		Add(EMenuDoes::Back, TEXT("Back"));

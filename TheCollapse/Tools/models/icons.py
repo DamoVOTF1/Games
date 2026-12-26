@@ -79,7 +79,7 @@ def flare():
     return s
 
 
-def mend():
+def heal():
     s = Sculpt()
     leaf = Finish("5FE08A", 0.4, glow=0.5, second="1E8A48", grain=6)
     for x in (-1, 1):
@@ -118,16 +118,200 @@ def meteor():
     return s
 
 
-SPELLS = {"Spark": spark, "Flare": flare, "Mend": mend, "Fireball": fireball, "Shatter": shatter, "Meteor": meteor}
+def shine(colour, glow=1.0):
+    return Finish(colour, 0.3, glow=glow, amount=0)
 
 
-def draw_all(size=160):
-    for name in WEAPONS:
+def zigzag(s, x, colour, size=1.0, thick=3.4):
+    s.add(path([(x - 6 * size, 0, 22 * size), (x + 3 * size, 0, 5 * size), (x - 4 * size, 0, 3 * size), (x + 6 * size, 0, -21 * size)], [thick * 0.5, thick, thick * 0.9, 0.5]), shine(colour))
+
+
+def cloud(s, colour, at=12):
+    for x, z, r in ((-13, 0, 8), (-3, 5, 10.5), (9, 3, 9), (16, -2, 6), (2, -2, 9)):
+        s.add(rough(ball((x, 0, at + z), (r, r * 0.8, r * 0.8)), 6, 0.8, int(r)), Finish(colour, 1.0, glow=0.12, second="5A6478", grain=9), 2)
+
+
+def greater_heal():
+    s = heal()
+    for k in range(8):
+        a = k * np.pi / 4 + np.pi / 8
+        s.add(rod((21 * np.cos(a), 0, 21 * np.sin(a)), (26 * np.cos(a), 0, 26 * np.sin(a)), 1.8, 0.6), shine("B8FFC8", 0.9))
+    return s
+
+
+def ice_bolt():
+    s = Sculpt()
+    s.add(crystal((-14, 0, -14), (1, 0, 1), 46, 6.4), ICE)
+    s.add(crystal((-9, 3, -3), (1, 0.1, 0.8), 20, 3), ICEGLOW)
+    s.add(crystal((-3, -3, -9), (0.8, -0.1, 1), 20, 3), ICEGLOW)
+    for a, l in ((-14, 5), (-20, -4), (-5, -20)):
+        s.add(rod((a, 0, l), (a - 5, 0, l - 5), 1.2, 0.3), shine("BFF4FF", 0.9))
+    return s
+
+
+def ice_rain():
+    s = Sculpt()
+    cloud(s, "9AA8C0")
+    for x, z in ((-14, -4), (-5, -10), (4, -4), (13, -9)):
+        s.add(crystal((x + 3, 0, z + 3), (-0.35, 0, -1), 15, 2.8), ICEGLOW)
+    return s
+
+
+def lightning_hands():
+    s = Sculpt()
+    skin = Finish("E8B890", 0.6, second="B0785A")
+    for x in (-1, 1):
+        s.add(box((x * 15, 0, -11), (6, 4, 7), soft=3), skin)
+        for k in range(4):
+            s.add(rod((x * (11 + 3 * k), 0, -6), (x * (8 + 3.6 * k), 0, 6 - abs(k - 1) * 1.6), 1.9, 1.5), skin, 0.6)
+        s.add(rod((x * 10, 0, -10), (x * 5, 0, -4), 2.0, 1.6), skin, 0.6)
+    s.add(path([(-8, 2, 8), (-3, 2, 14), (0, 2, 7), (4, 2, 15), (8, 2, 8)], [1.2, 2.2, 2.0, 2.2, 1.2]), shine("9FC4FF"))
+    zigzag(s, 1, "CFE0FF", 0.6, 2.4)
+    return s
+
+
+def lightning_storm():
+    s = Sculpt()
+    cloud(s, "6A7088", 14)
+    for x, z in ((-11, 0.62), (4, 0.95), (15, 0.55)):
+        t = Sculpt()
+        zigzag(t, x, "CFE0FF", z * 0.75, 3.0)
+        for f, m, b in t.parts:
+            s.add(moved(f, (0, 3, -11)), m)
+    return s
+
+
+def blink():
+    s = Sculpt()
+    for x, g in ((-16, 0.25), (-5, 0.5), (9, 1.0)):
+        s.add(ball((x, 0, 13), 5), shine("B884FF", g))
+        s.add(rod((x, 0, 5), (x, 0, -5), 5.4, 3.8), shine("B884FF", g), 2)
+        for d in (-1, 1):
+            s.add(rod((x + d * 2, 0, -6), (x + d * 4, 0, -19), 2.4, 1.8), shine("B884FF", g), 1)
+    return s
+
+
+def haste():
+    s = Sculpt()
+    s.add(path([(-2, 0, 14), (-2, 0, -3), (10, 0, -10), (17, 0, -10)], [6.4, 6, 5.6, 4.4]), Finish("C8E858", 0.6, glow=0.25, second="7A9A1E"))
+    s.add(box((6, 0, -16.5), (14, 5, 1.6), soft=1.2), Finish("F4F4E8", 0.6))
+    for k in range(3):
+        s.add(path([(-6, 0, 10 - 7 * k), (-17, 0, 14 - 6 * k), (-25 + 3 * k, 0, 12 - 6 * k)], [2.6, 2.2, 0.5]), shine("F0FFD0", 0.7))
+    return s
+
+
+def shield():
+    s = Sculpt()
+    def plate(grow):
+        pts = [(-17, 16), (0, 21), (17, 16), (16, -2), (9, -14), (0, -22), (-9, -14), (-16, -2)]
+        return blade([(x * grow, z * grow) for x, z in pts], 4)
+    s.add(plate(1.0), Finish("BCD8FF", 0.3, 0.5, glow=0.2))
+    s.add(moved(plate(0.8), (0, 1.8, 0)), shine("3E7CF0", 0.55))
+    s.add(ball((0, 5, 1), (5, 2.6, 5)), shine("DCEBFF", 0.9))
+    return s
+
+
+def invulnerability():
+    s = Sculpt()
+    s.add(ball((0, 0, 12), 5.4), shine("FFF4C8", 0.9))
+    s.add(rod((0, 0, 4), (0, 0, -6), 6.4, 4.4), shine("FFE890", 0.8), 2)
+    for d in (-1, 1):
+        s.add(rod((d * 5, 0, 3), (d * 13, 0, -2), 2.2, 1.8), shine("FFE890", 0.8), 1)
+        s.add(rod((d * 2, 0, -7), (d * 4, 0, -19), 2.6, 1.9), shine("FFE890", 0.8), 1)
+    s.add(ring((0, 0, 0), 25, 1.9, axis=1), shine("FFB830", 0.9))
+    s.add(ring((0, 0, 0), 21, 0.8, axis=1), shine("FFD880", 0.6))
+    return s
+
+
+def leech():
+    s = Sculpt()
+    for x in (-1, 1):
+        s.add(ball((x * 6 - 4, 0, 6), (8, 5, 8)), shine("E8264A", 0.5), 2)
+    s.add(rod((-4, 0, 3), (-4, 0, -13), 10, 1.0), shine("E8264A", 0.5), 3)
+    s.add(path([(8, 0, -4), (18, 0, -2), (21, 0, 8), (13, 0, 14)], [2.4, 2.4, 2.4, 2.4]), shine("FFB0C0", 0.8))
+    s.add(blade([(8, 14), (15, 8), (16, 20)], 2.4), shine("FFB0C0", 0.8))
+    return s
+
+
+def tunnel():
+    s = Sculpt()
+    s.add(cut(chiselled(ball((0, 0, 0), (23, 8, 21)), 8, 2.0, 3), disc((0, 0, -3), 11, 30, axis=1)), Finish("8A7050", 0.9, second="4A3824"))
+    s.add(both(disc((0, -5, -3), 11.6, 1.5, axis=1), lambda p: p[:, 1] + 3), Finish("0C0806", 1.0, amount=0))
+    s.add(ball((0, -2, -4), 3.4), shine("FFE0A0", 1.0))
+    return s
+
+
+def detector():
+    s = Sculpt()
+    s.add(rod((14, 0, 21), (-6, 0, -13), 1.8), Finish("B8C0C8", 0.3, 0.8))
+    s.add(ring((-8, 0, -16), 9, 2.4, squash=(1, 0.45)), Finish("30343C", 0.4))
+    s.add(box((10, 1, 13), (3.4, 3, 4), turn((0, 1, 0), 30), soft=1), Finish("30343C", 0.4))
+    for r in (15, 20):
+        s.add(both(ring((-8, 0, -16), r, 1.1, axis=1), lambda p: np.maximum(-10 - p[:, 2], p[:, 0] + 14)), shine("FFD24A", 0.9))
+    s.add(disc((14, 0, -17), 5, 1.6, axis=1), shine("FFC020", 0.7))
+    return s
+
+
+def bullet_time():
+    s = Sculpt()
+    s.add(ring((0, 0, 0), 20, 1.8, axis=1), shine("5AE880", 0.7))
+    s.add(rod((0, 0, 0), (0, 0, 14), 1.5), shine("B8FFC8", 0.9))
+    s.add(rod((0, 0, 0), (8, 0, -4), 1.5), shine("B8FFC8", 0.9))
+    s.add(path([(-25, 4, -7), (-7, 4, -7), (3, 4, -7)], [3.4, 3.4, 0.6]), Finish("E8B050", 0.3, 0.8, glow=0.25))
+    for r, x in ((5.4, -12), (4.4, -4), (3.2, 4)):
+        s.add(ring((x - 10, 4, -7), r + 1.4, 0.6, axis=0), shine("BFFFD0", 0.6))
+    return s
+
+
+def portal(mark):
+    """The four that take you somewhere: a ring of light, and which way."""
+    s = Sculpt()
+    s.add(ring((0, 0, 0), 20, 3.0, axis=1), shine("A070FF", 0.9))
+    s.add(ring((0, 0, 0), 15.5, 0.9, axis=1), shine("D8C0FF", 0.7))
+    ink = shine("FFFFFF", 0.9)
+    if mark == "over":
+        s.add(rod((-9, 0, 0), (4, 0, 0), 2.2), ink)
+        s.add(blade([(3, -8), (12, 0), (3, 8)], 3), ink)
+    elif mark == "any":
+        s.add(path([(-5, 0, 6), (-2, 0, 10), (4, 0, 9), (5, 0, 4), (0, 0, 0), (0, 0, -4)], [2.0] * 6), ink)
+        s.add(ball((0, 0, -10), 2.4), ink)
+    elif mark == "back":
+        s.add(both(ring((0, 0, 0), 8.5, 2.0, axis=1), lambda p: np.minimum(p[:, 0], p[:, 2] - 3) * 1.0), ink)
+        s.add(blade([(-13, 2), (-3, 2), (-8.5, 10)], 3), ink)
+    else:
+        s.add(box((-3, 0, 0), (6, 1.6, 10)), ink)
+        s.add(rod((1, 2, 0), (10, 2, 0), 1.8), shine("35F0A0", 0.9))
+        s.add(blade_out(), shine("35F0A0", 0.9))
+    return s
+
+
+def blade_out():
+    return moved(blade([(8, -6), (15, 0), (8, 6)], 3), (0, 2, 0))
+
+
+SPELLS = {"Spark": spark, "Flare": flare, "Detector": detector, "IceBolt": ice_bolt, "Blink": blink, "Haste": haste, "Heal": heal,
+          "Fireball": fireball, "LightningHands": lightning_hands, "Shield": shield, "Leech": leech, "Tunnel": tunnel, "Shatter": shatter,
+          "IceRain": ice_rain, "LightningStorm": lightning_storm, "GreaterHeal": greater_heal, "Meteor": meteor, "BulletTime": bullet_time,
+          "Invulnerability": invulnerability, "OverThere": lambda: portal("over"), "SomewhereElse": lambda: portal("any"),
+          "NeverMind": lambda: portal("back"), "ImOff": lambda: portal("off")}
+
+
+def draw_one(name, size=160):
+    import stuff
+    import things
+    import weapons
+    if name in SPELLS:
+        picture = draw(SPELLS[name]().mesh((-30, -16, -30), (32, 16, 32), 0.6, 2600), size, 8, 6)
+    elif name in stuff.WEAPONS_FOUND or name in weapons.WEAPONS:
         # Leaning, so that long things fill the square.
-        import weapons
-        draw(weapons.make(name), size, 12, 8, 38).save(os.path.join(PICTURES, "Icon_" + name + ".png"))
-    for name in THINGS:
-        import things
-        draw(things.make(name), size, 22, 24).save(os.path.join(PICTURES, "Icon_" + name + ".png"))
-    for name, make in SPELLS.items():
-        draw(make().mesh((-30, -16, -30), (32, 16, 32), 0.6, 2600), size, 8, 6).save(os.path.join(PICTURES, "Icon_" + name + ".png"))
+        picture = draw((stuff if name in stuff.WEAPONS_FOUND else weapons).make(name), size, 35 if name in stuff.WEAPONS_FOUND else 12, 8, 38)
+    else:
+        picture = draw((stuff if name in stuff.STUFF else things).make(name), size, 22, 24)
+    picture.save(os.path.join(PICTURES, "Icon_" + name + ".png"))
+
+
+def draw_all():
+    import stuff
+    for name in [*WEAPONS, *THINGS, *stuff.WEAPONS_FOUND, *stuff.STUFF, *SPELLS]:
+        if name != "NineIron":
+            draw_one(name)

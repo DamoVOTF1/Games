@@ -229,7 +229,7 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 		SculptLook(Tune, Timber + I, ModelGlow);
 	}
 	Shape(Bedrock, FString::Printf(TEXT("Block_%s_0"), *Name));
-	TextureLook(Tune, Bedrock, Where, "Bedrock", "RockTexture");
+	TextureLook(Tune, Bedrock, "Obsidian", "Colour", "Texture");
 	TextureLook(Tune, Chip, Where, "Rock", "RockTexture");
 	// Solid rock as far as anyone knows, only darker, whatever is really there.
 	Shape(Unseen, FString::Printf(TEXT("Block_%s_1"), *Name));
@@ -264,6 +264,11 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	for (const collapse::SkillDef& Skill : Sim.Rules.Skills.All)
 	{
 		SkillColours.Add(CollapseStyle::Colour(Tune, "Models", ("Skill." + Skill.Id).c_str(), "Colour"));
+	}
+	SpellColours.Reset();
+	for (const collapse::SpellDef& Spell : Sim.Rules.Spells)
+	{
+		SpellColours.Add(CollapseStyle::Colour(Tune, "Models", ("Spell." + Spell.Id).c_str(), "Colour"));
 	}
 	LavaColour = Pick(Shared, "Lava");
 	GemColour = Pick(Shared, "Gem");
@@ -434,15 +439,8 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		CellLamps.Add(Cell, FLamp{At + FVector(0.f, 0.f, 150.f), GemColour, 0.35f, 260.f});
 		break;
 	case Tile::Bedrock:
-		if (C.Arena >= 0)
-		{
-			// The wall of a boss room looks like any other rock.
-			Boulder(-1);
-		}
-		else
-		{
-			AddPiece(Cell, Bedrock, FTransform(Turn, At, FVector(1.f, 1.f, 1.3f)));
-		}
+		// The same wherever it is, so that the wall of a boss room gives nothing away.
+		AddPiece(Cell, Bedrock, FTransform(Turn, At, FVector(1.f, 1.f, 1.15f)));
 		break;
 	case Tile::Pool:
 		AddPiece(Cell, Lava, FTransform(FQuat::Identity, At + FVector(0.f, 0.f, -18.f), FVector(1.f, 1.f, 0.1f)));
@@ -557,6 +555,23 @@ void ACollapseWorldModel::Shockwave(const FVector& At, const FLinearColor& Colou
 	Puffs.Last().bFlat = true;
 }
 
+void ACollapseWorldModel::Lightning(const FVector& From, const FVector& To, const FLinearColor& Colour)
+{
+	const int32 Bends = FMath::Max(3, FMath::RoundToInt32(FVector::Dist(From, To) / 45.f));
+	FVector Last = From;
+	for (int32 I = 1; I <= Bends; ++I)
+	{
+		const float Share = static_cast<float>(I) / static_cast<float>(Bends);
+		const FVector Next = FMath::Lerp(From, To, Share) + (I < Bends ? FMath::VRand() * 17.f : FVector::ZeroVector);
+		for (int32 Bit = 0; Bit < 6; ++Bit)
+		{
+			Puff(FMath::Lerp(Last, Next, static_cast<float>(Bit) / 6.f), FVector::ZeroVector, Colour * 2.4f, FMath::FRandRange(0.12f, 0.26f), 19.f, -20.f, 0.f, Soft);
+		}
+		Last = Next;
+	}
+	Flash(To, Colour, 4.f, 520.f, 0.2f);
+}
+
 void ACollapseWorldModel::ShowSwing(const collapse::Simulation& Sim)
 {
 	using collapse::SkillWhen;
@@ -567,7 +582,8 @@ void ACollapseWorldModel::ShowSwing(const collapse::Simulation& Sim)
 	const bool bOver = Hero.Skill >= 0 && (When == SkillWhen::Air || When == SkillWhen::Leap || When == SkillWhen::Held);
 	const bool bThrust = Hero.Skill >= 0 && When == SkillWhen::Still;
 	const float Grand = static_cast<float>(Look);
-	const FLinearColor Tint = bKnown ? SkillColours[Hero.Skill] * (0.9f + 0.4f * Grand) : FLinearColor(0.16f, 0.16f, 0.18f);
+	const bool bPickaxe = Hero.SinceDig <= Hero.SinceSwing;
+	const FLinearColor Tint = bKnown ? SkillColours[Hero.Skill] * (0.9f + 0.4f * Grand) : bPickaxe ? MagicColour * 0.35f : FLinearColor(0.16f, 0.16f, 0.18f);
 	const float Reach = Sim.StatsOf(Hero).Range * CollapseStyle::Block * (0.72f + 0.14f * Grand);
 	const FVector Middle = CollapseStyle::ToWorld(Hero.Pos, Hero.JumpFor > 0.f ? 0.95f : 0.6f);
 	const FVector Ahead(Hero.Facing.X, Hero.Facing.Y, 0.f);
@@ -700,13 +716,53 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 		case EventKind::Bought: Sparks(Event.Pos, 0.9f, Shine, 16, 0.8f); break;
 		case EventKind::ItemFound:
 		case EventKind::MapFound: Sparks(Event.Pos, 0.8f, Shine, 14, 0.7f); break;
-		case EventKind::SpellCast: Sparks(Event.Pos, 0.7f, MagicColour, 10, 0.7f); break;
+		case EventKind::SpellCast:
+			Sparks(Event.Pos, 0.7f, SpellColours[Event.Amount], 14, 0.8f);
+			Flash(CollapseStyle::ToWorld(Event.Pos, 0.7f), SpellColours[Event.Amount], 2.5f, 420.f, 0.25f);
+			break;
+		case EventKind::Zapped: Lightning(CollapseStyle::ToWorld(Event.From, 0.7f), CollapseStyle::ToWorld(Event.Pos, 0.5f), SpellColours.IsValidIndex(Event.Amount) ? SpellColours[Event.Amount] : MagicColour); break;
+		case EventKind::Knocked:
+			Shockwave(CollapseStyle::ToWorld(Event.Pos, 0.05f), Shine * 1.6f, static_cast<float>(Event.Amount), 0.4f);
+			Dust(Event.Pos, 14, 110.f);
+			break;
+		case EventKind::Blinked:
+			for (const collapse::Vec& End : {Event.From, Event.Pos})
+			{
+				Shockwave(CollapseStyle::ToWorld(End, 0.05f), MagicColour * 1.5f, 0.9f, 0.35f);
+				Sparks(End, 0.6f, MagicColour, 16, 0.9f);
+			}
+			break;
+		case EventKind::Blocked:
+			Sparks(Event.Pos, 0.7f, MagicColour, 8, 0.9f);
+			Flash(CollapseStyle::ToWorld(Event.Pos, 0.7f), MagicColour, 2.f, 300.f, 0.15f);
+			break;
+		case EventKind::Struck:
+		{
+			const collapse::SpellDef& Spell = Sim.Rules.Spells[Event.Amount];
+			const FLinearColor Colour = SpellColours[Event.Amount];
+			const FVector At = CollapseStyle::ToWorld(Event.Pos, 0.05f);
+			if (Spell.Kind == collapse::SpellKind::Storm)
+			{
+				Lightning(At + FVector(FMath::FRandRange(-60.f, 60.f), 0.f, 620.f), At, Colour);
+			}
+			Shockwave(At, Colour * 1.4f, Spell.Radius, 0.35f);
+			Sparks(Event.Pos, 0.2f, Colour, FMath::RoundToInt32(6.f + 9.f * Spell.Radius), 0.9f + 0.2f * Spell.Radius);
+			Flash(At + FVector(0.f, 0.f, 50.f), Colour, 1.5f + 1.5f * Spell.Radius, 300.f + 170.f * Spell.Radius, 0.3f);
+			if (Spell.Radius > 2.f)
+			{
+				Puff(At + FVector(0.f, 0.f, 50.f), FVector::ZeroVector, Colour * 3.f, 0.35f, 220.f, 900.f, 0.f, Soft);
+				Burst(Event.Pos, 0.1f, Chip, 30, 1.4f);
+				Dust(Event.Pos, 16, 120.f);
+			}
+			break;
+		}
 		case EventKind::Healed:
+		case EventKind::Refilled:
 		case EventKind::LevelUp:
 			for (int32 I = 0; I < 16; ++I)
 			{
 				Puff(CollapseStyle::ToWorld(Event.Pos, 0.1f) + Scatter(38.f, 60.f), FVector(0.f, 0.f, FMath::FRandRange(60.f, 170.f)),
-					(Event.Kind == EventKind::Healed ? Healing : Shine) * 1.5f, FMath::FRandRange(0.6f, 1.2f), 16.f, -6.f, 0.f, Soft);
+					(Event.Kind == EventKind::Healed ? Healing : Event.Kind == EventKind::Refilled ? MagicColour : Shine) * 1.5f, FMath::FRandRange(0.6f, 1.2f), 16.f, -6.f, 0.f, Soft);
 			}
 			break;
 		case EventKind::BossFell: Dust(Event.Pos, 10, 90.f); break;
@@ -831,8 +887,8 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 	const bool bFlare = Sim.FlareFor > 0.f;
 	const float Steady = Tune.Number("Models", Shared, bFlare ? "FlareStrength" : "TorchStrength");
 	Torch->SetLightColor(CollapseStyle::Colour(Tune, "Models", Shared, bFlare ? "FlareColour" : "TorchColour"));
-	Torch->SetIntensity(Steady * (1.f + 0.35f * Sim.ExtraLight()) * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
-	Torch->SetAttenuationRadius((Tune.Number("Models", Shared, "TorchReach") + Sim.ExtraLight()) * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
+	Torch->SetIntensity(Steady * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
+	Torch->SetAttenuationRadius(Tune.Number("Models", Shared, "TorchReach") * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
 	TorchAt = CollapseStyle::ToWorld(Sim.Leader().Pos, Tune.Number("Models", Shared, "TorchHeight") * (bFlare ? 1.8f : 1.f));
 	collapse::Vec Around = Sim.Leader().Pos;
 	if (TorchSpot)
@@ -876,7 +932,7 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		// Eyes can be seen beyond the torchlight, but nothing shows in caves not yet reached,
 		// and a boss stays out of sight until its gate shuts.
 		const bool bLurking = Unit.Kind == collapse::UnitKind::Boss && !Unit.Awake;
-		const bool bShown = bHero || !(bLurking || Unit.Hidden || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen);
+		const bool bShown = bHero || (Unit.MarkedFor > 0.f && !Unit.Hidden) || !(bLurking || Unit.Hidden || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen);
 		TObjectPtr<ACollapseCharacterModel>* Known = Bodies.Find(Unit.Id);
 		if (!Known && !bShown)
 		{
@@ -903,11 +959,11 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		{
 			const collapse::HeroSheet& Sheet = Sim.Sheets[Unit.Type];
 			Body->Wear(Tune, CollapseStyle::ToFString(Stats.Id + "_" + Sim.Rules.Classes[Sheet.Class].Id));
-			// The pickaxe comes out to dig and goes away again soon after.
+			// The pickaxe is only there while it is being swung.
 			const int32 InHand = Sheet.Weapons[Sheet.Held];
 			if (Unit.SinceDig < 0.7f || InHand < 0)
 			{
-				Body->Hold(TEXT("Pickaxe"), false);
+				Body->Hold(Unit.SinceDig < 0.7f ? TEXT("Pickaxe") : TEXT("None"), false);
 			}
 			else
 			{
@@ -915,7 +971,9 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 				Body->Hold(CollapseStyle::ToFString(Weapon.Id), Weapon.Kind == collapse::WeaponKind::Bow);
 			}
 		}
-		Body->Follow(Unit, Stats, JumpTime, DeltaSeconds);
+		const float Pace = bHero ? 1.f : Unit.FrozenFor > 0.f ? 0.f : Sim.WorldSpeed();
+		Body->SetPace(Pace);
+		Body->Follow(Unit, Stats, JumpTime, DeltaSeconds * Pace);
 		Body->SetActorHiddenInGame(!bShown);
 	}
 	for (auto Entry = Bodies.CreateIterator(); Entry; ++Entry)
@@ -1027,8 +1085,7 @@ void ACollapseWorldModel::ShowItem(const collapse::Tuning& Tune, const collapse:
 	TObjectPtr<UStaticMeshComponent>& Body = LootBodies.FindOrAdd(Id);
 	if (!Body)
 	{
-		const FString Model = !Item ? FString(TEXT("Item_Map")) : bWeapon ? TEXT("Weapon_") + CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Item->Weapon].Id)
-			: TEXT("Item_") + CollapseStyle::ToFString(Item->Id);
+		const FString Model = !Item ? FString(TEXT("Item_Map")) : (bWeapon ? TEXT("Weapon_") : TEXT("Item_")) + CollapseStyle::ToFString(Item->Look);
 		Body = NewObject<UStaticMeshComponent>(this);
 		Body->SetupAttachment(RootComponent);
 		Body->SetMobility(EComponentMobility::Movable);
@@ -1105,13 +1162,62 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 				continue;
 			}
 		}
-		const FLinearColor Tint = Look == Orb ? MagicColour : Look == EnemyShot ? EnemyColour : LavaColour;
+		const FLinearColor Tint = SpellColours.IsValidIndex(Shot.Spell) ? SpellColours[Shot.Spell] : Look == Orb ? MagicColour : Look == EnemyShot ? EnemyColour : LavaColour;
 		DrawHaze(Soft, At, FacingCamera, 70.f * Size, Tint * 0.8f);
 		if (FMath::FRand() < DeltaSeconds * 45.f)
 		{
 			Puff(At, Scatter(18.f, 20.f), Tint * 1.4f, 0.4f, 20.f * Size, -20.f, 0.f, Soft);
 		}
 		Lamps.Add(FLamp{At, Tint, 1.f + 0.6f * Shot.Blast, 300.f + 90.f * Shot.Blast});
+	}
+	for (const collapse::Strike& Strike : Sim.Strikes)
+	{
+		const collapse::SpellDef& Spell = Sim.Rules.Spells[Strike.Spell];
+		if (Spell.Kind == collapse::SpellKind::Storm || Strike.LandsIn > 0.8f)
+		{
+			continue;
+		}
+		// Comes down out of the dark, a little from one side.
+		const FLinearColor Colour = SpellColours[Strike.Spell];
+		const float Size = 0.55f + 0.55f * Spell.Radius;
+		const FVector At = CollapseStyle::ToWorld(Strike.Pos, 0.2f) + FVector(-260.f, 120.f, 900.f) * Strike.LandsIn;
+		Looks[Spell.Chill > 0.f ? Orb : Fire]->AddInstance(FTransform(FRotator(-70.f, -25.f, 0.f), At, FVector(Size)));
+		DrawHaze(Soft, At, FacingCamera, 90.f * Size, Colour);
+		Puff(At, Scatter(12.f, 10.f), Colour * 1.3f, 0.35f, 34.f * Size, -40.f, 0.f, Soft);
+		DrawHaze(Ring, CollapseStyle::ToWorld(Strike.Pos, 0.04f), FQuat::Identity, Spell.Radius * 2.f * CollapseStyle::Block, Colour * 0.5f);
+		Lamps.Add(FLamp{At, Colour, 1.f + Size, 300.f + 160.f * Size});
+	}
+	for (const collapse::Unit& Unit : Sim.Units)
+	{
+		// What spells are doing to people.
+		const FVector At = CollapseStyle::ToWorld(Unit.Pos, 0.05f);
+		if (Unit.Alive && Unit.MarkedFor > 0.f && !Unit.Hidden)
+		{
+			// Hangs over the rock, so it can be seen from anywhere.
+			DrawHaze(Ring, At + FVector(0.f, 0.f, 190.f), FacingCamera, 60.f, FLinearColor(1.8f, 0.35f, 0.1f));
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 190.f), FacingCamera, 90.f, FLinearColor(0.9f, 0.15f, 0.05f));
+		}
+		if (Unit.Alive && Unit.FrozenFor > 0.f && Unit.Kind != collapse::UnitKind::Hero)
+		{
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 50.f), FacingCamera, 150.f, FLinearColor(0.35f, 0.85f, 1.3f));
+		}
+		if (Unit.Alive && Unit.ChillFor > 0.f && Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen)
+		{
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 45.f), FacingCamera, 110.f, FLinearColor(0.16f, 0.45f, 0.7f));
+		}
+		if (Unit.SafeFor > 0.f || Unit.ShieldLeft > 0.f)
+		{
+			const FLinearColor Colour = Unit.SafeFor > 0.f ? FLinearColor(1.1f, 0.75f, 0.2f) : FLinearColor(0.2f, 0.5f, 1.2f);
+			const float Beat = 1.f + 0.05f * FMath::Sin(Clock * 6.f);
+			DrawHaze(Ring, At, FQuat::Identity, 125.f * Beat, Colour);
+			DrawHaze(Ring, At + FVector(0.f, 0.f, 75.f), FacingCamera, 185.f * Beat, Colour * 0.8f);
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 75.f), FacingCamera, 200.f, Colour * 0.22f);
+			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 80.f), Colour, 1.2f, 340.f});
+		}
+		if (Unit.HasteFor > 0.f && FMath::FRand() < DeltaSeconds * 30.f)
+		{
+			Puff(At + Scatter(20.f, 40.f), FVector(0.f, 0.f, 15.f), FLinearColor(0.4f, 0.9f, 0.2f), 0.5f, 22.f, -20.f, 0.f, Soft);
+		}
 	}
 	for (const collapse::Slam& Slam : Sim.Slams)
 	{

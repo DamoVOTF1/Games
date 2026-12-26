@@ -16,6 +16,7 @@ import den
 import icons
 import monsters
 import outfits
+import stuff
 import things
 import weapons
 import world
@@ -27,6 +28,8 @@ def make(job):
         weapons.make(name).save("Weapon_" + name)
     elif kind == "thing":
         things.make(name).save("Item_" + name)
+    elif kind == "stuff":
+        stuff.make(name).save(("Weapon_" if name in stuff.WEAPONS_FOUND else "Item_") + name)
     elif kind == "beast":
         for part, (mesh, _) in beasts.build(name).items():
             mesh.save(name + "_" + part)
@@ -44,7 +47,7 @@ def make(job):
 
 
 if __name__ == "__main__":
-    jobs = [("weapon", n) for n in weapons.WEAPONS] + [("thing", n) for n in things.THINGS] + [("beast", n) for n in beasts.BEASTS]
+    jobs = [("weapon", n) for n in weapons.WEAPONS] + [("thing", n) for n in things.THINGS] + [("stuff", n) for n in [*stuff.WEAPONS_FOUND, *stuff.STUFF]] + [("beast", n) for n in beasts.BEASTS]
     jobs += [("scenery", n) for n in den.SCENERY]
     jobs += [("person", n) for n in list(outfits.HEROES) + list(monsters.MONSTERS)] + [("world", "World"), ("icons", "Icons")]
     if len(sys.argv) > 1:

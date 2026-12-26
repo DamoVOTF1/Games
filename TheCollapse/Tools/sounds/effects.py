@@ -115,10 +115,119 @@ def flare():
     return level(trim(cave(mix((shine * swell(long, 0.35, 0.9), 0.5), (swept(noise(long, 2), np.linspace(600, 7000, int(long * SR)), 1.2) * swell(long, 0.3, 0.9), 0.7)), 0.4, 2.2, 8000)), 0.65)
 
 
-def mend():
+def heal():
     long = 1.6
     chord = sum(sine(f * (1 + 0.002 * k), long) * a for k, (f, a) in enumerate(((261.6, 0.6), (329.6, 0.5), (392.0, 0.5), (493.9, 0.35), (784, 0.2))))
     return level(trim(cave(mix((chord * swell(long, 0.25, 1.2), 0.5), *[(bell(f, 0.8), 0.18, 0.15 + 0.11 * k) for k, f in enumerate((1047, 1319, 1568, 1976, 2093))]), 0.45, 2.4, 6000)), 0.65)
+
+
+def greater_heal():
+    long = 2.2
+    chord = sum(sine(f * (1 + 0.002 * k), long) * a for k, (f, a) in enumerate(((130.8, 0.6), (261.6, 0.6), (329.6, 0.5), (392.0, 0.5), (523.3, 0.4), (784, 0.3))))
+    rise = [(bell(f, 1.0), 0.2, 0.12 + 0.09 * k) for k, f in enumerate((523, 659, 784, 1047, 1319, 1568, 2093, 2637))]
+    return level(trim(cave(mix((chord * swell(long, 0.4, 1.5), 0.5), *rise), 0.5, 2.8, 6500)), 0.7)
+
+
+def ice_bolt():
+    n = int(0.4 * SR)
+    away = swept(noise(0.4, 210), np.geomspace(7500, 1800, n), 2.0) * fall(0.4, 0.25, 0.01)
+    return level(trim(cave(mix((scatter(shard, 0.16, 14, 211, 1.6), 0.6), (away, 0.8), (bell(2349, 0.4), 0.2)), 0.25, 1.4, 8000)), 0.7)
+
+
+def ice_rain():
+    long = 1.4
+    wind = swept(noise(long, 212), np.linspace(1200, 5200, int(long * SR)), 1.4) * swell(long, 0.5, 0.7)
+    return level(trim(cave(mix((wind, 0.8), (scatter(shard, 1.2, 40, 213, 0.7), 0.35)), 0.4, 2.0, 8000)), 0.65)
+
+
+def ice_lands(seed):
+    return level(trim(cave(mix((scatter(shard, 0.2, 16, seed, 2.2), 0.7), (high(noise(0.08, seed), 2500) * fall(0.08, 0.02), 0.6), (sine(np.geomspace(240, 90, int(0.12 * SR))) * fall(0.12, 0.06), 0.6)), 0.2, 1.2, 8000)), 0.6)
+
+
+def crackle(long, count, seed):
+    r = rng(seed)
+    x = np.zeros(int((long + 0.05) * SR))
+    for k in range(count):
+        i = int(r.uniform(0, long) * SR)
+        z = band(noise(0.03, seed + k), 1500, 10000) * fall(0.03, 0.012)
+        x[i:i + len(z)] += z * r.uniform(0.3, 1)
+    return x
+
+
+def lightning_hands():
+    n = int(0.5 * SR)
+    buzz = np.sign(sine(np.full(n, 97.0) + 60 * low(noise(0.5, 220), 45) * 6)) * fall(0.5, 0.35)
+    return level(trim(cave(mix((crackle(0.42, 34, 221), 1.0), (band(buzz, 500, 4000), 0.5), (high(noise(0.05, 222), 1500) * fall(0.05, 0.015), 1.2)), 0.25, 1.5)), 0.8, 1.4)
+
+
+def thunder(seed):
+    long = 1.6
+    n = int(long * SR)
+    crack = high(noise(0.09, seed), 900) * fall(0.09, 0.03)
+    roll = swept(noise(long, seed + 1), np.geomspace(1500, 90, n), 0.7, "low") * fall(long, 0.9, 0.01)
+    return level(trim(cave(mix((crack, 1.5), (crackle(0.12, 12, seed + 2), 0.8), (roll, 1.5, 0.02), (sine(np.geomspace(80, 34, n)) * fall(long, 0.7), 0.7)), 0.3, 2.2)), 0.9, 1.9)
+
+
+def lightning_storm():
+    long = 1.8
+    n = int(long * SR)
+    rumble = low(noise(long, 230), 180, 3) * swell(long, 0.7, 0.9)
+    return level(trim(cave(mix((rumble, 3.0), (swept(noise(long, 231), np.linspace(400, 2400, n), 1.2) * swell(long, 0.9, 0.7), 0.4), (crackle(1.5, 18, 232), 0.25)), 0.4, 2.6)), 0.75, 1.4)
+
+
+def blink():
+    n = int(0.16 * SR)
+    inn = swept(noise(0.16, 240), np.geomspace(500, 6000, n), 1.5) * (t_(0.16) / 0.16) ** 2
+    out = swept(noise(0.3, 241), np.geomspace(5000, 400, int(0.3 * SR)), 1.5) * fall(0.3, 0.14)
+    return level(trim(cave(mix((inn, 0.9), (out, 0.9, 0.2), (bell(880, 0.5), 0.25, 0.2), (bell(1319, 0.5), 0.2, 0.22)), 0.35, 1.8, 7000)), 0.65)
+
+
+def haste():
+    beats = [(swing(250 + k), 0.6, 0.11 * k) for k in range(4)]
+    return level(trim(cave(mix(*beats, *[(bell(f, 0.4), 0.2, 0.10 * k) for k, f in enumerate((587, 740, 880, 1175, 1480))]), 0.3, 1.5, 7000)), 0.6)
+
+
+def shield():
+    long = 1.2
+    hum = sum(sine(f, long) * a for f, a in ((110, 0.6), (165.5, 0.45), (221, 0.35), (442, 0.2))) * swell(long, 0.08, 0.9)
+    return level(trim(cave(mix((hum, 0.7), (ringing([(660, 1, 0.8), (1330, 0.5, 0.6), (2210, 0.3, 0.4)], 1.0, 260), 0.3)), 0.35, 2.0, 6000)), 0.65)
+
+
+def blocked():
+    return level(trim(cave(mix((ringing([(520, 1, 0.25), (1170, 0.7, 0.2), (1990, 0.5, 0.14)], 0.4, 261), 0.6), (band(noise(0.05, 262), 400, 2500) * fall(0.05, 0.02), 0.6)), 0.2, 1.2)), 0.6)
+
+
+def invulnerability():
+    long = 2.2
+    x = [(horn(f, 1.6, 3000), a, 0.05) for f, a in ((146.8, 0.5), (220, 0.4), (293.7, 0.45), (370, 0.35), (440, 0.35))]
+    shine = [(bell(f, 1.2), 0.16, 0.25 + 0.07 * k) for k, f in enumerate((1175, 1480, 1760, 2349, 2960))]
+    return level(trim(cave(mix(*x, *shine), 0.45, 2.8, 7000)), 0.8)
+
+
+def leech():
+    long = 0.7
+    n = int(long * SR)
+    suck = swept(noise(long, 270), np.geomspace(350, 2200, n), 3.0) * swell(long, 0.45, 0.15)
+    return level(trim(cave(mix((suck, 1.0), (sine(np.geomspace(90, 210, n)) * swell(long, 0.4, 0.2), 0.6), (squelch(271), 0.4, 0.45)), 0.25, 1.5)), 0.7)
+
+
+def tunnel():
+    return level(trim(cave(mix(*[(crumble(280 + k), 0.8, 0.13 * k) for k in range(5)], (low(noise(1.0, 285), 160) * swell(1.0, 0.1, 0.6), 1.8)), 0.25, 1.8)), 0.9, 1.6)
+
+
+def detector():
+    beeps = [(sine(1320, 0.07) * swell(0.07, 0.005, 0.02), 0.6, at) for at in (0, 0.24, 0.44, 0.59, 0.70, 0.78, 0.84, 0.90, 0.96)]
+    return level(trim(cave(mix(*beeps), 0.25, 1.5)), 0.5)
+
+
+def bullet_time():
+    """A long breath out, and a heart that has all the time in the world."""
+    long = 2.6
+    n = int(long * SR)
+    drop = sine(np.geomspace(520, 38, n)) * fall(long, 1.7, 0.02)
+    air = swept(noise(long, 290), np.geomspace(6500, 220, n), 1.1) * fall(long, 1.5, 0.03)
+    beat = [(sine(np.geomspace(74, 42, int(0.2 * SR))) * fall(0.2, 0.1), a, at) for at, a in ((0.9, 1.0), (1.12, 0.6), (1.9, 0.9), (2.12, 0.5))]
+    return level(trim(cave(mix((drop, 0.7), (air, 0.7), *beat), 0.45, 3.0, 4500)), 0.8)
 
 
 def fireball():
@@ -380,13 +489,18 @@ for _k in range(3):
     EFFECTS["Bow_%d" % _k] = lambda k=_k: bow(70 + k)
     EFFECTS["Kill_%d" % _k] = lambda k=_k: squelch(80 + k)
     EFFECTS["HeroHurt_%d" % _k] = lambda k=_k: hero_hurt(90 + k)
+for _k in range(3):
+    EFFECTS["IceLands_%d" % _k] = lambda k=_k: ice_lands(120 + 3 * k)
+    EFFECTS["Thunder_%d" % _k] = lambda k=_k: thunder(140 + 5 * k)
 for _k in range(2):
     EFFECTS["SwingHeavy_%d" % _k] = lambda k=_k: swing(100 + k, True)
     EFFECTS["Staff_%d" % _k] = lambda k=_k: staff(110 + k)
 EFFECTS.update({
-    "Gold": gold, "Gem": gem, "Spark": spark, "Flare": flare, "Mend": mend, "Fireball": fireball, "Shatter": shatter, "Meteor": meteor,
+    "Gold": gold, "Gem": gem, "Spark": spark, "Flare": flare, "Heal": heal, "Fireball": fireball, "Shatter": shatter, "Meteor": meteor,
     "Explode": explode, "Slam": slam, "Ultimate": ultimate, "HeroDown": hero_down, "Jump": jump, "Potion": potion, "LevelUp": level_up,
     "SkillLearnt": skill_learnt, "SkillGrew": skill_grew, "ItemDrop": item_drop, "ItemFound": item_found, "MapFound": map_found, "Buy": buy,
     "TooDear": too_dear, "GateSeal": gate_seal, "GateOpen": gate_open, "BossFell": boss_fell, "BossRose": boss_rose, "ChildFreed": child_freed,
-    "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick})
+    "GreaterHeal": greater_heal, "IceBolt": ice_bolt, "IceRain": ice_rain, "LightningHands": lightning_hands, "LightningStorm": lightning_storm,
+    "Blink": blink, "Haste": haste, "Shield": shield, "Blocked": blocked, "Invulnerability": invulnerability, "Leech": leech, "Tunnel": tunnel,
+    "Detector": detector, "BulletTime": bullet_time, "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick})
 LOOPS = {"CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

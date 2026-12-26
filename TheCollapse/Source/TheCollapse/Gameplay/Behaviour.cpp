@@ -58,7 +58,8 @@ namespace collapse
 		const int Steps = ToHeroes[Map.IndexAt(U.Pos)];
 		if (!U.Awake)
 		{
-			U.Awake = Steps >= 0 && static_cast<float>(Steps) * Hex::Width <= S.Aggro;
+			const float Notices = S.Aggro * (Sheet().Can(ItemSkill::SlipsOut) ? SkillNumber(ItemSkill::SlipsOut, "Share") : 1.f);
+			U.Awake = Steps >= 0 && static_cast<float>(Steps) * Hex::Width <= Notices;
 			return;
 		}
 		Vec Move;

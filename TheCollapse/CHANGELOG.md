@@ -3,6 +3,28 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.014 - 26 December 2026
+
+- 100 items to find and buy, from a stick to the Hat of Not Dying, Once. Five tiers: common, uncommon, rare, unique and
+  legendary, in white, green, blue, purple and orange. All have a model and a picture. The old 20 items are gone
+- 24 special skills on the unique and legendary ones. They work by themselves
+- Somewhere to wear it all: head, chest, gloves, bracers, legs, boots, two rings and a necklace. Better things go on by
+  themselves, and the rest goes in your bag. I shows your things. The shopkeeper buys what you do not want
+- New controls. The left mouse button or E swings your pickaxe, at rock and monsters alike. The right mouse button or Q uses
+  your weapon. Hold Ctrl to stand still while you aim. Any action can have a key and a mouse button
+- The pickaxe is ethereal now, takes up no slot, and does 0.5 damage. With no weapon you punch, and the game has something to
+  say about it
+- No spells are shown until you find a book that teaches one or a scroll that casts one. 19 spells in five tiers, among them
+  Heal, Ice Bolt, Lightning Hands, Ice Rain, Lightning Storm, Blink, Shield, Invulnerability and Bullet Time
+- Four scrolls that take you somewhere else
+- Potions of health on R and of mana on F, in four sizes. Each key drinks the smallest that will fill you up
+- Black obsidian, which nothing can dig. It is round boss rooms, but round some empty caves too
+- The arrow to the exit comes and goes: half a second in every eight at first, and longer the nearer you get
+- The view starts further out
+- Prices go by what each floor really pays. Floor 1 buys about one common item and one potion
+- Monsters and bosses are rebalanced for the weaker pickaxe and the new items. What a boss calls in to help is worth nothing
+- Dexterity brings your sprint back sooner
+
 ## v0.013 - 26 December 2026
 
 - You are called by your Steam name, on the boss cards and everywhere else. Without Steam you are Bram or Wren

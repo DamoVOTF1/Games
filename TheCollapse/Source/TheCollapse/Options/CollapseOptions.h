@@ -19,6 +19,8 @@ class FCollapseOptions
 {
 public:
 	static const TArray<FCollapseAction>& Actions();
+	/** Every key for an action, in words. */
+	static FString KeyNames(const collapse::Tuning& Tune, const char* Action);
 	static const TCHAR* Label(EOption Which);
 
 	void Load();

@@ -15,7 +15,7 @@ namespace collapse
 		Rock,    // plain block, can be dug out
 		Gold,    // block with gold in it
 		Gem,     // block with gems in it
-		Bedrock, // map edge and boss room walls, cannot be dug
+		Bedrock, // black obsidian: cannot be dug. The map edge, the walls of boss rooms, and here and there
 		Gate,    // boss room gate, open or shut depending on its arena
 		Pool,    // lava, burns heroes
 		Exit

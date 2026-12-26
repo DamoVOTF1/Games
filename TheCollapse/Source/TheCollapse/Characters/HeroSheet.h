@@ -34,13 +34,16 @@ namespace collapse
 		float SpellPower = 1.f;
 	};
 
-	enum class SpellKind : uint8_t { Bolt, Burst, Light, Heal };
+	enum class SpellKind : uint8_t { Bolt, Burst, Chain, Rain, Storm, Heal, Shield, Safe, Haste, Blink, Tunnel, Slow, Light, Find, Hop, Anywhere, Start, Leave };
+	SpellKind SpellKindNamed(const std::string& Name);
 
 	struct SpellDef
 	{
 		std::string Id;
 		std::string Label;
+		std::string About;
 		SpellKind Kind = SpellKind::Bolt;
+		Tier Rank = Tier::Common;
 		int Intelligence = 0;
 		float Mana = 0.f;
 		float Wait = 0.f;
@@ -48,6 +51,13 @@ namespace collapse
 		float PowerPerPoint = 0.f;
 		float Speed = 0.f;
 		float Radius = 0.f;
+		float Reach = 0.f;
+		float Spread = 0.f;
+		int Count = 1;
+		float Delay = 0.f;
+		float Span = 0.f;
+		float Chill = 0.f;
+		float Drain = 0.f;
 	};
 
 	/** Everything a hero can be, from Characters.ini, Classes.ini, Spells.ini, Weapons.ini and Items.ini. */
@@ -63,6 +73,7 @@ namespace collapse
 	};
 
 	constexpr int WeaponSlots = 4;
+	constexpr int SpellSlots = 6;
 
 	/** One player's hero. */
 	struct HeroSheet
@@ -75,7 +86,12 @@ namespace collapse
 		int Unspent = 0;
 		int Weapons[WeaponSlots] = {-1, -1, -1, -1}; // indexes into GearRules::Weapons
 		int Held = 0;                                // which slot is in use
-		std::vector<int> Charms;                     // indexes into GearRules::Items
+		int Spells[SpellSlots] = {-1, -1, -1, -1, -1, -1}; // the ones on the keys: indexes into HeroRules::Spells
+		std::vector<bool> Known;                     // for each spell, whether a book has taught it
+		std::vector<int> Scrolls;                    // and how many scrolls of it there are
+		int Worn[WornPlaces] = {-1, -1, -1, -1, -1, -1, -1, -1, -1}; // indexes into GearRules::Items
+		std::vector<int> Bag;                        // the same, for what is carried but not in use
+		std::vector<int> Potions;                    // how many of each item, if it is a potion
 		std::vector<int> Found;                      // every item so far, even ones since replaced
 
 		std::vector<SkillProgress> Skills;           // one for each of SkillRules::All
@@ -88,26 +104,47 @@ namespace collapse
 
 		// Worked out from the above by Refresh.
 		Stats Now;
-		int Extra[AttributeCount] = {}; // points from charms
+		int Extra[AttributeCount] = {}; // points from items
+		uint32_t ItemSkills = 0;         // a bit for each ItemSkill in use
 		float Digging = 0.f;
 		float MaxMana = 0.f;
 		float ManaBack = 0.f;
 		float MaxSprint = 0.f;
+		float SprintBack = 0.f; // seconds of it back for each second without
 		float JumpWait = 0.f;
 
-		/** Points in a stat, including those from charms. */
+		/** Points in a stat, including those from items. */
 		int Get(Attribute Which) const { return Points[static_cast<int>(Which)] + Extra[static_cast<int>(Which)]; }
-		/** Total of one effect over all charms. */
-		float Charm(const HeroRules& Rules, Effect Which) const;
+		/** True if something worn, or the weapon in hand, does this. */
+		bool Can(ItemSkill Which) const { return (ItemSkills >> static_cast<int>(Which) & 1u) != 0; }
 		/** Damage per hit with a weapon, all bonuses included. */
 		float WeaponDamage(const HeroRules& Rules, int Weapon) const;
-		WeaponKind HeldKind(const HeroRules& Rules) const { return Weapons[Held] >= 0 ? Rules.Gear.Weapons[Weapons[Held]].Kind : WeaponKind::Tool; }
+		const WeaponDef& InHand(const HeroRules& Rules) const { return Rules.Gear.Weapons[Weapons[Held] >= 0 ? Weapons[Held] : Rules.Gear.Fists]; }
+		WeaponKind HeldKind(const HeroRules& Rules) const { return InHand(Rules).Kind; }
 		/** Damage a second with what is in a slot, or -1 if it is empty. */
 		float Worth(const HeroRules& Rules, int Slot) const;
 		/** True if this exact item is carried now. */
 		bool Has(const HeroRules& Rules, int Item) const;
-		/** Puts a weapon in a free slot, or in place of the weakest one. Returns the slot. */
+		/** Puts a weapon in a free slot, or in place of the weakest one if it is better, which goes in the bag. Returns the
+		    slot, or -1 if it is the new one that goes in the bag. */
 		int TakeWeapon(const HeroRules& Rules, int Weapon);
+		/** Puts something on if there is nothing there, or something of a lower tier. Otherwise it goes in the bag. */
+		bool PutOn(const HeroRules& Rules, int Item);
+		/** Swaps something in the bag with whatever is in its place. A weapon goes in the hand. */
+		void Equip(const HeroRules& Rules, int BagIndex);
+		/** The potion to drink next: the smallest that makes up for Missing, a share, or else the biggest. -1 if there are none. */
+		int NextPotion(const HeroRules& Rules, ItemSlot Sort, float Missing) const;
+		int PotionCount(const HeroRules& Rules, ItemSlot Sort) const;
+		/** Learns a spell, or takes a scroll of it. Returns the slot it is in, or -1 if better ones fill them all. */
+		int TakeSpell(const HeroRules& Rules, int Spell, bool Scroll);
+		/** Reads a scroll. The spell leaves its slot if that was all there was of it. */
+		void UseScroll(const HeroRules& Rules, int Spell);
+		/** The slot a spell is in, or -1. */
+		int SlotOf(int Spell) const;
+		/** True if a book has taught any spell at all. */
+		bool KnowsMagic() const;
+		/** Clever enough, and with the mana, to cast a spell that has been learnt. */
+		bool CanCastUnaided(const HeroRules& Rules, int Spell) const;
 		/** Works out the numbers above, from everything else. */
 		void Refresh(const Tuning& Tune, const HeroRules& Rules);
 		int XpToLevel(const Tuning& Tune) const;

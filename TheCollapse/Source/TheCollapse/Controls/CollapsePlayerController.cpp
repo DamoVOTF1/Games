@@ -31,11 +31,11 @@ TArray<FKey> ACollapsePlayerController::KeysFor(const collapse::Tuning& Tune, co
 	return Keys;
 }
 
-bool ACollapsePlayerController::Pressed(const collapse::Tuning& Tune, const char* Action) const
+bool ACollapsePlayerController::Pressed(const collapse::Tuning& Tune, const char* Action, bool bNotMouse) const
 {
 	for (const FKey& Key : KeysFor(Tune, Action))
 	{
-		if (WasInputKeyJustPressed(Key))
+		if (WasInputKeyJustPressed(Key) && !(bNotMouse && Key.IsMouseButton()))
 		{
 			return true;
 		}
@@ -109,6 +109,7 @@ collapse::PlayerInput ACollapsePlayerController::ReadInput(const collapse::Tunin
 		const double Reach = (0.5 * CollapseStyle::Block - Origin.Z) / Direction.Z;
 		Input.Aim = CollapseStyle::ToMap(Origin + Direction * Reach);
 	}
+	Input.Stand = Held(Tune, "Stand");
 	Input.Dig = Held(Tune, "Dig");
 	Input.Attack = Held(Tune, "Weapon");
 	Input.Sprint = Held(Tune, "Sprint");
@@ -118,5 +119,6 @@ collapse::PlayerInput ACollapsePlayerController::ReadInput(const collapse::Tunin
 	Input.Weapon = Number >= 0 && Number < collapse::WeaponSlots ? Number : -1;
 	Input.Spell = Number >= collapse::WeaponSlots ? Number - collapse::WeaponSlots : -1;
 	Input.Potion = Pressed(Tune, "Potion");
+	Input.ManaPotion = Pressed(Tune, "ManaPotion");
 	return Input;
 }

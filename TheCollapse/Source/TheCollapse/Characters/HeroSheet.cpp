@@ -11,6 +11,12 @@ namespace collapse
 		return Names[Which];
 	}
 
+	SpellKind SpellKindNamed(const std::string& Name)
+	{
+		static const char* const Names[] = {"Bolt", "Burst", "Chain", "Rain", "Storm", "Heal", "Shield", "Safe", "Haste", "Blink", "Tunnel", "Slow", "Light", "Find", "Hop", "Anywhere", "Start", "Leave"};
+		return static_cast<SpellKind>(std::find(std::begin(Names), std::end(Names) - 1, Name) - std::begin(Names));
+	}
+
 	HeroRules HeroRules::Read(const Tuning& Tune)
 	{
 		HeroRules R;
@@ -51,15 +57,25 @@ namespace collapse
 			SpellDef S;
 			S.Id = Section.substr(Section.find('.') + 1);
 			S.Label = Tune.Text("Spells", Section, "Label");
-			const std::string Kind = Tune.Text("Spells", Section, "Kind");
-			S.Kind = Kind == "Light" ? SpellKind::Light : Kind == "Heal" ? SpellKind::Heal : Kind == "Burst" ? SpellKind::Burst : SpellKind::Bolt;
+			S.About = Tune.Text("Spells", Section, "About");
+			S.Kind = SpellKindNamed(Tune.Text("Spells", Section, "Kind"));
+			S.Rank = TierNamed(Tune.Text("Spells", Section, "Tier"));
 			S.Intelligence = Tune.Whole("Spells", Section, "Intelligence");
 			S.Mana = Tune.Number("Spells", Section, "Mana");
 			S.Wait = Tune.Number("Spells", Section, "Wait");
 			S.Power = Tune.Number("Spells", Section, "Power");
 			S.PowerPerPoint = Tune.Number("Spells", Section, "PowerPerPoint");
-			S.Speed = Tune.Number("Spells", Section, "Speed");
-			S.Radius = Tune.Number("Spells", Section, "Radius");
+			// Each kind has only some of these.
+			const auto Extra = [&](const char* Key, float Without) { return Tune.Has("Spells", Section, Key) ? Tune.Number("Spells", Section, Key) : Without; };
+			S.Speed = Extra("Speed", 10.f);
+			S.Radius = Extra("Radius", 0.f);
+			S.Reach = Extra("Reach", 0.f);
+			S.Spread = Extra("Spread", 0.f);
+			S.Count = static_cast<int>(Extra("Count", 1.f));
+			S.Delay = Extra("Delay", 0.f);
+			S.Span = Extra("Span", 0.f);
+			S.Chill = Extra("Chill", 0.f);
+			S.Drain = Extra("Drain", 0.f);
 			R.Spells.push_back(S);
 		}
 		return R;
@@ -70,10 +86,28 @@ namespace collapse
 		const char* Area = "Characters";
 		const HeroStart& Body = Rules.Starts[Start];
 		const ClassDef& Job = Rules.Classes[Class];
-		for (int I = 0; I < AttributeCount; ++I)
+		ItemSkills = 0;
+		int PlainHealth = 0;
+		std::fill(Extra, Extra + AttributeCount, 0);
+		const auto Use = [&](int Item)
 		{
-			Extra[I] = static_cast<int>(std::lround(Charm(Rules, static_cast<Effect>(I))));
-		}
+			if (Item < 0)
+			{
+				return;
+			}
+			const ItemDef& What = Rules.Gear.Items[Item];
+			PlainHealth += What.Health;
+			for (int I = 0; I < AttributeCount; ++I)
+			{
+				Extra[I] += What.Points[I];
+			}
+			for (const ItemSkill Own : What.Skills)
+			{
+				ItemSkills |= 1u << static_cast<int>(Own);
+			}
+		};
+		std::for_each(Worn, Worn + WornPlaces, Use);
+		Use(InHand(Rules).Item);
 		const float Strength = static_cast<float>(Get(Attribute::Strength));
 		const float Constitution = static_cast<float>(Get(Attribute::Constitution));
 		const float Intelligence = static_cast<float>(Get(Attribute::Intelligence));
@@ -82,38 +116,27 @@ namespace collapse
 		Now.Id = Body.Id;
 		Now.Label = Class == 0 ? Body.Label : Job.Label;
 		Now.Radius = Body.Radius;
-		Now.Speed = Body.Speed * (1.f + Charm(Rules, Effect::Speed));
-		Now.Health = (Tune.Number(Area, "Constitution", "HealthBase") + Constitution * Tune.Number(Area, "Constitution", "HealthPerPoint")) *
-			(1.f + Charm(Rules, Effect::Health));
-		const int InHand = Weapons[Held];
-		if (InHand >= 0)
-		{
-			const WeaponDef& Weapon = Rules.Gear.Weapons[InHand];
-			Now.Damage = WeaponDamage(Rules, InHand);
-			Now.Range = Weapon.Range;
-			Now.Interval = Weapon.Interval;
-			Now.Projectile = Weapon.Projectile;
-			Now.Blast = Weapon.Blast;
-		}
+		Now.Speed = Body.Speed * (1.f + (Can(ItemSkill::BitJittery) ? Tune.Number("ItemSkills", "ItemSkill.BitJittery", "Speed") : 0.f));
+		Now.Health = Tune.Number(Area, "Constitution", "HealthBase") + Constitution * Tune.Number(Area, "Constitution", "HealthPerPoint") + static_cast<float>(PlainHealth);
+		const WeaponDef& Weapon = InHand(Rules);
+		Now.Damage = WeaponDamage(Rules, Weapons[Held] >= 0 ? Weapons[Held] : Rules.Gear.Fists);
+		Now.Range = Weapon.Range;
+		Now.Interval = Weapon.Interval;
+		Now.Projectile = Weapon.Projectile;
+		Now.Blast = Weapon.Blast;
 
 		Digging = (Tune.Number(Area, "Strength", "DigBase") + Strength * Tune.Number(Area, "Strength", "DigPerPoint"));
 		MaxMana = Intelligence * Tune.Number(Area, "Intelligence", "ManaPerPoint");
 		ManaBack = Intelligence * Tune.Number(Area, "Intelligence", "ManaBackPerPoint");
 		MaxSprint = Tune.Number(Area, "Dexterity", "SprintBase") + Dexterity * Tune.Number(Area, "Dexterity", "SprintPerPoint");
+		SprintBack = Tune.Number("Gameplay", "Sprint", "Recovery") + Dexterity * Tune.Number(Area, "Dexterity", "SprintBackPerPoint");
 		JumpWait = std::max(Tune.Number(Area, "Dexterity", "JumpWaitShortest"),
 			Tune.Number(Area, "Dexterity", "JumpWaitBase") - Dexterity * Tune.Number(Area, "Dexterity", "JumpWaitLessPerPoint"));
 		Skills.resize(Rules.Skills.All.size());
 		SpellIn.resize(Rules.Spells.size(), 0.f);
-	}
-
-	float HeroSheet::Charm(const HeroRules& Rules, Effect Which) const
-	{
-		float Total = 0.f;
-		for (const int Item : Charms)
-		{
-			Total += Rules.Gear.Items[Item].Effects[static_cast<int>(Which)];
-		}
-		return Total;
+		Known.resize(Rules.Spells.size(), false);
+		Scrolls.resize(Rules.Spells.size(), 0);
+		Potions.resize(Rules.Gear.Items.size(), 0);
 	}
 
 	float HeroSheet::WeaponDamage(const HeroRules& Rules, int Weapon) const
@@ -126,7 +149,7 @@ namespace collapse
 		const Attribute Behind = W.Kind == WeaponKind::Bow ? Attribute::Dexterity : W.Kind == WeaponKind::Staff ? Attribute::Intelligence : Attribute::Strength;
 		const ClassDef& Job = Rules.Classes[Class];
 		return (W.Damage + W.DamagePerPoint * static_cast<float>(Get(Behind))) *
-			(1.f + Charm(Rules, Effect::Damage) + (Job.Kind == W.Kind ? Job.Mastery : 0.f));
+			(1.f + (Job.Kind == W.Kind ? Job.Mastery : 0.f));
 	}
 
 	float HeroSheet::Worth(const HeroRules& Rules, int Slot) const
@@ -136,29 +159,173 @@ namespace collapse
 
 	bool HeroSheet::Has(const HeroRules& Rules, int Item) const
 	{
-		const int Weapon = Rules.Gear.Items[Item].Weapon;
-		return Weapon >= 0 ? std::find(Weapons, Weapons + WeaponSlots, Weapon) != Weapons + WeaponSlots
-			: std::find(Charms.begin(), Charms.end(), Item) != Charms.end();
+		const ItemDef& What = Rules.Gear.Items[Item];
+		if (What.Spell >= 0)
+		{
+			return !What.Scroll && Known[What.Spell]; // there is always a use for another scroll
+		}
+		return (What.Weapon >= 0 && std::find(Weapons, Weapons + WeaponSlots, What.Weapon) != Weapons + WeaponSlots) ||
+			std::find(Worn, Worn + WornPlaces, Item) != Worn + WornPlaces || std::find(Bag.begin(), Bag.end(), Item) != Bag.end();
 	}
 
 	int HeroSheet::TakeWeapon(const HeroRules& Rules, int Weapon)
 	{
 		int Slot = 0;
-		float Weakest = 1e18f;
 		for (int I = 0; I < WeaponSlots; ++I)
 		{
 			if (Weapons[I] == Weapon)
 			{
 				return I;
 			}
-			if (Worth(Rules, I) < Weakest)
+			Slot = Worth(Rules, I) < Worth(Rules, Slot) ? I : Slot;
+		}
+		const int Old = Weapons[Slot];
+		Weapons[Slot] = Weapon;
+		if (Old < 0)
+		{
+			return Slot;
+		}
+		HeroSheet Before = *this;
+		Before.Weapons[Slot] = Old;
+		const bool Better = Worth(Rules, Slot) > Before.Worth(Rules, Slot);
+		Weapons[Slot] = Better ? Weapon : Old;
+		Bag.push_back(Rules.Gear.Weapons[Better ? Old : Weapon].Item);
+		return Better ? Slot : -1;
+	}
+
+	bool HeroSheet::PutOn(const HeroRules& Rules, int Item)
+	{
+		const auto Rank = [&](int Which) { return Which < 0 ? -1 : static_cast<int>(Rules.Gear.Items[Which].Rank); };
+		int Place = -1;
+		for (int I = 0; I < WornPlaces; ++I)
+		{
+			if (SlotOfPlace(I) == Rules.Gear.Items[Item].Slot && (Place < 0 || Rank(Worn[I]) < Rank(Worn[Place])))
 			{
-				Weakest = Worth(Rules, I);
-				Slot = I;
+				Place = I;
 			}
 		}
-		Weapons[Slot] = Weapon;
-		return Slot;
+		if (Place < 0 || Rank(Worn[Place]) >= Rank(Item))
+		{
+			Bag.push_back(Item);
+			return false;
+		}
+		if (Worn[Place] >= 0)
+		{
+			Bag.push_back(Worn[Place]);
+		}
+		Worn[Place] = Item;
+		return true;
+	}
+
+	void HeroSheet::Equip(const HeroRules& Rules, int BagIndex)
+	{
+		if (BagIndex < 0 || BagIndex >= static_cast<int>(Bag.size()))
+		{
+			return;
+		}
+		const int Item = Bag[BagIndex];
+		int Old = -1;
+		if (const int Weapon = Rules.Gear.Items[Item].Weapon; Weapon >= 0)
+		{
+			Old = Weapons[Held] < 0 ? -1 : Rules.Gear.Weapons[Weapons[Held]].Item;
+			Weapons[Held] = Weapon;
+		}
+		else
+		{
+			// Of two rings, the one that has been on longest: the other moves up.
+			const int Place = static_cast<int>(std::find_if(Worn, Worn + WornPlaces, [&](const int& At) { return SlotOfPlace(static_cast<int>(&At - Worn)) == Rules.Gear.Items[Item].Slot; }) - Worn);
+			if (Place + 1 < WornPlaces && SlotOfPlace(Place + 1) == SlotOfPlace(Place) && Worn[Place] >= 0)
+			{
+				std::swap(Worn[Place], Worn[Place + 1]);
+			}
+			Old = Worn[Place];
+			Worn[Place] = Item;
+		}
+		Bag.erase(Bag.begin() + BagIndex);
+		if (Old >= 0)
+		{
+			Bag.insert(Bag.begin() + BagIndex, Old);
+		}
+	}
+
+	int HeroSheet::NextPotion(const HeroRules& Rules, ItemSlot Sort, float Missing) const
+	{
+		int Best = -1;
+		for (int I = 0; I < static_cast<int>(Potions.size()); ++I)
+		{
+			const ItemDef& This = Rules.Gear.Items[I];
+			if (Potions[I] <= 0 || This.Slot != Sort)
+			{
+				continue;
+			}
+			const float Had = Best < 0 ? 0.f : Rules.Gear.Items[Best].Gives;
+			// Enough and smaller, or not enough and bigger.
+			const bool Enough = Had >= Missing - 0.02f;
+			Best = Best < 0 || (Enough ? This.Gives < Had && This.Gives >= Missing - 0.02f : This.Gives > Had) ? I : Best;
+		}
+		return Best;
+	}
+
+	int HeroSheet::PotionCount(const HeroRules& Rules, ItemSlot Sort) const
+	{
+		int Total = 0;
+		for (size_t I = 0; I < Potions.size(); ++I)
+		{
+			Total += Rules.Gear.Items[I].Slot == Sort ? Potions[I] : 0;
+		}
+		return Total;
+	}
+
+	int HeroSheet::TakeSpell(const HeroRules& Rules, int Spell, bool Scroll)
+	{
+		if (Scroll)
+		{
+			++Scrolls[Spell];
+		}
+		else
+		{
+			Known[Spell] = true;
+		}
+		if (SlotOf(Spell) < 0)
+		{
+			// An empty slot, or else the one with the least in it.
+			const auto Rank = [&](int Which) { return Which < 0 ? -1 : static_cast<int>(Rules.Spells[Which].Rank); };
+			int* Slot = std::min_element(Spells, Spells + SpellSlots, [&](int A, int B) { return Rank(A) < Rank(B); });
+			*Slot = Rank(*Slot) <= Rank(Spell) ? Spell : *Slot;
+		}
+		return SlotOf(Spell);
+	}
+
+	void HeroSheet::UseScroll(const HeroRules& Rules, int Spell)
+	{
+		if (--Scrolls[Spell] > 0 || Known[Spell] || SlotOf(Spell) < 0)
+		{
+			return;
+		}
+		// Room again for the best of whatever had to make way.
+		int Best = -1;
+		for (int I = 0; I < static_cast<int>(Known.size()); ++I)
+		{
+			const bool Waiting = (Known[I] || Scrolls[I] > 0) && SlotOf(I) < 0;
+			Best = Waiting && (Best < 0 || Rules.Spells[I].Rank > Rules.Spells[Best].Rank) ? I : Best;
+		}
+		Spells[SlotOf(Spell)] = Best;
+	}
+
+	int HeroSheet::SlotOf(int Spell) const
+	{
+		const int* Slot = std::find(Spells, Spells + SpellSlots, Spell);
+		return Slot == Spells + SpellSlots ? -1 : static_cast<int>(Slot - Spells);
+	}
+
+	bool HeroSheet::KnowsMagic() const
+	{
+		return std::find(Known.begin(), Known.end(), true) != Known.end();
+	}
+
+	bool HeroSheet::CanCastUnaided(const HeroRules& Rules, int Spell) const
+	{
+		return Known[Spell] && Get(Attribute::Intelligence) >= Rules.Spells[Spell].Intelligence && Mana >= Rules.Spells[Spell].Mana;
 	}
 
 	int HeroSheet::XpToLevel(const Tuning& Tune) const
@@ -170,7 +337,7 @@ namespace collapse
 	float HeroSheet::SpellPower(const HeroRules& Rules, const SpellDef& Spell) const
 	{
 		const float Plain = Spell.Power + Spell.PowerPerPoint * static_cast<float>(Get(Attribute::Intelligence));
-		return Spell.Kind == SpellKind::Light ? Plain : Plain * Rules.Classes[Class].SpellPower *
-			(1.f + Charm(Rules, Effect::SpellPower));
+		const bool Stronger = Spell.Kind <= SpellKind::Storm || Spell.Kind == SpellKind::Shield;
+		return !Stronger ? Plain : Plain * Rules.Classes[Class].SpellPower;
 	}
 }

@@ -48,6 +48,7 @@ namespace collapse
 			Unit Standing = Hero;
 			Standing.Id = Hero.Id + I;
 			Standing.Type = I;
+			Standing.SinceDig = 0.f; // pickaxe in hand
 			const float Side = (static_cast<float>(I) - 0.5f * static_cast<float>(Count - 1)) * 2.5f;
 			Standing.Pos = Middle + Right * Side - Away * 0.5f;
 			Standing.Facing = (Away * -1.f - Right * (Side * 0.12f)).Unit();

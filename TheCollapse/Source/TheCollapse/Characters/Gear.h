@@ -23,19 +23,36 @@ namespace collapse
 		float Interval = 1.f;
 		float Projectile = 0.f;
 		float Blast = 0.f;
+		int Item = -1; // the item it is, an index into GearRules::Items
 	};
 
-	enum class Tier : uint8_t { Common, Rare, Unique, Legendary };
-	constexpr int TierCount = 4;
+	enum class Tier : uint8_t { Common, Uncommon, Rare, Unique, Legendary };
+	constexpr int TierCount = 5;
 	const char* TierName(Tier Which);
+	Tier TierNamed(const std::string& Name);
 
-	/** What a charm can do. The first four match Attribute. */
-	enum class Effect : uint8_t
+	/** Where an item goes. Magic is a book or a scroll. */
+	enum class ItemSlot : uint8_t { Weapon, Head, Chest, Gloves, Bracers, Legs, Boots, Ring, Necklace, HealthPotion, ManaPotion, Magic };
+	/** Everywhere something can be worn: one place for each of Head to Necklace, and a second ring. */
+	constexpr int WornPlaces = 9;
+	ItemSlot SlotOfPlace(int Place);
+	const char* SlotName(ItemSlot Which);
+
+	/** What unique and legendary items do. The numbers are in ItemSkills.ini, under the same names. */
+	enum class ItemSkill : uint8_t
 	{
-		Strength, Constitution, Intelligence, Dexterity,
-		Health, Damage, Speed, SpellPower, Gold, Xp, LifeOnKill, ManaOnKill, Light, SecondWind
+		KnockThrough, CompulsoryPurchase, ReplyAll, ReadReceipt, UnexpectedItem, AssistanceRequired, NotToday, ToldYouSo,
+		FeelTheBenefit, RoomToGrow, EveryTenth, DoublePoints, SnoozeButton, TakesItsCut, GrowFonder, ShockingBehaviour,
+		FiveMoreMinutes, PersonalSpace, KeepDigging, HoldingItAllUp, SlipsOut, Toasty, GetYouBack, BitJittery
 	};
-	constexpr int EffectCount = 14;
+	constexpr int ItemSkillCount = 24;
+	const char* ItemSkillName(ItemSkill Which);
+
+	struct ItemSkillDef
+	{
+		std::string Label;
+		std::string About;
+	};
 
 	struct ItemDef
 	{
@@ -43,8 +60,19 @@ namespace collapse
 		std::string Label;
 		std::string About;
 		Tier Rank = Tier::Common;
-		int Weapon = -1; // index into GearRules::Weapons, or -1 for a charm
-		float Effects[EffectCount] = {};
+		std::string Look; // which picture and model it has
+		ItemSlot Slot = ItemSlot::Head;
+		int Points[4] = {}; // Strength to Dexterity
+		int Health = 0;
+		float Gives = 0.f;    // the share a potion gives back
+		float Discount = 0.f; // off everything in the shops
+		int Price = -1;       // its own, or -1 for that of its tier
+		int GemPrice = 0;
+		int Sells = -1;
+		std::vector<ItemSkill> Skills;
+		int Weapon = -1; // index into GearRules::Weapons, or -1
+		int Spell = -1;  // index into HeroRules::Spells for a book or a scroll, or -1
+		bool Scroll = false; // casts it once rather than teaching it
 	};
 
 	/** Everything in Weapons.ini and Items.ini. */
@@ -52,14 +80,25 @@ namespace collapse
 	{
 		std::vector<WeaponDef> Weapons;
 		std::vector<ItemDef> Items;
+		ItemSkillDef Skills[ItemSkillCount];
 		float Chance[TierCount] = {};
 		float PerFloor[TierCount] = {};
 		int Price[TierCount] = {};    // gold
 		int GemPrice[TierCount] = {};
 		float ClassWeapon = 1.f; // how much likelier a weapon for your class is
+		float Book = 1.f;        // how likely next to other items of the same tier
+		float Scroll = 1.f;
+		float Potion = 1.f;
+		float ScrollPrice = 1.f;
+		int Pickaxe = -1; // indexes into Weapons of the two that are not found
+		int Fists = -1;
 
 		static GearRules Read(const Tuning& Tune);
 		int FindWeapon(const std::string& Id) const;
+		int FindItem(const std::string& Id) const;
+		/** What it costs in gold and in gems, before any discount. */
+		int GoldPrice(int Item) const;
+		int GemsPrice(int Item) const;
 		/** Rolls a drop. Things already Found only come up again once their tier has run out.
 		    Weapons of the Favourite kind come up more often; Tool means no favourite. */
 		int RollDrop(float Floor, const std::vector<int>& Found, WeaponKind Favourite, Random& Rng) const;

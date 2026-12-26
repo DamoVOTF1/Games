@@ -14,7 +14,7 @@ class ACollapsePlayerController : public APlayerController
 public:
 	ACollapsePlayerController();
 
-	bool Pressed(const collapse::Tuning& Tune, const char* Action) const;
+	bool Pressed(const collapse::Tuning& Tune, const char* Action, bool bNotMouse = false) const;
 	bool Held(const collapse::Tuning& Tune, const char* Action) const;
 	/** Which of the number keys was just pressed: 0 to 8 for the keys 1 to 9, 9 for the key 0, or -1. */
 	int32 PressedNumber() const;

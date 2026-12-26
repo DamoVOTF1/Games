@@ -136,6 +136,26 @@ namespace collapse
 			}
 		}
 
+		/** Any rooms past the first Wanted turn out to be caves after all. Returns where they are. */
+		std::vector<Vec> EmptySpares(FloorMap& Map, int Wanted)
+		{
+			std::vector<Vec> Spares;
+			for (size_t Room = static_cast<size_t>(Wanted); Room < Map.Arenas.size(); ++Room)
+			{
+				Spares.push_back(Map.Arenas[Room].Center);
+			}
+			for (Cell& C : Map.Cells)
+			{
+				if (C.Arena >= Wanted)
+				{
+					C.Arena = -1;
+					C.Kind = C.Kind == Tile::Gate ? Tile::Floor : C.Kind;
+				}
+			}
+			Map.Arenas.resize(std::min(Map.Arenas.size(), static_cast<size_t>(Wanted)));
+			return Spares;
+		}
+
 		bool FreeSpot(const FloorMap& Map, Vec P, float Clearance)
 		{
 			if (!WellInside(Map, P, Clearance + 1.5f * Hex::Width))
@@ -600,6 +620,7 @@ namespace collapse
 	{
 		const std::string Theme = BiomeName(Plan.Theme);
 		FloorMap Map;
+		std::vector<Vec> Spares;
 		for (int Attempt = 0; Attempt < 20; ++Attempt)
 		{
 			Map = FloorMap();
@@ -611,8 +632,10 @@ namespace collapse
 				Map.Cells[I].Kind = OnEdge(Map, I) ? Tile::Bedrock : Tile::Rock;
 			}
 			CarveCaves(Map, Tune, Rng);
-			PlaceArenas(Map, Tune, Plan.Arenas, Rng);
+			PlaceArenas(Map, Tune, Plan.Arenas + Tune.Whole("MapDesign", "Obsidian", "Decoys"), Rng);
 			PlaceStartAndExit(Map, Tune, Rng);
+			Spares = EmptySpares(Map, Plan.Arenas);
+			PlaceVeins(Map, Tune.Number("MapDesign", "Obsidian", "Share"), Tune.Whole("MapDesign", "Obsidian", "Length"), Tile::Bedrock, Rng);
 			PlacePools(Map, Tune.Number("MapDesign", Theme, "PoolShare"), Rng);
 			if (static_cast<int>(Map.Arenas.size()) == Plan.Arenas && Map.ExitReachable())
 			{
@@ -634,7 +657,9 @@ namespace collapse
 		{
 			const int Spot = Rng.Int(0, Map.Count() - 1);
 			const Vec P = Map.CenterOf(Spot);
-			if (Map.Cells[Spot].Kind == Tile::Floor && Map.Cells[Spot].Arena < 0 && (P - Map.Start).Length() > Safe)
+			// As quiet in there as it is in the real ones.
+			const bool Spare = std::any_of(Spares.begin(), Spares.end(), [P, &Tune](Vec Center) { return (P - Center).Length() < Tune.Number("MapDesign", "Arena", "Radius"); });
+			if (Map.Cells[Spot].Kind == Tile::Floor && Map.Cells[Spot].Arena < 0 && !Spare && (P - Map.Start).Length() > Safe)
 			{
 				Map.EnemySpawns.push_back(P);
 			}

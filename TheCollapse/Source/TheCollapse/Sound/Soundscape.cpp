@@ -115,8 +115,12 @@ namespace collapse
 				}
 				break;
 			case EventKind::Exploded: Here("Explode"); break;
+			case EventKind::Struck: Here(("Struck" + Sim.Rules.Spells[E.Amount].Id).c_str()); break;
+			case EventKind::Blocked: Here("Blocked"); break;
+			case EventKind::Knocked: Here("Knocked"); break;
+			case EventKind::Refilled: Here("Potion"); break;
 			case EventKind::Healed:
-				// Mend brings its own sound.
+				// Spells bring their own sound.
 				if (std::none_of(Events.begin(), Events.end(), [](const Event& Other) { return Other.Kind == EventKind::SpellCast; }))
 				{
 					Here("Potion");
