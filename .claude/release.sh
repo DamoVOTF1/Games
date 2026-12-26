@@ -11,7 +11,7 @@ grep -q "^## v$VERSION " TheCollapse/CHANGELOG.md || { echo "CHANGELOG.md says n
 sed -i -E "s/(TheCollapse-|The Collapse )v[0-9]+\.[0-9]+/\1v$VERSION/g" README.md
 grep -q "raw/downloads/$NAME.zip" README.md || { echo "The download link in README.md is missing"; exit 1; }
 git add -A . && git commit -qm "$1" && git push -q origin the-collapse
-git fetch -q origin main && git checkout -q main && git merge -q --ff-only origin/main
+git fetch -q origin main && git checkout -q main && git merge -q --ff-only FETCH_HEAD
 git merge -q --no-ff the-collapse -m "Merge The Collapse v$VERSION"
 
 # The zip goes up before the link to it does.
