@@ -434,15 +434,15 @@ namespace collapse
 		if (U.Calm > 0.7f)
 		{
 			U.Calm = 0.f;
-			Patch Line;
-			Line.Kind = PatchKind::Line;
-			Line.Pos = U.Pos;
-			Line.Way = U.Way;
-			Line.Radius = 0.55f;
-			Line.Wait = 0.45f;
-			Line.Life = Own(U, "LineLife");
-			Line.Hurts = Own(U, "LineHurts") * U.Power;
-			Patches.push_back(Line);
+			Patch Trail;
+			Trail.Kind = PatchKind::Line;
+			Trail.Pos = U.Pos;
+			Trail.Way = U.Way;
+			Trail.Radius = 0.55f;
+			Trail.Wait = 0.45f;
+			Trail.Life = Own(U, "LineLife");
+			Trail.Hurts = Own(U, "LineHurts") * U.Power;
+			Patches.push_back(Trail);
 		}
 		if (U.Primed && (Hero.Pos - U.Pos).Length() < S.Radius + StatsOf(Hero).Radius + 0.25f)
 		{

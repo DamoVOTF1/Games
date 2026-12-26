@@ -38,6 +38,10 @@ its own, with what is new in it, and the old ones stay. [This link](https://gith
 latest. Building the same version again swaps its file. The first time, it installs GitHub's uploader and asks you to sign in to GitHub, before it starts building. If either of
 those does not work, it opens the page for you to drop the zip on.
 
+`Tools/UpdateAndBuild.bat` does everything in one go. Copy it to a folder of its own (`Games\TheCollapseBuilder`, say) and double-click it there: it
+fetches the newest version from here, builds it and puts the playable game on the Releases page. It keeps what Unreal compiled, so the next
+build is quicker, and does nothing when the newest version is built already.
+
 To build without uploading, run `Tools\PackageWindows.bat local`.
 
 ## Play
