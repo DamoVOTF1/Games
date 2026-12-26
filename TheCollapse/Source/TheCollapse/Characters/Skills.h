@@ -17,6 +17,7 @@ namespace collapse
 		std::string Bow;
 		std::string Staff;
 		std::string Final; // what it is called once it is an ultimate
+		std::string About; // what somebody thought of it
 		float Power = 1.f;
 		SkillShape Shape = SkillShape::Ring;
 		float Size = 1.f;

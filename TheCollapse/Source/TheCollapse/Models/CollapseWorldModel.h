@@ -30,6 +30,8 @@ public:
 	void Clear();
 	/** Reads the few numbers players can change in the options. */
 	void Restyle(const collapse::Tuning& Tune);
+	/** Stands a copy of the hero somewhere out of the way, dressed the same, and lights it. Returns where, for the camera. */
+	FVector ShowPortrait(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	/** Puts the torch somewhere other than over the player, for the start screen. */
 	void MoveTorch(const FVector& To) { TorchSpot = To; }
 
@@ -55,7 +57,7 @@ private:
 		Stakes, Lava, ExitArch,
 		// From here on the copies are placed again every frame.
 		FirstMoving,
-		Arrow = FirstMoving, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip,
+		Arrow = FirstMoving, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip, Boulder,
 		// Pictures that shine. Each copy has its own colour.
 		FirstHaze,
 		Soft = FirstHaze, Smoke, Portal, Ring,
@@ -143,6 +145,12 @@ private:
 	/** One item in the air at At, turning, in the light of its tier. */
 	void ShowItem(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Id, int32 Item, const FVector& At, float Up, float Light);
 	void FollowLoot(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
+	/** Clothes and weapon, going by what is worn and held. */
+	void DressHero(ACollapseCharacterModel& Body, const collapse::Tuning& Tune, const collapse::Simulation& Sim, const collapse::Unit& Unit);
+	/** Bits of the roof coming down, and in the end the whole of it. */
+	void FollowRoof(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
+	/** Works out where every block of the roof will land. */
+	void BringDown(const collapse::Simulation& Sim);
 	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
 	void PlaceLamps(const collapse::Simulation& Sim);
@@ -152,6 +160,10 @@ private:
 
 	UPROPERTY()
 	TMap<int32, TObjectPtr<ACollapseCharacterModel>> Bodies;
+
+	/** The hero on the character screen. */
+	UPROPERTY()
+	TObjectPtr<ACollapseCharacterModel> Portrait;
 
 	/** Bodies of the fallen, which remove themselves after a while. */
 	UPROPERTY()
@@ -195,6 +207,20 @@ private:
 		float Span;
 	};
 
+	/** A block of the roof, when the time is up. */
+	struct FFalling
+	{
+		collapse::Vec At;
+		float LandsAt; // seconds after it starts
+		float Tall;
+		float Turn;
+		bool bLanded;
+	};
+
+	TArray<FFalling> Roof;
+	float RoofClock = -1.f; // seconds since it started to come down, or -1
+	float RoofLasts = 1.f;
+	bool bStudio = false; // whether there is a floor under the portrait yet
 	TArray<FFlash> Flashes;
 	TArray<FLinearColor> SkillColours; // in the order of Skills.ini
 	TArray<FLinearColor> SpellColours; // in the order of Spells.ini

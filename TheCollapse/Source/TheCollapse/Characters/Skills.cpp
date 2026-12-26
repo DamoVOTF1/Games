@@ -31,6 +31,7 @@ namespace collapse
 			S.Bow = Tune.Text(Area, Section, "Bow");
 			S.Staff = Tune.Text(Area, Section, "Staff");
 			S.Final = Tune.Text(Area, Section, "Final");
+			S.About = Tune.Text(Area, Section, "About");
 			S.Power = Tune.Number(Area, Section, "Power");
 			const std::string Shape = Tune.Text(Area, Section, "Shape");
 			S.Shape = Shape == "Line" ? SkillShape::Line : Shape == "Fan" ? SkillShape::Fan : SkillShape::Ring;

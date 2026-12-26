@@ -17,6 +17,7 @@ namespace collapse
 		std::string Id;
 		std::string Label;
 		std::string Name; // what the boss cards call them
+		std::string Wakes; // the first thing they say
 		int Points[AttributeCount] = {};
 		float Speed = 1.f;
 		float Radius = 0.3f;
@@ -101,6 +102,7 @@ namespace collapse
 		bool Winded = false; // sprinted to nothing; has to get some back first
 		float UltimateIn = 0.f; // seconds until the next one
 		std::vector<float> SpellIn; // seconds until each spell is ready
+		float PotionIn[2] = {};     // and until the next potion, of health and of mana
 
 		// Worked out from the above by Refresh.
 		Stats Now;
@@ -111,7 +113,8 @@ namespace collapse
 		float ManaBack = 0.f;
 		float MaxSprint = 0.f;
 		float SprintBack = 0.f; // seconds of it back for each second without
-		float JumpWait = 0.f;
+		float JumpCost = 0.f;   // and seconds of it that a jump takes
+		float PotionWait[2] = {}; // seconds between potions, of health and of mana
 
 		/** Points in a stat, including those from items. */
 		int Get(Attribute Which) const { return Points[static_cast<int>(Which)] + Extra[static_cast<int>(Which)]; }

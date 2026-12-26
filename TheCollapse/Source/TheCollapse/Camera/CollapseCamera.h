@@ -22,6 +22,8 @@ public:
 		const std::vector<collapse::Event>& Events, float DeltaSeconds);
 	/** Looks at the start screen's scene, swaying slowly. */
 	void WatchStage(const collapse::Tuning& Tune, const collapse::Simulation& Stage, float DeltaSeconds);
+	/** Looks at the hero standing at At, for the character screen. */
+	void WatchPortrait(const collapse::Tuning& Tune, const FVector& At);
 	void Zoom(const collapse::Tuning& Tune, float Steps);
 	/** Goes back to the usual distance, and jumps to the player on the next frame instead of gliding there. */
 	void Snap(const collapse::Tuning& Tune);

@@ -1,4 +1,6 @@
 """Every short sound in the game, and the loops of the cave, the fire and the telly."""
+import os
+
 from synth import *
 
 
@@ -550,6 +552,44 @@ def saved():
     return level(trim(cave(mix((thump(95), 1.0), (thump(80), 0.7, 0.16), *halo, (horn(293.7, 1.1), 0.35, 0.46), (horn(440, 1.1), 0.35, 0.46)), 0.4, 2.4, 6500)), 0.75)
 
 
+def stone_lands(seed):
+    """A bit of the roof, and the bits of the bit."""
+    r = rng(seed)
+    f = r.uniform(85, 115)
+    thud = sine(np.geomspace(f, f * 0.45, int(0.22 * SR))) * fall(0.22, 0.13, 0.003)
+    crack = band(noise(0.09, seed), 500, 3600) * fall(0.09, 0.025)
+    return even(trim(cave(mix((thud, 1.0), (crack, 0.8), (scatter(grit, 0.3, 14, seed, 1.5, 0.7), 0.5, 0.03)), 0.25, 1.6)), -15)
+
+
+def cave_in():
+    """All of it. Rocks closer and closer together, then one very large one, and then nothing."""
+    long = 3.4
+    t = t_(long) / long
+    roar = low(noise(long, 400), 240) * (0.15 + 0.85 * t ** 1.6) * 3.0
+    grind = band(noise(long, 401), 200, 1400) * (0.1 + 0.6 * t ** 2)
+    rocks = [(stone_lands(410 + k % 9), 0.35 + 0.65 * (k / 46), long * (1 - (1 - k / 46) ** 0.62)) for k in range(46)]
+    end = mix((slam(), 1.6), (sine(np.geomspace(70, 24, int(1.1 * SR))) * fall(1.1, 0.7, 0.004), 1.6), (scatter(pebble, 1.6, 40, 402, 1.6, 0.8), 0.35, 0.25))
+    return level(trim(cave(mix((roar, 0.9), (grind, 0.5), *[(a if a.ndim == 1 else a.mean(1), b, c) for a, b, c in rocks], (end if end.ndim == 1 else end.mean(1), 1.3, long - 0.25)), 0.3, 2.6)), 0.97, 1.8)
+
+
+# ---- Voices ------------------------------------------------------------------------------
+
+VOICES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voices")
+
+
+def voice(name, wet, seconds, deeper=1.0, body=0.0, loud=-15):
+    """A line from the voices folder, said in the cave. Tools/make_voices.py records them."""
+    from scipy.io import wavfile
+    from scipy.signal import resample
+    rate, x = wavfile.read(os.path.join(VOICES, name + ".wav"))
+    x = x.astype(float) / 32768
+    x = resample(x, int(len(x) * SR / rate * deeper))
+    x = high(x, 80)
+    if body:
+        x = x + body * low(x, 220)
+    return even(trim(cave(x, wet, seconds, 4200)), loud)
+
+
 def twang(seed, windows=False):
     """A rubber band. Whatever is being fired hardly comes into it."""
     r = rng(seed)
@@ -709,6 +749,7 @@ for _k in range(3):
     EFFECTS["ArrowHit_%d" % _k] = lambda k=_k: arrow_hit(280 + 2 * k)
     EFFECTS["MagicHit_%d" % _k] = lambda k=_k: magic_hit(290 + 2 * k)
     EFFECTS["GateHit_%d" % _k] = lambda k=_k: gate_hit(300 + 2 * k)
+    EFFECTS["StoneLands_%d" % _k] = lambda k=_k: stone_lands(320 + 3 * k)
     EFFECTS["Pan_%d" % _k] = lambda k=_k: pan_hit(210 + k)
 for _k in range(2):
     EFFECTS["GhostSwing_%d" % _k] = lambda k=_k: ghost_swing(220 + k)
@@ -727,5 +768,8 @@ EFFECTS.update({
     "GreaterHeal": greater_heal, "IceBolt": ice_bolt, "IceRain": ice_rain, "LightningHands": lightning_hands, "LightningStorm": lightning_storm,
     "Blink": blink, "Haste": haste, "Shield": shield, "Blocked": blocked, "Invulnerability": invulnerability, "Leech": leech, "Tunnel": tunnel,
     "Detector": detector, "BulletTime": bullet_time, "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick,
-    "Till": lambda: till(112), "PutOn": put_on, "InBag": in_bag, "Mana": mana, "Scroll": scroll, "Book": book, "Saved": saved})
+    "Till": lambda: till(112), "PutOn": put_on, "InBag": in_bag, "Mana": mana, "Scroll": scroll, "Book": book, "Saved": saved, "CaveIn": cave_in,
+    # Muttered to nobody, from the floor of a cave; and somebody who has all the cave to himself.
+    "WakesFemale": lambda: voice("WakesFemale", 0.22, 1.6), "WakesMale": lambda: voice("WakesMale", 0.22, 1.6),
+    "Narrator": lambda: voice("Narrator", 0.5, 3.2, 1.05, 0.5, -14)})
 LOOPS = {"CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

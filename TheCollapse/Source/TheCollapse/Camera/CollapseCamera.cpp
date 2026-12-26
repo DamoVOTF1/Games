@@ -43,6 +43,14 @@ void ACollapseCamera::WatchStage(const collapse::Tuning& Tune, const collapse::S
 	SetActorLocation(CollapseStyle::ToWorld(Stage.Map.Start, Number("Height")) - Way.Vector() * (Number("Distance") * CollapseStyle::Block));
 }
 
+void ACollapseCamera::WatchPortrait(const collapse::Tuning& Tune, const FVector& At)
+{
+	const auto Number = [&Tune](const char* Key) { return Tune.Number("Camera", "Portrait", Key); };
+	const FRotator Way(-Number("Tilt"), Tune.Number("Camera", "View", "Turn"), 0.f);
+	SetActorRotation(Way);
+	SetActorLocation(At + FVector(0.f, 0.f, Number("Height") * CollapseStyle::Block) - Way.Vector() * (Number("Distance") * CollapseStyle::Block));
+}
+
 void ACollapseCamera::Zoom(const collapse::Tuning& Tune, float Steps)
 {
 	Distance = FMath::Clamp(Distance + Steps * Tune.Number("Camera", "View", "ZoomStep") * CollapseStyle::Block,
@@ -85,7 +93,7 @@ void ACollapseCamera::Follow(const collapse::Tuning& Tune, const collapse::Simul
 			Shake = FMath::Max(Shake, Tune.Number("Camera", "Shake", "Hurt"));
 		}
 	}
-	const float Now = Sim.Collapsing() ? FMath::Max(Shake, Tune.Number("Camera", "Shake", "Collapse")) : Shake;
+	const float Now = FMath::Max(Shake, Sim.Tremor() * Tune.Number("Camera", "Shake", "Collapse"));
 	const FVector Jitter = FMath::VRand() * (Now * Tune.Number("Camera", "Shake", "Strength") * CollapseStyle::Block);
 	SetActorLocation(Focus - GetActorForwardVector() * Reach + Jitter);
 }

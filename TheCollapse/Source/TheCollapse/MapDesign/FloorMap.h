@@ -64,6 +64,7 @@ namespace collapse
 		int Enemies = 10;
 		float EnemyPower = 1.f;
 		bool ExitLocked = false;
+		float BossDoor = 0.f; // how likely it is that the only way out is through a boss
 		bool Shop = false; // somebody is selling things near the start
 
 		static FloorPlan Read(const Tuning& Tune, int Number);
@@ -110,6 +111,12 @@ namespace collapse
 
 		/** True if the exit can be reached by walking and digging, without crossing lava or a boss room. */
 		bool ExitReachable() const;
+		/** The way you go through the exit, which is up the screen: in at the front, out at the back. */
+		static constexpr Vec Inwards{0.70711f, 0.70711f};
+		/** Puts the two sides of the door in the way, once everything else is where it should be. */
+		void StandDoor();
+		/** Whether a step went through the doorway: 1 from the front, -1 from the back, 0 not at all. */
+		int ThroughDoor(Vec From, Vec To) const;
 		/** Walls people up around a boss room, each in a block that takes Tough damage. Returns how many it found room for. */
 		int Bury(int Room, int Count, float Tough, Random& Rng);
 		/** The blocks around a boss room with somebody still inside. */

@@ -42,7 +42,7 @@ const TArray<FCollapseAction>& FCollapseOptions::Actions()
 		{"Dig", TEXT("Pickaxe: dig and hit")}, {"Weapon", TEXT("Use weapon")}, {"Stand", TEXT("Stand still")},
 		{"Sprint", TEXT("Sprint")}, {"Jump", TEXT("Jump")},
 		{"Potion", TEXT("Drink health potion")}, {"ManaPotion", TEXT("Drink mana potion")},
-		{"Character", TEXT("Character")}, {"Bag", TEXT("Your things")}, {"Map", TEXT("Map")}, {"Pause", TEXT("Pause")}};
+		{"Character", TEXT("Character and bag")}, {"Map", TEXT("Map")}, {"Pause", TEXT("Pause")}};
 	return All;
 }
 

@@ -78,7 +78,7 @@ void ACollapseGameMode::ShowStage()
 	collapse::SetStage(*Stage, FMath::DegreesToRadians(Tune->Number("Camera", "View", "Turn")));
 	World3D->ShowFloor(*Tune, *Stage);
 	Menu.Reset(EMenuPage::Main);
-	bCharacterOpen = bMapOpen = bTradeOpen = bBagOpen = false;
+	bCharacterOpen = bMapOpen = bTradeOpen = false;
 	Shown = 0.f;
 }
 
@@ -92,7 +92,8 @@ void ACollapseGameMode::ShowNewFloor()
 	ShownMap = Sim->MapNumber;
 	Unspent = 0.f;
 	Shown = 0.f;
-	bCharacterOpen = bMapOpen = bTradeOpen = bBagOpen = false;
+	Fallen = 0.f;
+	bCharacterOpen = bMapOpen = bTradeOpen = false;
 	for (const std::string& Key : Tune->Missing())
 	{
 		UE_LOG(LogCollapse, Warning, TEXT("Missing from the tuning files: %s"), *CollapseStyle::ToFString(Key));
@@ -232,7 +233,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 	{
 	case Phase::Won:
 	case Phase::Lost:
-		if (bNext)
+		if (bNext && IsFalling() <= 0.f)
 		{
 			ShowStage();
 		}
@@ -241,18 +242,18 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 	case Phase::Rest:
 		if (bTradeOpen)
 		{
-			if (bNext || Player.Pressed(*Tune, "Dig", true))
+			if (bNext || Player.Pressed(*Tune, "Dig", true) || Player.Pressed(*Tune, "Character"))
 			{
 				bTradeOpen = false;
+			}
+			else if (Hot >= ACollapseHUD::HotWare && Hot < ACollapseHUD::HotNext)
+			{
+				Sim->BuyWare(Hot - ACollapseHUD::HotWare);
+				Speaker->Hear(*Sim, Sim->TakeEvents());
 			}
 			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->KeeperHas.size()))
 			{
 				Sim->BuyFromKeeper(Sim->KeeperHas[Item]);
-				Speaker->Hear(*Sim, Sim->TakeEvents());
-			}
-			else if (Hot >= ACollapseHUD::HotBag)
-			{
-				Sim->SellFromBag(Hot - ACollapseHUD::HotBag);
 				Speaker->Hear(*Sim, Sim->TakeEvents());
 			}
 			break;
@@ -264,26 +265,10 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			Speaker->Click("Pick");
 			break;
 		}
-		if (Player.Pressed(*Tune, "Bag") || (bBagOpen && Hot == ACollapseHUD::HotNext))
-		{
-			bBagOpen = !bBagOpen;
-			bCharacterOpen = bMapOpen = false;
-			Speaker->Click("Pick");
-			break;
-		}
-		if (bBagOpen && Hot >= ACollapseHUD::HotBag)
-		{
-			Sim->EquipFromBag(Hot - ACollapseHUD::HotBag);
-			Speaker->Click("PutOn");
-			break;
-		}
-		if (Player.Pressed(*Tune, "Character"))
-		{
-			bBagOpen = false;
-		}
 		if (Player.Pressed(*Tune, "Character") || (bCharacterOpen && Hot == ACollapseHUD::HotNext))
 		{
 			bCharacterOpen = !bCharacterOpen;
+			bMapOpen = false;
 			Speaker->Click("Pick");
 		}
 		else if (bCharacterOpen)
@@ -302,13 +287,104 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 				Speaker->Click(Sim->SpendPoint(static_cast<collapse::Attribute>(Pick)) ? "Pick" : "TooDear");
 			}
 		}
-		if (Player.Pressed(*Tune, "Map") && !bCharacterOpen && !bBagOpen)
+		if (Player.Pressed(*Tune, "Map") && !bCharacterOpen)
 		{
 			bMapOpen = !bMapOpen;
 		}
 		break;
 	default: break;
 	}
+}
+
+float ACollapseGameMode::IsFalling() const
+{
+	const float Lasts = Tune ? FMath::Max(0.1f, Tune->Number("Models", "CaveIn", "Lasts")) : 1.f;
+	return Sim && !Stage && Sim->State == collapse::Phase::Lost && Sim->TimeLeft <= 0.f && Fallen < Lasts ? FMath::Max(0.001f, Fallen / Lasts) : 0.f;
+}
+
+void ACollapseGameMode::ClickThing(int32 Id)
+{
+	if (Id >= ACollapseHUD::HotBag)
+	{
+		const int32 Which = Id - ACollapseHUD::HotBag;
+		if (Which >= static_cast<int32>(Sim->Sheet().Bag.size()))
+		{
+			return;
+		}
+		if (bTradeOpen)
+		{
+			Sim->SellFromBag(Which);
+		}
+		else
+		{
+			Sim->EquipFromBag(Which);
+			Speaker->Click("PutOn");
+		}
+	}
+	else if (Id >= ACollapseHUD::HotWorn && Id < ACollapseHUD::HotSpell)
+	{
+		// Taken off by accident in a shop would be one click from sold.
+		if (!bTradeOpen && Sim->MoveThing({collapse::Simulation::Place::Worn, Id - ACollapseHUD::HotWorn}, {collapse::Simulation::Place::Bag, -1}))
+		{
+			Speaker->Click("InBag");
+		}
+	}
+	else if (Id >= ACollapseHUD::HotWeapon && Id < ACollapseHUD::HotWorn)
+	{
+		if (bTradeOpen)
+		{
+			Sim->SellWeapon(Id - ACollapseHUD::HotWeapon);
+		}
+		else
+		{
+			Sim->HoldWeapon(Id - ACollapseHUD::HotWeapon);
+			Speaker->Click("Pick");
+		}
+	}
+}
+
+void ACollapseGameMode::RunSheet(const ACollapsePlayerController& Player, const ACollapseHUD& Display)
+{
+	using collapse::Simulation;
+	const FVector2D Cursor = Player.Cursor();
+	if (Player.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		const int32 Under = Display.HotAt(Cursor);
+		Grabbed = Under >= ACollapseHUD::HotWeapon ? Under : -1;
+		GrabbedAt = Cursor;
+		bDragging = false;
+		return;
+	}
+	if (Grabbed < 0)
+	{
+		return;
+	}
+	// A click that wanders a little is still a click.
+	bDragging = bDragging || FVector2D::Distance(Cursor, GrabbedAt) > 10.0;
+	if (Player.IsInputKeyDown(EKeys::LeftMouseButton))
+	{
+		return;
+	}
+	const auto Spot = [](int32 Id) -> Simulation::ThingAt
+	{
+		return Id >= ACollapseHUD::HotBag ? Simulation::ThingAt{Simulation::Place::Bag, Id - ACollapseHUD::HotBag}
+			: Id >= ACollapseHUD::HotBook ? Simulation::ThingAt{Simulation::Place::Book, Id - ACollapseHUD::HotBook}
+			: Id >= ACollapseHUD::HotSpell ? Simulation::ThingAt{Simulation::Place::Spell, Id - ACollapseHUD::HotSpell}
+			: Id >= ACollapseHUD::HotWorn ? Simulation::ThingAt{Simulation::Place::Worn, Id - ACollapseHUD::HotWorn}
+			: Simulation::ThingAt{Simulation::Place::Weapon, Id - ACollapseHUD::HotWeapon};
+	};
+	const int32 Onto = Display.HotAt(Cursor);
+	if (!bDragging)
+	{
+		ClickThing(Grabbed);
+	}
+	else if (Onto >= ACollapseHUD::HotWeapon && Onto != Grabbed)
+	{
+		Speaker->Click(Sim->MoveThing(Spot(Grabbed), Spot(Onto)) ? "PutOn" : "TooDear");
+	}
+	Speaker->Hear(*Sim, Sim->TakeEvents());
+	Grabbed = -1;
+	bDragging = false;
 }
 
 // ---- Every frame ----------------------------------------------------------------------------
@@ -341,9 +417,9 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	}
 	else if (Player->Pressed(*Tune, "Quit") || (bWasPlaying && Player->Pressed(*Tune, "Pause")))
 	{
-		if (bCharacterOpen || bMapOpen || bTradeOpen || bBagOpen)
+		if (bCharacterOpen || bMapOpen || bTradeOpen)
 		{
-			bCharacterOpen = bMapOpen = bTradeOpen = bBagOpen = false;
+			bCharacterOpen = bMapOpen = bTradeOpen = false;
 		}
 		else if (bWasPlaying)
 		{
@@ -353,6 +429,15 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	else
 	{
 		RunScreens(*Player, Player->WasInputKeyJustPressed(EKeys::LeftMouseButton) ? Display->HotAt(Player->Cursor()) : -1);
+		if (IsSheetOpen())
+		{
+			RunSheet(*Player, *Display);
+		}
+		else
+		{
+			Grabbed = -1;
+			bDragging = false;
+		}
 	}
 	if (Stage)
 	{
@@ -369,9 +454,19 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		// Let the fall play out behind the message.
 		bCharacterOpen = false;
 		World3D->Follow(*Tune, *Sim, {}, {}, -1, DeltaSeconds);
+		Fallen += DeltaSeconds;
+		if (IsFalling() > 0.f)
+		{
+			Camera->Follow(*Tune, *Sim, Sim->Leader().Pos, {}, DeltaSeconds);
+		}
+	}
+	if (Sim->Walking() && IsSheetOpen() && !Menu.IsOpen())
+	{
+		// Everything waits while you look yourself over.
+		Camera->WatchPortrait(*Tune, World3D->ShowPortrait(*Tune, *Sim, DeltaSeconds));
 	}
 	// A key that starts a floor or shuts a menu should not also do something in the game.
-	if (Sim->Walking() && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen && !bTradeOpen && !bBagOpen)
+	if (Sim->Walking() && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen && !bTradeOpen)
 	{
 		Play(*Player, *Display, DeltaSeconds);
 	}

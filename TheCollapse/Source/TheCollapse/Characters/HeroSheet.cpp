@@ -27,6 +27,7 @@ namespace collapse
 			HeroStart H;
 			H.Id = Section.substr(Section.find('.') + 1);
 			H.Label = Tune.Text("Characters", Section, "Label");
+			H.Wakes = Tune.Text("Characters", Section, "Wakes");
 			H.Name = Tune.Text("Characters", Section, "Name");
 			H.Speed = Tune.Number("Characters", Section, "Speed");
 			H.Radius = Tune.Number("Characters", Section, "Radius");
@@ -130,8 +131,14 @@ namespace collapse
 		ManaBack = Intelligence * Tune.Number(Area, "Intelligence", "ManaBackPerPoint");
 		MaxSprint = Tune.Number(Area, "Dexterity", "SprintBase") + Dexterity * Tune.Number(Area, "Dexterity", "SprintPerPoint");
 		SprintBack = Tune.Number("Gameplay", "Sprint", "Recovery") + Dexterity * Tune.Number(Area, "Dexterity", "SprintBackPerPoint");
-		JumpWait = std::max(Tune.Number(Area, "Dexterity", "JumpWaitShortest"),
-			Tune.Number(Area, "Dexterity", "JumpWaitBase") - Dexterity * Tune.Number(Area, "Dexterity", "JumpWaitLessPerPoint"));
+		const Attribute Stomach[2] = {Attribute::Constitution, Attribute::Intelligence};
+		for (int I = 0; I < 2; ++I)
+		{
+			PotionWait[I] = std::max(Tune.Number("Items", "Potions", "LeastWait"),
+				Tune.Number("Items", "Potions", "Wait") - static_cast<float>(Get(Stomach[I])) * Tune.Number("Items", "Potions", "LessPerPoint"));
+		}
+		JumpCost = std::max(Tune.Number(Area, "Dexterity", "JumpCostLeast"),
+			Tune.Number(Area, "Dexterity", "JumpCost") - Dexterity * Tune.Number(Area, "Dexterity", "JumpCostLessPerPoint"));
 		Skills.resize(Rules.Skills.All.size());
 		SpellIn.resize(Rules.Spells.size(), 0.f);
 		Known.resize(Rules.Spells.size(), false);

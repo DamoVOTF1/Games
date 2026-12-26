@@ -117,6 +117,8 @@ namespace collapse
 		B.FromHero = U.Kind == UnitKind::Hero;
 		B.Magic = B.FromHero && Sheets[U.Type].HeldKind(Rules) == WeaponKind::Staff;
 		B.Life = (std::max(S.Range, 6.f) + 1.5f) / Speed;
+		B.Chill = S.Chill;
+		B.Burn = S.Burn;
 		Shots.push_back(B);
 	}
 
@@ -175,10 +177,24 @@ namespace collapse
 		{
 			Emit(EventKind::Swung, U.Pos, static_cast<int>(Pickaxe.Kind));
 		}
-		Attack(U, U.Facing, Skill, &Pickaxe);
+		if (Attack(U, U.Facing, Skill, &Pickaxe) && EtherealIn <= 0.f)
+		{
+			EtherealIn = Tune.Number("Gameplay", "Ethereal", "Every");
+			Announce(Tune.Text("Gameplay", "Ethereal", "Say"), Tune.Number("Gameplay", "Ethereal", "SayFor"));
+		}
 		if (Block >= 0)
 		{
+			const Vec Here = Map.CenterOf(Block);
 			Dig(U, Block);
+			if (Sheets[U.Type].Get(Attribute::Strength) >= Tune.Whole("Gameplay", "Digging", "TwoTilesAt"))
+			{
+				// Straight on through into the one behind.
+				const int Behind = Map.Find(Here + (Here - U.Pos).Unit() * Hex::Width);
+				if (Behind >= 0 && Behind != Block && Map.Diggable(Behind))
+				{
+					Dig(U, Behind);
+				}
+			}
 		}
 	}
 
@@ -298,6 +314,10 @@ namespace collapse
 			{
 				Hurt(Other, Damage);
 				Hit = true;
+				if (!ByHero)
+				{
+					Afflict(Other, S.Chill, S.Burn, Damage);
+				}
 				if (ByHero && !With)
 				{
 					AlsoOnHit(Other, Damage, false);
@@ -394,13 +414,7 @@ namespace collapse
 		case SpellKind::Leave:
 		{
 			// Beside it, so that going through is still up to you.
-			Vec Beside = Map.Exit;
-			for (int Side = 0; Side < 6; ++Side)
-			{
-				const int Next = Map.Neighbour(Map.IndexAt(Map.Exit), Side);
-				Beside = Next >= 0 && Map.Cells[Next].Kind == Tile::Floor ? Map.CenterOf(Next) : Beside;
-			}
-			Blink(U, Beside);
+			Blink(U, Map.Exit - FloorMap::Inwards * Hex::Width);
 			break;
 		}
 		case SpellKind::Anywhere:
@@ -639,6 +653,7 @@ namespace collapse
 								B.Damage *= 1.f + std::min(SkillNumber(ItemSkill::GrowFonder, "Most"), SkillNumber(ItemSkill::GrowFonder, "PerBlock") * (B.Pos - B.From).Length());
 							}
 							Hurt(U, B.Damage);
+							Afflict(U, B.Chill, B.Burn, B.Damage);
 							if (Own)
 							{
 								AlsoOnHit(U, B.Damage, true);
@@ -720,10 +735,11 @@ namespace collapse
 		const bool Health = Sort == ItemSlot::HealthPotion;
 		const float Missing = Health ? 1.f - U.Health / U.MaxHealth : 1.f - Hero.Mana / std::max(1.f, Hero.MaxMana);
 		const int Potion = Hero.NextPotion(Rules, Sort, Missing);
-		if (Potion < 0 || Missing <= 0.f)
+		if (Potion < 0 || Missing <= 0.f || Hero.PotionIn[Health ? 0 : 1] > 0.f)
 		{
 			return;
 		}
+		Hero.PotionIn[Health ? 0 : 1] = Hero.PotionWait[Health ? 0 : 1];
 		--Hero.Potions[Potion];
 		const float Share = Rules.Gear.Items[Potion].Gives;
 		if (Health)
@@ -764,6 +780,20 @@ namespace collapse
 			}
 		}
 		Slams.erase(std::remove_if(Slams.begin(), Slams.end(), [](const Slam& S) { return S.LandsIn <= 0.f; }), Slams.end());
+	}
+
+	void Simulation::Afflict(Unit& U, float Chill, float Burn, float Damage)
+	{
+		if (!U.Alive || U.Kind != UnitKind::Hero || U.SafeFor > 0.f || U.ShieldLeft > 0.f || Sheets[U.Type].Can(ItemSkill::Toasty))
+		{
+			return;
+		}
+		U.ChillFor = std::max(U.ChillFor, Chill);
+		if (Burn > 0.f)
+		{
+			U.BurnFor = std::max(U.BurnFor, Burn);
+			U.BurnHurts = Damage * Tune.Number("Gameplay", "Hazards", "BurnShare");
+		}
 	}
 
 	void Simulation::Hurt(Unit& U, float Amount, bool Exact)
