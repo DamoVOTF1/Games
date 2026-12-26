@@ -1,6 +1,6 @@
 @echo off
 rem Does the lot: builds The Collapse in Unreal, puts it where Steam looks for it, zips it up for friends, and puts the zip on
-rem GitHub for them to download. Anything it has to ask is asked at the start, so you can leave it to get on with it.
+rem GitHub for them to download, as a release of its own for each version. Anything it has to ask is asked at the start, so you can leave it to get on with it.
 rem Usage: PackageWindows.bat [Shipping or Development] [local]
 rem   local        builds the game and stops there: no zip, no upload
 rem   Development  a build that writes logs. It is never uploaded
@@ -28,6 +28,12 @@ set "TC_NAME=TheCollapse-for-Friends-v%TC_VERSION%"
 set "TC_TITLE=TheCollapse for Friends v%TC_VERSION%"
 set "TC_ZIP=%TC_GAME%\Builds\%TC_NAME%.zip"
 set "TC_LINK=https://github.com/%TC_REPO%/releases/latest"
+rem What is new in this version, and which commit it is. Both are written when the version is published.
+set "TC_NOTES=%~dp0ReleaseNotes.md"
+if not exist "%TC_NOTES%" set "TC_NOTES=%~dp0ForFriends.txt"
+set "TC_COMMIT="
+if exist "%~dp0Commit.txt" set /p TC_COMMIT=<"%~dp0Commit.txt"
+if not defined TC_COMMIT set "TC_COMMIT=main"
 
 rem Look for Unreal: UE_ROOT if you set it, the registry, the Epic Launcher's own list, then the usual folders.
 set "TC_FOUND="
@@ -163,9 +169,10 @@ if errorlevel 1 goto :new
 rem This version is there already, so swap the file.
 "%TC_GH%" release upload "%TC_NAME%" "%TC_ZIP%#%TC_TITLE%" --clobber --repo %TC_REPO%
 if errorlevel 1 goto :browser
+"%TC_GH%" release edit "%TC_NAME%" --repo %TC_REPO% --latest --notes-file "%TC_NOTES%" >nul
 goto :shared
 :new
-"%TC_GH%" release create "%TC_NAME%" "%TC_ZIP%#%TC_TITLE%" --repo %TC_REPO% --target main --latest --title "%TC_TITLE%" --notes-file "%~dp0ForFriends.txt"
+"%TC_GH%" release create "%TC_NAME%" "%TC_ZIP%#%TC_TITLE%" --repo %TC_REPO% --target %TC_COMMIT% --latest --title "%TC_TITLE%" --notes-file "%TC_NOTES%"
 if errorlevel 1 goto :browser
 
 :shared
@@ -183,7 +190,7 @@ echo   2. Wait for it to finish, then press Publish release.
 echo   3. Send your friends this link. It always leads to the latest version:
 echo        %TC_LINK%
 start "" explorer /select,"%TC_ZIP%"
-start "" "https://github.com/%TC_REPO%/releases/new?tag=%TC_NAME%&target=main&title=TheCollapse+for+Friends+v%TC_VERSION%&body=Download+%TC_NAME%.zip+below,+unzip+all+of+it,+and+open+TheCollapse.exe."
+start "" "https://github.com/%TC_REPO%/releases/new?tag=%TC_NAME%&target=%TC_COMMIT%&title=TheCollapse+for+Friends+v%TC_VERSION%&body=Download+%TC_NAME%.zip+below,+unzip+all+of+it,+and+open+TheCollapse.exe."
 
 :end
 echo.
