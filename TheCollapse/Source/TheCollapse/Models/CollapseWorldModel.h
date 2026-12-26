@@ -36,6 +36,7 @@ private:
 		// From here on the instances are rebuilt every frame.
 		FirstMoving,
 		SlamMark = FirstMoving, SlamFill, HeroShot, MagicShot, EnemyShot, Highlight, Chip, GoldChip, GemChip,
+		LootCommon, LootRare, LootUnique, LootLegendary, LootMap,
 		LookCount
 	};
 
@@ -93,4 +94,5 @@ private:
 	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell
 	TArray<FRubble> Rubble;
 	float Flicker = 0.f;
+	float Clock = 0.f;
 };

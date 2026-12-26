@@ -27,7 +27,8 @@ namespace collapse
 		std::string Label;
 		std::string About;
 		int Bonus[AttributeCount] = {};
-		int Weapon = -1;     // the one you get, an index into GearRules::Weapons
+		int Weapon = -1;     // one you are given, an index into GearRules::Weapons, or -1
+		WeaponKind Kind = WeaponKind::Tool;
 		float Mastery = 0.f; // extra damage with that kind of weapon
 		float SpellPower = 1.f;
 	};
@@ -95,6 +96,10 @@ namespace collapse
 		float Charm(const HeroRules& Rules, Effect Which) const;
 		/** Damage per hit with a weapon, all bonuses included. */
 		float WeaponDamage(const HeroRules& Rules, const Economy& Purse, int Weapon) const;
+		/** Damage a second with what is in a slot, or -1 if it is empty. */
+		float Worth(const HeroRules& Rules, const Economy& Purse, int Slot) const;
+		/** True if this exact item is carried now. */
+		bool Has(const HeroRules& Rules, int Item) const;
 		/** Puts a weapon in a free slot, or in place of the weakest one. Returns the slot. */
 		int TakeWeapon(const HeroRules& Rules, const Economy& Purse, int Weapon);
 		/** Works out the numbers above, including shop upgrades. */

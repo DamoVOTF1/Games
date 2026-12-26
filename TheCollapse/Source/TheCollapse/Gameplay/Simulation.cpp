@@ -50,7 +50,7 @@ namespace collapse
 		Direction = Offset.Unit();
 		const float Elapsed = Plan.TimeLimit + ExtraTime - TimeLeft;
 		const float Range = Tune.Number("Gameplay", "Compass", "Range") + Elapsed * Tune.Number("Gameplay", "Compass", "GrowthPerSecond");
-		return Map.Cells[Map.IndexAt(Goal)].Seen || Offset.Length() <= Range;
+		return HasMap || Map.Cells[Map.IndexAt(Goal)].Seen || Offset.Length() <= Range;
 	}
 
 	std::vector<Event> Simulation::TakeEvents()
@@ -120,6 +120,7 @@ namespace collapse
 		Plan = FloorPlan::Read(Tune, Number);
 		Map = FloorMap::Generate(Tune, Plan, Rng);
 		FoundLockedExit = false;
+		HasMap = false;
 		FlareFor = 0.f;
 		LastItemFor = 0.f;
 		ExtraTime = Purse.Bonus("Hourglass");
@@ -128,6 +129,7 @@ namespace collapse
 		Units.resize(static_cast<size_t>(Heroes));
 		Shots.clear();
 		Slams.clear();
+		Drops.clear();
 		Arrivals.clear();
 		Events.clear();
 		Changed.clear();
@@ -177,7 +179,7 @@ namespace collapse
 		U.Pos = Where;
 		U.Power = Plan.EnemyPower;
 		const Stats& S = StatsOf(U);
-		U.Health = U.MaxHealth = S.Health * Plan.EnemyPower;
+		U.Health = U.MaxHealth = std::ceil(S.Health * Plan.EnemyPower);
 		U.SlamIn = S.SlamEvery * 0.6f;
 		U.VolleyIn = S.VolleyEvery * 0.8f;
 		U.SummonIn = S.SummonEvery * 0.3f;
@@ -230,7 +232,11 @@ namespace collapse
 		{
 			Sheet.Points[I] += Rules.Classes[Class].Bonus[I];
 		}
-		Sheet.Held = Sheet.TakeWeapon(Rules, Purse, Rules.Classes[Class].Weapon);
+		if (Rules.Classes[Class].Weapon >= 0)
+		{
+			const int Slot = Sheet.TakeWeapon(Rules, Purse, Rules.Classes[Class].Weapon);
+			Sheet.Held = Sheet.Worth(Rules, Purse, Slot) > Sheet.Worth(Rules, Purse, Sheet.Held) ? Slot : Sheet.Held;
+		}
 		const float Before = U.MaxHealth;
 		RefreshHero(U);
 		U.Health += U.MaxHealth - Before;
@@ -318,6 +324,7 @@ namespace collapse
 		SeparateUnits();
 		MoveShots(Dt);
 		LandSlams(Dt);
+		PickUpLoot(Dt);
 		if (State != Phase::Playing)
 		{
 			return;

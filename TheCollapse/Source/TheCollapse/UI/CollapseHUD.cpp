@@ -9,6 +9,16 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Models/CollapseStyle.h"
 
+namespace
+{
+	/** 1, 2.4 or 12: no more digits than are worth reading. */
+	FString Neat(float Value)
+	{
+		const bool bWhole = Value >= 10.f || FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.05f);
+		return bWhole ? FString::FromInt(FMath::RoundToInt32(Value)) : FString::Printf(TEXT("%.1f"), Value);
+	}
+}
+
 // ---- Drawing helpers --------------------------------------------------------------
 
 FLinearColor ACollapseHUD::Colour(const char* Name) const
@@ -95,6 +105,15 @@ void ACollapseHUD::DrawHUD()
 		break;
 	case collapse::Phase::Playing:
 		DrawPlaying(Sim);
+		if (Mode->IsMapOpen() && !Mode->IsCharacterOpen() && !Mode->IsGamePaused())
+		{
+			const float Size = Layout("BigMapSize");
+			DrawMap(Sim, (Wide - Size) * 0.5f, (High - Size) * 0.5f, Size);
+			if (!Sim.HasMap)
+			{
+				Write(TEXT("Only what you have seen. Bosses carry a map of the whole floor."), Wide * 0.5f, (High + Size) * 0.5f - 40.f, "Small", Colour("Dim"), EAlign::Centre);
+			}
+		}
 		if (Mode->IsCharacterOpen())
 		{
 			DrawCharacter(Sim);
@@ -136,7 +155,7 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 	DrawHero(Sim);
 	DrawSlots(Sim);
 	DrawFind(Sim);
-	DrawMinimap(Sim);
+	DrawMap(Sim, Wide - Edge - Layout("MapSize"), Edge, Layout("MapSize"));
 	DrawCompass(Sim);
 	DrawBoss(Sim);
 	if (Sim.BannerFor > 0.f)
@@ -204,7 +223,7 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim)
 			if (Weapon >= 0)
 			{
 				Name = CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Weapon].Label);
-				Note = FString::Printf(TEXT("%.0f damage"), Sheet.WeaponDamage(Sim.Rules, Sim.Purse, Weapon));
+				Note = FString::Printf(TEXT("%s damage"), *Neat(Sheet.WeaponDamage(Sim.Rules, Sim.Purse, Weapon)));
 				Tint = Colour("Text");
 			}
 		}
@@ -244,24 +263,22 @@ void ACollapseHUD::DrawFind(const collapse::Simulation& Sim)
 	Write(CollapseStyle::ToFString(Item.About) + Where, Middle, 408.f, "Small", Colour("Text"), EAlign::Centre);
 }
 
-void ACollapseHUD::DrawMinimap(const collapse::Simulation& Sim)
+void ACollapseHUD::DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size)
 {
 	using collapse::Tile;
-	const float Size = Layout("MapSize");
-	const float Left = Wide - Layout("Margin") - Size;
-	const float Top = Layout("Margin");
 	const collapse::FloorMap& Map = Sim.Map;
 	const float Dot = Size / Map.Extent();
 	Box(Left - 4.f, Top - 4.f, Size + 8.f, Size + 8.f, FLinearColor(0.f, 0.f, 0.f, 0.7f));
 
 	const FLinearColor Clear(0.f, 0.f, 0.f, 0.f);
 	const FLinearColor Open(0.35f, 0.32f, 0.28f, 0.9f);
+	const FLinearColor Unvisited(0.17f, 0.155f, 0.135f, 0.9f); // known only from the map
 	const FLinearColor Lava(0.9f, 0.25f, 0.03f, 0.9f);
 	const FLinearColor Gold = Colour("Gold");
 	const FLinearColor Gems = Colour("Gems");
 	const auto Shade = [&](const collapse::Cell& C) -> const FLinearColor&
 	{
-		if (!C.Seen)
+		if (!C.Seen && !Sim.HasMap)
 		{
 			return Clear;
 		}
@@ -272,7 +289,7 @@ void ACollapseHUD::DrawMinimap(const collapse::Simulation& Sim)
 		case Tile::Gold: return Gold;
 		case Tile::Gem: return Gems;
 		case Tile::Pool: return Lava;
-		default: return Open;
+		default: return C.Seen ? Open : Unvisited;
 		}
 	};
 	// Map X runs up and map Y runs right, so the camera looks towards the top right corner.
@@ -302,9 +319,13 @@ void ACollapseHUD::DrawMinimap(const collapse::Simulation& Sim)
 	{
 		Box(Left + P.Y * Dot - Side * 0.5f, Top + Size - P.X * Dot - Side * 0.5f, Side, Side, Tint);
 	};
-	if (Map.Cells[Map.IndexAt(Map.Exit)].Seen)
+	if (Sim.HasMap || Map.Cells[Map.IndexAt(Map.Exit)].Seen)
 	{
 		Mark(Map.Exit, 10.f, Colour("Exit"));
+	}
+	for (const collapse::Loot& Loot : Sim.Drops)
+	{
+		Mark(Loot.Pos, 6.f, Colour("Heal"));
 	}
 	for (const collapse::Unit& Unit : Sim.Units)
 	{
@@ -435,8 +456,8 @@ void ACollapseHUD::DrawTitle(const collapse::Simulation& Sim)
 	Write(FString::Printf(TEXT("%s%s%s%s move    %s dig    %s weapon    %s sprint    %s jump    %s potion"),
 		*Key("Up"), *Key("Left"), *Key("Down"), *Key("Right"), *Key("Dig"), *Key("Weapon"), *Key("Sprint"), *Key("Jump"), *Key("Potion")),
 		Middle, 800.f, "Small", Colour("Dim"), EAlign::Centre);
-	Write(FString::Printf(TEXT("1 to 4 choose a weapon    5 to 0 cast spells    %s character    %s pause    %s quit"),
-		*Key("Character"), *Key("Pause"), *Key("Quit")), Middle, 830.f, "Small", Colour("Dim"), EAlign::Centre);
+	Write(FString::Printf(TEXT("1 to 4 choose a weapon    5 to 0 cast spells    %s character    %s map    %s pause    %s quit"),
+		*Key("Character"), *Key("Map"), *Key("Pause"), *Key("Quit")), Middle, 830.f, "Small", Colour("Dim"), EAlign::Centre);
 }
 
 void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
@@ -482,8 +503,8 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 			Write(FString::FromInt(Sheet.Get(static_cast<collapse::Attribute>(Stat))), Middle - 90.f, Y, "Medium", Colour("Gold"), EAlign::Right);
 			Write(Does[Stat], Middle - 50.f, Y, "Medium", Colour("Dim"));
 		}
-		Write(FString::Printf(TEXT("%s: %.0f damage"), *(Sheet.Weapons[Sheet.Held] >= 0 ? CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Sheet.Weapons[Sheet.Held]].Label) : FString(TEXT("No weapon"))), Sheet.Now.Damage), Middle, 560.f, "Medium", Colour("Text"), EAlign::Centre);
-		Write(Sheet.Charms.empty() ? TEXT("No charms yet. Bosses have them.") : TEXT("Charms"), Middle, 620.f, "Medium", Colour("Gold"), EAlign::Centre);
+		Write(FString::Printf(TEXT("%s: %s damage"), *(Sheet.Weapons[Sheet.Held] >= 0 ? CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Sheet.Weapons[Sheet.Held]].Label) : FString(TEXT("No weapon"))), *Neat(Sheet.Now.Damage)), Middle, 560.f, "Medium", Colour("Text"), EAlign::Centre);
+		Write(Sheet.Charms.empty() ? TEXT("No charms yet. Monsters drop them, and bosses more often.") : TEXT("Charms"), Middle, 620.f, "Medium", Colour("Gold"), EAlign::Centre);
 		for (int32 I = 0; I < static_cast<int32>(Sheet.Charms.size()); ++I)
 		{
 			const collapse::ItemDef& Item = Sim.Rules.Gear.Items[Sheet.Charms[I]];

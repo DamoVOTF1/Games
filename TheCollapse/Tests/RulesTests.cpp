@@ -234,6 +234,15 @@ static void TestBossGate(const Tuning& T)
 			In.Move = In.Aim - S.Leader().Pos;
 			S.Step(Dt, In);
 		}
+		EXPECT("a boss drops an item and a map", S.Drops.size() == 2 && S.Drops[0].Item >= 0 && S.Drops[1].Item < 0 && !S.HasMap);
+		for (int Pick = 0; Pick < 2 && !S.Drops.empty(); ++Pick)
+		{
+			EXPECT("drops are not inside a wall", !S.Map.SolidAt(S.Drops[0].Pos));
+			S.Units[0].Pos = S.Drops[0].Pos;
+			for (int I = 0; I < 40; ++I) S.Step(Dt, {});
+		}
+		Vec Way;
+		EXPECT("the map shows the way out", S.Drops.empty() && S.HasMap && S.Compass(Way));
 		int BossXp = 0;
 		for (const Event& E : S.TakeEvents()) BossXp += E.Kind == EventKind::XpGained && E.Amount == 1000 ? 1000 : 0;
 		EXPECT("gate opens when the boss dies", Room.State == ArenaState::Cleared);
@@ -344,23 +353,23 @@ static void TestHeroes(const Tuning& T)
 static void TestGear(const Tuning& T)
 {
 	Simulation S(T);
-	int PerTier[TierCount] = {};
+	bool Has[TierCount][4] = {};
 	for (const ItemDef& Item : S.Rules.Gear.Items)
 	{
-		++PerTier[static_cast<int>(Item.Rank)];
+		if (Item.Weapon >= 0) Has[static_cast<int>(Item.Rank)][static_cast<int>(S.Rules.Gear.Weapons[Item.Weapon].Kind)] = true;
 		bool Useful = Item.Weapon >= 0;
 		for (const float Value : Item.Effects) Useful = Useful || Value > 0.f;
 		EXPECT("every item does something", Useful);
 	}
-	for (const int Count : PerTier) EXPECT("four items in each tier", Count == 4);
+	for (const auto& Kinds : Has) EXPECT("melee, ranged and staff in each tier", Kinds[1] && Kinds[2] && Kinds[3] && !Kinds[0]);
 
 	// Deeper floors drop better things, and nothing repeats while there is something new.
 	float Rank[2] = {};
 	Random Rng(4);
 	for (int I = 0; I < 4000; ++I)
 	{
-		Rank[0] += static_cast<float>(S.Rules.Gear.Items[S.Rules.Gear.RollDrop(1, {}, Rng)].Rank);
-		Rank[1] += static_cast<float>(S.Rules.Gear.Items[S.Rules.Gear.RollDrop(10, {}, Rng)].Rank);
+		Rank[0] += static_cast<float>(S.Rules.Gear.Items[S.Rules.Gear.RollDrop(1.f, {}, WeaponKind::Tool, Rng)].Rank);
+		Rank[1] += static_cast<float>(S.Rules.Gear.Items[S.Rules.Gear.RollDrop(10.f, {}, WeaponKind::Tool, Rng)].Rank);
 	}
 	EXPECT("drops get better further down", Rank[1] > Rank[0] * 1.5f);
 	std::vector<int> Found;
@@ -368,7 +377,7 @@ static void TestGear(const Tuning& T)
 	{
 		for (int Try = 0; Try < 200; ++Try)
 		{
-			const int Item = S.Rules.Gear.RollDrop(1, Found, Rng);
+			const int Item = S.Rules.Gear.RollDrop(1.f, Found, WeaponKind::Tool, Rng);
 			if (S.Rules.Gear.Items[Item].Rank != Tier::Common) continue;
 			EXPECT("no repeats", std::find(Found.begin(), Found.end(), Item) == Found.end());
 			Found.push_back(Item);
@@ -379,8 +388,39 @@ static void TestGear(const Tuning& T)
 	S.StartRun(9, 0);
 	S.Units.resize(1);
 	HeroSheet& Hero = S.Sheets[0];
-	EXPECT("starts with one weapon", Hero.Weapons[0] >= 0 && Hero.Weapons[1] < 0);
 	const GearRules& Gear = S.Rules.Gear;
+	EXPECT("starts with a pickaxe and nothing else", Hero.Weapons[0] == Gear.FindWeapon("Pickaxe") && Hero.Weapons[1] < 0 && Hero.Charms.empty());
+	Hero.Points[0] = 20;
+	EXPECT("a pickaxe always does 1 damage", S.StatsOf(S.Leader()).Damage == 1.f && Hero.WeaponDamage(S.Rules, S.Purse, Hero.Weapons[0]) == 1.f);
+	Hero.Points[0] = 3;
+	EXPECT("every weapon beats the pickaxe", [&] { for (int I = 1; I < static_cast<int>(Gear.Weapons.size()); ++I) if (Hero.WeaponDamage(S.Rules, S.Purse, I) <= 1.f) return false; return true; }());
+
+	// One monster in ten drops something.
+	int Dropped = 0;
+	Unit Grub;
+	for (const Unit& U : Simulation(S).Units) Grub = U;
+	Grub.Kind = UnitKind::Enemy;
+	Grub.Type = 0;
+	Grub.Arena = -1;
+	Grub.Pos = S.Leader().Pos;
+	for (int I = 0; I < 3000; ++I)
+	{
+		Grub.Health = 0.5f;
+		S.Units.resize(1);
+		S.Units.push_back(Grub);
+		S.Units[0].AttackIn = 0.f;
+		S.Units[0].Health = S.Units[0].MaxHealth;
+		S.TimeLeft = 100.f;
+		PlayerInput Hit;
+		Hit.Attack = true;
+		Hit.Aim = Grub.Pos + Vec{1.f, 0.f};
+		S.Units[1].Pos = Grub.Pos + Vec{0.8f, 0.f};
+		S.Step(Dt, Hit);
+		for (const Event& E : S.TakeEvents()) Dropped += E.Kind == EventKind::ItemDropped;
+	}
+	EXPECT("about one monster in ten drops an item", Dropped > 240 && Dropped < 360);
+	S.StartRun(9, 0);
+	S.Units.resize(1);
 	EXPECT("a weapon goes in the next slot", Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("LongNight")) == 1);
 	PlayerInput In;
 	In.Weapon = 1;
@@ -392,6 +432,7 @@ static void TestGear(const Tuning& T)
 	Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("Worldsplitter"));
 	Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("StormRod"));
 	EXPECT("a full set replaces the weakest", Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("Dragonspine")) == 0);
+	EXPECT("knows what it carries", Hero.Weapons[0] != Gear.FindWeapon("Pickaxe"));
 
 	const auto Give = [&](const char* Id)
 	{
@@ -609,7 +650,7 @@ static void TestMovesSpellsAndCompass(const Tuning& T)
 	EXPECT("compass points the right way", Way.Dot((S.Map.Exit - S.Leader().Pos).Unit()) > 0.99f);
 }
 
-struct FloorTally { int Played = 0, Cleared = 0, TimedOut = 0, Bosses = 0, Level3 = 0, Level2 = 0, Kills = 0; float Seconds = 0.f, Level = 0.f; };
+struct FloorTally { int Played = 0, Cleared = 0, TimedOut = 0, Bosses = 0, Level3 = 0, Level2 = 0, Kills = 0, Items = 0, Armed = 0; float Seconds = 0.f, Level = 0.f; };
 
 /** Bot runs. Returns how many were won; checks nothing gets stuck in a wall along the way. */
 static int BotRuns(const Tuning& T, int Runs, std::vector<FloorTally>& Tally, float& Gold)
@@ -657,6 +698,8 @@ static int BotRuns(const Tuning& T, int Runs, std::vector<FloorTally>& Tally, fl
 				F.Level3 += S.Sheet().Level >= 3;
 			}
 			F.Kills += S.Kills - KillsBefore;
+			F.Items += static_cast<int>(S.Sheet().Found.size());
+			F.Armed += S.Sheet().Weapons[S.Sheet().Held] != 0;
 			F.TimedOut += S.State == Phase::Lost && S.TimeLeft <= 0.f;
 			for (const Arena& A : S.Map.Arenas) F.Bosses += A.State == ArenaState::Cleared;
 		}
@@ -671,12 +714,12 @@ static void PrintBalance(const Tuning& T, int Runs)
 	std::vector<FloorTally> Tally;
 	float Gold = 0.f;
 	const int Won = BotRuns(T, Runs, Tally, Gold);
-	std::printf("floor  played  cleared  out of time  bosses beaten  average seconds  kills  leave at level 2+  level 3+  average level leaving\n");
+	std::printf("floor  played  cleared  out of time  bosses beaten  average seconds  kills  leave at level 2+  level 3+  average level leaving  items so far  has more than a pickaxe\n");
 	for (int F = 1; F <= 10; ++F)
 	{
 		const FloorTally& R = Tally[F];
-		if (R.Played) std::printf("%5d  %6d  %6d%%  %11d  %13d  %15.0f  %5.1f  %16d%%  %7d%%  %21.1f\n", F, R.Played, 100 * R.Cleared / R.Played, R.TimedOut, R.Bosses, R.Seconds / static_cast<float>(R.Played), static_cast<float>(R.Kills) / static_cast<float>(R.Played),
-			100 * R.Level2 / std::max(1, R.Cleared), 100 * R.Level3 / std::max(1, R.Cleared), R.Level / static_cast<float>(std::max(1, R.Cleared)));
+		if (R.Played) std::printf("%5d  %6d  %6d%%  %11d  %13d  %15.0f  %5.1f  %16d%%  %7d%%  %21.1f  %12.1f  %22d%%\n", F, R.Played, 100 * R.Cleared / R.Played, R.TimedOut, R.Bosses, R.Seconds / static_cast<float>(R.Played), static_cast<float>(R.Kills) / static_cast<float>(R.Played),
+			100 * R.Level2 / std::max(1, R.Cleared), 100 * R.Level3 / std::max(1, R.Cleared), R.Level / static_cast<float>(std::max(1, R.Cleared)), static_cast<float>(R.Items) / static_cast<float>(R.Played), 100 * R.Armed / R.Played);
 	}
 	std::printf("runs won: %d of %d, average gold earned %.0f\n", Won, Runs, Gold / static_cast<float>(Runs));
 }

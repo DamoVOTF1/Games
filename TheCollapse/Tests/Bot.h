@@ -63,6 +63,7 @@ struct Bot
 		using namespace collapse;
 		const FloorMap& M = S.Map;
 		const int Exit = M.IndexAt(M.Exit);
+		for (const Loot& Gift : S.Drops) if ((Gift.Pos - S.Leader().Pos).Length() < 8.f) { Goal = M.IndexAt(Gift.Pos); return; }
 		if (M.Cells[Exit].Seen && (S.ExitOpen() || !S.FoundLockedExit)) { Goal = Exit; return; }
 		Vec Hint;
 		const bool Compass = S.Compass(Hint);

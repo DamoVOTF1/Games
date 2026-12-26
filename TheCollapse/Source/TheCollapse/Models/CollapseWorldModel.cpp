@@ -164,6 +164,10 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 		AddLook(HeroShot, Shape(TEXT("Sphere")), false);
 		AddLook(MagicShot, Shape(TEXT("Sphere")), false);
 		AddLook(EnemyShot, Shape(TEXT("Sphere")), false);
+		for (int32 Look = LootCommon; Look <= LootMap; ++Look)
+		{
+			AddLook(Look, Shape(TEXT("Cube")), false);
+		}
 	}
 	Clear();
 
@@ -194,6 +198,12 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	PaintLook(Tune, MagicShot, Pick(Shared, "Magic"), ShotGlow);
 	PaintLook(Tune, EnemyShot, Pick(Shared, "EnemyShot"), ShotGlow);
 	PaintLook(Tune, Highlight, Pick(Shared, "Highlight"));
+	const float LootGlow = Tune.Number("Models", Shared, "LootGlow");
+	for (int32 Rank = 0; Rank < collapse::TierCount; ++Rank)
+	{
+		PaintLook(Tune, LootCommon + Rank, CollapseStyle::Colour(Tune, "UI", "Colours", collapse::TierName(static_cast<collapse::Tier>(Rank))), LootGlow);
+	}
+	PaintLook(Tune, LootMap, Pick(Shared, "Exit"), LootGlow);
 
 	Sun->SetLightColor(Pick(Theme, "Sun"));
 	Sun->SetIntensity(Tune.Number("Models", Section, "SunStrength"));
@@ -430,6 +440,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 		case EventKind::BlockHit: Burst(Event.Pos, 0.9f, Chip, 3); break;
 		case EventKind::BlockBroken: Burst(Event.Pos, 0.6f, Chip, 12); break;
 		case EventKind::GoldFound: Burst(Event.Pos, 0.6f, GoldChip, 8); break;
+		case EventKind::ItemDropped: Burst(Event.Pos, 0.5f, GoldChip, 14); break;
 		case EventKind::GemFound: Burst(Event.Pos, 0.6f, GemChip, 8); break;
 		case EventKind::SlamLanded: Burst(Event.Pos, 0.1f, Chip, 24); break;
 		case EventKind::Exploded: Burst(Event.Pos, 0.5f, GemChip, 20); break;
@@ -475,6 +486,15 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 		const float Grown = Wide * FMath::Clamp(1.f - Slam.LandsIn / Slam.Windup, 0.f, 1.f);
 		Draw(SlamMark, CollapseStyle::ToWorld(Slam.Pos, 0.01f), FVector(Wide, Wide, 3.f));
 		Draw(SlamFill, CollapseStyle::ToWorld(Slam.Pos, 0.03f), FVector(Grown, Grown, 4.f));
+	}
+	Clock += DeltaSeconds;
+	for (const collapse::Loot& Loot : Sim.Drops)
+	{
+		// A turning block over a thin beam of light, in the colour of its tier.
+		const int32 Look = Loot.Item < 0 ? static_cast<int32>(LootMap) : LootCommon + static_cast<int32>(Sim.Rules.Gear.Items[Loot.Item].Rank);
+		const FVector At = CollapseStyle::ToWorld(Loot.Pos);
+		Looks[Look]->AddInstance(FTransform(FRotator(35.f, Clock * 120.f, 45.f), At + FVector(0.f, 0.f, 42.f + 6.f * FMath::Sin(Clock * 3.f)), FVector(0.2f)));
+		Draw(Look, At + FVector(0.f, 0.f, 110.f), FVector(2.f, 2.f, 220.f));
 	}
 	if (HighlightCell >= 0)
 	{

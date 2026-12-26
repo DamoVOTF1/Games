@@ -1,4 +1,4 @@
-// Weapons, and the items bosses drop.
+// Weapons, and the items monsters and bosses drop.
 #pragma once
 
 #include "Rules/Basics.h"
@@ -9,7 +9,8 @@
 
 namespace collapse
 {
-	enum class WeaponKind : uint8_t { Melee, Bow, Staff };
+	enum class WeaponKind : uint8_t { Tool, Melee, Bow, Staff };
+	WeaponKind WeaponKindNamed(const std::string& Name);
 
 	struct WeaponDef
 	{
@@ -55,10 +56,12 @@ namespace collapse
 		std::vector<ItemDef> Items;
 		float Chance[TierCount] = {};
 		float PerFloor[TierCount] = {};
+		float ClassWeapon = 1.f; // how much likelier a weapon for your class is
 
 		static GearRules Read(const Tuning& Tune);
 		int FindWeapon(const std::string& Id) const;
-		/** Rolls a boss drop. Things already Found only come up again once their tier has run out. */
-		int RollDrop(int Floor, const std::vector<int>& Found, Random& Rng) const;
+		/** Rolls a drop. Things already Found only come up again once their tier has run out.
+		    Weapons of the Favourite kind come up more often; Tool means no favourite. */
+		int RollDrop(float Floor, const std::vector<int>& Found, WeaponKind Favourite, Random& Rng) const;
 	};
 }

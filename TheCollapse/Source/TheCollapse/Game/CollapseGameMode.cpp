@@ -60,6 +60,7 @@ void ACollapseGameMode::ShowNewFloor()
 	World3D->ShowFloor(*Tune, *Sim);
 	Camera->Snap();
 	Unspent = 0.f;
+	bMapOpen = false;
 	for (const std::string& Key : Tune->Missing())
 	{
 		UE_LOG(LogCollapse, Warning, TEXT("Missing from the tuning files: %s"), *CollapseStyle::ToFString(Key));
@@ -116,6 +117,10 @@ void ACollapseGameMode::HandleMenus(const ACollapsePlayerController& Player)
 				Sim->SpendPoint(static_cast<collapse::Attribute>(Number));
 			}
 		}
+		if (Player.Pressed(*Tune, "Map"))
+		{
+			bMapOpen = !bMapOpen;
+		}
 		if (Player.Pressed(*Tune, "Pause") && !bCharacterOpen)
 		{
 			bPausedByPlayer = !bPausedByPlayer;
@@ -143,9 +148,9 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	}
 	if (Player->Pressed(*Tune, "Quit"))
 	{
-		if (bCharacterOpen)
+		if (bCharacterOpen || bMapOpen)
 		{
-			bCharacterOpen = false;
+			bCharacterOpen = bMapOpen = false;
 		}
 		else if (Sim->State == collapse::Phase::Playing && !bPausedByPlayer)
 		{
