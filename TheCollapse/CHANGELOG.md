@@ -3,6 +3,16 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.012 - 26 December 2026
+
+- Sound: digging, breaking blocks, gold and gems, weapon swings, bows, staves, a different one for each spell, hits,
+  explosions, bosses, shops, menus, and a cave that drips and moans
+- Boss battle music, from the moment the card comes up until one of you is down
+- Music for the start screen and for the rest area
+- Things sound quieter further away, and come from the side of the screen they are on
+- Sound volume and music volume in the options
+- How loud each sound is, and which file it plays, is in `Sounds.ini`
+
 ## v0.011 - 26 December 2026
 
 - A rest area between floors: a quiet cave with a fire that heals you, bedrolls, a shop, and the gate down. The clock stops

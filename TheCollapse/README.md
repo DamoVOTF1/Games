@@ -93,6 +93,7 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Colours, light and effects | `Models.ini` | `Models/` |
 | Models | files in `Content/Models` | `Tools/make_models.py` and `Tools/models/` |
 | Rock and floor textures | pictures in `Content/Textures` | `Tools/make_textures.py` |
+| Sounds and music | `Sounds.ini`, files in `Content/Sounds` | `Sound/Soundscape.cpp`, `Tools/make_sounds.py` and `Tools/sounds/` |
 | UI | `UI.ini` | `UI/` |
 | Start screen and options | keys start from `Controls.ini` | `Options/`, `UI/CollapseMenu.cpp`, `Gameplay/Stage.cpp` |
 | Camera | `Camera.ini` | `Camera/` |

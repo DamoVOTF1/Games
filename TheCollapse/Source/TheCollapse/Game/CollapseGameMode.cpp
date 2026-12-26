@@ -10,6 +10,7 @@
 #include "Misc/Paths.h"
 #include "Models/CollapseStyle.h"
 #include "Models/CollapseWorldModel.h"
+#include "Sound/CollapseSpeaker.h"
 #include "UI/CollapseHUD.h"
 
 ACollapseGameMode::ACollapseGameMode()
@@ -29,6 +30,7 @@ void ACollapseGameMode::BeginPlay()
 	Super::BeginPlay();
 	World3D = GetWorld()->SpawnActor<ACollapseWorldModel>();
 	Camera = GetWorld()->SpawnActor<ACollapseCamera>();
+	Speaker = GetWorld()->SpawnActor<ACollapseSpeaker>();
 	Options.Load();
 	LoadTuning();
 }
@@ -39,7 +41,7 @@ void ACollapseGameMode::LoadTuning()
 	Stage.Reset();
 	Files = MakeUnique<collapse::Tuning>();
 	std::vector<std::string> Areas = collapse::Tuning::RuleAreas();
-	Areas.insert(Areas.end(), {"UI", "Camera", "Controls", "Models"});
+	Areas.insert(Areas.end(), {"UI", "Camera", "Controls", "Models", "Sounds"});
 	for (const std::string& Area : Areas)
 	{
 		const FString Path = FPaths::ProjectContentDir() / TEXT("Tuning") / CollapseStyle::ToFString(Area) + TEXT(".ini");
@@ -53,6 +55,7 @@ void ACollapseGameMode::LoadTuning()
 	}
 	Tune = MakeUnique<collapse::Tuning>();
 	ApplyOptions();
+	Speaker->Setup(*Tune);
 	Sim = MakeUnique<collapse::Simulation>(*Tune);
 	ShowStage();
 }
@@ -63,6 +66,7 @@ void ACollapseGameMode::ApplyOptions()
 	Options.ApplyTo(*Tune);
 	Camera->Setup(*Tune);
 	World3D->Restyle(*Tune);
+	Speaker->SetVolumes(*Tune);
 }
 
 void ACollapseGameMode::ShowStage()
@@ -97,6 +101,7 @@ void ACollapseGameMode::ShowNewFloor()
 
 void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 {
+	Speaker->Click(Row.Does == EMenuDoes::Setting ? "Tick" : "Pick");
 	switch (Row.Does)
 	{
 	case EMenuDoes::Start:
@@ -152,6 +157,8 @@ void ACollapseGameMode::RunMenu(const ACollapsePlayerController& Player, const A
 		return;
 	}
 	const TArray<FMenuRow> Rows = Menu.Rows(*Tune, *Sim, Options);
+	const int32 WasSelected = Menu.Selected;
+	const EMenuPage WasPage = Menu.Page;
 	const FVector2D Cursor = Player.Cursor();
 	const int32 Under = Display.HotAt(Cursor);
 	if (!Cursor.Equals(LastCursor, 0.5) && Rows.IsValidIndex(Under))
@@ -167,6 +174,10 @@ void ACollapseGameMode::RunMenu(const ACollapsePlayerController& Player, const A
 	if (Key(EKeys::Down) || Key(EKeys::S))
 	{
 		Menu.Move(1, Rows.Num());
+	}
+	if (Menu.Page == WasPage && Menu.Selected != WasSelected)
+	{
+		Speaker->Click("Tick");
 	}
 	if (Player.Pressed(*Tune, "Quit"))
 	{
@@ -235,6 +246,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->Purse.Shop.size()))
 			{
 				Sim->BuyUpgrade(Item);
+				Speaker->Hear(*Sim, Sim->TakeEvents());
 			}
 			break;
 		}
@@ -242,11 +254,13 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 		{
 			bTradeOpen = true;
 			bMapOpen = false;
+			Speaker->Click("Pick");
 			break;
 		}
 		if (Player.Pressed(*Tune, "Character") || (bCharacterOpen && Hot == ACollapseHUD::HotNext))
 		{
 			bCharacterOpen = !bCharacterOpen;
+			Speaker->Click("Pick");
 		}
 		else if (bCharacterOpen)
 		{
@@ -254,11 +268,14 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			const int32 Pick = Picked(ACollapseHUD::HotStat, 20);
 			if (Pick >= 0 && Sim->CanChooseClass())
 			{
-				Sim->ChooseClass(Pick + 1);
+				if (Sim->ChooseClass(Pick + 1))
+				{
+					Speaker->Click("LevelUp");
+				}
 			}
 			else if (Pick >= 0 && Pick < collapse::AttributeCount)
 			{
-				Sim->SpendPoint(static_cast<collapse::Attribute>(Pick));
+				Speaker->Click(Sim->SpendPoint(static_cast<collapse::Attribute>(Pick)) ? "Pick" : "TooDear");
 			}
 		}
 		if (Player.Pressed(*Tune, "Map") && !bCharacterOpen)
@@ -286,6 +303,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		Player->SetViewTarget(Camera);
 	}
 	Shown += DeltaSeconds;
+	Speaker->Surround(Stage ? nullptr : Sim.Get(), DeltaSeconds);
 	if (Menu.Waiting < 0 && Player->Pressed(*Tune, "ReloadTuning"))
 	{
 		LoadTuning();
@@ -379,6 +397,7 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	}
 
 	const std::vector<collapse::Event> Events = Sim->TakeEvents();
+	Speaker->Hear(*Sim, Events);
 	const std::vector<int> ChangedCells = Sim->TakeChangedCells();
 	World3D->Follow(*Tune, *Sim, ChangedCells, Events, Sim->DigTarget(Sim->Leader(), Input.Aim), DeltaSeconds);
 	Camera->Follow(*Tune, *Sim, Input.Aim, Events, DeltaSeconds);

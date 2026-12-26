@@ -12,6 +12,7 @@
 class ACollapseCamera;
 class ACollapseHUD;
 class ACollapsePlayerController;
+class ACollapseSpeaker;
 class ACollapseWorldModel;
 
 UCLASS()
@@ -68,6 +69,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<ACollapseCamera> Camera;
+
+	UPROPERTY()
+	TObjectPtr<ACollapseSpeaker> Speaker;
 
 	FCollapseOptions Options;
 	FCollapseMenu Menu;

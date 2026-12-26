@@ -18,6 +18,9 @@ add_executable(collapse_tests
   ${GAME}/Characters/HeroSheet.cpp
   ${GAME}/Characters/Roster.cpp
   ${GAME}/Gameplay/Simulation.cpp
+  ${GAME}/Sound/Clip.cpp
+  ${GAME}/Sound/Mixer.cpp
+  ${GAME}/Sound/Soundscape.cpp
   ${GAME}/Gameplay/Combat.cpp
   ${GAME}/Gameplay/Behaviour.cpp
   ${GAME}/Gameplay/Bosses.cpp

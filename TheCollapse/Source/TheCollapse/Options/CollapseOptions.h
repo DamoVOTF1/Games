@@ -6,7 +6,7 @@
 #include "InputCoreTypes.h"
 #include "Rules/Tuning.h"
 
-enum class EOption : uint8 { Quality, Window, Resolution, VSync, FrameLimit, Brightness, TextSize, Shake, Mist, Lights, Count };
+enum class EOption : uint8 { Quality, Window, Resolution, VSync, FrameLimit, Brightness, Sounds, Music, TextSize, Shake, Mist, Lights, Count };
 
 /** Something a key can do: its name in Controls.ini and what to call it. */
 struct FCollapseAction
@@ -48,6 +48,8 @@ private:
 	bool bVSync = true;
 	int32 FrameLimit = 0; // 0 = none
 	float Brightness = 1.f;
+	float Sounds = 1.f;
+	float Music = 1.f;
 	float TextSize = 1.f;
 	float Shake = 1.f;
 	bool bMist = true;

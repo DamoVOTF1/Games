@@ -3,8 +3,10 @@
 //   collapse_tests balance 200  bot results per floor over 200 runs
 //   collapse_tests bosses       how long each boss lasts (gives their weaknesses away)
 //   collapse_tests map 7 3      print floor 7 with seed 3
+//   collapse_tests listen a.wav records what a player would hear: a bot digging and fighting, a boss, and a rest
 #include "Bot.h"
 #include "Gameplay/Stage.h"
+#include "Sound/Soundscape.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -1070,11 +1072,98 @@ static void PrintMap(const Tuning& T, int Floor, uint32_t Seed)
 	}
 }
 
+// ---- Sound ------------------------------------------------------------------------------
+
+static Mixer::Sound FindSound(const std::string& Name)
+{
+	std::ifstream File(std::string(TUNING_DIR) + "/../Sounds/" + Name + ".snd", std::ios::binary);
+	const std::vector<char> Bytes((std::istreambuf_iterator<char>(File)), std::istreambuf_iterator<char>());
+	auto Made = std::make_shared<Clip>();
+	return Made->Unpack(reinterpret_cast<const uint8_t*>(Bytes.data()), Bytes.size()) ? Made : nullptr;
+}
+
+static Tuning WithSounds(Tuning T)
+{
+	std::ifstream File(std::string(TUNING_DIR) + "/Sounds.ini");
+	std::stringstream Text;
+	Text << File.rdbuf();
+	T.Load("Sounds", Text.str());
+	return T;
+}
+
+/** Plays Steps of the game into Tape, 48000 a second. */
+template <class PolicyType>
+static void Record(Simulation& S, Soundscape& Ears, Mixer& Out, std::vector<float>& Tape, int Steps, PolicyType Policy)
+{
+	for (int I = 0; I < Steps; ++I)
+	{
+		S.Step(Dt, Policy());
+		S.TakeChangedCells();
+		Ears.Hear(S, S.TakeEvents(), Out);
+		Ears.Surround(&S, Dt, Out);
+		Tape.resize(Tape.size() + 1600);
+		Out.Render(&Tape[Tape.size() - 1600], 800);
+	}
+}
+
+static void TestSound(const Tuning& Plain, const char* Path)
+{
+	const Tuning T = WithSounds(Plain);
+	Soundscape Ears;
+	Mixer Out;
+	Out.SetRate(48000);
+	Ears.Read(T, FindSound);
+	Ears.SetVolumes(T, Out);
+	for (const std::string& Name : Ears.Missing()) std::printf("no sound file: %s\n", Name.c_str());
+	EXPECT("every sound has a file", Ears.Missing().empty());
+	for (const SpellDef& Spell : Simulation(T).Rules.Spells) EXPECT("every spell has a sound", T.Has("Sounds", "Sound." + Spell.Id, "File"));
+	Clip Broken;
+	const uint8_t Junk[20] = {'C', 'S', 'N', 'D', 0, 255, 255, 255, 1, 0, 0, 0, 255, 255, 255, 255};
+	EXPECT("a broken file is turned away", !Broken.Unpack(Junk, sizeof(Junk)) && !Broken.Unpack(Junk, 3));
+
+	// Digging and fighting, then a boss, then the fire.
+	std::vector<float> Tape;
+	Simulation S(T);
+	S.StartRun(14, 0);
+	Random Rng(3);
+	Bot Player;
+	const int Long = Path ? 1 : 0;
+	Record(S, Ears, Out, Tape, Long ? 60 * 22 : 60 * 8, [&] { S.Units[0].Health = S.Units[0].MaxHealth; return Player.Play(S, Rng, Dt); });
+	EXPECT("there is something to hear", Out.Playing() > 0);
+	const auto King = std::find_if(S.Cast.Bosses.begin(), S.Cast.Bosses.end(), [](const Stats& B) { return B.Id == "Golem"; }) - S.Cast.Bosses.begin();
+	S.BossOrder.assign(4, static_cast<int>(King));
+	SkipTo(S, 2);
+	S.Units[0].Pos = S.Map.Arenas[0].Center + Vec{2.f, 1.f};
+	S.Map.Arenas[0].State = ArenaState::Closing;
+	S.Map.Arenas[0].SealIn = 0.f;
+	Record(S, Ears, Out, Tape, Long ? 60 * 42 : 60 * 10, [&] { S.Units[0].Health = S.Units[0].MaxHealth; S.TimeLeft = 100.f; return Player.Play(S, Rng, Dt); });
+	S.Units[0].Pos = S.Map.Exit;
+	Record(S, Ears, Out, Tape, Long ? 60 * 26 : 60 * 3, [] { return PlayerInput(); });
+	float Peak = 0.f;
+	bool Sane = true;
+	for (const float X : Tape) { Peak = std::max(Peak, std::fabs(X)); Sane = Sane && std::isfinite(X); }
+	EXPECT("never too loud, and never silent", Sane && Peak <= 0.96f && Peak > 0.1f);
+	for (int I = 0; I < 60; ++I) Ears.Surround(nullptr, Dt, Out);
+	Out.StopAll();
+	EXPECT("and it can be stopped", Out.Playing() == 0);
+
+	if (Path)
+	{
+		std::ofstream File(Path, std::ios::binary);
+		const uint32_t Bytes = static_cast<uint32_t>(Tape.size() * 2);
+		const auto Put = [&File](uint32_t Value, int Size) { File.write(reinterpret_cast<const char*>(&Value), Size); };
+		File << "RIFF"; Put(36 + Bytes, 4); File << "WAVEfmt "; Put(16, 4); Put(1, 2); Put(2, 2); Put(48000, 4); Put(192000, 4); Put(4, 2); Put(16, 2); File << "data"; Put(Bytes, 4);
+		for (const float X : Tape) Put(static_cast<uint16_t>(static_cast<int16_t>(X * 32767.f)), 2);
+	}
+}
+
 int main(int Count, char** Args)
 {
 	const Tuning T = LoadTuning();
 	if (Count >= 3 && std::strcmp(Args[1], "balance") == 0) { PrintBalance(T, std::atoi(Args[2])); return Failures ? 1 : 0; }
 	if (Count >= 4 && std::strcmp(Args[1], "map") == 0) { PrintMap(T, std::atoi(Args[2]), static_cast<uint32_t>(std::atoi(Args[3]))); return 0; }
+
+	if (Count >= 3 && std::strcmp(Args[1], "listen") == 0) { TestSound(T, Args[2]); return Failures ? 1 : 0; }
 
 	if (Count >= 2 && std::strcmp(Args[1], "bosses") == 0) { TestBosses(T, true); return Failures ? 1 : 0; }
 
@@ -1094,6 +1183,7 @@ int main(int Count, char** Args)
 	TestBossOrder(T);
 	TestSkills(T);
 	TestMovesSpellsAndCompass(T);
+	TestSound(T, nullptr);
 	std::vector<FloorTally> Tally;
 	float Gold = 0.f;
 	BotRuns(T, 20, Tally, Gold);
