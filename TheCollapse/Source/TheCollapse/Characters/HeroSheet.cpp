@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 
 namespace collapse
 {
@@ -17,9 +18,22 @@ namespace collapse
 		return static_cast<SpellKind>(std::find(std::begin(Names), std::end(Names) - 1, Name) - std::begin(Names));
 	}
 
+	/** The parts of a list with commas in between. */
+	static std::vector<std::string> Listed(const std::string& Text)
+	{
+		std::vector<std::string> Out;
+		std::istringstream Parts(Text);
+		for (std::string Part; std::getline(Parts, Part, ',');)
+		{
+			Out.push_back(Part);
+		}
+		return Out;
+	}
+
 	HeroRules HeroRules::Read(const Tuning& Tune)
 	{
 		HeroRules R;
+		R.Narrators = Listed(Tune.Text("Gameplay", "Intro", "Narrators"));
 		R.Gear = GearRules::Read(Tune);
 		R.Skills = SkillRules::Read(Tune);
 		for (const std::string& Section : Tune.Sections("Characters", "Hero."))
@@ -27,7 +41,8 @@ namespace collapse
 			HeroStart H;
 			H.Id = Section.substr(Section.find('.') + 1);
 			H.Label = Tune.Text("Characters", Section, "Label");
-			H.Wakes = Tune.Text("Characters", Section, "Wakes");
+			H.Wakes = Listed(Tune.Text("Characters", Section, "Wakes"));
+			H.Warms = Tune.Text("Characters", Section, "Warms");
 			H.Name = Tune.Text("Characters", Section, "Name");
 			H.Speed = Tune.Number("Characters", Section, "Speed");
 			H.Radius = Tune.Number("Characters", Section, "Radius");
@@ -44,6 +59,9 @@ namespace collapse
 			C.Label = Tune.Text("Classes", Section, "Label");
 			C.About = Tune.Text("Classes", Section, "About");
 			C.Weapon = R.Gear.FindWeapon(Tune.Text("Classes", Section, "Weapon"));
+			const std::vector<std::string> Spells = Tune.Sections("Spells", "Spell.");
+			const auto Taught = std::find(Spells.begin(), Spells.end(), "Spell." + Tune.Text("Classes", Section, "Teaches"));
+			C.Spell = Taught == Spells.end() ? -1 : static_cast<int>(Taught - Spells.begin());
 			C.Kind = WeaponKindNamed(Tune.Text("Classes", Section, "Kind"));
 			C.Mastery = Tune.Number("Classes", Section, "Mastery");
 			C.SpellPower = Tune.Number("Classes", Section, "SpellPower");
@@ -125,6 +143,15 @@ namespace collapse
 		Now.Interval = Weapon.Interval;
 		Now.Projectile = Weapon.Projectile;
 		Now.Blast = Weapon.Blast;
+		if (Empty)
+		{
+			// Nothing left to shoot with, but it is still a stick.
+			const char* Club = "Empty";
+			Now.Damage = (Weapon.Damage + Weapon.DamagePerPoint * Strength) * Tune.Number("Weapons", Club, "Share");
+			Now.Range = Tune.Number("Weapons", Club, "Range");
+			Now.Interval = Tune.Number("Weapons", Club, "Interval");
+			Now.Projectile = Now.Blast = 0.f;
+		}
 
 		Digging = (Tune.Number(Area, "Strength", "DigBase") + Strength * Tune.Number(Area, "Strength", "DigPerPoint"));
 		MaxMana = Intelligence * Tune.Number(Area, "Intelligence", "ManaPerPoint");
@@ -328,6 +355,11 @@ namespace collapse
 	bool HeroSheet::KnowsMagic() const
 	{
 		return std::find(Known.begin(), Known.end(), true) != Known.end();
+	}
+
+	bool HeroSheet::UsesMana(const HeroRules& Rules) const
+	{
+		return KnowsMagic() || std::any_of(Weapons, Weapons + WeaponSlots, [&](int Weapon) { return Weapon >= 0 && Rules.Gear.Weapons[Weapon].Kind == WeaponKind::Staff; });
 	}
 
 	bool HeroSheet::CanCastUnaided(const HeroRules& Rules, int Spell) const

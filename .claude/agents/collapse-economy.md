@@ -43,3 +43,5 @@ balance comes from playing the real rules with bots, never from a guess.
 - If a wish of Damien's and the numbers disagree, keep to the wish and tell him what it costs.
 - Do not commit, push or change the version. Hand back what you changed, the numbers before and after, and what you are
   unsure of.
+- Only test what you have changed: `./collapse_tests only Sound,Items` runs just those tests. The names are at the end of
+  `Tests/RulesTests.cpp`. Whoever manages the release runs whatever else is needed.

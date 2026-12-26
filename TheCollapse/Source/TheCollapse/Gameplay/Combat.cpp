@@ -57,6 +57,10 @@ namespace collapse
 			Emit(EventKind::GemFound, P, Purse.EarnGems(Tune, "GemsPerBlock"));
 		}
 		GainXp(Tune.Whole("Characters", "Levelling", "XpPerBlock"));
+		if (C.Kind == Tile::Rock && C.Made == Soil::Sand)
+		{
+			U.Sandy = std::min(Tune.Number("Gameplay", "Sand", "Most"), U.Sandy + Tune.Number("Gameplay", "Sand", "Slow"));
+		}
 		C.Kind = Tile::Floor;
 		C.Dug = true;
 		C.Health = 0.f;
@@ -139,8 +143,17 @@ namespace collapse
 	/** One attack by a hero, with whatever skill goes with it. */
 	void Simulation::Swing(Unit& U, int Skill)
 	{
-		const HeroSheet& Sheet = Sheets[U.Type];
+		HeroSheet& Sheet = Sheets[U.Type];
 		U.Wants = false;
+		if (StatsOf(U).Projectile > 0.f)
+		{
+			Sheet.PoolOf(Sheet.HeldKind(Rules)) -= Sheet.InHand(Rules).Cost;
+		}
+		else if (Sheet.Empty && EmptyIn <= 0.f)
+		{
+			EmptyIn = Tune.Number("Weapons", "Empty", "SayEvery");
+			Announce(Tune.Text("Weapons", "Empty", Sheet.HeldKind(Rules) == WeaponKind::Staff ? "SayMana" : "SayStamina"), Tune.Number("Weapons", "Empty", "SayFor"));
+		}
 		U.Skill = Skill;
 		U.SkillLook = Skill >= 0 && Sheet.Skills[Skill].Level > 0 ? Rules.Skills.Look(Sheet.Skills[Skill].Level) : -1;
 		Emit(StatsOf(U).Projectile > 0.f ? EventKind::Shot : EventKind::Swung, U.Pos, static_cast<int>(Sheet.HeldKind(Rules)));

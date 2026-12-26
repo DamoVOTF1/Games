@@ -85,6 +85,8 @@ namespace collapse
 		float BurnHurts = 0.f;
 		// Spells on it. The first is anybody; the rest are heroes.
 		float ChillFor = 0.f;
+		float Sandy = 0.f; // how much slower a hero is for the sand in their boots, as a share
+		int WalkedOn = -1; // the last cell they were in
 		float FrozenFor = 0.f; // not moving at all
 		float MarkedFor = 0.f; // the player can see it wherever it is
 		float HasteFor = 0.f;
@@ -285,6 +287,7 @@ namespace collapse
 		bool HasMap = false; // a boss dropped the map of this floor, and it was picked up
 		std::vector<Stone> Stones;
 		std::string Saying; // what somebody is saying out loud
+		std::string SayingId; // and what it is called: its part of Gameplay.ini, and its sound
 		float SayingFor = 0.f;
 		std::string Banner; // latest announcement
 		float BannerFor = 0.f;
@@ -292,6 +295,10 @@ namespace collapse
 		std::vector<int> BossOrder; // which bosses are still to come, next one first
 		int CardBoss = -1;   // whose card is up, an index into Roster::Bosses. The world waits meanwhile
 		float CardFor = 0.f; // seconds it stays up
+		int GateRoom = -1;   // the arena whose gate shut last, an index into Map.Arenas
+		float GateFor = 0.f; // seconds until it is all the way up. The world waits for this as well, and then the card comes
+		float WarmFor = 0.f; // above 0 while a fire is doing the player good
+		float GuideFor = 0.f; // seconds the arrow stays up without a break, for somebody who is lost
 
 		const Unit& Leader() const { return Units[Controlled]; }
 		/** What to call the player. */
@@ -310,6 +317,8 @@ namespace collapse
 		float Tremor() const;
 		/** True while a gate is shut behind the player. */
 		bool ShutIn() const;
+		/** The time a floor has left does not run out during a fight with a boss, if Gameplay.ini says so. */
+		bool ClockStopped() const { return ShutIn() && Tune.Number("Gameplay", "Boss", "StopsClock") > 0.f; }
 		bool ExitOpen() const;
 		/** True when the goal is in compass range; Direction then points to it. The goal is the
 		    exit gate, or the nearest boss once the player has found the exit locked. */
@@ -340,6 +349,11 @@ namespace collapse
 		int Line = 0;            // which of the lines at the start comes next
 		float LineIn = 0.f;
 		float EtherealIn = 0.f;  // seconds until the pickaxe is mentioned again
+		float EmptyIn = 0.f;    // the same, for having nothing left to shoot with
+		bool Guided = false;    // the arrow shows from anywhere on this floor
+		bool SeenArrow = false; // it has shown by itself
+		bool Warmed = false;    // has been by the fire here
+		int LastSaid[2] = {-1, -1}; // by the hero and the narrator, so that two runs in a row do not start with the same words
 		bool SavedHere = false;  // cheated death on this floor already
 		int Swings = 0;          // for items that count them
 		int Shoots = 0;
@@ -364,6 +378,11 @@ namespace collapse
 		void CrumbleAway(float Was, float Dt);
 		/** Waking up, and being told where you are. */
 		void Speak(float Dt);
+		void Say(const std::string& Id);
+		/** Notices when the bow or the staff has nothing left to shoot, and when it has again. */
+		void CheckPool(Unit& U);
+		/** Somebody who has not seen an arrow for long enough is shown one. */
+		void HelpTheLost();
 		/** Going through the door, or trying to. */
 		void TryDoor(Vec Was);
 		/** A number from ItemSkills.ini. */

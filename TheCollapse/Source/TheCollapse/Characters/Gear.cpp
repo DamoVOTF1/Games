@@ -64,6 +64,7 @@ namespace collapse
 			W.Interval = Tune.Number("Weapons", Section, "Interval");
 			W.Projectile = Tune.Number("Weapons", Section, "Projectile");
 			W.Blast = Tune.Number("Weapons", Section, "Blast");
+			W.Cost = W.Projectile > 0.f ? Tune.Number("Weapons", Section, "Cost") : 0.f;
 			R.Weapons.push_back(W);
 		}
 		R.Pickaxe = R.FindWeapon("Pickaxe");

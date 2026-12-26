@@ -37,6 +37,25 @@ def crumble(seed, ice=False):
     return even(level(trim(cave(x, 0.16, 1.1)), 0.9, 1.6), -11.5)
 
 
+def soft_dig(seed):
+    """Into earth: a thump and a scrape, with hardly any ring."""
+    r = rng(seed)
+    thump = sine(np.geomspace(r.uniform(150, 180), 60, int(0.16 * SR))) * fall(0.16, 0.06)
+    push = band(noise(0.2, seed + 1), 250, 1800) * fall(0.2, 0.06, 0.004)
+    return even(level(trim(cave(mix((thump, 1.0), (push, 1.4), (scatter(grit, 0.25, 26, seed + 2, 1.5), 0.6, 0.02)), 0.08, 0.7)), 0.8), -20)
+
+
+def slump(seed, sand=False):
+    """Dirt comes down in lumps. Sand just runs."""
+    if sand:
+        long = 0.9
+        run = band(noise(long, seed), 1400, 7000) * fall(long, 0.34, 0.05) * (0.7 + 0.3 * low(noise(long, seed + 1), 30))
+        x = mix((run, 1.2), (low(noise(0.4, seed + 2), 300) * fall(0.4, 0.14, 0.01), 1.2))
+    else:
+        x = mix((low(noise(0.5, seed), 600) * fall(0.5, 0.2), 1.8), (scatter(grit, 0.6, 90, seed + 1, 1.5), 0.8), (scatter(pebble, 0.5, 8, seed + 2, 1.5), 0.25))
+    return even(level(trim(cave(x, 0.12, 0.9)), 0.85, 1.4), -13.5)
+
+
 def coins(seed, count=6, long=0.3):
     def clink(s):
         f = rng(s).uniform(3400, 6200)
@@ -730,6 +749,9 @@ for _k in range(4):
     EFFECTS["DigIce_%d" % _k] = lambda k=_k: dig(20 + k, True)
     EFFECTS["Hit_%d" % _k] = lambda k=_k: hit(30 + k)
 for _k in range(3):
+    EFFECTS["DigDirt_%d" % _k] = lambda k=_k: soft_dig(330 + 4 * k)
+    EFFECTS["BreakDirt_%d" % _k] = lambda k=_k: slump(350 + 4 * k)
+    EFFECTS["BreakSand_%d" % _k] = lambda k=_k: slump(370 + 4 * k, True)
     EFFECTS["Break_%d" % _k] = lambda k=_k: crumble(40 + k)
     EFFECTS["BreakIce_%d" % _k] = lambda k=_k: crumble(50 + k, True)
     EFFECTS["Swing_%d" % _k] = lambda k=_k: swing(60 + k)
@@ -770,6 +792,11 @@ EFFECTS.update({
     "Detector": detector, "BulletTime": bullet_time, "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick,
     "Till": lambda: till(112), "PutOn": put_on, "InBag": in_bag, "Mana": mana, "Scroll": scroll, "Book": book, "Saved": saved, "CaveIn": cave_in,
     # Muttered to nobody, from the floor of a cave; and somebody who has all the cave to himself.
-    "WakesFemale": lambda: voice("WakesFemale", 0.22, 1.6), "WakesMale": lambda: voice("WakesMale", 0.22, 1.6),
-    "Narrator": lambda: voice("Narrator", 0.5, 3.2, 1.05, 0.5, -14)})
+    **{line + who: lambda line=line, who=who: voice(line + who, 0.22, 1.6) for line in ("Wakes", "Hangover", "Happened", "Warm") for who in ("Male", "Female")},
+    **{name: lambda name=name: voice(name, 0.22, 1.6) for name in (
+        "WorkMale", "BackMale", "BedMale", "AgainMale", "TrousersMale", "KebabMale", "DaveMale",
+        "GravelFemale", "StarFemale", "HoleFemale", "DateFemale", "WorseFemale", "ShoeFemale", "WineFemale")},
+    "Lost": lambda: voice("Lost", 0.4, 2.8, 1.05, 0.5, -14),
+    **{name: lambda name=name: voice(name, 0.5, 3.2, 1.05, 0.5, -14) for name in (
+        "Narrator", "NarratorFiver", "NarratorLast", "NarratorPickaxe", "NarratorQuietly")}})
 LOOPS = {"CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

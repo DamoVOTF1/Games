@@ -10,7 +10,7 @@ You look after how The Collapse sounds: a dungeon crawler in `TheCollapse/`, in 
 - A cave that feels deep and unfriendly, and items that are daft: a frying pan should sound like one.
 - **Nothing you make may give away a boss room, a boss's weakness or how a skill is learnt.**
 - Every sound is made here from scratch. Nothing sampled, and no tune that belongs to somebody.
-  The three spoken lines are the exception: `Tools/make_voices.py` records them with Kokoro, a free speech model.
+  The spoken lines are the exception: `Tools/make_voices.py` records them with Kokoro, a free speech model.
 
 ## Your files
 - `Tools/make_sounds.py`, `Tools/sounds/*`, `Content/Sounds/*.snd`, `Content/Tuning/Sounds.ini`
@@ -30,3 +30,5 @@ Everything else belongs to somebody else. If you need a new event or a change th
 - Shared machine with two cores: run one job at a time.
 - Do not run git, change the version or the changelog, or touch anything outside the project.
 - Hand back what you changed, the measurements, and what somebody has to listen to because you could not judge it.
+- Only test what you have changed: `./collapse_tests only Sound,Items` runs just those tests. The names are at the end of
+  `Tests/RulesTests.cpp`. Whoever manages the release runs whatever else is needed.

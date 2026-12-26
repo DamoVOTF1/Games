@@ -31,3 +31,5 @@ Everything else belongs to somebody else. If you need a change there, say so whe
 - Do not run git, change the version or the changelog, or touch anything outside the project. Epic's own models and textures must
   never be copied into it.
 - Hand back what you changed, the sheet of pictures as a file path, and what you could not judge without seeing the game run.
+- Only test what you have changed: `./collapse_tests only Sound,Items` runs just those tests. The names are at the end of
+  `Tests/RulesTests.cpp`. Whoever manages the release runs whatever else is needed.

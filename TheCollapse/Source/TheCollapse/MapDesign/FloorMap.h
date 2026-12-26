@@ -21,9 +21,13 @@ namespace collapse
 		Exit
 	};
 
+	/** What a plain block is made of. It stays on the floor when the block is gone. */
+	enum class Soil : uint8_t { Firm, Dirt, Sand };
+
 	struct Cell
 	{
 		Tile Kind = Tile::Rock;
+		Soil Made = Soil::Firm;
 		int8_t Arena = -1; // which boss room this cell is inside or part of
 		bool Dug = false; // was rock until the player dug it out
 		bool Seen = false;

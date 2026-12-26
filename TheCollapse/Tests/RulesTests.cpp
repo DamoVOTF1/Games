@@ -1,5 +1,6 @@
 // Checks the rules of the game, then lets a bot play whole runs.
 //   collapse_tests              run the checks
+//   collapse_tests only Soil,Maps  run just those of the checks (the names are at the end of this file)
 //   collapse_tests balance 200  bot results per floor over 200 runs
 //   collapse_tests economy 200  what those runs earn on each floor. After the number, "veins 3" goes up to 3 blocks out of
 //                               its way for gold and gems, "hardy" cannot die, to see what the deep floors pay, and a number
@@ -365,31 +366,39 @@ static void TestShopsAndRest(const Tuning& T)
 			S.Units[0].Pos = S.ShopAt + Vec{-0.6f, -0.6f};
 			EXPECT("and the keeper is beside it", S.AtKeeper() && S.WareAt() < 0);
 		};
-		const Vec Start = S.Map.Start;
-		Check("floor 1 has a shop");
-		EXPECT("not far from the start", (S.ShopAt - Start).Length() < 20.f && S.Map.ExitReachable());
-		PlayerInput Buy;
-		Buy.Use = true;
-		S.Units[0].Pos = S.Wares[2].Pos + Vec{-0.6f, -0.6f};
-		S.Step(Dt, Buy);
-		EXPECT("no money, no goods", !S.Wares[2].Sold && S.LastItemFor <= 0.f);
-		S.Purse.Gold = 1000;
-		S.Purse.Gems = 10;
-		S.Step(Dt, Buy);
-		EXPECT("money buys it", S.Wares[2].Sold && S.LastItem == S.Wares[2].Item && S.Purse.Gold == 1000 - S.Wares[2].Gold);
-		EXPECT("once", !S.BuyWare(2) && S.WareAt() != 2);
-
+		EXPECT("floor 1 has no shop", !S.HasShop && S.Wares.empty());
 		const int Here = S.MapNumber;
 		Leave(S);
 		EXPECT("then there is somewhere to rest", S.State == Phase::Rest && S.MapNumber == Here + 1);
 		const Vec In = S.Leader().Pos;
 		EXPECT("the way out of it is open", S.Map.WalkDistances({In})[S.Map.IndexAt(S.Map.Exit)] > 0);
 		Check("the rest area has a shop");
-		for (const Ware& W : S.Wares) EXPECT("with nothing you have had", std::find(S.Sheet().Found.begin(), S.Sheet().Found.end(), W.Item) == S.Sheet().Found.end());
+		EXPECT("with something to fight with, for anyone who has nothing", std::any_of(S.Wares.begin(), S.Wares.end(), [&](const Ware& W) { return S.Rules.Gear.Items[W.Item].Weapon >= 0; }));
+		PlayerInput Buy;
+		Buy.Use = true;
+		S.Purse.Gold = 0;
+		S.Units[0].Pos = S.Wares[2].Pos + Vec{-0.6f, -0.6f};
+		S.Step(Dt, Buy);
+		EXPECT("no money, no goods", !S.Wares[2].Sold && S.LastItemFor <= 0.f);
+		S.Purse.Gold = 9000;
+		S.Purse.Gems = 90;
+		S.Step(Dt, Buy);
+		EXPECT("money buys it", S.Wares[2].Sold && S.LastItem == S.Wares[2].Item && S.Purse.Gold == 9000 - S.Wares[2].Gold);
+		EXPECT("once", !S.BuyWare(2) && S.WareAt() != 2);
+
+		for (const Ware& W : S.Wares) if (!W.Sold) EXPECT("with nothing you have had", std::find(S.Sheet().Found.begin(), S.Sheet().Found.end(), W.Item) == S.Sheet().Found.end());
 		const float Clock = S.TimeLeft;
 		S.Units[0].Health = 1.f;
 		S.Units[0].Pos = S.Map.Posts[0].Pos + Vec{-1.f, -1.f};
-		for (int I = 0; I < 60 * 12; ++I) S.Step(Dt, {});
+		S.TakeEvents();
+		int Said = 0;
+		for (int I = 0; I < 60 * 12; ++I)
+		{
+			S.Step(Dt, {});
+			for (const Event& E : S.TakeEvents()) Said += E.Kind == EventKind::Spoke && S.SayingId == S.Rules.Starts[0].Warms;
+			if (I == 60) EXPECT("the health bar flashes meanwhile", S.WarmFor > 0.f && S.Leader().Health < S.Leader().MaxHealth);
+		}
+		EXPECT("it feels good, once", Said == 1 && S.WarmFor <= 0.f);
 		EXPECT("the fire heals you and the clock stands still", S.Leader().Health == S.Leader().MaxHealth && S.TimeLeft == Clock && S.State == Phase::Rest);
 		Leave(S);
 		EXPECT("and the way out leads down", S.State == Phase::Playing && S.Plan.Number == 2 && S.MapNumber == Here + 2 && !S.HasShop);
@@ -558,7 +567,112 @@ static void TestHeroes(const Tuning& T)
 	const int Dexterity = S.Sheet().Get(Attribute::Dexterity), Constitution = S.Sheet().Get(Attribute::Constitution);
 	EXPECT("archer can be chosen once", S.ChooseClass(2) && !S.ChooseClass(1));
 	EXPECT("archer adds dexterity and constitution", S.Sheet().Get(Attribute::Dexterity) > Dexterity && S.Sheet().Get(Attribute::Constitution) > Constitution);
-	EXPECT("archer shoots", S.StatsOf(S.Leader()).Projectile > 0.f);
+	S.StartRun(2, 0);
+	S.Sheets[0].Level = 3;
+	EXPECT("nobody is handed a weapon", S.ChooseClass(2) && S.Sheet().Weapons[0] < 0 && !S.Sheet().KnowsMagic());
+	S.StartRun(2, 0);
+	S.Sheets[0].Level = 3;
+	EXPECT("a mage knows Spark", S.ChooseClass(3) && S.Sheet().Spells[0] == 0 && S.Rules.Spells[0].Id == "Spark" && S.CanCast(0) && S.Sheet().Weapons[0] < 0);
+}
+
+/** Dirt and sand: quicker to get through than rock, and sand gets in your boots. */
+static void TestSoil(const Tuning& T)
+{
+	for (int Floor = 1; Floor <= 10; ++Floor)
+	{
+		Random Rng(static_cast<uint32_t>(40 + Floor));
+		const FloorPlan Plan = FloorPlan::Read(T, Floor);
+		const FloorMap M = FloorMap::Generate(T, Plan, Rng);
+		const float Whole = T.Number("MapDesign", BiomeName(Plan.Theme), "BlockHealth");
+		int Plain[3] = {};
+		for (const Cell& C : M.Cells)
+		{
+			if (C.Kind != Tile::Rock) { EXPECT("only plain rock is made of it", C.Made == Soil::Firm); continue; }
+			++Plain[static_cast<int>(C.Made)];
+			EXPECT("half and a quarter as tough", std::fabs(C.Health - Whole * (C.Made == Soil::Dirt ? 0.5f : C.Made == Soil::Sand ? 0.25f : 1.f)) < 0.01f);
+		}
+		const float All = static_cast<float>(Plain[0] + Plain[1] + Plain[2]);
+		EXPECT("some of each on every floor, and still mostly rock", Plain[1] > All * 0.12f && Plain[1] < All * 0.2f && Plain[2] > All * 0.05f && Plain[2] < All * 0.1f);
+	}
+	Simulation S(T);
+	S.StartRun(3, 0);
+	S.Units.resize(1);
+	const Vec Home = S.Leader().Pos;
+	const int Block = S.Map.IndexAt(Home + Vec{Hex::Width, 0.f});
+	const auto Hits = [&](Soil Made)
+	{
+		Cell& C = S.Map.Cells[Block];
+		C.Kind = Tile::Rock;
+		C.Made = Made;
+		C.Health = 8.f * (Made == Soil::Dirt ? 0.5f : Made == Soil::Sand ? 0.25f : 1.f);
+		PlayerInput In;
+		In.Dig = true;
+		In.Aim = S.Map.CenterOf(Block);
+		int Count = 0;
+		S.TakeEvents();
+		for (int I = 0; I < 600 && C.Kind == Tile::Rock; ++I) { S.Units[0].Pos = Home; S.TimeLeft = 100.f; S.Step(Dt, In); for (const Event& E : S.TakeEvents()) Count += E.Kind == EventKind::BlockHit || E.Kind == EventKind::BlockBroken; }
+		return Count;
+	};
+	EXPECT("three hits, two or one", Hits(Soil::Firm) == 3 && Hits(Soil::Dirt) == 2 && S.Leader().Sandy == 0.f && Hits(Soil::Sand) == 1);
+	EXPECT("a tenth slower for each block of sand", std::fabs(S.Leader().Sandy - 0.1f) < 0.001f);
+	for (int I = 0; I < 7; ++I) Hits(Soil::Sand);
+	EXPECT("and half as fast at the worst", std::fabs(S.Leader().Sandy - 0.5f) < 0.001f);
+	// Over a tile of sand it stays, and over anything else it goes a little at a time.
+	const auto WalkTo = [&](int Cell) { S.Units[0].Pos = S.Map.CenterOf(Cell); S.TimeLeft = 100.f; S.Step(Dt, {}); };
+	WalkTo(Block);
+	EXPECT("not on more sand", std::fabs(S.Leader().Sandy - 0.5f) < 0.001f);
+	WalkTo(S.Map.IndexAt(Home));
+	EXPECT("a twentieth back for a clean tile", std::fabs(S.Leader().Sandy - 0.45f) < 0.001f);
+	S.Step(Dt, {});
+	EXPECT("not for standing on it", std::fabs(S.Leader().Sandy - 0.45f) < 0.001f);
+	float Far[2] = {};
+	for (int Slow = 0; Slow < 2; ++Slow)
+	{
+		S.StartRun(3, 0);
+		S.Units.resize(1);
+		PlayerInput In;
+		In.Move = {1.f, 0.f};
+		S.Step(Dt, {});
+		S.Units[0].Sandy = Slow ? 0.5f : 0.f;
+		for (int I = 0; I < 8; ++I) S.Step(Dt, In);
+		Far[Slow] = (S.Leader().Pos - Home).Length();
+	}
+	EXPECT("it does slow you down", Far[1] > 0.f && Far[1] < Far[0] * 0.62f);
+}
+
+/** Bows take stamina and staffs take mana, and without it they are sticks. */
+static void TestEmpty(const Tuning& T)
+{
+	for (const auto& [Weapon, Bow] : {std::pair<const char*, bool>{"StickWithString", true}, {"LongStick", false}})
+	{
+		Simulation S(T);
+		S.StartRun(3, 0);
+		S.Units.resize(1);
+		HeroSheet& Sheet = S.Sheets[0];
+		Sheet.Weapons[1] = S.Rules.Gear.FindWeapon(Weapon);
+		PlayerInput In;
+		In.Aim = S.Leader().Pos + Vec{3.f, 0.f};
+		In.Weapon = 1;
+		S.Step(Dt, In);
+		const float Full = Bow ? Sheet.SprintLeft : Sheet.Mana;
+		int Shots = 0, Swings = 0;
+		bool Told = false;
+		EXPECT("ready to shoot", !Sheet.Empty && S.StatsOf(S.Leader()).Projectile > 0.f && Sheet.UsesMana(S.Rules) == !Bow);
+		for (int I = 0; I < 60 * 14; ++I)
+		{
+			S.TimeLeft = 100.f;
+			In.Attack = I % 2 == 0;
+			S.Step(Dt, In);
+			for (const Event& E : S.TakeEvents()) { Shots += E.Kind == EventKind::Shot; Swings += E.Kind == EventKind::Swung; }
+			Told = Told || S.Banner == T.Text("Weapons", "Empty", Bow ? "SayStamina" : "SayMana");
+			if (Sheet.Empty) EXPECT("a stick in the meantime, by Strength", S.StatsOf(S.Leader()).Projectile <= 0.f && std::fabs(S.StatsOf(S.Leader()).Damage - 0.6f * (Sheet.InHand(S.Rules).Damage + 3.f * Sheet.InHand(S.Rules).DamagePerPoint)) < 0.001f);
+			EXPECT("never less than nothing", Sheet.Mana >= 0.f && Sheet.SprintLeft >= 0.f);
+		}
+		EXPECT("some shots, then some swings", Shots >= static_cast<int>(Full / Sheet.InHand(S.Rules).Cost) && Swings >= 3 && Told);
+		In.Attack = false;
+		for (int I = 0; I < 60 * 20; ++I) { S.TimeLeft = 100.f; S.Step(Dt, In); }
+		EXPECT("and it shoots again after a rest", !Sheet.Empty && S.StatsOf(S.Leader()).Projectile > 0.f);
+	}
 }
 
 static void TestGear(const Tuning& T)
@@ -730,7 +844,7 @@ static void TestItems(const Tuning& T)
 	Give("TrafficCone");
 	EXPECT("another no better goes in the bag", Hero.Bag.size() == 1 && S.LastSlot == Simulation::InBag);
 	Give("BucketWithEyeHoles");
-	EXPECT("a better one swaps over", Hero.Worn[0] == Gear.FindItem("BucketWithEyeHoles") && Hero.Bag.size() == 2 && S.Leader().MaxHealth == Health + 20.f);
+	EXPECT("a better one swaps over", Hero.Worn[0] == Gear.FindItem("BucketWithEyeHoles") && Hero.Bag.size() == 2 && std::fabs(S.Leader().MaxHealth - Health - T.Number("Characters", "Constitution", "HealthPerPoint")) < 0.01f);
 	S.EquipFromBag(0);
 	EXPECT("and it can be swapped back", Hero.Worn[0] == Gear.FindItem("TrafficCone") || Hero.Worn[0] == Gear.FindItem("PaperHat"));
 	const int Purse = S.Purse.Gold;
@@ -987,6 +1101,12 @@ static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t
 	S.Map.Arenas[0].State = ArenaState::Closing;
 	S.Map.Arenas[0].SealIn = 0.f;
 	S.Step(Dt, {});
+	EXPECT("the gate comes up first", S.GateFor > 1.f && S.CardFor <= 0.f && S.GateRoom == 0 && S.ShutIn() && S.CardBoss == Type);
+	const Vec Stood = S.Leader().Pos;
+	PlayerInput Off;
+	Off.Move = {1.f, 0.f};
+	for (int I = 0; I < 60 * 3 && S.GateFor > 0.f; ++I) S.Step(Dt, Off);
+	EXPECT("and everybody watches it", (S.Leader().Pos - Stood).Length() < 0.01f);
 	EXPECT("a card comes up when the fight starts", S.CardFor > 0.f && S.CardBoss == Type && !S.Cast.Bosses[Type].About.empty());
 	PlayerInput Away;
 	Away.Skip = true;
@@ -999,7 +1119,10 @@ static float Duel(const Tuning& T, const char* Boss, PolicyType Policy, uint32_t
 		for (const Unit& U : S.Units) if (U.Kind == UnitKind::Boss) Foe = &U;
 		if (!Foe || S.State != Phase::Playing) break;
 		S.Units[0].Health = S.Units[0].MaxHealth * 0.9f; // this measures the boss, not the hero
+		const float Clock = S.TimeLeft;
 		S.Step(Dt, Policy(S, *Foe));
+		if (S.State == Phase::Playing && S.ShutIn()) EXPECT("the clock stops for a boss", S.TimeLeft == Clock && S.Tremor() <= 0.f);
+		S.TimeLeft -= Dt; // some of the ways to fight go by it
 		for (const Unit& U : S.Units) if (U.Alive && !U.Hidden && S.Map.SolidAt(U.Pos)) EXPECT("nobody ends up inside a wall", false);
 	}
 	return Seconds < 200.f ? Seconds : 999.f;
@@ -1444,6 +1567,29 @@ static void TestMovesSpellsAndCompass(const Tuning& T)
 	EXPECT("lava burns", S.Leader().Health < S.Leader().MaxHealth);
 
 	Vec Way;
+	// Nobody is left wandering about on floor 1 for ever.
+	{
+		int Lost = 0;
+		S.StartRun(6, 0);
+		S.Units.resize(1);
+		for (int I = 0; I < 60 * 75; ++I)
+		{
+			S.Step(Dt, {});
+			S.TimeLeft = S.Plan.TimeLimit; // so that the range does not grow
+			for (const Event& E : S.TakeEvents()) if (E.Kind == EventKind::Spoke && S.SayingId == "Lost")
+			{
+				++Lost;
+				EXPECT("after a minute", I >= 60 * 60 - 2 && I < 60 * 62);
+			}
+			if (I == 60 * 59) EXPECT("no arrow yet", !S.Compass(Way) && S.CompassGlow() <= 0.f);
+			if (I == 60 * 64) EXPECT("then it is there all the time", S.CompassGlow() == 1.f && Way.Length() > 0.f && S.Compass(Way) && Way.Dot((S.Map.Exit - S.Leader().Pos).Unit()) > 0.99f);
+		}
+		EXPECT("told once", Lost == 1 && S.Compass(Way) && S.GuideFor <= 0.f);
+		SkipTo(S, 2);
+		S.Units.resize(1);
+		for (int I = 0; I < 60 * 75 && S.State == Phase::Playing; ++I) { S.Step(Dt, {}); for (const Event& E : S.TakeEvents()) Lost += E.Kind == EventKind::Spoke; S.TimeLeft = S.Plan.TimeLimit; }
+		EXPECT("and only on floor 1", Lost == 1);
+	}
 	S.StartRun(6, 0);
 	const bool Early = S.Compass(Way);
 	S.TimeLeft = 1.f;
@@ -1770,6 +1916,24 @@ static bool HasModel(const std::string& Name)
 	return std::ifstream(std::string(TUNING_DIR) + "/../Models/" + Name + ".mesh", std::ios::binary).good();
 }
 
+/** Every boss has things of their own to leave lying about, and so do dirt and sand. */
+static void TestScenery(const Tuning& T)
+{
+	const Simulation S(T);
+	Tuning Looks;
+	std::ifstream File(std::string(TUNING_DIR) + "/Models.ini");
+	std::stringstream Text;
+	Text << File.rdbuf();
+	Looks.Load("Models", Text.str());
+	for (const std::string& Who : Looks.Sections("Models", "Character."))
+	{
+		const std::string Weapon = Looks.Text("Models", Who, "Weapon");
+		if (Weapon != "None" && !HasModel("Weapon_" + Weapon)) { std::printf("%s has lost its %s\n", Who.c_str(), Weapon.c_str()); EXPECT("nobody is holding something that is not there", false); }
+	}
+	for (const Stats& Boss : S.Cast.Bosses) for (const char* Which : {"_0", "_1", "_2"}) EXPECT("something for every boss room", HasModel("Relic_" + Boss.Id + Which));
+	for (const char* Name : {"Block_Dirt_0", "Block_Dirt_1", "Block_Dirt_2", "Block_Sand_0", "Block_Sand_1", "Block_Sand_2", "Floor_Dirt", "Floor_Sand"}) EXPECT("soft ground has a look", HasModel(Name));
+}
+
 /** Everything that can be worn has something to show for it, on both bodies. */
 static void TestWorn(const Tuning& Plain)
 {
@@ -1847,15 +2011,27 @@ static void TestEnding(const Tuning& T)
 		{
 			Stones += E.Kind == EventKind::StoneLanded;
 			Fell = Fell || E.Kind == EventKind::CavedIn;
-			if (E.Kind == EventKind::Spoke) { Said.push_back(S.Saying); EXPECT("early on", Limit - S.TimeLeft < 6.f); }
+			if (E.Kind == EventKind::Spoke) { if (S.SayingId != "Lost") { Said.push_back(S.Saying); EXPECT("early on", Limit - S.TimeLeft < 6.f); } }
 		}
 	}
 	EXPECT("shakes for one second, then two, then three, then all the time", std::fabs(Shook[0] - 1.f) < 0.05f && std::fabs(Shook[1] - 2.f) < 0.05f && std::fabs(Shook[2] - 3.f) < 0.05f && std::fabs(Shook[3] - 5.f) < 0.05f);
 	EXPECT("and the roof comes down", Stones > 40 && Stones < 400 && Fell && S.State == Phase::Lost && S.Tremor() > 0.f);
-	EXPECT("two things are said, and only two", Said.size() == 2 && Said[0] == S.Rules.Starts[0].Wakes && Said[1] == T.Text("Gameplay", "Intro", "Narrator"));
-	S.StartRun(6, 1);
-	for (int I = 0; I < 120; ++I) S.Step(Dt, {});
-	EXPECT("the other one says it another way", S.Saying == S.Rules.Starts[1].Wakes && S.Saying != Said[0]);
+	EXPECT("two things are said, and only two", Said.size() == 2 && std::any_of(S.Rules.Narrators.begin(), S.Rules.Narrators.end(), [&](const std::string& Id) { return T.Text("Gameplay", "Say." + Id, "Words") == Said[1]; }));
+	for (int Who = 0; Who < 2; ++Who)
+	{
+		std::set<std::string> All;
+		std::string Last;
+		for (uint32_t Run = 1; Run <= 12; ++Run)
+		{
+			S.StartRun(Run, Who);
+			for (int I = 0; I < 120; ++I) S.Step(Dt, {});
+			const std::vector<std::string>& Own = S.Rules.Starts[Who].Wakes;
+			EXPECT("in their own voice", std::find(Own.begin(), Own.end(), S.SayingId) != Own.end() && S.SayingFor > 0.f);
+			EXPECT("never the same twice running", S.SayingId != Last);
+			All.insert(Last = S.SayingId);
+		}
+		EXPECT("not always the same few", All.size() >= 5);
+	}
 	S.StartRun(6, 1);
 	for (int I = 0; I < 600; ++I) S.Step(Dt, {});
 	Leave(S);
@@ -2064,6 +2240,7 @@ int main(int Count, char** Args)
 		{
 			const std::string Word = Args[I];
 			if (Word == "hardy") How.Hardy = true;
+			else if (Word == "class" && I + 1 < Count) How.Class = std::atoi(Args[++I]);
 			else if (Word == "veins" && I + 1 < Count) How.Veins = static_cast<float>(std::atof(Args[++I]));
 			else How.Floors = std::max(1, std::atoi(Args[I]));
 		}
@@ -2083,33 +2260,26 @@ int main(int Count, char** Args)
 
 	if (Count >= 2 && std::strcmp(Args[1], "bosses") == 0) { TestBosses(T, true); return Failures ? 1 : 0; }
 
-	TestTuningFiles(T);
-	TestFloorsMatchBrief(T);
-	TestHexagons(T);
-	TestMaps(T);
-	TestStage(T);
-	TestHitsToBreak(T);
-	TestDigging(T);
-	TestBossGate(T);
-	TestClockTeamAndShop(T);
-	TestShopsAndRest(T);
-	TestPlayerName(T);
-	TestHeroes(T);
-	TestGear(T);
-	TestItems(T);
-	TestBosses(T, false);
-	TestBossOrder(T);
-	TestSkills(T);
-	TestMovesSpellsAndCompass(T);
-	TestHandsAndBooks(T);
-	TestWorn(T);
-	TestBlows(T);
-	TestEnding(T);
-	TestBossDoor(T);
-	TestThings(T);
-	TestPotionWait(T);
-	TestSound(T, nullptr);
-	TestFloorOneMoney(T);
+	// Everything, or only what is named: collapse_tests only Soil,Bosses
+	const std::vector<std::pair<const char*, void (*)(const Tuning&)>> Tests = {
+		{"TuningFiles", TestTuningFiles}, {"FloorsMatchBrief", TestFloorsMatchBrief}, {"Hexagons", TestHexagons}, {"Maps", TestMaps}, {"Stage", TestStage},
+		{"HitsToBreak", TestHitsToBreak}, {"Digging", TestDigging}, {"BossGate", TestBossGate}, {"ClockTeamAndShop", TestClockTeamAndShop},
+		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
+		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
+		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
+		{"Worn", TestWorn}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait},
+		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
+	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
+	int Ran = 0;
+	for (const auto& [Name, Run] : Tests)
+	{
+		if (Only.empty() || Only.find("," + std::string(Name) + ",") != std::string::npos) { Run(T); ++Ran; }
+	}
+	if (!Only.empty())
+	{
+		std::printf(Failures ? "%d failed\n" : "%d of the tests run, all passed\n", Failures ? Failures : Ran);
+		return Failures || !Ran ? 1 : 0;
+	}
 	std::vector<FloorTally> Tally;
 	float Gold = 0.f;
 	BotRuns(T, 20, Tally, Gold);

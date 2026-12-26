@@ -177,7 +177,8 @@ namespace collapse
 							FurnishDen(U);
 						}
 						CardBoss = U.Type;
-						CardFor = Tune.Number("Gameplay", "Boss", "CardTime");
+						GateRoom = I;
+						GateFor = Tune.Number("Gameplay", "Boss", "GateTime");
 						BannerFor = 0.f;
 					}
 					else if (U.Kind == UnitKind::Enemy && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Gate)

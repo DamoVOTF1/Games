@@ -236,6 +236,38 @@ namespace collapse
 			}
 		}
 
+		/** Pockets of something softer in the plain rock. Size is how far across they are, in blocks. */
+		void PlaceSoil(FloorMap& Map, const Tuning& Tune, const char* Section, Soil Made, Random& Rng)
+		{
+			int Plain = 0;
+			for (const Cell& C : Map.Cells)
+			{
+				Plain += C.Kind == Tile::Rock ? 1 : 0;
+			}
+			int Left = static_cast<int>(static_cast<float>(Plain) * Tune.Number("MapDesign", Section, "Share"));
+			const float Size = Tune.Number("MapDesign", Section, "Size");
+			for (int Try = 0; Try < 4000 && Left > 0; ++Try)
+			{
+				const int Middle = Rng.Int(0, Map.Count() - 1);
+				if (Map.Cells[Middle].Kind != Tile::Rock)
+				{
+					continue;
+				}
+				const Vec Center = Map.CenterOf(Middle);
+				const float Radius = Size * 0.5f * Rng.Range(0.6f, 1.3f);
+				for (const int I : Map.Near(Center, Radius))
+				{
+					Cell& C = Map.Cells[I];
+					// Ragged round the outside.
+					if (Left > 0 && C.Kind == Tile::Rock && C.Made == Soil::Firm && (Map.CenterOf(I) - Center).Length() < Radius * Rng.Range(0.7f, 1.2f))
+					{
+						C.Made = Made;
+						--Left;
+					}
+				}
+			}
+		}
+
 		void PlacePools(FloorMap& Map, float Share, Random& Rng)
 		{
 			int Open = 0;
@@ -697,11 +729,15 @@ namespace collapse
 		PlaceSeams(Map, Reach, Tune.Whole("MapDesign", "ExitSeams", "Gold"), Tune.Whole("MapDesign", "Veins", "GoldLength"), Tile::Gold, Rng);
 		PlaceSeams(Map, Reach, Tune.Whole("MapDesign", "ExitSeams", "Gems"), Tune.Whole("MapDesign", "Veins", "GemLength"), Tile::Gem, Rng);
 
+		PlaceSoil(Map, Tune, "Sand", Soil::Sand, Rng);
+		PlaceSoil(Map, Tune, "Dirt", Soil::Dirt, Rng);
+
 		const float Tough = Tune.Number("MapDesign", Theme, "BlockHealth");
+		const float Soft[] = {1.f, Tune.Number("MapDesign", "Dirt", "Toughness"), Tune.Number("MapDesign", "Sand", "Toughness")};
 		const float OreTough = Tough * Tune.Number("MapDesign", "Ore", "Toughness");
 		for (Cell& C : Map.Cells)
 		{
-			C.Health = C.Kind == Tile::Rock ? Tough : (C.Kind == Tile::Gold || C.Kind == Tile::Gem) ? OreTough : 0.f;
+			C.Health = C.Kind == Tile::Rock ? Tough * Soft[static_cast<int>(C.Made)] : (C.Kind == Tile::Gold || C.Kind == Tile::Gem) ? OreTough : 0.f;
 		}
 
 		const float Safe = Tune.Number("MapDesign", "Placement", "SafeRadius");

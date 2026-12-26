@@ -156,7 +156,7 @@ struct Bot
 		}
 		In.Use = S.WareAt() >= 0 && S.WareAt() == WeaponForSale(S);
 		const Unit* Foe = nullptr;
-		const WeaponDef& InHand = S.Sheet().InHand(S.Rules);
+		const Stats& InHand = S.StatsOf(Me); // a bow with no breath left behind it is only a stick
 		float Near = Fighting ? 20.f : InHand.Range + 0.3f;
 		for (const Unit& U : S.Units)
 		{
@@ -198,7 +198,7 @@ struct Bot
 			if (Rate > Most) { Most = Rate; In.Weapon = Slot; }
 		}
 		In.Potion = Me.Health < Me.MaxHealth * 0.35f;
-		In.ManaPotion = S.Sheet().KnowsMagic() && S.Sheet().Mana < S.Sheet().MaxMana * 0.3f;
+		In.ManaPotion = S.Sheet().UsesMana(S.Rules) && S.Sheet().Mana < S.Sheet().MaxMana * 0.3f;
 		return In;
 	}
 
