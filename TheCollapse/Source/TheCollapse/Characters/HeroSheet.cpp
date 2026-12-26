@@ -202,16 +202,33 @@ namespace collapse
 			std::find(Worn, Worn + WornPlaces, Item) != Worn + WornPlaces || std::find(Bag.begin(), Bag.end(), Item) != Bag.end();
 	}
 
+	int HeroSheet::FreeSlot() const
+	{
+		for (int I = 0; I < WeaponSlots; ++I)
+		{
+			if (Weapons[I] < 0 && SpellAt(I) < 0)
+			{
+				return I;
+			}
+		}
+		return -1;
+	}
+
 	int HeroSheet::TakeWeapon(const HeroRules& Rules, int Weapon)
 	{
-		int Slot = 0;
+		int Slot = -1;
 		for (int I = 0; I < WeaponSlots; ++I)
 		{
 			if (Weapons[I] == Weapon)
 			{
 				return I;
 			}
-			Slot = Worth(Rules, I) < Worth(Rules, Slot) ? I : Slot;
+			Slot = SpellAt(I) < 0 && (Slot < 0 || Worth(Rules, I) < Worth(Rules, Slot)) ? I : Slot;
+		}
+		if (Slot < 0)
+		{
+			Bag.push_back(Rules.Gear.Weapons[Weapon].Item); // nothing but spells
+			return -1;
 		}
 		const int Old = Weapons[Slot];
 		Weapons[Slot] = Weapon;
@@ -261,6 +278,12 @@ namespace collapse
 		int Old = -1;
 		if (const int Weapon = Rules.Gear.Items[Item].Weapon; Weapon >= 0)
 		{
+			// A key with a spell on it only gives it up if there is no other.
+			for (int I = 0; I < WeaponSlots && SpellAt(Held) >= 0; ++I)
+			{
+				Held = SpellAt(I) < 0 ? I : Held;
+			}
+			SpellAt(Held) = -1;
 			Old = Weapons[Held] < 0 ? -1 : Rules.Gear.Weapons[Weapons[Held]].Item;
 			Weapons[Held] = Weapon;
 		}
@@ -336,6 +359,11 @@ namespace collapse
 		{
 			return;
 		}
+		if (SlotOf(Spell) >= SpellSlots)
+		{
+			Spells[SlotOf(Spell)] = -1; // nothing goes on the first four keys by itself
+			return;
+		}
 		// Room again for the best of whatever had to make way.
 		int Best = -1;
 		for (int I = 0; I < static_cast<int>(Known.size()); ++I)
@@ -348,8 +376,8 @@ namespace collapse
 
 	int HeroSheet::SlotOf(int Spell) const
 	{
-		const int* Slot = std::find(Spells, Spells + SpellSlots, Spell);
-		return Slot == Spells + SpellSlots ? -1 : static_cast<int>(Slot - Spells);
+		const int* Slot = std::find(Spells, Spells + SpellKeys, Spell);
+		return Slot == Spells + SpellKeys ? -1 : static_cast<int>(Slot - Spells);
 	}
 
 	bool HeroSheet::KnowsMagic() const

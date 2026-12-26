@@ -60,6 +60,8 @@ private:
 	void DrawPlaying(const collapse::Simulation& Sim);
 	void DrawHero(const collapse::Simulation& Sim);
 	/** bSheet is for the character screen, where every slot shows and things can be dropped on them. */
+	/** What to press for a slot, counted as in Simulation::LastSlot. */
+	FString SlotKey(int32 Slot) const;
 	void DrawSlots(const collapse::Simulation& Sim, bool bSheet = false);
 	/** The pickaxe and whatever the other button does, each with its button. Returns how wide that was. */
 	float DrawHands(const collapse::Simulation& Sim, float X, float Top, float Size);

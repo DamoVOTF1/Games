@@ -114,10 +114,10 @@ collapse::PlayerInput ACollapsePlayerController::ReadInput(const collapse::Tunin
 	Input.Attack = Held(Tune, "Weapon");
 	Input.Sprint = Held(Tune, "Sprint");
 	Input.Jump = Pressed(Tune, "Jump");
-	// 1 to 4 are weapons, 5 to 0 are spells.
+	// 1 to 4 are weapons, or whatever is there instead. The first two spells have keys of their own, and 5 to 0 are all six.
 	const int32 Number = PressedNumber();
 	Input.Weapon = Number >= 0 && Number < collapse::WeaponSlots ? Number : -1;
-	Input.Spell = Number >= collapse::WeaponSlots ? Number - collapse::WeaponSlots : -1;
+	Input.Spell = Pressed(Tune, "SpellOne") ? 0 : Pressed(Tune, "SpellTwo") ? 1 : Number >= collapse::WeaponSlots ? Number - collapse::WeaponSlots : -1;
 	Input.Potion = Pressed(Tune, "Potion");
 	Input.ManaPotion = Pressed(Tune, "ManaPotion");
 	return Input;

@@ -39,7 +39,8 @@ const TArray<FCollapseAction>& FCollapseOptions::Actions()
 {
 	static const TArray<FCollapseAction> All = {
 		{"Up", TEXT("Move up")}, {"Down", TEXT("Move down")}, {"Left", TEXT("Move left")}, {"Right", TEXT("Move right")},
-		{"Dig", TEXT("Pickaxe: dig and hit")}, {"Weapon", TEXT("Use weapon")}, {"Stand", TEXT("Stand still")},
+		{"Dig", TEXT("Pickaxe: dig and hit")}, {"Weapon", TEXT("Use weapon")},
+		{"SpellOne", TEXT("Cast first spell")}, {"SpellTwo", TEXT("Cast second spell")}, {"Use", TEXT("Buy and talk")}, {"Stand", TEXT("Stand still")},
 		{"Sprint", TEXT("Sprint")}, {"Jump", TEXT("Jump")},
 		{"Potion", TEXT("Drink health potion")}, {"ManaPotion", TEXT("Drink mana potion")},
 		{"Character", TEXT("Character and bag")}, {"Map", TEXT("Map")}, {"Pause", TEXT("Pause")}};
@@ -302,7 +303,10 @@ bool FCollapseOptions::SetKey(const collapse::Tuning& Tune, int32 Action, const 
 	{
 		TArray<FString> Theirs;
 		CollapseStyle::Text(Tune, "Controls", "Keys", Other.Name).ParseIntoArray(Theirs, TEXT(","));
-		if (Other.Name != Mine && Theirs.Contains(Wanted))
+		// Shopping can share a key with a spell.
+		const auto Either = [Mine, &Other](const char* Name) { return FCStringAnsi::Strcmp(Mine, Name) == 0 || FCStringAnsi::Strcmp(Other.Name, Name) == 0; };
+		const bool bShares = Either("Use") && (Either("SpellOne") || Either("SpellTwo"));
+		if (Other.Name != Mine && !bShares && Theirs.Contains(Wanted))
 		{
 			Swap(Other.Name, Before);
 		}

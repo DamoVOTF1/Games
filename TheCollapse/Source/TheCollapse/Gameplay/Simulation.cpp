@@ -604,14 +604,19 @@ namespace collapse
 		Unit& U = Units[Controlled];
 		HeroSheet& Hero = Sheets[U.Type];
 		const GearRules& Gear = Rules.Gear;
+		if (From.Where == Place::Weapon && From.Index >= 0 && From.Index < WeaponSlots && Hero.SpellAt(From.Index) >= 0)
+		{
+			From = {Place::Spell, SpellSlots + From.Index};
+		}
 		if (From.Where == Place::Spell || From.Where == Place::Book)
 		{
 			// Spells only go on keys, and only ones there is a way to cast.
-			if (To.Where != Place::Spell || To.Index < 0 || To.Index >= SpellSlots)
+			To = To.Where == Place::Weapon && To.Index >= 0 && To.Index < WeaponSlots ? ThingAt{Place::Spell, SpellSlots + To.Index} : To;
+			if (To.Where != Place::Spell || To.Index < 0 || To.Index >= SpellKeys)
 			{
 				return false;
 			}
-			const int Spell = From.Where == Place::Book ? From.Index : From.Index >= 0 && From.Index < SpellSlots ? Hero.Spells[From.Index] : -1;
+			const int Spell = From.Where == Place::Book ? From.Index : From.Index >= 0 && From.Index < SpellKeys ? Hero.Spells[From.Index] : -1;
 			if (Spell < 0 || Spell >= static_cast<int>(Rules.Spells.size()) || (!Hero.Known[Spell] && Hero.Scrolls[Spell] <= 0))
 			{
 				return false;
@@ -622,6 +627,32 @@ namespace collapse
 				std::swap(Hero.Spells[Was], Hero.Spells[To.Index]);
 			}
 			Hero.Spells[To.Index] = Spell;
+			if (const int Slot = To.Index - SpellSlots; Slot >= 0 && Hero.Weapons[Slot] >= 0)
+			{
+				// The weapon that was there makes way: to a free key, or else to the bag.
+				const int Free = Hero.FreeSlot();
+				const int Weapon = Hero.Weapons[Slot];
+				Hero.Weapons[Slot] = -1;
+				if (Free >= 0)
+				{
+					Hero.Weapons[Free] = Weapon;
+				}
+				else
+				{
+					Hero.Bag.push_back(Gear.Weapons[Weapon].Item);
+				}
+				if (Hero.Held == Slot)
+				{
+					Hero.Held = Free;
+					for (int I = 0; I < WeaponSlots && Free < 0; ++I)
+					{
+						Hero.Held = Hero.Held < 0 || Hero.Worth(Rules, I) > Hero.Worth(Rules, Hero.Held) ? I : Hero.Held;
+					}
+				}
+				const float Share = U.Health / U.MaxHealth;
+				RefreshHero(U);
+				U.Health = U.MaxHealth * Share;
+			}
 			return true;
 		}
 		// Everything else is an item, wherever it is. Reads one place, or writes it.
@@ -648,6 +679,21 @@ namespace collapse
 		if (!Goes(Moving, To.Where, To.Index) || !Goes(Back, From.Where, From.Index))
 		{
 			return false;
+		}
+		if (To.Where == Place::Weapon && Hero.SpellAt(To.Index) >= 0)
+		{
+			// The spell that was there goes where the weapon came from, or on a free key. Without one it is still in the book.
+			const int Spell = Hero.SpellAt(To.Index);
+			Hero.SpellAt(To.Index) = -1;
+			int* const Free = From.Where == Place::Weapon ? &Hero.SpellAt(From.Index) : std::find(Hero.Spells, Hero.Spells + SpellSlots, -1);
+			if (Free != Hero.Spells + SpellSlots || From.Where == Place::Weapon)
+			{
+				*Free = Spell;
+			}
+		}
+		if (From.Where == Place::Weapon && To.Where == Place::Weapon && Hero.Held == From.Index)
+		{
+			Hero.Held = To.Index; // it stays in your hand
 		}
 		const auto Write = [&](ThingAt Where, int Item)
 		{
@@ -988,6 +1034,9 @@ namespace collapse
 			Wait -= Dt;
 		}
 
+		// Any key with a spell on it casts it, even one of the first four.
+		const bool Instead = Input.Weapon >= 0 && Input.Weapon < WeaponSlots && Sheet.SpellAt(Input.Weapon) >= 0;
+		const int Key = Input.Spell >= 0 ? Input.Spell : Instead ? SpellSlots + Input.Weapon : -1;
 		const bool Moving = Move.Length() > 0.1f;
 		if (Input.Jump && U.JumpFor <= 0.f && Sheet.SprintLeft >= Sheet.JumpCost)
 		{
@@ -1000,7 +1049,7 @@ namespace collapse
 				U.Vel = Move.Unit() * Speed;
 			}
 		}
-		const bool Busy = Moving || Input.Dig || Input.Attack || Input.Jump || Input.Spell >= 0;
+		const bool Busy = Moving || Input.Dig || Input.Attack || Input.Jump || Key >= 0;
 		const float Still = U.StillFor;
 		U.StillFor = Busy ? 0.f : U.StillFor + Dt;
 		U.Sprinting = Input.Sprint && Moving && !Sheet.Winded && Sheet.SprintLeft > 0.f;
@@ -1023,7 +1072,7 @@ namespace collapse
 			U.Sandy = Map.Cells[Here].Made == Soil::Sand ? U.Sandy : std::max(0.f, U.Sandy - Tune.Number("Gameplay", "Sand", "WearsOff"));
 		}
 
-		const int Spell = Input.Spell >= 0 && Input.Spell < SpellSlots ? Sheet.Spells[Input.Spell] : -1;
+		const int Spell = Key >= 0 && Key < SpellKeys ? Sheet.Spells[Key] : -1;
 		if (Spell >= 0 && Rules.Spells[Spell].Kind >= SpellKind::Hop && ShutIn())
 		{
 			Announce("Not while you are shut in here", 2.f);

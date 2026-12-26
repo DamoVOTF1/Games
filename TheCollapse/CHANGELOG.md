@@ -3,6 +3,15 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.022 - 26 December 2026
+
+- Mana comes back half as fast
+- A common spell, or an ordinary shot from a common staff, takes at least two hits to kill a monster, however much Intelligence you have. Skills you have learnt can still do it in one. Bosses, and small things with 1 health, are as before
+- Q and E cast your first two spells. The left mouse button digs and the right one uses your weapon, and E still buys and talks in a shop
+- Keys 1 to 4 take spells as well as weapons. Drag a spell there on the Tab screen, and a weapon in its way moves to a free key or your bag. The number then casts it
+- Q, E and the key for shops can be changed in the options
+- A weapon moved from one key to another stays in your hand
+
 ## v0.021 - 26 December 2026
 
 - Fixed: the build script stopped with "LNK1104 cannot open file ...latest.obj". It kept the address of the downloads page under a name that Microsoft's linker takes orders from

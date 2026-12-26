@@ -78,6 +78,7 @@ namespace collapse
 
 	constexpr int WeaponSlots = 4;
 	constexpr int SpellSlots = 6;
+	constexpr int SpellKeys = SpellSlots + WeaponSlots; // a spell can take the place of a weapon
 
 	/** One player's hero. */
 	struct HeroSheet
@@ -90,7 +91,8 @@ namespace collapse
 		int Unspent = 0;
 		int Weapons[WeaponSlots] = {-1, -1, -1, -1}; // indexes into GearRules::Weapons
 		int Held = 0;                                // which slot is in use
-		int Spells[SpellSlots] = {-1, -1, -1, -1, -1, -1}; // the ones on the keys: indexes into HeroRules::Spells
+		int Spells[SpellKeys] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}; // the ones on the keys: indexes into HeroRules::Spells. The last
+		                                                                  // four are on the keys of the weapons
 		std::vector<bool> Known;                     // for each spell, whether a book has taught it
 		std::vector<int> Scrolls;                    // and how many scrolls of it there are
 		int Worn[WornPlaces] = {-1, -1, -1, -1, -1, -1, -1, -1, -1}; // indexes into GearRules::Items
@@ -134,6 +136,11 @@ namespace collapse
 		bool TooEmptyToShoot(const HeroRules& Rules) const { return InHand(Rules).Cost > (HeldKind(Rules) == WeaponKind::Staff ? Mana : SprintLeft); }
 		/** True if there is anything to do with mana: a spell, or a staff. */
 		bool UsesMana(const HeroRules& Rules) const;
+		/** The spell on the key of a weapon slot, or -1. There is never a weapon there as well. */
+		int& SpellAt(int WeaponSlot) { return Spells[SpellSlots + WeaponSlot]; }
+		int SpellAt(int WeaponSlot) const { return Spells[SpellSlots + WeaponSlot]; }
+		/** A weapon slot with nothing at all in it, or -1. */
+		int FreeSlot() const;
 		/** Damage a second with what is in a slot, or -1 if it is empty. */
 		float Worth(const HeroRules& Rules, int Slot) const;
 		/** True if this exact item is carried now. */
