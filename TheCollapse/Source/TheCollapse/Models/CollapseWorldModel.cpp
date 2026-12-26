@@ -405,6 +405,11 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	StartCell = Sim.Map.IndexAt(Sim.Map.Start);
 	const int32 Cells = static_cast<int32>(Sim.Map.Cells.size());
 	Pieces.SetNum(Cells);
+	Lying.Reset();
+	for (int32 Room = 0; Room < static_cast<int32>(Sim.Map.Arenas.size()); ++Room)
+	{
+		FurnishRoom(Tune, Sim, Room);
+	}
 	for (int32 Cell = 0; Cell < Cells; ++Cell)
 	{
 		DrawCell(Sim.Map, Cell);
@@ -472,7 +477,7 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		CellLamps.Add(Cell, FLamp{At + FVector(0.f, 0.f, 150.f), GemColour, 0.35f, 260.f});
 		break;
 	case Tile::Bedrock:
-		// The same wherever it is, so that the wall of a boss room gives nothing away.
+		// The same wherever it is, so that nobody can tell a boss room from outside.
 		AddPiece(Cell, Bedrock + CellPick(Cell, 2, Obsidians), FTransform(Turn, At, FVector(1.f, 1.f, 1.15f)));
 		break;
 	case Tile::Pool:
@@ -506,6 +511,15 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 			break;
 		}
 		Paving();
+		if (const FRelic* Mine = Lying.Find(Cell))
+		{
+			AddPiece(Cell, Mine->Look, Mine->Where);
+			if (Mine->bLit)
+			{
+				CellLamps.Add(Cell, FLamp{Mine->Where.GetLocation() + FVector(0.f, 0.f, 95.f), Mine->Light, 1.f, 380.f});
+			}
+			break;
+		}
 		DrawClutter(Map, Cell, At);
 		break;
 	}
@@ -1125,12 +1139,17 @@ FVector ACollapseWorldModel::ShowPortrait(const collapse::Tuning& Tune, const co
 
 void ACollapseWorldModel::FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room)
 {
-	if (Sim.CardBoss < 0 || Room < 0 || Room >= static_cast<int32>(Sim.Map.Arenas.size()))
+	int32 Whose = -1;
+	for (const collapse::Unit& Unit : Sim.Units)
+	{
+		Whose = Unit.Kind == collapse::UnitKind::Boss && Unit.Arena == Room ? Unit.Type : Whose;
+	}
+	if (Whose < 0)
 	{
 		return;
 	}
-	const FString Boss = CollapseStyle::ToFString(Sim.Cast.Bosses[Sim.CardBoss].Id);
-	const std::string Section = "Relics." + Sim.Cast.Bosses[Sim.CardBoss].Id;
+	const FString Boss = CollapseStyle::ToFString(Sim.Cast.Bosses[Whose].Id);
+	const std::string Section = "Relics." + Sim.Cast.Bosses[Whose].Id;
 	const FLinearColor Light = CollapseStyle::Colour(Tune, "Models", Section.c_str(), "Light");
 	const int32 First = Relic + Relics * (Room % Rooms);
 	for (int32 I = 0; I < Relics; ++I)
@@ -1143,7 +1162,7 @@ void ACollapseWorldModel::FurnishRoom(const collapse::Tuning& Tune, const collap
 	const float Many = Tune.Number("Models", "Relics", "AlongTheWall");
 	const float Few = Tune.Number("Models", "Relics", "InTheOpen");
 	int32 Next = 0;
-	for (int32 Cell = 0; Cell < Pieces.Num(); ++Cell)
+	for (int32 Cell = 0; Cell < static_cast<int32>(Map.Cells.size()); ++Cell)
 	{
 		if (Map.Cells[Cell].Arena != Room || Map.Cells[Cell].Kind != collapse::Tile::Floor)
 		{
@@ -1170,19 +1189,17 @@ void ACollapseWorldModel::FurnishRoom(const collapse::Tuning& Tune, const collap
 		{
 			continue;
 		}
-		// Whatever was there makes way. The big things stand with their backs to the wall, and what lies in the open is small.
-		RemoveCell(Cell);
-		AddPiece(Cell, Floor + CellPick(Cell, 4, Pavings), FTransform(FRotator(0.f, 60.f * static_cast<float>(CellPick(Cell, 3, 6)), 0.f), CollapseStyle::ToWorld(At)));
+		// The big things stand with their backs to the wall, and what lies in the open is small.
 		const collapse::Vec Out = Wall >= 0 ? collapse::Hex::SideNormal(Wall) : (At - Middle).Unit();
 		const FVector Spot = CollapseStyle::ToWorld(At + (Wall >= 0 ? Out * 0.18f : collapse::Vec{}));
 		// The front of a model is its +Y.
 		const float Turned = FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)) - 90.f + 50.f * (CellNoise(Cell, 82) - 0.5f);
 		const int32 Which = Wall >= 0 ? Next++ % Relics : 1 + CellPick(Cell, 83, 2);
-		AddPiece(Cell, First + Which, FTransform(FRotator(0.f, Turned, 0.f), Spot, FVector(Wall >= 0 ? 0.92f + 0.16f * CellNoise(Cell, 84) : 0.62f)));
-		if (Wall >= 0 && Which == 0)
-		{
-			CellLamps.Add(Cell, FLamp{Spot + FVector(0.f, 0.f, 95.f), Light, 1.f, 380.f});
-		}
+		FRelic& Mine = Lying.Add(Cell);
+		Mine.Look = First + Which;
+		Mine.Where = FTransform(FRotator(0.f, Turned, 0.f), Spot, FVector(Wall >= 0 ? 0.92f + 0.16f * CellNoise(Cell, 84) : 0.62f));
+		Mine.Light = Light;
+		Mine.bLit = Wall >= 0 && Which == 0;
 	}
 }
 
@@ -1195,10 +1212,6 @@ void ACollapseWorldModel::RaiseGate(const collapse::Tuning& Tune, const collapse
 	}
 	const int32 Room = bRising ? Sim.GateRoom : GateRoom;
 	const float Before = bRising && GateRoom < 0 ? 0.f : GateUp;
-	if (bRising && GateRoom < 0)
-	{
-		FurnishRoom(Tune, Sim, Room);
-	}
 	GateRoom = Room;
 	// The camera gets there first. Then it takes half of the time that is left.
 	GateUp = bRising ? FMath::Clamp((1.f - Sim.GateFor / FMath::Max(0.1f, Tune.Number("Gameplay", "Boss", "GateTime")) - 0.3f) / 0.35f, 0.f, 1.f) : 1.f;
@@ -1505,6 +1518,27 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 		if (Unit.Alive && Unit.ChillFor > 0.f && Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen)
 		{
 			DrawHaze(Soft, At + FVector(0.f, 0.f, 45.f), FacingCamera, 110.f, FLinearColor(0.16f, 0.45f, 0.7f));
+		}
+		if (Unit.Alive && Unit.BurnFor > 0.f && Unit.Kind == collapse::UnitKind::Hero)
+		{
+			// Flames off the legs and back, and smoke over the lot.
+			const FLinearColor Flame(1.f, 0.36f, 0.07f);
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 60.f), FacingCamera, 150.f, Flame * 0.5f);
+			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 80.f), FLinearColor(1.f, 0.45f, 0.14f), 4.f + 1.5f * FMath::Sin(Clock * 23.f) * FMath::Sin(Clock * 9.f), 600.f});
+			for (float Due = DeltaSeconds * 90.f; Due > 0.f; Due -= 1.f)
+			{
+				if (FMath::FRand() < Due)
+				{
+					Puff(At + FVector(FMath::FRandRange(-24.f, 24.f), FMath::FRandRange(-24.f, 24.f), FMath::FRandRange(5.f, 110.f)),
+						FVector(FMath::FRandRange(-12.f, 12.f), FMath::FRandRange(-12.f, 12.f), FMath::FRandRange(90.f, 170.f)),
+						Flame * FMath::FRandRange(0.9f, 1.7f), FMath::FRandRange(0.25f, 0.5f), FMath::FRandRange(24.f, 46.f), -60.f, 0.f, Soft);
+				}
+			}
+			if (FMath::FRand() < DeltaSeconds * 12.f)
+			{
+				Puff(At + FVector(0.f, 0.f, 90.f), Scatter(45.f, 210.f), Flame * 3.f, FMath::FRandRange(0.6f, 1.3f), 6.f, -3.f, -30.f, Soft);
+				Puff(At + FVector(0.f, 0.f, 140.f), FVector(FMath::FRandRange(-14.f, 14.f), FMath::FRandRange(-14.f, 14.f), 80.f), FLinearColor(0.10f, 0.09f, 0.08f), 1.4f, 40.f, 50.f, 0.f, Smoke);
+			}
 		}
 		if (Unit.SafeFor > 0.f || Unit.ShieldLeft > 0.f)
 		{

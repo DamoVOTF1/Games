@@ -43,6 +43,7 @@ namespace collapse
 			H.Label = Tune.Text("Characters", Section, "Label");
 			H.Wakes = Listed(Tune.Text("Characters", Section, "Wakes"));
 			H.Warms = Tune.Text("Characters", Section, "Warms");
+			H.Burns = Tune.Text("Characters", Section, "Burns");
 			H.Name = Tune.Text("Characters", Section, "Name");
 			H.Speed = Tune.Number("Characters", Section, "Speed");
 			H.Radius = Tune.Number("Characters", Section, "Radius");
@@ -156,6 +157,7 @@ namespace collapse
 		Digging = (Tune.Number(Area, "Strength", "DigBase") + Strength * Tune.Number(Area, "Strength", "DigPerPoint"));
 		MaxMana = Intelligence * Tune.Number(Area, "Intelligence", "ManaPerPoint");
 		ManaBack = Intelligence * Tune.Number(Area, "Intelligence", "ManaBackPerPoint");
+		HealthBack = Tune.Number(Area, "Strength", "HealthBack") + std::max(0.f, Strength - Tune.Number(Area, "Strength", "HealthBackFrom")) * Tune.Number(Area, "Strength", "HealthBackPerPoint");
 		MaxSprint = Tune.Number(Area, "Dexterity", "SprintBase") + Dexterity * Tune.Number(Area, "Dexterity", "SprintPerPoint");
 		SprintBack = Tune.Number("Gameplay", "Sprint", "Recovery") + Dexterity * Tune.Number(Area, "Dexterity", "SprintBackPerPoint");
 		const Attribute Stomach[2] = {Attribute::Constitution, Attribute::Intelligence};
@@ -198,15 +200,15 @@ namespace collapse
 		{
 			return !What.Scroll && Known[What.Spell]; // there is always a use for another scroll
 		}
-		return (What.Weapon >= 0 && std::find(Weapons, Weapons + WeaponSlots, What.Weapon) != Weapons + WeaponSlots) ||
+		return (What.Weapon >= 0 && std::find(Weapons, Weapons + QuickSlots, What.Weapon) != Weapons + QuickSlots) ||
 			std::find(Worn, Worn + WornPlaces, Item) != Worn + WornPlaces || std::find(Bag.begin(), Bag.end(), Item) != Bag.end();
 	}
 
 	int HeroSheet::FreeSlot() const
 	{
-		for (int I = 0; I < WeaponSlots; ++I)
+		for (int I = 0; I < QuickSlots; ++I)
 		{
-			if (Weapons[I] < 0 && SpellAt(I) < 0)
+			if (Weapons[I] < 0 && !Taken(I))
 			{
 				return I;
 			}
@@ -214,20 +216,33 @@ namespace collapse
 		return -1;
 	}
 
+	int HeroSheet::FreeSpellKey() const
+	{
+		for (int I = WeaponsFirst; I < QuickSlots; ++I)
+		{
+			if (Weapons[I] < 0 && !Taken(I))
+			{
+				return SpellSlots + I;
+			}
+		}
+		const int* Free = std::find(Spells, Spells + SpellSlots, -1);
+		return Free == Spells + SpellSlots ? -1 : static_cast<int>(Free - Spells);
+	}
+
 	int HeroSheet::TakeWeapon(const HeroRules& Rules, int Weapon)
 	{
 		int Slot = -1;
-		for (int I = 0; I < WeaponSlots; ++I)
+		for (int I = 0; I < QuickSlots; ++I)
 		{
 			if (Weapons[I] == Weapon)
 			{
 				return I;
 			}
-			Slot = SpellAt(I) < 0 && (Slot < 0 || Worth(Rules, I) < Worth(Rules, Slot)) ? I : Slot;
+			Slot = I < WeaponsFirst && !Taken(I) && (Slot < 0 || Worth(Rules, I) < Worth(Rules, Slot)) ? I : Slot;
 		}
 		if (Slot < 0)
 		{
-			Bag.push_back(Rules.Gear.Weapons[Weapon].Item); // nothing but spells
+			Bag.push_back(Rules.Gear.Weapons[Weapon].Item); // no room for one
 			return -1;
 		}
 		const int Old = Weapons[Slot];
@@ -278,12 +293,12 @@ namespace collapse
 		int Old = -1;
 		if (const int Weapon = Rules.Gear.Items[Item].Weapon; Weapon >= 0)
 		{
-			// A key with a spell on it only gives it up if there is no other.
-			for (int I = 0; I < WeaponSlots && SpellAt(Held) >= 0; ++I)
+			// A key with something else on it only gives it up if there is no other.
+			for (int I = 0; I < QuickSlots && Taken(Held); ++I)
 			{
-				Held = SpellAt(I) < 0 ? I : Held;
+				Held = Taken(I) ? Held : I;
 			}
-			SpellAt(Held) = -1;
+			SpellAt(Held) = Drinks[Held] = -1;
 			Old = Weapons[Held] < 0 ? -1 : Rules.Gear.Weapons[Weapons[Held]].Item;
 			Weapons[Held] = Weapon;
 		}
@@ -347,8 +362,23 @@ namespace collapse
 		{
 			// An empty slot, or else the one with the least in it.
 			const auto Rank = [&](int Which) { return Which < 0 ? -1 : static_cast<int>(Rules.Spells[Which].Rank); };
-			int* Slot = std::min_element(Spells, Spells + SpellSlots, [&](int A, int B) { return Rank(A) < Rank(B); });
-			*Slot = Rank(*Slot) <= Rank(Spell) ? Spell : *Slot;
+			int Slot = FreeSpellKey();
+			for (int I = 0; I < SpellKeys && Slot < 0; ++I)
+			{
+				const bool Mine = I >= SpellSlots + WeaponsFirst || I < SpellSlots; // the first four are for the player to fill
+				if (Mine && Spells[I] >= 0 && Rank(Spells[I]) <= Rank(Spell) && std::none_of(Spells, Spells + SpellKeys, [&](const int& Other)
+					{
+						const auto At = &Other - Spells;
+						return (At >= SpellSlots + WeaponsFirst || At < SpellSlots) && Other >= 0 && Rank(Other) < Rank(Spells[I]);
+					}))
+				{
+					Slot = I;
+				}
+			}
+			if (Slot >= 0)
+			{
+				Spells[Slot] = Spell;
+			}
 		}
 		return SlotOf(Spell);
 	}
@@ -359,9 +389,9 @@ namespace collapse
 		{
 			return;
 		}
-		if (SlotOf(Spell) >= SpellSlots)
+		if (const int Slot = SlotOf(Spell); Slot >= SpellSlots && Slot < SpellSlots + WeaponsFirst)
 		{
-			Spells[SlotOf(Spell)] = -1; // nothing goes on the first four keys by itself
+			Spells[Slot] = -1; // nothing goes on the first four keys by itself
 			return;
 		}
 		// Room again for the best of whatever had to make way.
@@ -387,7 +417,7 @@ namespace collapse
 
 	bool HeroSheet::UsesMana(const HeroRules& Rules) const
 	{
-		return KnowsMagic() || std::any_of(Weapons, Weapons + WeaponSlots, [&](int Weapon) { return Weapon >= 0 && Rules.Gear.Weapons[Weapon].Kind == WeaponKind::Staff; });
+		return KnowsMagic() || std::any_of(Weapons, Weapons + QuickSlots, [&](int Weapon) { return Weapon >= 0 && Rules.Gear.Weapons[Weapon].Kind == WeaponKind::Staff; });
 	}
 
 	bool HeroSheet::CanCastUnaided(const HeroRules& Rules, int Spell) const

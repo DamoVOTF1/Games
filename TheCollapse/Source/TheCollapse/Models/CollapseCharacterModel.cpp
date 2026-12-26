@@ -68,6 +68,8 @@ void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse
 	Height = Tune.Number("Models", Section, "Height");
 	Glow = Tune.Number("Models", "World.Shared", "ModelGlow");
 	StrideSpeed = Tune.Number("Models", "Animations", "StrideSpeed");
+	WalkSpeed = Tune.Number("Models", "Animations", "WalkSpeed");
+	WalkBelow = Tune.Number("Models", "Animations", "WalkBelow");
 	Skin = CollapseStyle::Sculpted(this, Tune, Glow);
 	if (Body == TEXT("Beast"))
 	{
@@ -96,7 +98,7 @@ bool ACollapseCharacterModel::BuildPerson(const collapse::Tuning& Tune, const FS
 	{
 		return false;
 	}
-	const char* const Names[MotionCount] = {"Idle", "Forward", "Back", "Left", "Right", "Jump", "Attack", "AttackTwo", "AttackThree", "Charged", "Hurt", "Death"};
+	const char* const Names[MotionCount] = {"Idle", "Forward", "Back", "Left", "Right", "Jump", "Attack", "AttackTwo", "AttackThree", "Charged", "Hurt", "Death", "WalkForward", "WalkBack", "WalkLeft", "WalkRight"};
 	for (const char* Name : Names)
 	{
 		Motions.Add(LoadObject<UAnimSequenceBase>(nullptr, *CollapseStyle::Text(Tune, "Models", "Animations", Name), nullptr, LOAD_NoWarn | LOAD_Quiet));
@@ -325,6 +327,14 @@ void ACollapseCharacterModel::BuildWorm(const FString& Id)
 		AddPart(Segment, Id + FString::Printf(TEXT("_%d"), I), FTransform::Identity);
 		Joints.Add(Segment);
 	}
+	if (Id == TEXT("Grub"))
+	{
+		// A mouth that is put away until it is wanted.
+		JawUp = AddJoint(Joints[0], FVector(6.0, 0.0, -1.0));
+		JawDown = AddJoint(Joints[0], FVector(6.0, 0.0, -1.0));
+		AddPart(JawUp, Id + TEXT("_upper"), FTransform::Identity);
+		AddPart(JawDown, Id + TEXT("_lower"), FTransform::Identity);
+	}
 }
 
 // ---- Moving -----------------------------------------------------------------------
@@ -453,7 +463,9 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 			const float Along = Way.Dot(Unit.Facing);
 			const float Across = Unit.Facing.X * Way.Y - Unit.Facing.Y * Way.X;
 			const EMotion Which = FMath::Abs(Along) >= FMath::Abs(Across) ? (Along >= 0.f ? Forward : Back) : (Across > 0.f ? Right : Left);
-			Play(Which, true, FMath::Clamp(Speed / (StrideSpeed * Height), 0.5f, 2.2f));
+			// Walks when it is slow, and runs when it is not.
+			const bool bWalking = Speed < WalkBelow * Height && Motions[WalkForward + (Which - Forward)];
+			Play(bWalking ? static_cast<EMotion>(WalkForward + (Which - Forward)) : Which, true, FMath::Clamp(Speed / ((bWalking ? WalkSpeed : StrideSpeed) * Height), 0.5f, 2.2f));
 		}
 		return;
 	}
@@ -470,6 +482,21 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 			Joints[I]->SetRelativeLocation(WormJoints[I] + FVector(Swing * 9.f * Rear, FMath::Sin(Phase) * 5.f * Beat,
 				FMath::Max(0.f, FMath::Sin(Phase * 2.f)) * 3.f * Beat + Idling + Swing * 9.f * Rear));
 			Joints[I]->SetRelativeRotation(FRotator(Swing * 32.f * Rear, FMath::Cos(Phase) * 11.f * Beat, 0.f));
+		}
+		if (JawUp && JawDown)
+		{
+			// Out come the teeth, wide open and shaking, and they snap shut when it bites.
+			const float Shows = Unit.BiteIn > 0.f && Stats.Windup > 0.f ? FMath::Clamp((Stats.Windup - Unit.BiteIn) / 0.18f, 0.f, 1.f) : 0.f;
+			const bool bShuts = Unit.BiteIn <= 0.f && Unit.SinceSwing < 0.3f;
+			Teeth = bShuts ? 1.f : FMath::Max(Shows, Teeth - DeltaSeconds * 6.f);
+			const float Size = FMath::Max(0.02f, 1.25f * FMath::InterpEaseOut(0.f, 1.f, Teeth, 2.5f));
+			const float Open = bShuts ? 40.f * FMath::Max(0.f, 1.f - Unit.SinceSwing / 0.07f) : 40.f * Shows + 4.f * FMath::Sin(Unit.BiteIn * 60.f) * Shows;
+			JawUp->SetRelativeScale3D(FVector(Size));
+			JawDown->SetRelativeScale3D(FVector(Size));
+			JawUp->SetRelativeRotation(FRotator(Open, 0.f, 0.f));
+			JawDown->SetRelativeRotation(FRotator(-Open, 0.f, 0.f));
+			Joints[0]->AddRelativeLocation(FVector(-5.f, 0.f, 9.f) * Shows);
+			Joints[0]->AddRelativeRotation(FRotator(14.f * Shows, 0.f, 0.f));
 		}
 		return;
 	}

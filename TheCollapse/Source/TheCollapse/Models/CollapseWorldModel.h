@@ -160,7 +160,7 @@ private:
 	void BringDown(const collapse::Simulation& Sim);
 	/** Brings the gate of a boss's cave up out of the ground, with everybody looking. */
 	void RaiseGate(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
-	/** Puts the boss's things round their room, now that there is no hiding whose it is. */
+	/** Works out where a boss's things lie about their room. They are there to be seen from the start. */
 	void FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room);
 	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
@@ -207,6 +207,15 @@ private:
 	UPROPERTY()
 	TObjectPtr<UExponentialHeightFogComponent> Mist;
 
+	/** One thing of a boss's, on the cell it is in. */
+	struct FRelic
+	{
+		int32 Look = 0;
+		FTransform Where;
+		FLinearColor Light;
+		bool bLit = false;
+	};
+	TMap<int32, FRelic> Lying;
 	int32 GateRoom = -1; // the arena whose gate is on its way up, or -1
 	float GateUp = 1.f;  // and how far it has got
 	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell

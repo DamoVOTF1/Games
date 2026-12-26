@@ -323,6 +323,7 @@ namespace collapse
 		P.TimeLimit = Tune.Number("Floors", Section, "TimeLimit");
 		P.Arenas = Tune.Whole("Floors", Section, "Arenas");
 		P.Enemies = Tune.Whole("Floors", Section, "Enemies");
+		P.Mobs = Tune.Has("Floors", Section, "Mobs") ? Tune.Text("Floors", Section, "Mobs") : "";
 		P.EnemyPower = Tune.Number("Floors", Section, "EnemyPower");
 		P.ExitLocked = Tune.Whole("Floors", Section, "ExitLocked") != 0;
 		P.Shop = Tune.Whole("Floors", Section, "Shop") != 0;

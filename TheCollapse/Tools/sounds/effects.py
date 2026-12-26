@@ -709,6 +709,41 @@ def fire_loop():
     return level(loop(mix((bed, 0.7), (snap, 1.1)), long), 0.5)
 
 
+def burning_loop():
+    """You, on fire: closer and angrier than the camp fire, with a flutter to it."""
+    long, over = 4.0, 0.6
+    whole = long + over
+    t = t_(whole)
+    fade = np.minimum(1, t / over) * np.minimum(1, (whole - t) / over)
+    flutter = 0.65 + 0.2 * np.sin(2 * np.pi * 6.5 * t + 1.5 * np.sin(2 * np.pi * 1.25 * t)) + 0.15 * np.sin(2 * np.pi * 11 * t)
+    roar = band(noise(whole, 320), 180, 1100) * flutter * fade
+    hiss = high(noise(whole, 321), 3200) * (0.6 + 0.4 * flutter) * fade
+    snap = scatter(lambda s: band(noise(0.02, s), 1200, 8000) * fall(0.02, rng(s).uniform(0.002, 0.01)) * rng(s).uniform(0.2, 1) ** 2, long, 150, 322, 1.0, 0.0)
+    return level(loop(mix((roar, 1.0), (hiss, 0.12), (snap, 0.8)), long), 0.55)
+
+
+def sizzle():
+    """A foot going into lava."""
+    long = 1.3
+    n = int(long * SR)
+    steam = swept(noise(long, 330), np.geomspace(9000, 2200, n), 0.8) * fall(long, 0.45, 0.01)
+    whoomp = swept(noise(long, 331), np.interp(np.arange(n), [0, n * 0.08, n], [200, 1800, 200]), 0.9, "low") * fall(long, 0.3, 0.02)
+    return level(trim(cave(mix((steam, 0.8), (whoomp, 1.1), (sine(np.geomspace(170, 55, n)) * fall(long, 0.18, 0.01), 0.7), (scatter(grit, 0.9, 40, 332), 0.4)), 0.2, 1.4)), 0.85, 1.5)
+
+
+def snarl(seed):
+    """Something small and wet with far too many teeth, breathing in."""
+    r = rng(seed)
+    long = 0.62
+    n = int(long * SR)
+    t = t_(long)
+    throat = saw(r.uniform(70, 85), long)
+    gargle = 0.55 + 0.45 * np.sign(np.sin(2 * np.pi * r.uniform(27, 33) * t))
+    growl = (band(throat, 260, 900) + 0.5 * band(noise(long, seed + 1), 500, 1900)) * gargle * swell(long, 0.3, 0.08)
+    clicks = scatter(lambda s: band(noise(0.012, s), 1800, 6500) * fall(0.012, 0.003), 0.5, 11, seed + 2, 0.6)
+    return even(trim(cave(mix((growl, 1.1), (clicks, 0.7)), 0.18, 1.2)), -16)
+
+
 def telly_loop():
     """A programme you cannot quite make out, and an audience that thinks it is very funny."""
     long, over = 12.0, 1.0
@@ -797,6 +832,9 @@ EFFECTS.update({
         "WorkMale", "BackMale", "BedMale", "AgainMale", "TrousersMale", "KebabMale", "DaveMale",
         "GravelFemale", "StarFemale", "HoleFemale", "DateFemale", "WorseFemale", "ShoeFemale", "WineFemale")},
     "Lost": lambda: voice("Lost", 0.4, 2.8, 1.05, 0.5, -14),
+    "Stubborn": lambda: voice("Stubborn", 0.4, 2.8, 1.05, 0.5, -14),
+    "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
+    "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
     **{name: lambda name=name: voice(name, 0.5, 3.2, 1.05, 0.5, -14) for name in (
         "Narrator", "NarratorFiver", "NarratorLast", "NarratorPickaxe", "NarratorQuietly")}})
-LOOPS = {"CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}
+LOOPS = {"BurningLoop": (burning_loop, SR), "CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

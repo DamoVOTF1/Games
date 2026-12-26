@@ -65,6 +65,7 @@ namespace collapse
 		int Size = 48; // tiles across; the map is as deep as it is wide
 		float TimeLimit = 180.f;
 		int Arenas = 1;
+		std::string Mobs; // the only kind of monster there, or nothing for all that live there
 		int Enemies = 10;
 		float EnemyPower = 1.f;
 		bool ExitLocked = false;

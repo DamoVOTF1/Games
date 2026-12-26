@@ -454,7 +454,7 @@ void ACollapseHUD::DrawPoints(const collapse::Simulation& Sim, float X, float Y,
 	}
 	Write(Sheet.Unspent > 0 ? FString::Printf(TEXT("%d points to spend: click a stat"), Sheet.Unspent) : FString(TEXT("No points to spend")), X, Y, "Small", Sheet.Unspent > 0 ? Colour("Gold") : Colour("Dim"));
 	const FString Does[collapse::AttributeCount] = {
-		FString::Printf(TEXT("%d hits to break a tile here%s"), Sim.HitsToBreak(), Sheet.Get(collapse::Attribute::Strength) >= Tune->Whole("Gameplay", "Digging", "TwoTilesAt") ? TEXT(", two at a time") : TEXT("")),
+		FString::Printf(TEXT("%s in %d hits, %.2f health a second"), Sheet.Get(collapse::Attribute::Strength) >= Tune->Whole("Gameplay", "Digging", "TwoTilesAt") ? TEXT("Two tiles") : TEXT("A tile"), Sim.HitsToBreak(), Sheet.HealthBack),
 		FString::Printf(TEXT("%.0f health, potions %.0f s apart"), Sheet.Now.Health, Sheet.PotionWait[0]),
 		FString::Printf(TEXT("%.0f mana, %.1f a second, potions %.0f s apart"), Sheet.MaxMana, Sheet.ManaBack, Sheet.PotionWait[1]),
 		FString::Printf(TEXT("Sprint %.1f s or jump %d times. Sell for %.0f%%"), Sheet.MaxSprint, FMath::FloorToInt32(Sheet.MaxSprint / FMath::Max(0.01f, Sheet.JumpCost)), Sim.SellShare() * 100.f)};
@@ -664,7 +664,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 		const collapse::SpellDef& Def = Sim.Rules.Spells[Book[I]];
 		if (I == 0)
 		{
-			Write(TEXT("Spells: drag one to any key, 1 to 4 as well"), X, Y - 30.f, "Small", Colour("Gold"));
+			Write(TEXT("Spells: drag one to any key below"), X, Y - 30.f, "Small", Colour("Gold"));
 		}
 		Panel(X, Y, 60.f, 60.f, Colour(collapse::TierName(Def.Rank)));
 		Icon(CollapseStyle::ToFString(Def.Id), X + 3.f, Y + 3.f, 54.f);
@@ -674,7 +674,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 
 	// ---- Below: the slots it all feeds.
 	DrawSlots(Sim, true);
-	for (int32 I = 0; I < collapse::WeaponSlots; ++I)
+	for (int32 I = 0; I < collapse::QuickSlots; ++I)
 	{
 		if (HotAt(Mouse) == HotWeapon + I && Sheet.Weapons[I] >= 0)
 		{
@@ -700,8 +700,9 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 		const int32 Slot = Dragging - HotWeapon;
 		const int32 Item = Dragging >= HotBag ? (Dragging - HotBag < static_cast<int32>(Bag.size()) ? Bag[Dragging - HotBag] : -1)
 			: Dragging >= HotWorn && Dragging < HotWorn + collapse::WornPlaces ? Sheet.Worn[Dragging - HotWorn]
-			: Slot >= 0 && Slot < collapse::WeaponSlots && Sheet.Weapons[Slot] >= 0 ? Gear.Weapons[Sheet.Weapons[Slot]].Item : -1;
-		const int32 Cast = Slot >= 0 && Slot < collapse::WeaponSlots ? Sheet.SpellAt(Slot) : Dragging >= HotBook && Dragging < HotBag ? Dragging - HotBook : Dragging >= HotSpell && Dragging < HotSpell + collapse::SpellSlots ? Sheet.Spells[Dragging - HotSpell] : -1;
+			: Slot >= 0 && Slot < collapse::QuickSlots && Sheet.Weapons[Slot] >= 0 ? Gear.Weapons[Sheet.Weapons[Slot]].Item : -1;
+		const int32 Drink = Slot >= 0 && Slot < collapse::QuickSlots ? Sheet.Drinks[Slot] : Dragging >= HotDrink && Dragging < HotDrink + 2 ? Dragging - HotDrink : -1;
+		const int32 Cast = Slot >= 0 && Slot < collapse::QuickSlots ? Sheet.SpellAt(Slot) : Dragging >= HotBook && Dragging < HotBag ? Dragging - HotBook : Dragging >= HotSpell && Dragging < HotSpell + collapse::SpellSlots ? Sheet.Spells[Dragging - HotSpell] : -1;
 		if (Item >= 0)
 		{
 			ItemPicture(Gear.Items[Item], X - Size * 0.5f, Y - Size * 0.5f, Size);
@@ -709,6 +710,10 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 		else if (Cast >= 0)
 		{
 			Icon(CollapseStyle::ToFString(Sim.Rules.Spells[Cast].Id), X - Size * 0.5f, Y - Size * 0.5f, Size);
+		}
+		else if (Drink >= 0)
+		{
+			Icon(Drink == 0 ? TEXT("MugOfFeelingBetter") : TEXT("CupOfThinking"), X - Size * 0.5f, Y - Size * 0.5f, Size);
 		}
 	}
 	else if (Over >= 0)
@@ -1027,14 +1032,12 @@ void ACollapseHUD::Circle(float X, float Y, float Size)
 
 FString ACollapseHUD::SlotKey(int32 Slot) const
 {
-	// Weapons, then spells, then spells on the keys of the weapons.
-	const int32 Spell = Slot - collapse::WeaponSlots;
-	return Spell == 0 ? KeyName("SpellOne") : Spell == 1 ? KeyName("SpellTwo") : FString::FromInt((Spell >= collapse::SpellSlots ? Spell - collapse::SpellSlots + 1 : Slot + 1) % 10);
+	return Slot == 4 ? KeyName("SlotFive") : Slot == 5 ? KeyName("SlotSix") : FString::FromInt((Slot + 1) % 10);
 }
 
 void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim, bool bSheet)
 {
-	// Along the bottom: the two hands, 1 to 4 for weapons or spells, then the keys for spells only, then the potions.
+	// Along the bottom: the two hands, the six keys that anything goes on, then the ones for spells only, then the potions.
 	const collapse::HeroSheet& Sheet = Sim.Sheet();
 	const float Size = Layout("SlotSize");
 	const float Step = Size + 10.f;
@@ -1044,7 +1047,7 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim, bool bSheet)
 	{
 		--Magic;
 	}
-	const int32 PotionSlot = collapse::WeaponSlots + Magic;
+	const int32 PotionSlot = collapse::QuickSlots + Magic;
 	// Mana only once there is a use for it.
 	const int32 Last = PotionSlot + (Sheet.UsesMana(Sim.Rules) || Sheet.PotionCount(Sim.Rules, collapse::ItemSlot::ManaPotion) > 0 ? 1 : 0);
 	const float Row = Step * static_cast<float>(Last + 1) + 24.f;
@@ -1059,10 +1062,11 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim, bool bSheet)
 	const FLinearColor Faded(0.35f, 0.35f, 0.35f, 0.45f);
 	for (int32 Slot = 0; Slot <= Last; ++Slot)
 	{
-		const bool bFirst = Slot < collapse::WeaponSlots;
-		const bool bWeapon = bFirst && Sheet.SpellAt(Slot) < 0;
+		const bool bFirst = Slot < collapse::QuickSlots;
+		const bool bWeapon = bFirst && !Sheet.Taken(Slot);
 		const bool bPotion = Slot >= PotionSlot;
-		const bool bMana = Slot > PotionSlot;
+		const bool bDrink = bPotion || (bFirst && Sheet.Drinks[Slot] >= 0);
+		const bool bMana = bPotion ? Slot > PotionSlot : bFirst && Sheet.Drinks[Slot] == 1;
 		const float X = Left + static_cast<float>(Slot) * Step + (bFirst ? 0.f : bPotion ? 24.f : 12.f);
 		const float Inset = Size * 0.06f;
 		// The shade drains away as something comes back.
@@ -1079,8 +1083,12 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim, bool bSheet)
 		FString Key = bPotion ? KeyName(bMana ? "ManaPotion" : "Potion") : SlotKey(Slot);
 		FLinearColor Tint = Colour("Dim");
 		bool bInUse = false;
-		if (bPotion)
+		if (bDrink)
 		{
+			if (bSheet)
+			{
+				Hot(bFirst ? HotWeapon + Slot : HotDrink + (bMana ? 1 : 0), X, Top, Size, Size);
+			}
 			// The one that would be drunk now.
 			const collapse::ItemSlot Sort = bMana ? collapse::ItemSlot::ManaPotion : collapse::ItemSlot::HealthPotion;
 			const collapse::Unit& Hero = Sim.Leader();
@@ -1109,7 +1117,7 @@ void ACollapseHUD::DrawSlots(const collapse::Simulation& Sim, bool bSheet)
 		}
 		else
 		{
-			const int32 Which = bFirst ? collapse::SpellSlots + Slot : Slot - collapse::WeaponSlots;
+			const int32 Which = bFirst ? collapse::SpellSlots + Slot : Slot - collapse::QuickSlots;
 			const int32 Index = Sheet.Spells[Which];
 			if (bSheet)
 			{
@@ -1689,8 +1697,8 @@ void ACollapseHUD::DrawHelp()
 		{FCollapseOptions::KeyNames(*Tune, "Weapon"), TEXT("Use your weapon. One press, one attack")},
 		{Key("Stand"), TEXT("Hold to stand still while you aim")},
 		{Key("Use"), TEXT("In a shop, buy what you are standing at, or talk to buy and sell")},
-		{TEXT("1 to 4"), TEXT("Choose a weapon, or cast a spell you have put there")},
-		{Key("SpellOne") + TEXT(" ") + Key("SpellTwo") + TEXT(", 7 to 0"), TEXT("Cast a spell. Books teach you them, and a scroll casts one once")},
+		{TEXT("1 to 4, ") + Key("SlotFive") + TEXT(" ") + Key("SlotSix"), TEXT("Take that weapon in your hand, cast that spell or drink that potion")},
+		{TEXT("7 to 0"), TEXT("Cast a spell. Books teach you them, and a scroll casts one once")},
 		{Key("Sprint"), TEXT("Sprint, for as long as your Dexterity allows")},
 		{Key("Jump"), TEXT("Jump over lava, and out of the way. It takes stamina")},
 		{Key("Potion") + TEXT(" ") + Key("ManaPotion"), TEXT("Drink a potion of health, or of mana")},
