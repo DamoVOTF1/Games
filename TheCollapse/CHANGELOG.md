@@ -5,7 +5,7 @@ each update. The commit that starts a version names it.
 
 ## v0.028 - 26 December 2026
 
-- Fixes the build. Two names in the code clashed with names Unreal uses, which stopped v0.023 to v0.027 from being built.
+- Fixes the build. Two names in the code clashed with names Unreal uses, which stopped v0.024 to v0.027 from being built.
 - `Tools/UpdateAndBuild.bat`: one double-click fetches the newest version, builds it and puts the playable game on the Releases page.
 
 ## v0.027 - 26 December 2026
