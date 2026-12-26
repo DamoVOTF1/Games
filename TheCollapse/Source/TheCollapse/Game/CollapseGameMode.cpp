@@ -3,6 +3,7 @@
 #include "Camera/CollapseCamera.h"
 #include "Controls/CollapsePlayerController.h"
 #include "Engine/World.h"
+#include "Gameplay/Stage.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
@@ -28,13 +29,15 @@ void ACollapseGameMode::BeginPlay()
 	Super::BeginPlay();
 	World3D = GetWorld()->SpawnActor<ACollapseWorldModel>();
 	Camera = GetWorld()->SpawnActor<ACollapseCamera>();
+	Options.Load();
 	LoadTuning();
 }
 
 void ACollapseGameMode::LoadTuning()
 {
 	Sim.Reset();
-	Tune = MakeUnique<collapse::Tuning>();
+	Stage.Reset();
+	Files = MakeUnique<collapse::Tuning>();
 	std::vector<std::string> Areas = collapse::Tuning::RuleAreas();
 	Areas.insert(Areas.end(), {"UI", "Camera", "Controls", "Models"});
 	for (const std::string& Area : Areas)
@@ -46,94 +49,226 @@ void ACollapseGameMode::LoadTuning()
 			UE_LOG(LogCollapse, Error, TEXT("Could not read tuning file %s"), *Path);
 			continue;
 		}
-		Tune->Load(Area, std::string(TCHAR_TO_UTF8(*Text)));
+		Files->Load(Area, std::string(TCHAR_TO_UTF8(*Text)));
 	}
+	Tune = MakeUnique<collapse::Tuning>();
+	ApplyOptions();
 	Sim = MakeUnique<collapse::Simulation>(*Tune);
+	ShowStage();
+}
+
+void ACollapseGameMode::ApplyOptions()
+{
+	*Tune = *Files;
+	Options.ApplyTo(*Tune);
 	Camera->Setup(*Tune);
-	World3D->Clear();
-	bPausedByPlayer = false;
-	bCharacterOpen = false;
+	World3D->Restyle(*Tune);
+}
+
+void ACollapseGameMode::ShowStage()
+{
+	Sim->State = collapse::Phase::Title;
+	Stage = MakeUnique<collapse::Simulation>(*Tune);
+	collapse::SetStage(*Stage, FMath::DegreesToRadians(Tune->Number("Camera", "View", "Turn")));
+	World3D->ShowFloor(*Tune, *Stage);
+	Menu.Reset(EMenuPage::Main);
+	bCharacterOpen = bMapOpen = false;
+	Shown = 0.f;
 }
 
 void ACollapseGameMode::ShowNewFloor()
 {
+	Stage.Reset();
+	Menu.Reset(EMenuPage::None);
 	World3D->ShowFloor(*Tune, *Sim);
-	Camera->Snap();
+	Camera->Setup(*Tune);
+	Camera->Snap(*Tune);
 	Unspent = 0.f;
-	bMapOpen = false;
+	Shown = 0.f;
+	bCharacterOpen = bMapOpen = false;
 	for (const std::string& Key : Tune->Missing())
 	{
 		UE_LOG(LogCollapse, Warning, TEXT("Missing from the tuning files: %s"), *CollapseStyle::ToFString(Key));
 	}
 }
 
-void ACollapseGameMode::HandleMenus(const ACollapsePlayerController& Player)
+// ---- Menus ------------------------------------------------------------------------------
+
+void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
+{
+	switch (Row.Does)
+	{
+	case EMenuDoes::Start:
+		Sim->StartRun(static_cast<uint32>(FDateTime::Now().GetTicks()), Row.Which);
+		ShowNewFloor();
+		break;
+	case EMenuDoes::Heroes: Menu.Open(EMenuPage::Heroes); break;
+	case EMenuDoes::Help: Menu.Open(EMenuPage::Help); break;
+	case EMenuDoes::Options: Menu.Open(EMenuPage::Options); break;
+	case EMenuDoes::Controls: Menu.Open(EMenuPage::Controls); break;
+	case EMenuDoes::Setting:
+		Options.Change(static_cast<EOption>(Row.Which), Step);
+		ApplyOptions();
+		break;
+	case EMenuDoes::Rebind:
+		Menu.Waiting = Row.Which;
+		Menu.Note.Reset();
+		break;
+	case EMenuDoes::ResetKeys:
+		Options.ResetKeys();
+		ApplyOptions();
+		break;
+	case EMenuDoes::Resume: Menu.Reset(EMenuPage::None); break;
+	case EMenuDoes::LeaveRun: ShowStage(); break;
+	case EMenuDoes::QuitGame:
+		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		break;
+	case EMenuDoes::Back:
+		if (Menu.Page == EMenuPage::Options || Menu.Page == EMenuPage::Controls)
+		{
+			Options.Save();
+		}
+		Menu.Back();
+		break;
+	default: break;
+	}
+}
+
+void ACollapseGameMode::RunMenu(const ACollapsePlayerController& Player, const ACollapseHUD& Display)
+{
+	if (Menu.Waiting >= 0)
+	{
+		const FKey Key = Player.PressedAny();
+		if (Key.IsValid())
+		{
+			if (Key != EKeys::Escape)
+			{
+				Menu.Note = Options.SetKey(*Tune, Menu.Waiting, Key) ? FString() : FString(TEXT("The game needs that key for something else"));
+				ApplyOptions();
+			}
+			Menu.Waiting = -1;
+		}
+		return;
+	}
+	const TArray<FMenuRow> Rows = Menu.Rows(*Tune, *Sim, Options);
+	const FVector2D Cursor = Player.Cursor();
+	const int32 Under = Display.HotAt(Cursor);
+	if (!Cursor.Equals(LastCursor, 0.5) && Rows.IsValidIndex(Under))
+	{
+		Menu.Selected = Under;
+	}
+	LastCursor = Cursor;
+	const auto Key = [&Player](const FKey& Which) { return Player.WasInputKeyJustPressed(Which); };
+	if (Key(EKeys::Up) || Key(EKeys::W))
+	{
+		Menu.Move(-1, Rows.Num());
+	}
+	if (Key(EKeys::Down) || Key(EKeys::S))
+	{
+		Menu.Move(1, Rows.Num());
+	}
+	if (Player.Pressed(*Tune, "Quit"))
+	{
+		if (Menu.Page == EMenuPage::Main)
+		{
+			Menu.Selected = Rows.Num() - 1; // points at Quit rather than quitting
+		}
+		else
+		{
+			FMenuRow Way;
+			Way.Does = Menu.Page == EMenuPage::Paused ? EMenuDoes::Resume : EMenuDoes::Back;
+			Choose(Way, 0);
+		}
+		return;
+	}
+	if (!Rows.IsValidIndex(Menu.Selected))
+	{
+		return;
+	}
+	const FMenuRow& Row = Rows[Menu.Selected];
+	const bool bClicked = Key(EKeys::LeftMouseButton) && Under == Menu.Selected;
+	const int32 Sideways = Key(EKeys::Right) || Key(EKeys::D) ? 1 : Key(EKeys::Left) || Key(EKeys::A) ? -1 : 0;
+	if (Menu.Page == EMenuPage::Heroes && Sideways != 0)
+	{
+		// The two heroes stand side by side.
+		Menu.Move(Sideways, Rows.Num() - 1);
+	}
+	else if (Row.Does == EMenuDoes::Setting && Row.Share >= 0.f && Player.IsInputKeyDown(EKeys::LeftMouseButton) && Under == Menu.Selected)
+	{
+		Options.SetShare(static_cast<EOption>(Row.Which), Display.ShareAt(Under, Cursor));
+		ApplyOptions();
+	}
+	else if (Row.Does == EMenuDoes::Setting && Sideways != 0)
+	{
+		Choose(Row, Sideways);
+	}
+	else if (bClicked || Key(EKeys::Enter) || Key(EKeys::SpaceBar))
+	{
+		Choose(Row, 1);
+	}
+}
+
+void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int32 Hot)
 {
 	using collapse::Phase;
 	const int32 Number = Player.PressedNumber();
-	const bool bConfirm = Player.Pressed(*Tune, "Confirm");
+	const bool bNext = Player.Pressed(*Tune, "Confirm") || Hot == ACollapseHUD::HotNext;
+	const auto Picked = [Number, Hot](int32 First, int32 Count) { return Hot >= First && Hot < First + Count ? Hot - First : Number; };
 	switch (Sim->State)
 	{
-	case Phase::Title:
-		if (Number >= 0 && Number < static_cast<int32>(Sim->Rules.Starts.size()))
-		{
-			Sim->StartRun(static_cast<uint32>(FDateTime::Now().GetTicks()), Number);
-			ShowNewFloor();
-		}
-		break;
 	case Phase::Shop:
-		if (Number >= 0)
-		{
-			Sim->Purse.Buy(Number);
-		}
-		else if (bConfirm)
+		if (bNext)
 		{
 			Sim->NextFloor();
 			ShowNewFloor();
 		}
+		else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0)
+		{
+			Sim->Purse.Buy(Item);
+		}
 		break;
 	case Phase::Won:
 	case Phase::Lost:
-		if (bConfirm)
+		if (bNext)
 		{
-			Sim->State = Phase::Title;
-			World3D->Clear();
+			ShowStage();
 		}
 		break;
 	case Phase::Playing:
-		if (Player.Pressed(*Tune, "Character") && !bPausedByPlayer)
+		if (Player.Pressed(*Tune, "Character") || (bCharacterOpen && Hot == ACollapseHUD::HotNext))
 		{
 			bCharacterOpen = !bCharacterOpen;
 		}
-		else if (bCharacterOpen && Number >= 0)
+		else if (bCharacterOpen)
 		{
 			// Classes come first; after that the numbers are the four stats.
-			if (Sim->CanChooseClass())
+			const int32 Pick = Picked(ACollapseHUD::HotStat, 20);
+			if (Pick >= 0 && Sim->CanChooseClass())
 			{
-				Sim->ChooseClass(Number + 1);
+				Sim->ChooseClass(Pick + 1);
 			}
-			else if (Number < collapse::AttributeCount)
+			else if (Pick >= 0 && Pick < collapse::AttributeCount)
 			{
-				Sim->SpendPoint(static_cast<collapse::Attribute>(Number));
+				Sim->SpendPoint(static_cast<collapse::Attribute>(Pick));
 			}
 		}
-		if (Player.Pressed(*Tune, "Map"))
+		if (Player.Pressed(*Tune, "Map") && !bCharacterOpen)
 		{
 			bMapOpen = !bMapOpen;
 		}
-		if (Player.Pressed(*Tune, "Pause") && !bCharacterOpen)
-		{
-			bPausedByPlayer = !bPausedByPlayer;
-		}
 		break;
+	default: break;
 	}
 }
+
+// ---- Every frame ----------------------------------------------------------------------------
 
 void ACollapseGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ACollapsePlayerController* Player = Cast<ACollapsePlayerController>(GetWorld()->GetFirstPlayerController());
-	if (!Player || !Sim)
+	ACollapseHUD* Display = Player ? Cast<ACollapseHUD>(Player->GetHUD()) : nullptr;
+	if (!Player || !Display || !Sim)
 	{
 		return;
 	}
@@ -141,32 +276,41 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	{
 		Player->SetViewTarget(Camera);
 	}
-	if (Player->Pressed(*Tune, "ReloadTuning"))
+	Shown += DeltaSeconds;
+	if (Menu.Waiting < 0 && Player->Pressed(*Tune, "ReloadTuning"))
 	{
 		LoadTuning();
 		return;
 	}
-	if (Player->Pressed(*Tune, "Quit"))
+	const bool bWasPlaying = Sim->State == collapse::Phase::Playing;
+	const bool bWasInMenu = Menu.IsOpen();
+	if (bWasInMenu)
+	{
+		RunMenu(*Player, *Display);
+	}
+	else if (Player->Pressed(*Tune, "Quit") || (bWasPlaying && Player->Pressed(*Tune, "Pause")))
 	{
 		if (bCharacterOpen || bMapOpen)
 		{
 			bCharacterOpen = bMapOpen = false;
 		}
-		else if (Sim->State == collapse::Phase::Playing && !bPausedByPlayer)
+		else if (bWasPlaying)
 		{
-			bPausedByPlayer = true;
+			Menu.Reset(EMenuPage::Paused);
 		}
-		else if (Sim->State == collapse::Phase::Title || bPausedByPlayer)
-		{
-			UKismetSystemLibrary::QuitGame(this, Player, EQuitPreference::Quit, false);
-		}
-		return;
 	}
-	// A key that starts a floor should not also cast a spell on it.
-	const bool bWasPlaying = Sim->State == collapse::Phase::Playing;
-	HandleMenus(*Player);
-	if (!bWasPlaying && Sim->State == collapse::Phase::Playing)
+	else
 	{
+		RunScreens(*Player, Player->WasInputKeyJustPressed(EKeys::LeftMouseButton) ? Display->HotAt(Player->Cursor()) : -1);
+	}
+	if (Stage)
+	{
+		// The light goes to whoever is being picked.
+		const collapse::Vec Out = (Stage->Map.Start - Stage->Map.Exit).Unit();
+		const bool bPicking = Menu.Page == EMenuPage::Heroes && Menu.Selected < static_cast<int32>(Stage->Units.size());
+		World3D->MoveTorch(bPicking ? CollapseStyle::ToWorld(Stage->Units[Menu.Selected].Pos + Out * 1.5f, 2.1f) : CollapseStyle::ToWorld(Stage->Map.Start + Out * 2.4f, 2.3f));
+		World3D->Follow(*Tune, *Stage, {}, {}, -1, DeltaSeconds);
+		Camera->WatchStage(*Tune, *Stage, DeltaSeconds);
 		return;
 	}
 	if (Sim->State == collapse::Phase::Lost)
@@ -175,20 +319,25 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		bCharacterOpen = false;
 		World3D->Follow(*Tune, *Sim, {}, {}, -1, DeltaSeconds);
 	}
-	if (Sim->State != collapse::Phase::Playing || bPausedByPlayer || bCharacterOpen)
+	// A key that starts a floor or shuts a menu should not also do something in the game.
+	if (Sim->State == collapse::Phase::Playing && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen)
 	{
-		return;
+		Play(*Player, *Display, DeltaSeconds);
 	}
-	if (Player->Pressed(*Tune, "ZoomIn"))
+}
+
+void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds)
+{
+	if (Player.Pressed(*Tune, "ZoomIn"))
 	{
 		Camera->Zoom(*Tune, -1.f);
 	}
-	if (Player->Pressed(*Tune, "ZoomOut"))
+	if (Player.Pressed(*Tune, "ZoomOut"))
 	{
 		Camera->Zoom(*Tune, 1.f);
 	}
 
-	collapse::PlayerInput Input = Player->ReadInput(*Tune, Sim->Leader().Pos);
+	collapse::PlayerInput Input = Player.ReadInput(*Tune, Sim->Leader().Pos);
 	// A tap can land on a frame with no simulation step, so remember it until there is one.
 	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
@@ -213,8 +362,5 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	const std::vector<int> ChangedCells = Sim->TakeChangedCells();
 	World3D->Follow(*Tune, *Sim, ChangedCells, Events, Sim->DigTarget(Sim->Leader(), Input.Aim), DeltaSeconds);
 	Camera->Follow(*Tune, *Sim, Input.Aim, Events, DeltaSeconds);
-	if (ACollapseHUD* Display = Cast<ACollapseHUD>(Player->GetHUD()))
-	{
-		Display->AddEvents(Events);
-	}
+	Display.AddEvents(Events);
 }

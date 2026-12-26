@@ -68,6 +68,28 @@ int32 ACollapsePlayerController::PressedNumber() const
 	return -1;
 }
 
+FKey ACollapsePlayerController::PressedAny() const
+{
+	TArray<FKey> All;
+	EKeys::GetAllKeys(All);
+	for (const FKey& Key : All)
+	{
+		if (!Key.IsAxis1D() && !Key.IsAxis2D() && !Key.IsGamepadKey() && !Key.IsTouch() && !Key.IsGesture() && Key != EKeys::AnyKey && WasInputKeyJustPressed(Key))
+		{
+			return Key;
+		}
+	}
+	return EKeys::Invalid;
+}
+
+FVector2D ACollapsePlayerController::Cursor() const
+{
+	float X = -1.f;
+	float Y = -1.f;
+	GetMousePosition(X, Y);
+	return FVector2D(X, Y);
+}
+
 collapse::PlayerInput ACollapsePlayerController::ReadInput(const collapse::Tuning& Tune, collapse::Vec PlayerPos) const
 {
 	collapse::PlayerInput Input;

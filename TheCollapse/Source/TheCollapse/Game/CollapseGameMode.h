@@ -1,13 +1,16 @@
-// Ties the areas together: loads the tuning files, runs the simulation, and passes
-// what happened to the models, camera and UI.
+// Ties the areas together: loads the tuning files and the player's options, runs the simulation and the
+// menus, and passes what happened to the models, camera and UI.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Gameplay/Simulation.h"
+#include "Options/CollapseOptions.h"
+#include "UI/CollapseMenu.h"
 #include "CollapseGameMode.generated.h"
 
 class ACollapseCamera;
+class ACollapseHUD;
 class ACollapsePlayerController;
 class ACollapseWorldModel;
 
@@ -23,11 +26,16 @@ public:
 
 	/** Null until the game has started. */
 	const collapse::Simulation* GetSimulation() const { return Sim.Get(); }
+	/** The scene behind the start screen. Null while playing. */
+	const collapse::Simulation* GetStage() const { return Stage.Get(); }
 	const collapse::Tuning* GetTuning() const { return Tune.Get(); }
-	bool IsGamePaused() const { return bPausedByPlayer; }
+	const FCollapseMenu& GetMenu() const { return Menu; }
+	const FCollapseOptions& GetOptions() const { return Options; }
 	/** The character screen, for spending points and choosing a class. */
 	bool IsCharacterOpen() const { return bCharacterOpen; }
 	bool IsMapOpen() const { return bMapOpen; }
+	/** Seconds since the floor or the start screen came up. */
+	float SinceShown() const { return Shown; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -36,12 +44,22 @@ protected:
 
 private:
 	void LoadTuning();
-	void HandleMenus(const ACollapsePlayerController& Player);
+	/** Lays the options over the tuning files and lets everything know. */
+	void ApplyOptions();
+	void ShowStage();
 	void ShowNewFloor();
 
-	// Order matters: the simulation keeps a reference to the tuning, so it must go first.
-	TUniquePtr<collapse::Tuning> Tune;
+	/** Each of these is one kind of screen. Hot is what the mouse was clicked on, or -1. */
+	void RunMenu(const ACollapsePlayerController& Player, const ACollapseHUD& Display);
+	void Choose(const FMenuRow& Row, int32 Step);
+	void RunScreens(const ACollapsePlayerController& Player, int32 Hot);
+	void Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds);
+
+	// Order matters: the simulations keep a reference to the tuning, so they must go first.
+	TUniquePtr<collapse::Tuning> Files; // the tuning files as they are
+	TUniquePtr<collapse::Tuning> Tune;  // the same with the player's options on top
 	TUniquePtr<collapse::Simulation> Sim;
+	TUniquePtr<collapse::Simulation> Stage;
 
 	UPROPERTY()
 	TObjectPtr<ACollapseWorldModel> World3D;
@@ -49,8 +67,11 @@ private:
 	UPROPERTY()
 	TObjectPtr<ACollapseCamera> Camera;
 
+	FCollapseOptions Options;
+	FCollapseMenu Menu;
+	FVector2D LastCursor = FVector2D::ZeroVector;
 	float Unspent = 0.f; // real time not yet simulated
-	bool bPausedByPlayer = false;
+	float Shown = 0.f;
 	bool bCharacterOpen = false;
 	bool bMapOpen = false;
 	bool bWaitingJump = false;

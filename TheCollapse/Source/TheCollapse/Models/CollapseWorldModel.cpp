@@ -179,8 +179,7 @@ void ACollapseWorldModel::MakeLooks(const collapse::Tuning& Tune)
 	{
 		Shape(Look, TEXT("Sheet"));
 	}
-	const int32 Count = Tune.Whole("Models", Shared, "Lamps");
-	for (int32 I = 0; I < Count; ++I)
+	for (int32 I = 0; I < 32; ++I)
 	{
 		UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
 		Light->SetupAttachment(RootComponent);
@@ -280,9 +279,7 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	Fill->SetLightColor(Pick(Where, "Sun"));
 	Fill->SetIntensity(Tune.Number("Models", Section, "FillStrength"));
 	// Dust in the air that the torch lights up. It has no light of its own.
-	const float Density = Tune.Number("Models", Shared, "Mist");
-	Mist->SetVisibility(Density > 0.f);
-	Mist->SetFogDensity(Density);
+	Restyle(Tune);
 	Mist->SetFogHeightFalloff(0.02f);
 	Mist->SetFogInscatteringColor(FLinearColor::Black);
 	Mist->SetVolumetricFog(true);
@@ -292,8 +289,17 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	FacingCamera = FRotationMatrix::MakeFromZ(-FRotator(-Tune.Number("Camera", "View", "Tilt"), Tune.Number("Camera", "View", "Turn"), 0.f).Vector()).ToQuat();
 }
 
+void ACollapseWorldModel::Restyle(const collapse::Tuning& Tune)
+{
+	const float Density = Tune.Number("Models", Shared, "Mist");
+	Mist->SetVisibility(Density > 0.f);
+	Mist->SetFogDensity(Density);
+	LampCount = Tune.Whole("Models", Shared, "Lamps");
+}
+
 void ACollapseWorldModel::Clear()
 {
+	TorchSpot.Reset();
 	for (UInstancedStaticMeshComponent* Mesh : Looks)
 	{
 		if (Mesh)
@@ -326,6 +332,7 @@ void ACollapseWorldModel::Clear()
 	}
 	LootBodies.Empty();
 	Pieces.Empty();
+	bTorchPlaced = false;
 	CellLamps.Empty();
 	Rubble.Empty();
 	Puffs.Empty();
@@ -665,12 +672,19 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 	Torch->SetIntensity(Steady * (1.f + 0.35f * Sim.ExtraLight()) * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
 	Torch->SetAttenuationRadius((Tune.Number("Models", Shared, "TorchReach") + Sim.ExtraLight()) * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
 	TorchAt = CollapseStyle::ToWorld(Sim.Leader().Pos, Tune.Number("Models", Shared, "TorchHeight") * (bFlare ? 1.8f : 1.f));
+	collapse::Vec Around = Sim.Leader().Pos;
+	if (TorchSpot)
+	{
+		TorchAt = bTorchPlaced ? FMath::VInterpTo(Torch->GetRelativeLocation(), *TorchSpot, DeltaSeconds, 5.f) : *TorchSpot;
+		Around = Sim.Map.Start;
+	}
+	bTorchPlaced = true;
 	Torch->SetRelativeLocation(TorchAt);
 	Limelight->SetLightColor(CollapseStyle::Colour(Tune, "Models", Shared, "LimelightColour"));
 	Limelight->SetIntensity(Tune.Number("Models", Shared, "LimelightStrength"));
 	Limelight->SetLightFalloffExponent(Tune.Number("Models", Shared, "TorchFalloff"));
 	Limelight->SetAttenuationRadius(TorchReach * 1.15f);
-	Limelight->SetRelativeLocation(CollapseStyle::ToWorld(Sim.Leader().Pos) + FacingCamera.GetAxisZ() * 260.f);
+	Limelight->SetRelativeLocation(CollapseStyle::ToWorld(Around) + FacingCamera.GetAxisZ() * 260.f);
 }
 
 void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
@@ -849,7 +863,7 @@ void ACollapseWorldModel::PlaceLamps(const collapse::Simulation& Sim)
 	});
 	for (int32 I = 0; I < LampLights.Num(); ++I)
 	{
-		const bool bOn = I < Lamps.Num();
+		const bool bOn = I < FMath::Min(Lamps.Num(), LampCount);
 		LampLights[I]->SetVisibility(bOn);
 		if (bOn)
 		{

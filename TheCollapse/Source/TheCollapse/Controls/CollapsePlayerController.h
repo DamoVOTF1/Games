@@ -19,6 +19,11 @@ public:
 	/** Which of the number keys was just pressed: 0 to 8 for the keys 1 to 9, 9 for the key 0, or -1. */
 	int32 PressedNumber() const;
 
+	/** Whatever key or button was just pressed, or an invalid one. */
+	FKey PressedAny() const;
+	/** Where the mouse is on the screen, in pixels. */
+	FVector2D Cursor() const;
+
 	/** Move is worked out from the way the camera faces, so W is always up the screen. */
 	collapse::PlayerInput ReadInput(const collapse::Tuning& Tune, collapse::Vec PlayerPos) const;
 
