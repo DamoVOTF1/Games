@@ -96,10 +96,20 @@ bool ACollapseCharacterModel::BuildPerson(const collapse::Tuning& Tune, const FS
 	{
 		return false;
 	}
-	const char* const Names[MotionCount] = {"Idle", "Forward", "Back", "Left", "Right", "Jump", "Attack", "AttackTwo", "Hurt", "Death"};
+	const char* const Names[MotionCount] = {"Idle", "Forward", "Back", "Left", "Right", "Jump", "Attack", "AttackTwo", "AttackThree", "Charged", "Hurt", "Death"};
 	for (const char* Name : Names)
 	{
 		Motions.Add(LoadObject<UAnimSequenceBase>(nullptr, *CollapseStyle::Text(Tune, "Models", "Animations", Name), nullptr, LOAD_NoWarn | LOAD_Quiet));
+	}
+	for (const std::string& Section : Tune.Sections("Skills", "Skill."))
+	{
+		const std::string Wanted = Tune.Text("Models", Section, "Motion");
+		int32 Which = Attack;
+		for (int32 I = 0; I < MotionCount; ++I)
+		{
+			Which = Wanted == Names[I] ? I : Which;
+		}
+		SkillMotions.Add(Which);
 	}
 	Person = NewObject<USkeletalMeshComponent>(this);
 	Person->SetupAttachment(Figure);
@@ -343,6 +353,7 @@ void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, const collapse:
 	}
 	LastSwing = Unit.SinceSwing;
 	LastHurt = Unit.SinceHurt;
+	LastJump = Unit.JumpFor;
 }
 
 void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float Speed, float DeltaSeconds)
@@ -356,21 +367,22 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 	{
 		const bool bSwung = Unit.SinceSwing < LastSwing;
 		const bool bHit = Unit.SinceHurt < LastHurt;
-		if (Unit.JumpFor > 0.f)
+		if (bSwung)
+		{
+			// Fit the whole swing into the time before the next one. A skill that has been learnt has a swing of its own.
+			bOtherSwing = !bOtherSwing;
+			const bool bSkill = Unit.SkillLook >= 0 && Unit.SinceDig > Unit.SinceSwing && SkillMotions.IsValidIndex(Unit.Skill);
+			const EMotion Which = bSkill ? static_cast<EMotion>(SkillMotions[Unit.Skill]) : bOtherSwing ? Attack : AttackTwo;
+			BusyFor = FMath::Clamp(Stats.Interval, bSkill ? 0.45f : 0.3f, 0.7f);
+			Play(Which, false, Motions[Which] ? FMath::Clamp(Motions[Which]->GetPlayLength() / BusyFor, 1.f, 3.f) : 1.f);
+		}
+		else if (Unit.JumpFor > 0.f && (LastJump <= 0.f || BusyFor <= 0.f))
 		{
 			if (Playing != Jump)
 			{
 				Play(Jump, false, 1.5f);
 			}
 			BusyFor = 0.f;
-		}
-		else if (bSwung)
-		{
-			// Fit the whole swing into the time before the next one.
-			bOtherSwing = !bOtherSwing;
-			const EMotion Which = bOtherSwing ? Attack : AttackTwo;
-			BusyFor = FMath::Clamp(Stats.Interval, 0.3f, 0.7f);
-			Play(Which, false, Motions[Which] ? FMath::Clamp(Motions[Which]->GetPlayLength() / BusyFor, 1.f, 3.f) : 1.f);
 		}
 		else if (bHit && BusyFor <= 0.f && Unit.Kind == collapse::UnitKind::Enemy)
 		{

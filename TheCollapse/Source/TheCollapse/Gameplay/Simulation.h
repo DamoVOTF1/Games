@@ -26,7 +26,7 @@ namespace collapse
 		Vec Move;            // map direction, any length
 		Vec Aim;             // map position under the cursor
 		bool Dig = false;    // held: swing the pickaxe
-		bool Attack = false; // held: use the weapon in hand
+		bool Attack = false; // the weapon key is down: one attack a press, and holding it does something too
 		int Weapon = -1;     // slot to switch to, or -1
 		bool Sprint = false; // held
 		bool Jump = false;
@@ -71,6 +71,14 @@ namespace collapse
 		bool Primed = false;
 		bool Hidden = false; // out of sight and out of reach
 
+		// The attack key, and what the attack under way counts as.
+		bool Holding = false;
+		bool Wants = false;    // pressed, but the last attack is not over yet
+		bool Leaping = false;  // this jump came off a sprint
+		float HeldFor = 0.f;
+		int Skill = -1;        // of the last attack, learnt or not: an index into SkillRules::All
+		int SkillLook = -1;    // how grand it looked, or -1 if not learnt
+
 		float StillFor = 0.f; // seconds since a hero last did anything
 		// For animation only: seconds since the last swing and the last hit taken.
 		float SinceSwing = 9.f;
@@ -89,6 +97,8 @@ namespace collapse
 		float Blast = 0.f; // hurts everything this close to where it lands
 		bool FromHero = false;
 		bool Magic = false;
+		int Skill = -1;     // which skill a kill counts towards
+		int SkillLook = -1; // as in Unit
 	};
 
 	struct Slam
@@ -115,6 +125,8 @@ namespace collapse
 		EnemyHurt, HeroHurt, HeroDown, Healed, SpellCast, Exploded, BlockHit, BlockBroken,
 		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, GateSealed, GateOpened, SlamLanded,
 		BossFell, BossRose, ChildFreed,
+		Swung, Shot,   // an attack by a hero; Amount is the kind of weapon
+		SkillLearnt, SkillGrew, Unleashed, // Amount is the skill
 		WentHome // Amount is the id of whoever left
 	};
 
@@ -165,6 +177,8 @@ namespace collapse
 		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
 		int LastSlot = -1; // the weapon slot it went into, or -1 for a charm
 		float LastItemFor = 0.f;
+		int LastSkill = -1; // the latest skill to be learnt or go up
+		float LastSkillFor = 0.f;
 		float FlareFor = 0.f; // seconds of magical light left
 		bool FoundLockedExit = false;
 		bool HasMap = false; // a boss dropped the map of this floor, and it was picked up
@@ -203,6 +217,7 @@ namespace collapse
 		int Heroes = 0;
 		int NextId = 1;
 		float ThinkIn = 0.f;
+		int Using = -1; // the skill behind the damage being done right now
 		std::vector<int> ToHeroes; // walking steps to the nearest hero
 		std::vector<Unit> Arrivals; // summoned during a step, added at its end
 		std::vector<Event> Events;
@@ -226,7 +241,12 @@ namespace collapse
 		void Lose(const std::string& Reason);
 
 		// Combat.cpp
-		bool Attack(Unit& U, Vec Direction);
+		bool Attack(Unit& U, Vec Direction, int Skill = -1);
+		/** What an attack made right now would count as, or -1 for nothing special. */
+		int SkillNow(const Unit& U, Vec Move, float Still) const;
+		void Swing(Unit& U, int Skill);
+		void Unleash(Unit& U, int Skill, Vec Direction, float Damage);
+		void Practise(int Skill, int Worth);
 		void Dig(Unit& U, int CellIndex);
 		void Fire(const Unit& U, Vec Direction, float Speed);
 		void CastSpell(Unit& U, int Spell, Vec Direction);

@@ -3,6 +3,15 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.010 - 26 December 2026
+
+- Skills. You learn them by how you kill things, and the game does not say how. A notice tells you when you have learnt one
+- Each skill has 10 levels. The second takes 5 more kills made the same way, and each one after takes more
+- Damage goes up very slowly at first. A skill looks grander at level 3 and again at 6, and at 10 it becomes an ultimate attack
+- They work with close weapons, bows and staves, with a name for each, and are listed on the character screen once learnt
+- The weapon now attacks once for each press, instead of over and over while the key is down
+- Weapons leave a streak in the air, and big hits light up the cave
+
 ## v0.009 - 26 December 2026
 
 - A card comes up when a boss fight starts: you against it, with a word about who it is. The clock waits, and a click

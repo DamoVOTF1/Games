@@ -90,6 +90,7 @@ private:
 		float Fall;      // how hard it is pulled down; negative rises
 		int32 Look;
 		bool bLit;       // only shows in the torchlight
+		bool bFlat = false; // lies on the ground instead of facing the camera
 	};
 
 	/** Something that gives off light. The nearest few get a real light each. */
@@ -122,6 +123,13 @@ private:
 	void Dust(collapse::Vec At, int32 Count, float Size);
 	void DrawHaze(int32 Look, const FVector& At, const FQuat& Turn, float Size, const FLinearColor& Colour);
 
+	/** A light that is gone again in a moment. */
+	void Flash(const FVector& At, const FLinearColor& Colour, float Strength, float Reach, float Span);
+	/** A ring that spreads over the ground. */
+	void Shockwave(const FVector& At, const FLinearColor& Colour, float Radius, float Span);
+	/** The streak a weapon leaves, which grows with the skill behind it. */
+	void ShowSwing(const collapse::Simulation& Sim);
+	void ShowUltimate(const collapse::Simulation& Sim, int32 Skill);
 	void ShowEvents(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events);
 	void FollowTorch(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
@@ -173,6 +181,17 @@ private:
 	TArray<TArray<FPiece>> Pieces; // what is drawn in each cell
 	TMap<int32, FLamp> CellLamps;  // lamps that belong to a cell
 	TArray<FLamp> Lamps;           // everything giving off light this frame
+	/** A lamp that burns out. */
+	struct FFlash
+	{
+		FLamp Lamp;
+		float Life;
+		float Span;
+	};
+
+	TArray<FFlash> Flashes;
+	TArray<FLinearColor> SkillColours; // in the order of Skills.ini
+	bool bHeldReady = false;           // the attack key has been down long enough
 	TArray<FRubble> Rubble;
 	TArray<FPuff> Puffs;
 	FQuat FacingCamera = FQuat::Identity;

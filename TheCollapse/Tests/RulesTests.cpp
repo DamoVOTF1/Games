@@ -244,6 +244,7 @@ static void TestBossGate(const Tuning& T)
 		{
 			for (Unit& U : S.Units) if (U.Kind == UnitKind::Hero) U.Health = U.MaxHealth; else In.Aim = U.Pos;
 			In.Move = In.Aim - S.Leader().Pos;
+			In.Attack = !S.Leader().Holding;
 			S.Step(Dt, In);
 		}
 		EXPECT("a boss drops an item and a map", S.Drops.size() == 2 && S.Drops[0].Item >= 0 && S.Drops[1].Item < 0 && !S.HasMap);
@@ -340,7 +341,7 @@ static void TestHeroes(const Tuning& T)
 			PlayerInput In;
 			In.Attack = true;
 			In.Aim = Foe.Pos;
-			for (int Tick = 0; Tick < 40; ++Tick) S.Step(Dt, In);
+			for (int Tick = 0; Tick < 40; ++Tick) { In.Attack = !S.Leader().Holding; S.Step(Dt, In); }
 		}
 	};
 	S.Sheets[0].Xp = 999;
@@ -425,6 +426,7 @@ static void TestGear(const Tuning& T)
 		S.TimeLeft = 100.f;
 		PlayerInput Hit;
 		Hit.Attack = true;
+		S.Units[0].Holding = false;
 		Hit.Aim = Grub.Pos + Vec{1.f, 0.f};
 		S.Units[1].Pos = Grub.Pos + Vec{0.8f, 0.f};
 		S.Step(Dt, Hit);
@@ -515,7 +517,7 @@ static void TestBosses(const Tuning& T, bool Print)
 	{
 		PlayerInput In;
 		In.Aim = Foe.Pos;
-		In.Attack = true;
+		In.Attack = !S.Leader().Holding;
 		In.Move = (Foe.Pos - S.Leader().Pos).Length() > 1.6f ? Foe.Pos - S.Leader().Pos : Vec{};
 		return In;
 	};
@@ -549,7 +551,7 @@ static void TestBosses(const Tuning& T, bool Print)
 		PlayerInput In = ToWall(S);
 		In.Aim = Foe.Pos;
 		In.Jump = Foe.Stage == 2;
-		In.Attack = Foe.StunFor > 0.f;
+		In.Attack = Foe.StunFor > 0.f && !S.Leader().Holding;
 		return In;
 	});
 	Report("Queen", [&](Simulation& S, const Unit& Foe)
@@ -703,11 +705,133 @@ static void TestBossOrder(const Tuning& T)
 		PlayerInput In;
 		In.Aim = S.Units[1].Pos;
 		In.Move = (In.Aim - S.Units[0].Pos).Length() > 1.4f ? In.Aim - S.Units[0].Pos : Vec{};
-		In.Attack = true;
+		In.Attack = !S.Leader().Holding;
 		S.Step(Dt, In);
 		for (const Event& E : S.TakeEvents()) { Fell += E.Kind == EventKind::BossFell; Rose += E.Kind == EventKind::BossRose; }
 	}
 	EXPECT("the king gets up ten times and no more", Fell == 10 && Rose == 10 && S.Units.size() == 1);
+}
+
+/** Kills one thing that dies at a touch, having first done what Lead says for a while. */
+template <class LeadType>
+static void KillWith(Simulation& S, Vec Home, bool Bow, LeadType Lead)
+{
+	S.Units.resize(1);
+	for (const int Cell : S.Map.Near(Home, 8.f)) if (S.Map.Diggable(Cell)) S.Map.Cells[Cell].Kind = Tile::Floor;
+	Unit& Me = S.Units[0];
+	Me.Health = Me.MaxHealth;
+	Me.Alive = true;
+	S.State = Phase::Playing;
+	Me.Pos = Home;
+	Me.Vel = Vec{};
+	Me.AttackIn = Me.JumpFor = Me.JumpIn = Me.StillFor = Me.HeldFor = 0.f;
+	Me.Holding = Me.Wants = false;
+	S.Sheets[0].SprintLeft = S.Sheets[0].MaxSprint;
+	S.Sheets[0].Winded = false;
+	S.Shots.clear();
+	S.TimeLeft = 100.f;
+	Unit Foe;
+	Foe.Kind = UnitKind::Enemy;
+	Foe.Health = 0.01f;
+	for (int I = 0; I < 200; ++I)
+	{
+		// It keeps out of the way until the attack comes.
+		PlayerInput In;
+		In.Aim = S.Units[0].Pos + Vec{2.f, 0.f};
+		const bool Now = Lead(S, In, static_cast<float>(I) * Dt);
+		if (Now && S.Units.size() == 1)
+		{
+			Foe.Pos = S.Units[0].Pos + Vec{Bow ? 2.f : 1.f, 0.f};
+			S.Units.push_back(Foe);
+		}
+		S.Step(Dt, In);
+		if (Now && S.Units.size() == 1) return;
+	}
+}
+
+static void TestSkills(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(6, 1);
+	const Vec Home = S.Map.Start;
+	const SkillRules& All = S.Rules.Skills;
+	EXPECT("the second level takes 5 kills, and each one after takes more", All.KillsFor(1) == 5 && All.KillsFor(2) > 5 && All.KillsFor(9) > All.KillsFor(5));
+	EXPECT("skills start small", All.Times(1) < 1.02f && All.Times(3) < 1.15f && All.Times(10) > 2.4f);
+	EXPECT("they change at 3, 6 and 10", All.Look(2) == 0 && All.Look(3) == 1 && All.Look(6) == 2 && All.Look(9) == 2 && All.Look(10) == 3);
+
+	const auto Plain = [](Simulation&, PlayerInput& In, float Time) { In.Attack = Time > 0.1f; return Time > 0.08f; };
+	const auto Lead = [](SkillWhen When)
+	{
+		return [When](Simulation& S, PlayerInput& In, float Time)
+		{
+			bool Go = false;
+			switch (When)
+			{
+			case SkillWhen::Air: In.Jump = Time < 0.01f; Go = Time > 0.15f; break;
+			case SkillWhen::Leap: In.Move = {Time < 0.25f ? 0.3f : 0.f, 0.f}; In.Sprint = true; In.Jump = Time > 0.1f && Time < 0.13f; Go = Time > 0.2f; break;
+			case SkillWhen::Run: In.Move = {0.6f, 0.f}; In.Sprint = true; Go = Time > 0.05f; break;
+			case SkillWhen::Retreat: In.Move = {-1.f, 0.f}; Go = Time > 0.05f; break;
+			case SkillWhen::Still: Go = Time > 1.3f; break;
+			case SkillWhen::Held: In.Attack = Time < 1.f; return Time >= 0.98f;
+			}
+			In.Attack = Go;
+			(void)S;
+			return Go;
+		};
+	};
+	for (const bool Bow : {false, true})
+	{
+		S.StartRun(6, 1);
+		if (Bow) S.Sheets[0].Held = S.Sheets[0].TakeWeapon(S.Rules, S.Purse, S.Rules.Gear.FindWeapon("LongNight"));
+		S.Sheets[0].Unspent = 1;
+		S.SpendPoint(Attribute::Dexterity);
+		KillWith(S, Home, Bow, Plain);
+		for (const SkillProgress& Own : S.Sheet().Skills) EXPECT("an ordinary kill teaches nothing", Own.Level == 0);
+		for (size_t I = 0; I < All.All.size(); ++I)
+		{
+			S.TakeEvents();
+			KillWith(S, Home, Bow, Lead(All.All[I].When));
+			bool Told = false;
+			for (const Event& E : S.TakeEvents()) Told = Told || (E.Kind == EventKind::SkillLearnt && E.Amount == static_cast<int>(I));
+			EXPECT("a kill made that way teaches it", S.Sheet().Skills[I].Level == 1 && Told && S.LastSkill == static_cast<int>(I) && S.LastSkillFor > 0.f);
+			for (size_t Other = I + 1; Other < All.All.size(); ++Other) EXPECT("and nothing else", S.Sheet().Skills[Other].Level == 0);
+			for (int More = 0; More < 5; ++More) KillWith(S, Home, Bow, Lead(All.All[I].When));
+			EXPECT("five more make level 2", S.Sheet().Skills[I].Level == 2 && S.Sheet().Skills[I].Kills == 0);
+		}
+	}
+	// Holding does more damage, and the ultimate reaches things the attack alone would not.
+	for (size_t I = 0; I < All.All.size(); ++I)
+	{
+		for (const int Level : {9, 10})
+		{
+			S.StartRun(6, 1);
+			S.Sheets[0].Skills[I].Level = Level;
+			S.Units.resize(1);
+			const std::vector<int> Room = S.Map.Near(Home, 6.f);
+			for (const int Cell : Room) if (S.Map.Diggable(Cell)) S.Map.Cells[Cell].Kind = Tile::Floor;
+			std::vector<float> Lost;
+			Unit Foe;
+			Foe.Kind = UnitKind::Enemy;
+			Foe.Health = Foe.MaxHealth = 500.f;
+			S.Units[0].Pos = Home;
+			const auto Do = Lead(All.All[I].When);
+			for (int Tick = 0; Tick < 150; ++Tick)
+			{
+				PlayerInput In;
+				In.Aim = S.Units[0].Pos + Vec{2.f, 0.f};
+				if (Do(S, In, static_cast<float>(Tick) * Dt) && S.Units.size() == 1)
+				{
+					Foe.Pos = S.Units[0].Pos + Vec{2.9f, 0.f};
+					Foe.AttackIn = 99.f;
+					S.Units.push_back(Foe);
+				}
+				if (S.Units.size() > 1) S.Units[1].Pos = Foe.Pos;
+				S.Step(Dt, In);
+			}
+			const bool Reached = S.Units.size() > 1 && S.Units[1].Health < 500.f;
+			EXPECT("level 10 reaches further than any attack", Reached == (Level == 10));
+		}
+	}
 }
 
 static void TestMovesSpellsAndCompass(const Tuning& T)
@@ -907,6 +1031,7 @@ int main(int Count, char** Args)
 	TestGear(T);
 	TestBosses(T, false);
 	TestBossOrder(T);
+	TestSkills(T);
 	TestMovesSpellsAndCompass(T);
 	std::vector<FloorTally> Tally;
 	float Gold = 0.f;

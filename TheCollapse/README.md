@@ -35,7 +35,7 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 |---|---|
 | W A S D | Move |
 | E (hold) | Dig towards the cursor |
-| Q (hold) | Use your weapon towards the cursor |
+| Q | Use your weapon towards the cursor: one press, one attack |
 | Left Shift | Sprint |
 | Space | Jump: clears lava and slams |
 | 1 to 4 | Choose a weapon |
@@ -61,6 +61,7 @@ You can change the keys, screen, graphics and more in the options.
 - With 3 Strength a stone tile takes 3 hits to break. Each point more takes one hit off. Ice and lava rock are harder.
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
 - An arrow points to the exit once it is in range. The range grows as time runs out.
+- There is more to fighting than pressing the button. The game leaves you to find out what.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
   dies. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
   On floor 10 the exit is locked until you win.
@@ -83,6 +84,7 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Items and their tiers | `Items.ini` | `Characters/Gear.cpp` |
 | Spells | `Spells.ini` | `Gameplay/Combat.cpp` |
 | Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp` |
+| Skills learnt by fighting | `Skills.ini` | `Characters/Skills` |
 | Bosses | `Bosses.ini` | `Gameplay/Bosses.cpp` |
 | Colours, light and effects | `Models.ini` | `Models/` |
 | Models | files in `Content/Models` | `Tools/make_models.py` and `Tools/models/` |

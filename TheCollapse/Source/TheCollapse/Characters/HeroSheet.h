@@ -3,6 +3,7 @@
 
 #include "Characters/Gear.h"
 #include "Characters/Roster.h"
+#include "Characters/Skills.h"
 #include "Economy/Economy.h"
 
 namespace collapse
@@ -57,6 +58,7 @@ namespace collapse
 		std::vector<ClassDef> Classes; // the first one is what everyone is before choosing
 		std::vector<SpellDef> Spells;
 		GearRules Gear;
+		SkillRules Skills;
 
 		static HeroRules Read(const Tuning& Tune);
 	};
@@ -77,9 +79,12 @@ namespace collapse
 		std::vector<int> Charms;                     // indexes into GearRules::Items
 		std::vector<int> Found;                      // every item so far, even ones since replaced
 
+		std::vector<SkillProgress> Skills;           // one for each of SkillRules::All
+
 		float Mana = 0.f;
 		float SprintLeft = 0.f;
 		bool Winded = false; // sprinted to nothing; has to get some back first
+		float UltimateIn = 0.f; // seconds until the next one
 		std::vector<float> SpellIn; // seconds until each spell is ready
 
 		// Worked out from the above by Refresh.
@@ -97,6 +102,7 @@ namespace collapse
 		float Charm(const HeroRules& Rules, Effect Which) const;
 		/** Damage per hit with a weapon, all bonuses included. */
 		float WeaponDamage(const HeroRules& Rules, const Economy& Purse, int Weapon) const;
+		WeaponKind HeldKind(const HeroRules& Rules) const { return Weapons[Held] >= 0 ? Rules.Gear.Weapons[Weapons[Held]].Kind : WeaponKind::Tool; }
 		/** Damage a second with what is in a slot, or -1 if it is empty. */
 		float Worth(const HeroRules& Rules, const Economy& Purse, int Slot) const;
 		/** True if this exact item is carried now. */

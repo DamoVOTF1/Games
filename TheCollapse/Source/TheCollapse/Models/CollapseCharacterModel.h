@@ -32,7 +32,7 @@ public:
 	void Die();
 
 private:
-	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, Hurt, Death, MotionCount };
+	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, AttackThree, Charged, Hurt, Death, MotionCount };
 
 	UStaticMeshComponent* AddPart(USceneComponent* Parent, const FString& Model, const FTransform& Where, FName Bone = NAME_None);
 	USceneComponent* AddJoint(USceneComponent* Parent, const FVector& Offset);
@@ -54,6 +54,9 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UAnimSequenceBase>> Motions;
+
+	/** How each skill is swung, once it has been learnt. In the order of Skills.ini. */
+	TArray<int32> SkillMotions;
 
 	/** Legs of a beast (upper half then lower half, four times), or segments of a worm. */
 	UPROPERTY()
@@ -95,6 +98,7 @@ private:
 	float BusyFor = 0.f; // an attack or flinch still showing
 	float LastSwing = 9.f;
 	float LastHurt = 9.f;
+	float LastJump = 0.f;
 	bool bWorm = false;
 	bool bOtherSwing = false;
 	bool bPlaced = false;

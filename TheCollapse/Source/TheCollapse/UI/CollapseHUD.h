@@ -54,6 +54,10 @@ private:
 	void DrawHero(const collapse::Simulation& Sim);
 	void DrawSlots(const collapse::Simulation& Sim);
 	void DrawFind(const collapse::Simulation& Sim);
+	/** A skill just learnt, or gone up. */
+	void DrawSkill(const collapse::Simulation& Sim);
+	/** The skills learnt so far, down the side of the character screen. */
+	void DrawSkills(const collapse::Simulation& Sim);
 	/** The floor as far as the player knows it, in a square Size across. */
 	void DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size);
 	void DrawCompass(const collapse::Simulation& Sim);
