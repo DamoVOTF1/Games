@@ -105,7 +105,8 @@ You can change the keys, screen, graphics and more in the options.
   opinion of you. The name of the room comes up for a moment when you walk in. The clock goes on, but nothing hurts you until it has gone.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
   dies, and the clock stops meanwhile. There are seven bosses, in a new order
-  every run, each with its own way of fighting, and you never meet the same one twice in a run. Floors 1, 2 and 10 always have one, and
+  every run, and no two of them are the same sort of fight, and you never meet the same one twice in a run. The ones you have never met come first, and the game
+  remembers that between runs. Floors 1, 2 and 10 always have one, and
   the rest are spread over the floors between. Each drops an item and a map of the floor.
   On floor 10 the exit is locked until you win.
 - If you die, or time runs out, the run is over.

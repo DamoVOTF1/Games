@@ -25,6 +25,10 @@ public:
 
 	void Load();
 	void Save() const;
+	/** The bosses this player has met, by Id, on every run so far. */
+	static std::vector<std::string> BossesMet();
+	/** Adds one, and starts again once there are HowMany. */
+	static void MeetBoss(const std::string& Id, int32 HowMany);
 	/** Lays the settings over the tuning files. */
 	void ApplyTo(collapse::Tuning& Tune) const;
 

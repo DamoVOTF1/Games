@@ -108,6 +108,7 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 	switch (Row.Does)
 	{
 	case EMenuDoes::Start:
+		Sim->KnownBosses = FCollapseOptions::BossesMet();
 		Sim->StartRun(static_cast<uint32>(FDateTime::Now().GetTicks()), Row.Which);
 		ShowNewFloor();
 		break;
@@ -528,4 +529,11 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	World3D->Follow(*Tune, *Sim, ChangedCells, Events, Sim->DigTarget(Sim->Leader(), Input.Aim), DeltaSeconds);
 	Camera->Follow(*Tune, *Sim, Input.Aim, Events, DeltaSeconds);
 	Display.AddEvents(Events);
+	for (const collapse::Event& Event : Events)
+	{
+		if (Event.Kind == collapse::EventKind::GateSealed && Sim->CardBoss >= 0)
+		{
+			FCollapseOptions::MeetBoss(Sim->Cast.Bosses[Sim->CardBoss].Id, static_cast<int32>(Sim->Cast.Bosses.size()));
+		}
+	}
 }

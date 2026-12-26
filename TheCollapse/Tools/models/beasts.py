@@ -406,7 +406,21 @@ def daddy_bear():
     return bruin(True)
 
 
-BEASTS = {"Wolf": (wolf, 1.0), "Grub": (grub, 1.0), "Broodmother": (broodmother, 1.6), "Hatchling": (hatchling, 0.6),
+def egg():
+    """Laid by the Broodmother. Leathery, veined, and something in it is awake."""
+    skin = Finish("9A6E78", 0.35, second="5A2C3C", grain=7, amount=0.9)
+    vein = Finish("FF3A60", 0.3, glow=0.7, amount=0)
+    q = Sculpt()
+    q.add(rough(ball((0, 0, 44), (34, 34, 46)), 8, 1.6, 3), skin)
+    q.add(rough(ball((0, 0, 6), (42, 40, 10)), 6, 2.2, 5), Finish("3A1A28", 0.6, second="1A0A12", grain=5), 4)
+    for k in range(6):
+        a = k * np.pi / 3 + 0.3
+        turn_ = lambda z, b: ((33.2 * np.sqrt(max(0.0, 1 - ((z - 44) / 46.5) ** 2)) + 1.0) * np.cos(b), (33.2 * np.sqrt(max(0.0, 1 - ((z - 44) / 46.5) ** 2)) + 1.0) * np.sin(b), z)
+        q.add(path([turn_(14, a), turn_(34, a + 0.25), turn_(54, a - 0.05), turn_(74, a + 0.3)], [2.6, 2.0, 1.6, 0.5]), vein)
+    return {"0": (q, (0, 0, 0))}
+
+
+BEASTS = {"Egg": (egg, 1.0), "Wolf": (wolf, 1.0), "Grub": (grub, 1.0), "Broodmother": (broodmother, 1.6), "Hatchling": (hatchling, 0.6),
           "Sheep": (sheep, 1.0), "Ram": (ram, 1.0), "Puppy": (puppy, 1.0), "Mother": (mother, 1.0), "Bear": (bear, 1.0), "DaddyBear": (daddy_bear, 1.0)}
 # Whose faces matter more than most.
 HEADS = {"Sheep": 1900, "Ram": 2500, "Puppy": 2300, "Mother": 2300, "Bear": 1900, "DaddyBear": 2500}

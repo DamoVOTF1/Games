@@ -115,6 +115,7 @@ private:
 	float LastHurt = 9.f;
 	float LastJump = 0.f;
 	bool bWorm = false;
+	bool bLump = false;
 	bool bOtherSwing = false;
 	bool bPlaced = false;
 	bool bDead = false;

@@ -56,8 +56,6 @@ namespace collapse
 		float AttackIn = 0.f;
 		float JumpFor = 0.f; // seconds left in the air
 		float SlamIn = 0.f;
-		float VolleyIn = 0.f;
-		float SummonIn = 0.f;
 
 		Posture Pose = Posture::Up;
 		int Lives = 0; // times it will still get back up
@@ -69,6 +67,11 @@ namespace collapse
 		float StunFor = 0.f;
 		float Heat = 0.f;
 		float Calm = 0.f;
+		float Spin = 0.f;    // which way its first arm of fire points, in radians
+		float ArmsOut = 0.f; // how long they are
+		int Arms = 0;        // and how many
+		int Turns = 0;       // of whatever it does several times running
+		int Stolen = 0;      // gold
 		Vec Way;
 		bool Primed = false;
 		bool Hidden = false; // out of sight and out of reach
@@ -137,11 +140,25 @@ namespace collapse
 		float Damage = 0.f;
 	};
 
+	/** Something nasty on the floor of a boss room. */
+	enum class PatchKind : uint8_t { Coal, Line, Web };
+	struct Patch
+	{
+		PatchKind Kind = PatchKind::Coal;
+		Vec Pos;
+		Vec Way{1.f, 0.f}; // which way a line runs
+		float Radius = 1.f;
+		float Wait = 0.f;  // seconds until it lands
+		float Life = 0.f;  // and that it stays after that
+		float Hurts = 0.f; // health a second
+	};
+
 	struct Slam
 	{
 		int Id = 0;
 		Vec Pos;
 		float Radius = 0.f;
+		float Inner = 0.f; // nothing happens closer in than this
 		float LandsIn = 0.f;
 		float Windup = 1.f;
 		float Damage = 0.f;
@@ -184,6 +201,9 @@ namespace collapse
 		Snarled,     // a monster about to hit you; Amount is the kind
 		RoomEntered, // Amount is whose it is
 		Roused,      // somebody has woken up, or got angrier; Amount is the kind of monster
+		Shattered,   // gone, with nothing left behind; Amount is its id
+		Hatched,
+		Robbed,      // Amount is how much gold
 		PoorThing,   // something harmless has died; Amount is the kind
 		Shrugged,    // a blow that did nothing, because of who else is there
 		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
@@ -199,7 +219,7 @@ namespace collapse
 		Vec Pos;
 		int Amount = 0;
 		float Damage = 0.f; // when somebody is hurt
-		Vec From;
+		Vec From;           // or, for a slam, where its patch of floor starts and ends
 		Blow With = Blow::Hand;
 	};
 
@@ -276,6 +296,7 @@ namespace collapse
 		std::vector<Unit> Units; // heroes first, then everything hostile
 		std::vector<Shot> Shots;
 		std::vector<Slam> Slams;
+		std::vector<Patch> Patches;
 		std::vector<Strike> Strikes;
 		std::vector<Loot> Drops;
 		std::vector<Ware> Wares;
@@ -312,6 +333,7 @@ namespace collapse
 		float WrongWayIn = 0.f;
 		std::vector<int> Slain; // how many of each kind of monster on this run
 		std::vector<int> BossOrder; // the bosses nobody has met on this run, next one first
+		std::vector<std::string> KnownBosses; // met on earlier runs, by Id. The others come first
 		int CardBoss = -1;   // whose card is up, an index into Roster::Bosses. The world waits meanwhile
 		float CardFor = 0.f; // seconds it stays up
 		int GateRoom = -1;   // the arena whose gate shut last, an index into Map.Arenas
@@ -432,6 +454,25 @@ namespace collapse
 		int NextBoss(std::vector<int>& Here);
 		int BossesOn(int Number);
 		void FurnishDen(Vec Middle);
+		/** A number that only this boss has, from its own part of Bosses.ini. */
+		float Own(const Unit& U, const char* Key) const;
+		/** How much faster than usual it does things. */
+		float Haste(const Unit& U) const;
+		void StartSlam(const Unit& U, Vec Where, float Radius, float Inner = 0.f, float Later = 0.f);
+		void Chase(Unit& U, const Unit& Hero, float Dt);
+		/** Stays about Keeps blocks from the hero, and goes round them. */
+		void Circle(Unit& U, const Unit& Hero, float Keeps, float Dt);
+		void RunGolem(Unit& U, const Unit& Hero, float Dt);
+		void RunBrood(Unit& U, const Unit& Hero, float Dt);
+		void RunCharger(Unit& U, Unit& Hero, float Dt);
+		void RunHollow(Unit& U, const Unit& Hero, float Dt);
+		void RunFurnace(Unit& U, Unit& Hero, float Dt);
+		void RunCouch(Unit& U, Unit& Hero, float Dt);
+		void RunShade(Unit& U, Unit& Hero, float Dt);
+		/** Eggs and reflections. Returns false for anybody else. */
+		bool RunMinion(Unit& U, float Dt);
+		void Shatter(Unit& U, bool Hits);
+		void RunPatches(float Dt);
 		// Rooms.cpp
 		void HitWall(Unit& U, int CellIndex);
 		void Breach(int CellIndex);
@@ -497,19 +538,10 @@ namespace collapse
 
 		// Bosses.cpp
 		void RunBoss(Unit& U, float Dt);
-		void FightOn(Unit& U, Unit& Hero, float Dt);
-		bool RunGolem(Unit& U, const Unit& Hero);
-		bool RunBrood(Unit& U, const Unit& Hero, float Dt);
-		bool RunCharger(Unit& U, Unit& Hero, float Dt);
-		bool RunHollow(Unit& U, const Unit& Hero);
-		bool RunFurnace(Unit& U, float Dt);
-		bool RunShade(Unit& U, Unit& Hero, float Dt);
-		bool RunCouch(Unit& U, Unit& Hero, float Dt);
 		bool RunHatchling(Unit& U, float Dt);
 		Unit* BossIn(int Room);
 		float BossTakes(Unit& U, float Amount);
 		bool DigBoss(const Unit& U);
 		void Mended(const Unit& U);
-		void StartSlam(const Unit& U, Vec Where, float Radius);
 	};
 }
