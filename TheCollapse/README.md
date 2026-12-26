@@ -24,18 +24,17 @@ install, so they are not in this repository. Playing from the editor without run
    copies it to `Games\The Collapse` in your user folder. Every version goes to that same folder.
 2. In Steam: Games > Add a Non-Steam Game to My Library > Browse, and pick `TheCollapse.exe` in that folder. You only do this once.
 
+The tuning files are packed inside, so run it again after changing them. For a build that writes logs, run
+`Tools\PackageWindows.bat Development` from a command prompt.
+
+Selling or giving it away on Steam itself needs a Steamworks account and an App ID.
+
 ## Share it with friends
 
 Double-click `Tools/ShareWithFriends.bat`. It builds this version if it has to, zips the finished game as `TheCollapse-for-Friends-v` and
 the number, and puts it on the [releases page](https://github.com/DamoVOTF1/Games/releases/latest), where anyone can download it. That link always
 leads to the latest version. The first time, it offers to install GitHub's uploader and asks you to sign in to GitHub. If you would rather not,
 it opens the page for you to drop the zip on. `Tools\ShareWithFriends.bat zip` only makes the zip.
-
-The tuning files are packed
-inside, so run the script again after changing them. For a build that writes logs, run
-`Tools\PackageWindows.bat Development` from a command prompt.
-
-Selling or giving it away on Steam itself needs a Steamworks account and an App ID.
 
 ## Play
 
