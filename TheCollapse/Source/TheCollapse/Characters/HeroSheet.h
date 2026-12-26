@@ -120,7 +120,7 @@ namespace collapse
 		// Worked out from the above by Refresh.
 		Stats Now;
 		int Extra[AttributeCount] = {}; // points from items
-		uint32_t ItemSkills = 0;         // a bit for each ItemSkill in use
+		uint64_t ItemSkills = 0;         // a bit for each ItemSkill in use
 		float Digging = 0.f;
 		float MaxMana = 0.f;
 		float ManaBack = 0.f;

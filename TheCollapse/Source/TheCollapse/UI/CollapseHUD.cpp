@@ -1198,6 +1198,14 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	{
 		All.Add({TEXT("Flare"), TEXT("Lit up"), TEXT("You can see a lot further"), Seconds(Sim.FlareFor), true});
 	}
+	if (Hero.Rush > 0.f)
+	{
+		All.Add({TEXT("TheOneRingRoad"), TEXT("Rush hour"), FString::Printf(TEXT("You move %.0f%% faster"), Hero.Rush * 100.f), Seconds(Hero.RushFor), true});
+	}
+	if (Hero.Owed >= 0.5f)
+	{
+		All.Add({TEXT("SlippersOfDoingItTomorrow"), TEXT("Tomorrow's problem"), FString::Printf(TEXT("%.0f damage you have not dealt with yet"), FMath::CeilToFloat(Hero.Owed)), FString::Printf(TEXT("-%.0f"), FMath::CeilToFloat(Hero.Owed)), false});
+	}
 	if (Hero.BurnFor > 0.f)
 	{
 		All.Add({TEXT("Fireball"), TEXT("On fire"), FString::Printf(TEXT("%s damage a second. Stop, drop and complain"), *Neat(Hero.BurnHurts)), Seconds(Hero.BurnFor), false});

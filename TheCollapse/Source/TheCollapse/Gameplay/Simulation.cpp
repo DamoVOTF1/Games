@@ -409,7 +409,7 @@ namespace collapse
 			U.Alive = true;
 			U.Vel = Vec{};
 			U.AttackIn = U.JumpFor = U.HeldFor = 0.f;
-			U.ChillFor = U.BurnFor = U.Sandy = 0.f;
+			U.ChillFor = U.BurnFor = U.Sandy = U.Owed = U.Rush = 0.f;
 			U.Holding = U.Wants = false;
 			U.Pos = Map.Start;
 			HeroSheet& Sheet = Sheets[U.Type];
@@ -508,6 +508,16 @@ namespace collapse
 		return Which >= 0 && Which < static_cast<int>(Wares.size()) && !Wares[Which].Sold && Purse.Gold >= Cost(Wares[Which].Gold) && Purse.Gems >= Wares[Which].Gems;
 	}
 
+	bool Simulation::Unscanned()
+	{
+		if (!Sheet().Can(ItemSkill::ForgotToScan) || !Rng.Chance(SkillNumber(ItemSkill::ForgotToScan, "Chance")))
+		{
+			return false;
+		}
+		Announce("You forgot to scan that one. Keep walking.", 3.f);
+		return true;
+	}
+
 	bool Simulation::BuyWare(int Which)
 	{
 		if (!CanBuyWare(Which))
@@ -517,8 +527,11 @@ namespace collapse
 		}
 		Ware& W = Wares[Which];
 		W.Sold = true;
-		Purse.Gold -= Cost(W.Gold);
-		Purse.Gems -= W.Gems;
+		if (!Unscanned())
+		{
+			Purse.Gold -= Cost(W.Gold);
+			Purse.Gems -= W.Gems;
+		}
 		Emit(EventKind::Bought, W.Pos, W.Item);
 		GiveItem(Units[Controlled], W.Item);
 		return true;
@@ -579,8 +592,11 @@ namespace collapse
 			Emit(EventKind::TooDear, Leader().Pos);
 			return false;
 		}
-		Purse.Gold -= Cost(Rules.Gear.GoldPrice(Item));
-		Purse.Gems -= Rules.Gear.GemsPrice(Item);
+		if (!Unscanned())
+		{
+			Purse.Gold -= Cost(Rules.Gear.GoldPrice(Item));
+			Purse.Gems -= Rules.Gear.GemsPrice(Item);
+		}
 		Emit(EventKind::Bought, Leader().Pos, Item);
 		GiveItem(Units[Controlled], Item);
 		LastItemFor = 0.f; // no need to say what it was
@@ -960,7 +976,7 @@ namespace collapse
 		const float World = Dt * WorldSpeed(); // everything but the player
 		// The cave is good enough to wait while there is a boss to deal with.
 		const bool Waiting = Resting || ClockStopped();
-		TimeLeft -= Waiting ? 0.f : World;
+		TimeLeft -= Waiting ? 0.f : World * (Sheet().Can(ItemSkill::NoRush) ? 1.f - SkillNumber(ItemSkill::NoRush, "Share") : 1.f);
 		FloorTime += Resting ? 0.f : Dt;
 		AssistIn -= Dt;
 		Vec Way;
@@ -1022,6 +1038,9 @@ namespace collapse
 			U.FrozenFor -= Pace;
 			U.MarkedFor -= Pace;
 			U.HasteFor -= Pace;
+			U.WasntIn -= Pace;
+			U.RushFor -= Pace;
+			U.Rush = U.RushFor > 0.f ? U.Rush : 0.f;
 			U.SafeFor -= Pace;
 			U.ShieldFor -= Pace;
 			U.ShieldLeft = U.ShieldFor > 0.f ? U.ShieldLeft : 0.f;
@@ -1048,6 +1067,12 @@ namespace collapse
 			else
 			{
 				RunBoss(U, Pace);
+			}
+			if (U.Alive && U.Owed > 0.f)
+			{
+				const float Due = std::min(U.Owed, U.OwedEach * Pace);
+				U.Owed -= Due;
+				Hurt(U, Due, true);
 			}
 			if (U.Kind == UnitKind::Hero && U.Alive && U.BurnFor > 0.f)
 			{
@@ -1343,6 +1368,7 @@ namespace collapse
 			{
 				Speed *= Cast.Traits[U.Trait].Speed;
 			}
+			Speed *= 1.f + U.Rush;
 			if (U.HasteFor > 0.f)
 			{
 				Speed *= Tune.Number("Spells", "Effects", "HasteSpeed");

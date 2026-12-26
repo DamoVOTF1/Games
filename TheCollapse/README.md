@@ -66,8 +66,8 @@ You can change the keys, screen, graphics and more in the options.
 - You are called by your Steam name. You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman
   (2, 3, 3, 3), alone, with nothing but a pickaxe. It is ethereal: it takes up no slot, and does 0.5 damage to monsters. With no
   weapon in your hand, you punch for 1. Two boxes at the bottom of the screen show what each mouse button does.
-- One monster in ten drops an item, and every boss does. There are 100 of them. Common ones (white) have no stat points,
-  uncommon (green) have 1, rare (blue) 2, unique (purple) 4 and a skill, and legendary (orange) 8 and two skills. The skills work by
+- One monster in ten drops an item, and every boss does. There are 200 of them, and most of them are rubbish: 80 common,
+  58 uncommon, 36 rare, 18 unique and 8 legendary. Common ones (white) have no stat points, uncommon (green) have 1, rare (blue) 2, unique (purple) 4 and a skill, and legendary (orange) 8 and two skills. The skills work by
   themselves.
 - You wear one thing each on your head, chest, hands, arms, legs, feet and neck, and two rings. You can have a weapon on any of six
   keys, and only the one in your hand gives its stats. Better things go on by themselves; the rest goes in your bag, to swap or sell. What you wear shows,
@@ -98,8 +98,9 @@ You can change the keys, screen, graphics and more in the options.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
-- Somebody has built rooms down here too, one to three on a floor, and they can be heard through the walls. Old bricks come down with
-  Strength, bricks with marks on them with magic, and an iron wall has a door with a padlock, which goes by Dexterity: swing at it
+- Somebody has built houses down here too, one to three on a floor, with a light in the window and smoke coming out of the chimney, and
+  you can hear who is at home. A red brick house comes down with Strength, a purple one with marks on it with magic, and a grey one with
+  iron round it has a front door with a padlock, which goes by Dexterity: swing at it
   with the left mouse button. From the inside, a pickaxe gets you out of any of them. There are sheep, puppies, goblins or bears in
   there, each lot with its own ideas, and one in charge with something the matter with it. You get a lot of XP, and the narrator's
   opinion of you. The name of the room comes up for a moment when you walk in. The clock goes on, but nothing hurts you until it has gone.

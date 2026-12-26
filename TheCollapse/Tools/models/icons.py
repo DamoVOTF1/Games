@@ -325,7 +325,15 @@ def boots():
 OTHERS = {"Winded": puffed, "Sandy": boots}
 
 # How far round to look at the weapons that are flat the other way.
-TURNS = {"FryingPanOfBreakfast": 66}
+TURNS = {"FryingPanOfBreakfast": 66, "TennisRacketOfShoutingAtTheUmpire": 66, "SpadeOfCallingItASpade": 66, "GardenGnomeOfBluntOpinions": 14,
+         "DartboardOfNearlyATrebleTwenty": -62, "DeskLampOfInterrogation": -40, "WaterPistolOfMildInconvenience": 14,
+         "PeashooterPeasNotIncluded": 18, "CoatHangerAndAShoelace": 14, "PaperPlanesOfBoredom": 30, "ClothesPegsFiredInAnger": 20,
+         "KaraokeMicrophoneOfMisplacedConfidence": 14, "RemoteForADifferentTelly": 14, "BoomerangOfUnresolvedIssues": 14,
+         "StepladderOfGettingAboveYourself": 24, "BubbleWand": 14, "FishingRodOfTheOneThatGotAway": 10, "LeekOfModestThreat": 14}
+# How far to lean the ones that point forwards instead of up.
+LEANS = {"DartboardOfNearlyATrebleTwenty": 0, "WaterPistolOfMildInconvenience": -18, "PeashooterPeasNotIncluded": -32, "CoatHangerAndAShoelace": -62,
+         "PaperPlanesOfBoredom": -20, "ClothesPegsFiredInAnger": -32, "FishingRodOfTheOneThatGotAway": 0, "GardenGnomeOfBluntOpinions": 24,
+         "WetTowel": 10, "StepladderOfGettingAboveYourself": 20}
 
 
 def draw_one(name, size=160):
@@ -339,7 +347,7 @@ def draw_one(name, size=160):
     elif name in stuff.WEAPONS_FOUND or name in weapons.WEAPONS:
         # Leaning, so that long things fill the square.
         found = name in stuff.WEAPONS_FOUND
-        picture = draw((stuff if found else weapons).make(name), size, TURNS.get(name, 35) if found else 12, 8, 38)
+        picture = draw((stuff if found else weapons).make(name), size, TURNS.get(name, 35) if found else 12, 8, LEANS.get(name, 38))
     else:
         picture = draw((stuff if name in stuff.STUFF else things).make(name), size, 22, 24)
     picture.save(os.path.join(PICTURES, "Icon_" + name + ".png"))

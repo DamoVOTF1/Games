@@ -1194,6 +1194,15 @@ STUFF = {
     "Book": book, "Scroll": scroll}
 
 
+# The second hundred. Each of these files takes what it needs from here, so they have to come last.
+import stuff_held  # noqa: E402  weapons, hats, rings, and what hangs round a neck
+import stuff_worn  # noqa: E402  everything made of cloth, and shoes
+
+WEAPONS_FOUND.update(stuff_held.WEAPONS_FOUND)
+STUFF.update(stuff_held.STUFF)
+STUFF.update(stuff_worn.STUFF)
+
+
 def make(name):
     s = Sculpt()
     weapon = name in WEAPONS_FOUND

@@ -3,6 +3,17 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.026 - 26 December 2026
+
+- 100 more items, which makes 200: 46 common, 30 uncommon, 16 rare, 6 unique and 2 legendary. Each has its own model and picture, and
+  shows on you when you wear it, apart from the rings.
+- Ten new special skills to go with the unique and legendary ones. Potions, books and scrolls turn up as often as they did.
+- Some of the new weapons have their own noises.
+- The walled rooms are houses now. They have windows with a light on, flowers, a front door that always faces you, a tiled roof and a
+  smoking chimney. The roof comes off when you break in. Red brick is Strength, purple with marks is magic, and grey with iron is the
+  padlock.
+- Gold for time left on the clock is 0.22 a second, down from 0.3.
+
 ## v0.025 - 26 December 2026
 
 - Every boss is a different sort of fight now. They used to share most of it: walk up, hit, a red circle, a ring of shots.

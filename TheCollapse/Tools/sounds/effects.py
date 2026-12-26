@@ -779,6 +779,43 @@ def robbed():
     return level(trim(cave(mix((coins, 0.6), *laugh), 0.3, 1.8)), 0.8)
 
 
+def wet_slap(seed):
+    slap = high(noise(0.09, seed), 700) * fall(0.09, 0.018)
+    water = swept(noise(0.22, seed + 1), np.geomspace(3200, 600, int(0.22 * SR)), 1.2) * fall(0.22, 0.06)
+    return even(trim(cave(mix((slap, 1.0), (water, 0.7, 0.012), (sine(np.geomspace(190, 80, int(0.1 * SR))) * fall(0.1, 0.04), 0.7)), 0.15, 1.0)), -18)
+
+
+def paper_slap(seed):
+    return even(trim(cave(mix((band(noise(0.06, seed), 1100, 7000) * fall(0.06, 0.012), 1.0), (scatter(grit, 0.08, 6, seed + 1, 2.0), 0.35), (sine(np.geomspace(240, 130, int(0.06 * SR))) * fall(0.06, 0.02), 0.5)), 0.12, 0.9)), -18)
+
+
+def clonk(seed):
+    f = rng(seed).uniform(400, 470)
+    return even(trim(cave(mix((ringing([(f, 1, 0.12), (f * 2.4, 0.5, 0.06), (f * 4.1, 0.25, 0.03)], 0.3), 0.9), (sine(np.geomspace(150, 70, int(0.09 * SR))) * fall(0.09, 0.04), 0.8)), 0.2, 1.2)), -18)
+
+
+def racket(seed):
+    f = rng(seed).uniform(520, 590)
+    return even(trim(cave(mix((ringing([(f, 1, 0.05), (f * 1.98, 0.6, 0.04), (f * 3.1, 0.3, 0.03)], 0.2), 0.9), (band(noise(0.03, seed), 900, 4000) * fall(0.03, 0.008), 0.6)), 0.18, 1.1)), -18)
+
+
+def plunge(seed):
+    r = rng(seed)
+    n = int(0.2 * SR)
+    suck = np.sin(2 * np.pi * np.cumsum(np.interp(np.arange(n), [0, n * 0.5, n], [170, r.uniform(330, 400), 620])) / SR) * swell(0.2, 0.05, 0.03)
+    pop = sine(np.geomspace(900, 180, int(0.06 * SR))) * fall(0.06, 0.02)
+    return even(trim(cave(mix((suck, 0.6), (pop, 1.0, 0.19), (band(noise(0.18, seed), 300, 1500) * swell(0.18, 0.05, 0.05), 0.4)), 0.2, 1.2)), -17)
+
+
+def squirt(seed):
+    return even(trim(cave(mix((swept(noise(0.16, seed), np.geomspace(5200, 1900, int(0.16 * SR)), 1.4) * fall(0.16, 0.07, 0.01), 1.0), (band(noise(0.02, seed + 1), 1500, 4000) * fall(0.02, 0.005), 0.6)), 0.12, 0.9)), -20)
+
+
+def bubble_pop(seed):
+    f = rng(seed).uniform(700, 950)
+    return even(trim(cave(mix((sine(np.geomspace(f, f * 1.9, int(0.05 * SR))) * fall(0.05, 0.018), 1.0), (high(noise(0.012, seed), 3000) * fall(0.012, 0.003), 0.35)), 0.15, 1.0)), -20)
+
+
 def telly_loop():
     """A programme you cannot quite make out, and an audience that thinks it is very funny."""
     long, over = 12.0, 1.0
@@ -1124,6 +1161,8 @@ EFFECTS.update({
         "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
+    **{f"{name}_{k}": lambda make=make, s=s, k=k: make(s + 7 * k) for name, make, s in (("WetSlap", wet_slap, 400), ("PaperSlap", paper_slap, 430), ("Clonk", clonk, 460),
+        ("Racket", racket, 490), ("Plunge", plunge, 520), ("Squirt", squirt, 550), ("BubblePop", bubble_pop, 580)) for k in range(2)},
     "Hatch": hatch, "MirrorBreak": mirror_break, "Robbed": robbed, "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
     **{name: lambda name=name: voice(name, 0.5, 3.2, 1.05, 0.5, -14) for name in (
         "Narrator", "NarratorFiver", "NarratorLast", "NarratorPickaxe", "NarratorQuietly")}})

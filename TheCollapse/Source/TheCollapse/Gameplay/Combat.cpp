@@ -364,6 +364,22 @@ namespace collapse
 			}
 		}
 		Using = Before;
+		if (Hit && ByHero && !With && Sheets[U.Type].Can(ItemSkill::SuctionCup) && ++Swings % static_cast<int>(SkillNumber(ItemSkill::SuctionCup, "Every")) == 0)
+		{
+			const float Wide = SkillNumber(ItemSkill::SuctionCup, "Reach");
+			Emit(EventKind::Knocked, U.Pos, static_cast<int>(Wide));
+			for (Unit& Other : Units)
+			{
+				const Vec Off = U.Pos - Other.Pos;
+				if (Other.Alive && Other.Kind == UnitKind::Enemy && Off.Length() < Wide + StatsOf(Other).Radius && Map.ClearLine(U.Pos, Other.Pos))
+				{
+					// Up against you, and nobody bites while they are being pulled along.
+					Slide(Other, Off.Unit() * std::max(0.f, Off.Length() - 1.f));
+					Other.BiteIn = 0.f;
+					Other.AttackIn = std::max(Other.AttackIn, 0.5f);
+				}
+			}
+		}
 		if (Hit && ByHero && !With && Sheets[U.Type].Can(ItemSkill::KnockThrough) && ++Swings % static_cast<int>(SkillNumber(ItemSkill::KnockThrough, "Every")) == 0)
 		{
 			const float Wide = SkillNumber(ItemSkill::KnockThrough, "Reach");
@@ -888,6 +904,25 @@ namespace collapse
 		{
 			Amount = BossTakes(U, Amount);
 		}
+		if (U.Kind == UnitKind::Hero && !Exact && Amount >= 1.f)
+		{
+			if (Sheets[U.Type].Can(ItemSkill::Diversion) && Rng.Chance(SkillNumber(ItemSkill::Diversion, "Chance")))
+			{
+				Emit(EventKind::Blocked, U.Pos);
+				return;
+			}
+			if (Sheets[U.Type].Can(ItemSkill::TomorrowsProblem))
+			{
+				const float Later = Amount * SkillNumber(ItemSkill::TomorrowsProblem, "Share");
+				Amount -= Later;
+				U.Owed += Later;
+				U.OwedEach = U.Owed / std::max(0.1f, SkillNumber(ItemSkill::TomorrowsProblem, "Time"));
+			}
+		}
+		if (U.Kind != UnitKind::Hero && !Exact && U.Health >= U.MaxHealth && Sheet().Can(ItemSkill::FirstImpression))
+		{
+			Amount *= SkillNumber(ItemSkill::FirstImpression, "Times");
+		}
 		U.Health -= Amount;
 		if (U.Kind == UnitKind::Hero)
 		{
@@ -1006,6 +1041,16 @@ namespace collapse
 			Practise(Using, IsBoss ? Rules.Skills.BossWorth : 1);
 		}
 		Unit& Killer = Units[Controlled];
+		if (Killer.Alive && Counts && Sheet().Can(ItemSkill::RushHour))
+		{
+			Killer.Rush = std::min(SkillNumber(ItemSkill::RushHour, "Most"), Killer.Rush + SkillNumber(ItemSkill::RushHour, "Speed"));
+			Killer.RushFor = SkillNumber(ItemSkill::RushHour, "Time");
+		}
+		if (Killer.Alive && Counts && Sheet().Can(ItemSkill::WasntMe) && Killer.WasntIn <= 0.f)
+		{
+			Killer.SafeFor = std::max(Killer.SafeFor, SkillNumber(ItemSkill::WasntMe, "Time"));
+			Killer.WasntIn = SkillNumber(ItemSkill::WasntMe, "Wait");
+		}
 		if (Killer.Alive && Counts && Sheet().Can(ItemSkill::GetYouBack))
 		{
 			Killer.Health = std::min(Killer.MaxHealth, Killer.Health + SkillNumber(ItemSkill::GetYouBack, "Health"));

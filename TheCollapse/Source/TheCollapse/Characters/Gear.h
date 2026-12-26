@@ -44,9 +44,10 @@ namespace collapse
 	{
 		KnockThrough, CompulsoryPurchase, ReplyAll, ReadReceipt, UnexpectedItem, AssistanceRequired, NotToday, ToldYouSo,
 		FeelTheBenefit, RoomToGrow, EveryTenth, DoublePoints, SnoozeButton, TakesItsCut, GrowFonder, ShockingBehaviour,
-		FiveMoreMinutes, PersonalSpace, KeepDigging, HoldingItAllUp, SlipsOut, Toasty, GetYouBack, BitJittery
+		FiveMoreMinutes, PersonalSpace, KeepDigging, HoldingItAllUp, SlipsOut, Toasty, GetYouBack, BitJittery,
+		TomorrowsProblem, NoRush, Diversion, RushHour, SuctionCup, WasntMe, WorkingFromHome, FirstImpression, GetWellSoon, ForgotToScan
 	};
-	constexpr int ItemSkillCount = 24;
+	constexpr int ItemSkillCount = 34;
 	const char* ItemSkillName(ItemSkill Which);
 
 	struct ItemSkillDef

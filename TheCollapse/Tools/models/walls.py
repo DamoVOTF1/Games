@@ -403,11 +403,164 @@ def door():
     return Mesh.join(parts)
 
 
+# ---- What makes a house of it: windows, front doors and a roof ------------------------------------------------
+
+PAINT = Finish("E8E2D2", 0.6, second="B8B09C", amount=0)
+WARM = Finish("FFC860", 0.3, glow=0.75, amount=0)
+CURTAIN = [Finish("B83A3A", 0.95, second="6E1C1C", amount=0), Finish("4A78B0", 0.95, second="284468", amount=0), Finish("6A9A4A", 0.95, second="3A5C28", amount=0)]
+PETAL = [Finish("E84A6A", 0.7, amount=0), Finish("F0C83A", 0.7, amount=0), Finish("E8E4F4", 0.7, amount=0)]
+LEAF = Finish("4A8A3A", 0.9, second="2C5A22", amount=0)
+ARCANE = Finish("7FE0FF", 0.3, glow=0.8, amount=0)
+
+
+def window(m, k, out, frame_=PAINT, light=WARM, curtain=None, box_=False, bars=None):
+    """A window in the middle of side k, with somebody at home."""
+    side = SIDES[k]
+    m.slab(side, [V(-19, 34), V(19, 34), V(19, 84), V(-19, 84)], [1.2] * 4, out - 1, out + 2.2, frame_, 0.1)
+    for x in (-8, 8):
+        for z in (47.5, 70.5):
+            m.slab(side, [V(x - 6.6, z - 9.6), V(x + 6.6, z - 9.6), V(x + 6.6, z + 9.6), V(x - 6.6, z + 9.6)], [0.0] * 4, out + 2.0, out + 2.6, light)
+    if curtain:
+        for s in (-1, 1):
+            m.slab(side, *clipped([V(-15, 38), V(15, 38), V(15, 80), V(-15, 80)], [0.4] * 4, (-s, -0.18), -7.0 - 0.18 * 59, 0.4), out + 2.4, out + 3.4, curtain, 0.15)
+    if bars:
+        for x in (-10, 0, 10):
+            m.bar(side, (x, 34), (x, 84), 1.6, out + 2, out + 5.5, bars)
+    m.slab(side, [V(-23, 29), V(23, 29), V(23, 35), V(-23, 35)], [0.8] * 4, out - 1, out + 6.5, frame_, 0.3)
+    if box_:
+        m.slab(side, [V(-20, 20), V(20, 20), V(20, 30), V(-20, 30)], [0.8] * 4, out - 1, out + 9, OAK, 0.3)
+        for i, x in enumerate((-15, -5, 5, 15)):
+            m.round((side[0] + side[3] * 5, *side[1:]), (x, 33), 5.5, out, out + 4.0, LEAF, 6, second=m.rng.uniform(0, 0.8))
+            m.round((side[0] + side[3] * 5, *side[1:]), (x + 1, 35), 3.2, out + 3.5, out + 6.0, PETAL[(i + k) % 3], 6)
+
+
+def front_door(m, k, out, wood, trim, knob):
+    """A front door, painted, with a number nobody delivers to."""
+    side = SIDES[k]
+    m.slab(side, [V(-24, 0), V(24, 0), V(24, 93), V(-24, 93)], [1.4] * 4, out - 1, out + 2.6, trim, 0.1)
+    m.slab(side, [V(-18, 0), V(18, 0), V(18, 87), V(-18, 87)], [0.8] * 4, out + 1, out + 3.6, wood)
+    for x in (-8.4, 8.4):
+        for a, b in ((8, 36), (42, 60)):
+            m.slab(side, [V(x - 6.4, a), V(x + 6.4, a), V(x + 6.4, b), V(x - 6.4, b)], [1.2] * 4, out + 3.4, out + 4.8, wood, 0.5)
+    m.slab(side, [V(-13, 66), V(13, 66), V(13, 81), V(-13, 81)], [0.6] * 4, out + 3.4, out + 4.2, knob if knob.glow else WARM)
+    m.round(side, (13, 40), 2.6, out + 3.4, out + 8.0, BRASS, 6)
+    m.slab(side, [V(-27, -1), V(27, -1), V(27, 5), V(-27, 5)], [0.8] * 4, out - 1, out + 11, DARKSTONE, 0.1)
+
+
+def house_wall(kind, k):
+    """The wall of a house: plain, or with a window, or with a window and flowers. k = 3 has the front door."""
+    m = {"Brick": brick_wall, "Rune": rune_wall, "Iron": iron_wall}[kind](min(k, 2) + 1)
+    out = {"Brick": 60.2, "Rune": 60.4, "Iron": 59.6}[kind]
+    for side in range(6):
+        if k == 3 and kind == "Brick":
+            # It has been bricked up, and not very well.
+            front_door(m, side, out, Finish("2F6A4A", 0.6, second="1A4430", amount=0), PAINT, WARM)
+            for z in range(4):
+                for x in range(2 + z % 2):
+                    a = -17 + (x - 0.5 * (z % 2)) * 18
+                    m.slab(SIDES[side], *clipped(*clipped([V(a, 6 + z * 11), V(a + 17, 6 + z * 11), V(a + 17, 16 + z * 11), V(a, 16 + z * 11)], [1.2] * 4, (1, 0), 17.5, 1.2), (-1, 0), 17.5, 1.2), out + 3, out + 6.5 + m.rng.uniform(-0.8, 0.8), BRICKPALE if (x + z) % 3 == 0 else BRICK, m.rng.uniform(0, 1))
+        elif k == 3 and kind == "Rune":
+            front_door(m, side, out, Finish("4A3A8A", 0.5, second="2C2258", amount=0), PALESTONE, ARCANE)
+            m.mark((SIDES[side][0] + V(0, 0, 40), *SIDES[side][1:]), GLYPHS[0], out + 4.8, VIOLET, 1.5)
+        elif k in (1, 2) and kind == "Brick":
+            window(m, side, out, curtain=CURTAIN[(k + side) % 3], box_=k == 2)
+        elif k == 1 and kind == "Rune":
+            window(m, side, out, PALESTONE, ARCANE)
+        elif k == 1 and kind == "Iron":
+            window(m, side, out + 2.4, BAND, WARM, bars=BAND)
+    return m
+
+
+ROOF = 500.0  # from the middle to the eaves, before the game stretches it to fit
+EAVES, PEAK = 104.0, 300.0
+CHIMNEY = (190.0, 150.0)
+TILES = {
+    "Brick": (Finish("B4582E", 0.85, second="7A3418", amount=0), Finish("C87A4A", 0.8, second="8E4A28", amount=0)),
+    "Rune": (Finish("5E4C9C", 0.6, second="3A2E6A", amount=0), Finish("8A78C8", 0.5, second="5A4C98", amount=0)),
+    "Iron": (Finish("5A626C", 0.7, second="363C44", amount=0), Finish("A0A4AA", 0.45, 0.7, second="70747C", amount=0))}
+
+
+def roof(kind):
+    """Six sides of tiles up to a point, a cap down every corner, and a chimney."""
+    m = Masonry(11)
+    rng = m.rng
+    tile, cap = TILES[kind]
+    up = PEAK - EAVES
+    long = np.hypot(ROOF, up)
+    lean = ROOF / long  # how much of the way in each step up the slope is
+    rows = 10
+    tall = long / rows
+    for k in range(6):
+        n, u = SIDES[k][3], SIDES[k][1]
+        way = (-n * ROOF + V(0, 0, up)) / long
+        frame = (n * ROOF + V(0, 0, EAVES), u, way, np.cross(u, way))
+        half = lambda y: (ROOF - y * lean) * SIDE
+        # One dark sheet under the lot, so that no light gets through.
+        m.face([frame[0] + u * a + way * b - frame[3] * 1.0 for a, b in ((-half(0), 0), (half(0), 0), (0, long))], Finish(["3A1C10", "20183A", "181C20"][("Brick", "Rune", "Iron").index(kind)], 1.0, amount=0))
+        for row in range(rows):
+            low = row * tall
+            wide = 58.0
+            count = int(np.ceil(2 * half(low) / wide)) + 1
+            for i in range(count):
+                a = -0.5 * count * wide + i * wide + (row % 2) * wide * 0.5
+                points, tags = [V(a + 1, low - 5), V(a + wide - 1, low - 5), V(a + wide - 1, low + tall), V(a + 1, low + tall)], [2.0, 1.0, 0.0, 1.0]
+                for s in (1, -1):
+                    if points:
+                        points, tags = clipped(points, tags, (s, lean * SIDE), ROOF * SIDE, 0.0)
+                if len(points) < 3 or rng.random() < (0.012 if kind == "Brick" else 0.0):
+                    continue
+                glow = kind == "Rune" and rng.random() < 0.035
+                m.slab(frame, points, tags, 0.0, 6.5 + rng.uniform(-1.2, 1.6), VIOLET if glow else tile, rng.uniform(0, 1))
+    r = ROOF / np.cos(np.radians(30))
+    for k in range(6):
+        a = np.radians(60 * k + 30)
+        foot, tip = V(r * np.cos(a), r * np.sin(a), EAVES + 2), V(0, 0, PEAK + 4)
+        way = tip - foot
+        far = np.linalg.norm(way)
+        way /= far
+        u = V(-np.sin(a), np.cos(a), 0)
+        frame = (foot, u, way, np.cross(u, way))
+        for i in range(11):
+            m.slab(frame, [V(-13, i * far / 11 - 4), V(13, i * far / 11 - 4), V(11, (i + 1) * far / 11), V(-11, (i + 1) * far / 11)], [2.0, 6.0, 0.5, 6.0], 0, 13 + rng.uniform(-1, 1), cap, rng.uniform(0, 1))
+    m.round((V(0, 0, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)), (0, 0), 30, PEAK - 8, PEAK + 18, cap, 6, 14)
+    # The chimney, with a pot on it.
+    x, y = CHIMNEY
+    brick = {"Brick": BRICK, "Rune": PALESTONE, "Iron": DARKSTONE}[kind]
+    base, top = 150.0, 310.0
+    for low in np.arange(base, top, 16):
+        w = 34 + (6 if low + 16 >= top else 0)
+        for a in range(4):
+            c, s_ = np.cos(a * np.pi / 2), np.sin(a * np.pi / 2)
+            face = (V(x, y, 0), V(-s_, c, 0), V(0, 0, 1), V(c, s_, 0))
+            split = 0.0 if int((low - base) / 16) % 2 else 12.0
+            for p, q in ((-w, split - 0.7), (split + 0.7, w)):
+                m.slab(face, [V(p, low + 0.7), V(q, low + 0.7), V(q, low + 15.3), V(p, low + 15.3)], [1.0] * 4, w - 3, w, brick, rng.uniform(0, 1))
+    frame = (V(x, y, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1))
+    m.slab(frame, [V(-40, -40), V(40, -40), V(40, 40), V(-40, 40)], [3.0] * 4, top - 4, top + 5, brick, 0.4)
+    m.round(frame, (0, 0), 20, top, top + 40, Finish("C06A3A", 0.8, second="7A3C1C", amount=0) if kind != "Iron" else BAND, 8, 4)
+    m.round(frame, (0, 0), 12, top + 38, top + 41, HOLE, 8, 0)
+    parts = [m.mesh().shade(0, rays=64)]
+    s = Sculpt()
+    if kind == "Brick":
+        # Somebody has not paid for the good channels.
+        at = V(-150, -240, 205)
+        s.add(rod(at + V(0, 0, -45), at, 4.5), STEEL)
+        dish = moved(cut(ball((0, 0, 40), 52), ball((0, 0, 48), 53)), at + V(0, 0, 0), turn((1, 0, 0), 62))
+        s.add(both(dish, lambda p: 1e9 * 0 + np.linalg.norm(p - at, axis=1) - 60), PAINT)
+        s.add(rod(at, at + V(0, -34, 22), 2.6), STEEL)
+        s.add(ball(at + V(0, -36, 24), 6.5), DARKSTONE)
+        parts.append(s.carve(tuple(at - 64), tuple(at + 64), 3.0, 700))
+    return Mesh.join(parts)
+
+
 WALLS = 3
 
 
 def build_all(go=lambda name, mesh: mesh.save(name)):
-    for kind, make in (("Brick", brick_wall), ("Rune", rune_wall), ("Iron", iron_wall)):
+    for kind in ("Brick", "Rune", "Iron"):
         for k in range(WALLS):
-            go(f"Block_{kind}_{k}", make(k + 1).mesh().shade(0, rays=96))
+            go(f"Block_{kind}_{k}", house_wall(kind, k).mesh().shade(0, rays=96))
+        if kind != "Iron":
+            go(f"Block_{kind}Front", house_wall(kind, 3).mesh().shade(0, rays=96))
+        go(f"Roof_{kind}", roof(kind))
     go("Block_Door", door())
