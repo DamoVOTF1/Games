@@ -73,9 +73,12 @@ copy /y "%GAME%\Tools\make_material.py" "%RECIPE%" >nul
 
 :package
 echo [3/4] Packaging, which takes a while the first time
+if exist "%GAME%\Builds\Built.txt" del /q "%GAME%\Builds\Built.txt"
 call "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%PROJECT%" -noP4 -platform=Win64 -clientconfig=%CONFIG% -build -cook -stage -pak -prereqs -archive -archivedirectory="%GAME%\Builds" -utf8output
 if errorlevel 1 goto :failed
 if not exist "%GAME%\Builds\Windows\TheCollapse.exe" goto :failed
+rem So that ShareWithFriends.bat knows what this is.
+>"%GAME%\Builds\Built.txt" echo %VERSION% %CONFIG%
 
 echo [4/4] Copying the game to where Steam looks for it
 set "HOME_FOLDER=%USERPROFILE%\Games\The Collapse"
@@ -95,6 +98,8 @@ if errorlevel 8 (
 echo.
 echo Done, v%VERSION%: %HOME_FOLDER%\TheCollapse.exe
 echo Point Steam at that file once. Every version after this one goes to the same place.
+if defined COLLAPSE_SHARING exit /b 0
+echo To give it to a friend, run Tools\ShareWithFriends.bat.
 start "" explorer /select,"%HOME_FOLDER%\TheCollapse.exe"
 pause
 exit /b 0
@@ -102,6 +107,7 @@ exit /b 0
 :notcopied
 echo.
 echo v%VERSION% is built, and is here: %GAME%\Builds\Windows\TheCollapse.exe
+if defined COLLAPSE_SHARING exit /b 0
 start "" explorer /select,"%GAME%\Builds\Windows\TheCollapse.exe"
 pause
 exit /b 0
