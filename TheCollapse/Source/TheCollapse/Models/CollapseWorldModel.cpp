@@ -1288,13 +1288,13 @@ void ACollapseWorldModel::FurnishRoom(const collapse::Tuning& Tune, const collap
 	{
 		return;
 	}
-	const std::string& Owner = bWalled ? Sim.Cast.Rooms[Whose].Id : Sim.Cast.Bosses[Whose].Id;
-	const std::string Section = "Relics." + Owner;
+	const std::string& Themed = bWalled ? Sim.Cast.Rooms[Whose].Id : Sim.Cast.Bosses[Whose].Id;
+	const std::string Section = "Relics." + Themed;
 	const FLinearColor Light = CollapseStyle::Colour(Tune, "Models", Section.c_str(), "Light");
 	const int32 First = Relic + Relics * (Room % Rooms + (bWalled ? Rooms : 0));
 	for (int32 I = 0; I < Relics; ++I)
 	{
-		Shape(First + I, FString::Printf(TEXT("Relic_%s_%d"), *CollapseStyle::ToFString(Owner), I));
+		Shape(First + I, FString::Printf(TEXT("Relic_%s_%d"), *CollapseStyle::ToFString(Themed), I));
 		SculptLook(Tune, First + I, Tune.Number("Models", Shared, "ModelGlow"));
 	}
 	const collapse::FloorMap& Map = Sim.Map;
