@@ -1716,6 +1716,70 @@ static void Record(Simulation& S, Soundscape& Ears, Mixer& Out, std::vector<floa
 	}
 }
 
+static bool HasModel(const std::string& Name)
+{
+	return std::ifstream(std::string(TUNING_DIR) + "/../Models/" + Name + ".mesh", std::ios::binary).good();
+}
+
+/** Everything that can be worn has something to show for it, on both bodies. */
+static void TestWorn(const Tuning& Plain)
+{
+	Tuning T = Plain;
+	std::ifstream File(std::string(TUNING_DIR) + "/Models.ini");
+	std::stringstream Text;
+	Text << File.rdbuf();
+	T.Load("Models", Text.str());
+	const GearRules Gear = GearRules::Read(Plain);
+	const char* const Bones[] = {"head", "spine_05", "spine_03", "pelvis", "upperarm_l", "lowerarm_l", "hand_l", "thigh_l", "calf_l", "foot_l"};
+	std::set<std::string> Looks;
+	for (const ItemDef& Item : Gear.Items)
+	{
+		if (Item.Slot < ItemSlot::Head || Item.Slot > ItemSlot::Necklace || Item.Slot == ItemSlot::Ring) continue;
+		Looks.insert(Item.Look);
+		for (const char* Sex : {"_Male_", "_Female_"})
+		{
+			const bool Shows = std::any_of(std::begin(Bones), std::end(Bones), [&](const char* Bone) { return HasModel("Worn_" + Item.Look + Sex + Bone) || HasModel("Worn_" + Item.Look + "_" + Bone); });
+			if (!Shows) std::printf("nothing to show for %s\n", Item.Look.c_str());
+			EXPECT("everything worn can be seen", Shows);
+		}
+	}
+	std::stringstream Over(T.Text("Models", "Worn", "Over"));
+	for (std::string Name; std::getline(Over, Name, ',');) EXPECT("what goes over the top is something that can be worn", Looks.count(Name) == 1);
+	for (const std::string& Section : T.Sections("Models", "Worn.")) EXPECT("and so is what dyes the hands", Looks.count(Section.substr(5)) == 1);
+	for (const char* Sex : {"Male_", "Female_"})
+		for (const ClassDef& Class : HeroRules::Read(Plain).Classes) EXPECT("there is a head under every hat", HasModel(Sex + Class.Id + "_Bare"));
+}
+
+/** What somebody was hit with is passed on, and so is not dying. */
+static void TestBlows(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(5, 0);
+	S.TakeEvents();
+	Unit& Hero = S.Units[0];
+	HeroSheet& Sheet = S.Sheets[0];
+	Sheet.Worn[0] = S.Rules.Gear.FindItem("HatOfNotDyingOnce");
+	Sheet.Refresh(T, S.Rules);
+	const auto Shoot = [&](bool Magic)
+	{
+		Shot B;
+		B.Pos = Hero.Pos;
+		B.Damage = Hero.MaxHealth * 2.f;
+		B.Life = 1.f;
+		B.Magic = Magic;
+		S.Shots.push_back(B);
+		S.Step(1.f / 60.f, PlayerInput());
+		return S.TakeEvents();
+	};
+	const auto Count = [](const std::vector<Event>& Events, EventKind Kind, Blow With) { return std::count_if(Events.begin(), Events.end(), [&](const Event& E) { return E.Kind == Kind && E.With == With; }); };
+	const std::vector<Event> First = Shoot(false);
+	EXPECT("an arrow is an arrow", Count(First, EventKind::HeroHurt, Blow::Arrow) == 1);
+	EXPECT("and somebody was not dead after all", Count(First, EventKind::Saved, Blow::Hand) == 1 && Hero.Alive);
+	const std::vector<Event> Second = Shoot(true);
+	EXPECT("magic is magic", Count(Second, EventKind::HeroHurt, Blow::Magic) == 1);
+	EXPECT("but it only works once", Count(Second, EventKind::Saved, Blow::Hand) == 0 && !S.Units[0].Alive);
+}
+
 static void TestSound(const Tuning& Plain, const char* Path)
 {
 	const Tuning T = WithSounds(Plain);
@@ -1819,6 +1883,8 @@ int main(int Count, char** Args)
 	TestSkills(T);
 	TestMovesSpellsAndCompass(T);
 	TestHandsAndBooks(T);
+	TestWorn(T);
+	TestBlows(T);
 	TestSound(T, nullptr);
 	TestFloorOneMoney(T);
 	std::vector<FloorTally> Tally;

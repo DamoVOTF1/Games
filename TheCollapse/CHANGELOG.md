@@ -3,6 +3,14 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.016 - 26 December 2026
+
+- What you wear shows on your character: every hat, top, glove, bracer, trouser, shoe and necklace, on both bodies. Rings are too small to see. It can be turned off with Show in the Worn section of Models.ini
+- Arrows and spells that are thrown at things now have hits of their own to listen to
+- Hitting a gate that is shut sounds like a gate
+- A flash and a sound when something you are wearing stops you dying
+- The build script makes the materials again whenever their recipe changes, so an old build cannot leave stale ones behind
+
 ## v0.015 - 26 December 2026
 
 - Obsidian has blocks and a surface of its own: black glass with sharp, pale edges, the same on every floor

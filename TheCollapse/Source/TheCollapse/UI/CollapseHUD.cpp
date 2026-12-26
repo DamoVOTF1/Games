@@ -996,6 +996,7 @@ void ACollapseHUD::AddEvents(const std::vector<collapse::Event>& Events)
 		{
 		case EventKind::EnemyHurt: Number.Text = Neat(Event.Damage); Number.Colour = Colour("Text"); break;
 		case EventKind::HeroHurt: Number.Text = FString::Printf(TEXT("-%d"), Event.Amount); Number.Colour = Colour("Warning"); break;
+		case EventKind::Saved:
 		case EventKind::Healed: Number.Text = FString::Printf(TEXT("+%d"), Event.Amount); Number.Colour = Colour("Heal"); break;
 		case EventKind::GoldFound: Number.Text = FString::Printf(TEXT("+%d gold"), Event.Amount); Number.Colour = Colour("Gold"); break;
 		case EventKind::GemFound: Number.Text = FString::Printf(TEXT("+%d gem"), Event.Amount); Number.Colour = Colour("Gems"); break;

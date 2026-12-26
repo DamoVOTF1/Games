@@ -20,6 +20,7 @@ import stuff
 import things
 import weapons
 import world
+import worn
 
 
 def make(job):
@@ -37,6 +38,10 @@ def make(job):
         sex, sculpt = {**outfits.HEROES, **monsters.MONSTERS}[name][:2]
         for bone, mesh in sculpt(sex).build(1.5 if name == "Golem" else 1.0).items():
             mesh.save(name + "_" + bone)
+    elif kind == "worn":
+        worn.make(name)
+    elif kind == "bare":
+        worn.make_bare(name)
     elif kind == "scenery":
         den.SCENERY[name]().save(name)
     elif kind == "world":
@@ -50,6 +55,7 @@ if __name__ == "__main__":
     jobs = [("weapon", n) for n in weapons.WEAPONS] + [("thing", n) for n in things.THINGS] + [("stuff", n) for n in [*stuff.WEAPONS_FOUND, *stuff.STUFF]] + [("beast", n) for n in beasts.BEASTS]
     jobs += [("scenery", n) for n in den.SCENERY]
     jobs += [("person", n) for n in list(outfits.HEROES) + list(monsters.MONSTERS)] + [("world", "World"), ("icons", "Icons")]
+    jobs += [("worn", n) for n in worn.NAMES] + [("bare", n) for n in outfits.HEROES]
     if len(sys.argv) > 1:
         jobs = [j for j in jobs if j[1].startswith(sys.argv[1])]
     with ProcessPoolExecutor() as pool:

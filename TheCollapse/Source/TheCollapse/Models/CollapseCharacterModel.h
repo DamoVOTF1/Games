@@ -22,8 +22,11 @@ public:
 	ACollapseCharacterModel();
 
 	void Build(const collapse::Tuning& Tune, const collapse::Stats& Stats);
-	/** Puts on a set of clothes: the models called Outfit_head, Outfit_pelvis and so on. */
-	void Wear(const collapse::Tuning& Tune, const FString& Outfit);
+	/** Puts on a set of clothes: the models called Outfit_head, Outfit_pelvis and so on. Things go over them, or in place
+	    of what is there: the models called Worn_Thing_Male_head, or Worn_Thing_head if everyone wears the same one. */
+	void Wear(const collapse::Tuning& Tune, const FString& Outfit, const TArray<FString>& Things = TArray<FString>());
+	/** False if it was last asked about the same clothes, so there is nothing to change. */
+	bool HasChanged(uint32 Clothing);
 	/** Puts something else in its hands: the name of a weapon, or None. */
 	void Hold(const FString& Weapon, bool bLeftHand);
 	/** Moves and animates the body to match the simulation. */
@@ -90,6 +93,8 @@ private:
 
 	FString Holding;
 	FString Wearing;
+	uint32 LastClothing = 0;
+	bool bDressed = false;
 	EMotion Playing = MotionCount;
 	float StrideSpeed = 3.f;
 	float Glow = 1.f;

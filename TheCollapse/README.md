@@ -60,7 +60,8 @@ You can change the keys, screen, graphics and more in the options.
   uncommon (green) have 1, rare (blue) 2, unique (purple) 4 and a skill, and legendary (orange) 8 and two skills. The skills work by
   themselves.
 - You wear one thing each on your head, chest, hands, arms, legs, feet and neck, and two rings. You carry four weapons, and only the
-  one in your hand gives its stats. Better things go on by themselves; the rest goes in your bag, to swap or sell.
+  one in your hand gives its stats. Better things go on by themselves; the rest goes in your bag, to swap or sell. What you wear shows,
+  all but the rings.
 - Nobody knows a spell to begin with, and none are shown. A book teaches you one for good. A scroll casts one once, for no mana,
   whoever you are. There are 19 spells in the same five tiers, and four scrolls that take you somewhere else.
 - Strength digs faster and hits harder up close, Constitution is health, Intelligence is mana, spells and staves, Dexterity is

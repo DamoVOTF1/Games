@@ -768,6 +768,11 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 					(Event.Kind == EventKind::Healed ? Healing : Event.Kind == EventKind::Refilled ? MagicColour : Shine) * 1.5f, FMath::FRandRange(0.6f, 1.2f), 16.f, -6.f, 0.f, Soft);
 			}
 			break;
+		case EventKind::Saved:
+			Shockwave(CollapseStyle::ToWorld(Event.Pos, 0.05f), Shine * 2.f, 2.6f, 0.6f);
+			Sparks(Event.Pos, 0.9f, Shine, 34, 1.3f);
+			Flash(CollapseStyle::ToWorld(Event.Pos, 0.9f), Shine, 6.f, 700.f, 0.6f);
+			break;
 		case EventKind::BossFell: Dust(Event.Pos, 10, 90.f); break;
 		case EventKind::BossRose:
 			Burst(Event.Pos, 0.1f, Chip, 8, 0.7f);
@@ -961,7 +966,23 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		if (bHero)
 		{
 			const collapse::HeroSheet& Sheet = Sim.Sheets[Unit.Type];
-			Body->Wear(Tune, CollapseStyle::ToFString(Stats.Id + "_" + Sim.Rules.Classes[Sheet.Class].Id));
+			uint32 Clothing = GetTypeHash(Sheet.Class);
+			for (const int Item : Sheet.Worn)
+			{
+				Clothing = HashCombine(Clothing, GetTypeHash(Item));
+			}
+			if (Body->HasChanged(Clothing))
+			{
+				TArray<FString> Things;
+				for (const int Item : Sheet.Worn)
+				{
+					if (Item >= 0 && Tune.Number("Models", "Worn", "Show") > 0.f)
+					{
+						Things.Add(CollapseStyle::ToFString(Sim.Rules.Gear.Items[Item].Look));
+					}
+				}
+				Body->Wear(Tune, CollapseStyle::ToFString(Stats.Id + "_" + Sim.Rules.Classes[Sheet.Class].Id), Things);
+			}
 			// The pickaxe is only there while it is being swung.
 			const int32 InHand = Sheet.Weapons[Sheet.Held];
 			if (Unit.SinceDig < 0.7f || InHand < 0)
