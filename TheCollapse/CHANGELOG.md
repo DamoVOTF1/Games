@@ -3,6 +3,11 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.019 - 26 December 2026
+
+- Tools/ShareWithFriends.bat makes a zip of the finished game, called TheCollapse for Friends and the version, and puts it on GitHub for anyone to download. Your friends need nothing but Windows
+- The front page of the repository links to it
+
 ## v0.018 - 26 December 2026
 
 - Tab brings up everything on one screen: stats, points and skills on the left, your character in the middle with what they are wearing round them, your bag on the right, and weapons, spells and potions along the bottom. Click a thing to use it or drag it where you want it. The shop uses the same screen, so you can see what you have while you buy
