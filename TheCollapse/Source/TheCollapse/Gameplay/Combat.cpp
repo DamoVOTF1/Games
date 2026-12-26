@@ -499,6 +499,13 @@ namespace collapse
 		}
 		const auto Drop = [this](Vec Where, int Item)
 		{
+			// Not down the back of the sofa.
+			Vec Away;
+			for (int Nudge = 0; Nudge < 12; ++Nudge)
+			{
+				const float Deep = Map.Overlap(Where, 0.3f, Away);
+				Where = Deep > 0.f ? Where + Away * (Deep + 0.02f) : Where;
+			}
 			Loot Gift;
 			Gift.Id = NextId++;
 			Gift.Pos = Where;

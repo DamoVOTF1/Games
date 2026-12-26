@@ -250,6 +250,7 @@ namespace collapse
 		P.Enemies = Tune.Whole("Floors", Section, "Enemies");
 		P.EnemyPower = Tune.Number("Floors", Section, "EnemyPower");
 		P.ExitLocked = Tune.Whole("Floors", Section, "ExitLocked") != 0;
+		P.Shop = Tune.Whole("Floors", Section, "Shop") != 0;
 		return P;
 	}
 
@@ -540,6 +541,52 @@ namespace collapse
 			Chosen.push_back(Wall);
 		}
 		return static_cast<int>(Chosen.size());
+	}
+
+	bool FloorMap::FindShop(float Near, float Far, Vec& Center, Random& Rng)
+	{
+		constexpr float Room = 3.3f;
+		for (int Try = 0; Try < 4000; ++Try)
+		{
+			const Vec P = CenterOf(Rng.Int(0, Count() - 1));
+			const float Away = (P - Start).Length();
+			if (Away < Near || Away > Far || (P - Exit).Length() < 6.f || !FreeSpot(*this, P, Room))
+			{
+				continue;
+			}
+			for (const int I : this->Near(P, Room))
+			{
+				Cells[I].Kind = Tile::Floor;
+				Cells[I].Health = 0.f;
+			}
+			EnemySpawns.erase(std::remove_if(EnemySpawns.begin(), EnemySpawns.end(), [P](Vec Spawn) { return (Spawn - P).Length() < 7.f; }), EnemySpawns.end());
+			Center = P;
+			return true;
+		}
+		return false;
+	}
+
+	FloorMap FloorMap::Rest(Vec& Center)
+	{
+		FloorMap Map;
+		Map.Columns = 24;
+		Map.Rows = static_cast<int>(std::lround(24.f * Hex::Width / Hex::RowStep));
+		Map.Cells.assign(static_cast<size_t>(Map.Columns) * static_cast<size_t>(Map.Rows), Cell());
+		Center = Map.CenterOf(Map.IndexAt({Map.Extent() * 0.5f, Map.Extent() * 0.5f}));
+		for (int I = 0; I < Map.Count(); ++I)
+		{
+			const Vec Off = Map.CenterOf(I) - Center;
+			const float Angle = std::atan2(Off.Y, Off.X);
+			const bool Open = Off.Length() < 6.6f + 0.7f * std::sin(3.f * Angle + 1.f) + 0.4f * std::sin(7.f * Angle);
+			Map.Cells[I].Kind = Open ? Tile::Floor : Tile::Bedrock;
+			Map.Cells[I].Seen = Off.Length() < 9.f;
+		}
+		// In at one side of the screen and out at the other.
+		const Vec Right{-0.707f, 0.707f};
+		Map.Start = Map.CenterOf(Map.IndexAt(Center - Right * 4.6f));
+		Map.Exit = Map.CenterOf(Map.IndexAt(Center + Right * 4.8f));
+		Map.Cells[Map.IndexAt(Map.Exit)].Kind = Tile::Exit;
+		return Map;
 	}
 
 	// ---- Building a floor -------------------------------------------------------------

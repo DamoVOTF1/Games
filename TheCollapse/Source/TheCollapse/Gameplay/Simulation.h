@@ -16,7 +16,7 @@
 
 namespace collapse
 {
-	enum class Phase : uint8_t { Title, Playing, Shop, Won, Lost };
+	enum class Phase : uint8_t { Title, Playing, Rest, Won, Lost };
 	enum class UnitKind : uint8_t { Hero, Enemy, Boss, Friend }; // nobody fights a friend
 	enum class Posture : uint8_t { Up, Seated, Down };
 
@@ -32,6 +32,7 @@ namespace collapse
 		bool Jump = false;
 		bool Potion = false;
 		int Spell = -1; // index into HeroRules::Spells, or -1
+		bool Use = false;  // buys what you are standing at
 		bool Skip = false; // puts away a boss card
 	};
 
@@ -120,12 +121,24 @@ namespace collapse
 		float Age = 0.f;
 	};
 
+	/** Something for sale on a shop table. */
+	struct Ware
+	{
+		int Id = 0;
+		int Item = 0; // an index into GearRules::Items
+		int Gold = 0;
+		int Gems = 0;
+		Vec Pos;
+		bool Sold = false;
+	};
+
 	enum class EventKind : uint8_t
 	{
 		EnemyHurt, HeroHurt, HeroDown, Healed, SpellCast, Exploded, BlockHit, BlockBroken,
 		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, GateSealed, GateOpened, SlamLanded,
 		BossFell, BossRose, ChildFreed,
 		Swung, Shot,   // an attack by a hero; Amount is the kind of weapon
+		Bought, TooDear,
 		SkillLearnt, SkillGrew, Unleashed, // Amount is the skill
 		WentHome // Amount is the id of whoever left
 	};
@@ -148,6 +161,17 @@ namespace collapse
 		void Step(float Dt, const PlayerInput& Input);
 		void NextFloor();
 
+		/** True while there is something to walk around in. */
+		bool Walking() const { return State == Phase::Playing || State == Phase::Rest; }
+		/** Which of the Wares the player is standing at, or -1. */
+		int WareAt() const;
+		/** Close enough to the shopkeeper to talk business. */
+		bool AtKeeper() const;
+		bool CanBuyWare(int Which) const;
+		bool BuyWare(int Which);
+		/** One of Economy::Shop. */
+		bool BuyUpgrade(int Which);
+
 		/** Puts one unspent point into a stat. */
 		bool SpendPoint(Attribute Which);
 		bool CanChooseClass() const;
@@ -168,6 +192,10 @@ namespace collapse
 		std::vector<Shot> Shots;
 		std::vector<Slam> Slams;
 		std::vector<Loot> Drops;
+		std::vector<Ware> Wares;
+		bool HasShop = false; // somewhere on this map
+		Vec ShopAt;
+		int MapNumber = 0;    // goes up whenever the player is somewhere new
 		int Controlled = 0; // which unit the player is steering
 		int FloorCount = 0;
 		int Kills = 0;
@@ -225,6 +253,10 @@ namespace collapse
 
 		// Simulation.cpp
 		void EnterFloor(int Number);
+		void EnterRest();
+		/** Empties the map of everything but the heroes and puts them at its start. */
+		void Arrive();
+		void OpenShop(Vec Table);
 		Unit MakeHostile(UnitKind Kind, int Type, Vec Where);
 		void RefreshHero(Unit& U);
 		void Announce(const std::string& Text, float Seconds);
@@ -233,6 +265,8 @@ namespace collapse
 		void Think();
 		void Drive(Unit& U, Vec Wanted, float Dt);
 		void Slide(Unit& U, Vec Delta) const;
+		/** Where to go instead when there is furniture in the way. */
+		Vec Around(const Unit& U, Vec Wanted) const;
 		void SeparateUnits();
 		void RunPlayer(Unit& U, const PlayerInput& Input, float Dt);
 		int NextBoss(std::vector<int>& Here);

@@ -62,6 +62,9 @@ You can change the keys, screen, graphics and more in the options.
 - Floors 1-3 are stone, 4-6 ice (you slide), 7-10 lava (pools burn). Floor 1 gives you 3 minutes.
 - An arrow points to the exit once it is in range. The range grows as time runs out.
 - There is more to fighting than pressing the button. The game leaves you to find out what.
+- There is a shop near the start of floor 1, and one in the rest area after every floor. What is on the table is rolled from the
+  things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for upgrades and potions.
+- In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
   dies. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
   On floor 10 the exit is locked until you win.
@@ -77,7 +80,8 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Floors (size, time, enemies, theme) | `Floors.ini` | `MapDesign/` |
 | Map design (caves, ore, boss rooms) | `MapDesign.ini` | `MapDesign/` |
 | Gameplay (sealing, sight, sprint, jump) | `Gameplay.ini` | `Gameplay/Simulation.cpp`, `Combat.cpp` |
-| Economy (rewards, shop) | `Economy.ini` | `Economy/` |
+| Economy (rewards, upgrades) | `Economy.ini` | `Economy/` |
+| Shop tables (how many items, prices) | `Items.ini` | `Gameplay/Simulation.cpp` |
 | Characters (start, stats, XP) | `Characters.ini` | `Characters/HeroSheet.cpp` |
 | Classes | `Classes.ini` | `Characters/HeroSheet.cpp` |
 | Weapons | `Weapons.ini` | `Characters/Gear.cpp` |

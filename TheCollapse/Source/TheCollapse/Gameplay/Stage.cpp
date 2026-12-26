@@ -30,6 +30,9 @@ namespace collapse
 			}
 		}
 		Map.Arenas.clear();
+		Map.Posts.clear();
+		Sim.Wares.clear();
+		Sim.HasShop = false;
 		Map.Cells[Map.IndexAt(Map.Exit)].Kind = Tile::Exit;
 		Map.Start = Middle;
 		Sim.Drops.clear();

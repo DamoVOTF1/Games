@@ -3,6 +3,14 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.011 - 26 December 2026
+
+- A rest area between floors: a quiet cave with a fire that heals you, bedrolls, a shop, and the gate down. The clock stops
+- A shop near the start of floor 1 as well. `Shop=1` in `Floors.ini` puts one on any other floor
+- Each shop has 4 random items from the list of things that can drop. Better tiers cost more, and the best need gems too
+- The shopkeeper sells the upgrades and potions that used to be on the screen between floors
+- Loot no longer lands inside furniture, and monsters walk round it
+
 ## v0.010 - 26 December 2026
 
 - Skills. You learn them by how you kill things, and the game does not say how. A notice tells you when you have learnt one

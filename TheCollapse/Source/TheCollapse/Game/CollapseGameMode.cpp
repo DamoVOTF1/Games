@@ -72,7 +72,7 @@ void ACollapseGameMode::ShowStage()
 	collapse::SetStage(*Stage, FMath::DegreesToRadians(Tune->Number("Camera", "View", "Turn")));
 	World3D->ShowFloor(*Tune, *Stage);
 	Menu.Reset(EMenuPage::Main);
-	bCharacterOpen = bMapOpen = false;
+	bCharacterOpen = bMapOpen = bTradeOpen = false;
 	Shown = 0.f;
 }
 
@@ -83,9 +83,10 @@ void ACollapseGameMode::ShowNewFloor()
 	World3D->ShowFloor(*Tune, *Sim);
 	Camera->Setup(*Tune);
 	Camera->Snap(*Tune);
+	ShownMap = Sim->MapNumber;
 	Unspent = 0.f;
 	Shown = 0.f;
-	bCharacterOpen = bMapOpen = false;
+	bCharacterOpen = bMapOpen = bTradeOpen = false;
 	for (const std::string& Key : Tune->Missing())
 	{
 		UE_LOG(LogCollapse, Warning, TEXT("Missing from the tuning files: %s"), *CollapseStyle::ToFString(Key));
@@ -216,17 +217,6 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 	const auto Picked = [Number, Hot](int32 First, int32 Count) { return Hot >= First && Hot < First + Count ? Hot - First : Number; };
 	switch (Sim->State)
 	{
-	case Phase::Shop:
-		if (bNext)
-		{
-			Sim->NextFloor();
-			ShowNewFloor();
-		}
-		else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0)
-		{
-			Sim->Purse.Buy(Item);
-		}
-		break;
 	case Phase::Won:
 	case Phase::Lost:
 		if (bNext)
@@ -235,6 +225,25 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 		}
 		break;
 	case Phase::Playing:
+	case Phase::Rest:
+		if (bTradeOpen)
+		{
+			if (bNext || Player.Pressed(*Tune, "Dig"))
+			{
+				bTradeOpen = false;
+			}
+			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->Purse.Shop.size()))
+			{
+				Sim->BuyUpgrade(Item);
+			}
+			break;
+		}
+		if (Sim->AtKeeper() && !bCharacterOpen && Player.Pressed(*Tune, "Dig"))
+		{
+			bTradeOpen = true;
+			bMapOpen = false;
+			break;
+		}
 		if (Player.Pressed(*Tune, "Character") || (bCharacterOpen && Hot == ACollapseHUD::HotNext))
 		{
 			bCharacterOpen = !bCharacterOpen;
@@ -282,7 +291,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		LoadTuning();
 		return;
 	}
-	const bool bWasPlaying = Sim->State == collapse::Phase::Playing;
+	const bool bWasPlaying = Sim->Walking();
 	const bool bWasInMenu = Menu.IsOpen();
 	if (bWasInMenu)
 	{
@@ -290,9 +299,9 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	}
 	else if (Player->Pressed(*Tune, "Quit") || (bWasPlaying && Player->Pressed(*Tune, "Pause")))
 	{
-		if (bCharacterOpen || bMapOpen)
+		if (bCharacterOpen || bMapOpen || bTradeOpen)
 		{
-			bCharacterOpen = bMapOpen = false;
+			bCharacterOpen = bMapOpen = bTradeOpen = false;
 		}
 		else if (bWasPlaying)
 		{
@@ -320,7 +329,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		World3D->Follow(*Tune, *Sim, {}, {}, -1, DeltaSeconds);
 	}
 	// A key that starts a floor or shuts a menu should not also do something in the game.
-	if (Sim->State == collapse::Phase::Playing && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen)
+	if (Sim->Walking() && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen && !bTradeOpen)
 	{
 		Play(*Player, *Display, DeltaSeconds);
 	}
@@ -341,6 +350,7 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	// A tap can land on a frame with no simulation step, so remember it until there is one.
 	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
+	bWaitingUse |= Player.Pressed(*Tune, "Dig");
 	// Not in the first moment, so that fighting on the way in does not put the card away unread.
 	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
@@ -354,12 +364,18 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 		Input.Jump = bWaitingJump;
 		Input.Potion = bWaitingPotion;
 		Input.Skip = bWaitingSkip;
+		Input.Use = bWaitingUse;
 		Input.Spell = WaitingSpell;
 		Input.Weapon = WaitingWeapon;
-		bWaitingJump = bWaitingPotion = bWaitingSkip = false;
+		bWaitingJump = bWaitingPotion = bWaitingSkip = bWaitingUse = false;
 		WaitingSpell = WaitingWeapon = -1;
 		Sim->Step(StepTime, Input);
 		Unspent -= StepTime;
+		if (Sim->MapNumber != ShownMap)
+		{
+			ShowNewFloor(); // through a gate and somewhere else
+			break;
+		}
 	}
 
 	const std::vector<collapse::Event> Events = Sim->TakeEvents();

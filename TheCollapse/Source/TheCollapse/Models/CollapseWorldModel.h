@@ -133,9 +133,11 @@ private:
 	void ShowEvents(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events);
 	void FollowTorch(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
-	void FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
+	void FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	/** Somebody leaves in a burst of light instead of falling down. */
 	void SeeOff(int32 Unit);
+	/** One item in the air at At, turning, in the light of its tier. */
+	void ShowItem(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Id, int32 Item, const FVector& At, float Up, float Light);
 	void FollowLoot(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
 	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
@@ -155,7 +157,7 @@ private:
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UStaticMeshComponent>> LootBodies;
 
-	/** One for each of the map's posts. */
+	/** One for each of the map's posts. Null for those there is nothing to see of. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Furnishings;
 

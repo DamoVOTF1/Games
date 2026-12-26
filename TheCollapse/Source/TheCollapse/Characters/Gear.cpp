@@ -41,6 +41,8 @@ namespace collapse
 			const std::string Section = std::string("Tier.") + TierName(static_cast<Tier>(I));
 			R.Chance[I] = Tune.Number("Items", Section, "Chance");
 			R.PerFloor[I] = Tune.Number("Items", Section, "PerFloor");
+			R.Price[I] = Tune.Whole("Items", Section, "Price");
+			R.GemPrice[I] = Tune.Whole("Items", Section, "GemPrice");
 		}
 		for (const std::string& Section : Tune.Sections("Items", "Item."))
 		{

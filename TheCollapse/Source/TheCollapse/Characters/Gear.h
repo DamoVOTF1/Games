@@ -54,6 +54,8 @@ namespace collapse
 		std::vector<ItemDef> Items;
 		float Chance[TierCount] = {};
 		float PerFloor[TierCount] = {};
+		int Price[TierCount] = {};    // gold
+		int GemPrice[TierCount] = {};
 		float ClassWeapon = 1.f; // how much likelier a weapon for your class is
 
 		static GearRules Read(const Tuning& Tune);

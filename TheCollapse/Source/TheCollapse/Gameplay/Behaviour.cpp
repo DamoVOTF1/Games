@@ -88,6 +88,13 @@ namespace collapse
 	/** The king's children look for each other, then go to him. */
 	void Simulation::RunFriend(Unit& U, float Dt)
 	{
+		if (U.Arena < 0)
+		{
+			// The shopkeeper stays put and keeps an eye on you.
+			const Vec Off = Leader().Pos - U.Pos;
+			U.Facing = Off.Length() < 5.f && Off.Length() > 0.1f ? Off.Unit() : U.Facing;
+			return;
+		}
 		const Unit* Father = BossIn(U.Arena);
 		Vec Goal = Father ? Father->Pos : U.Pos;
 		float Near = 1.3f;
