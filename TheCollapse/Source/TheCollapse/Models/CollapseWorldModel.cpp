@@ -228,8 +228,11 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 		SculptLook(Tune, GlowProp + I, ModelGlow);
 		SculptLook(Tune, Timber + I, ModelGlow);
 	}
-	Shape(Bedrock, FString::Printf(TEXT("Block_%s_0"), *Name));
-	TextureLook(Tune, Bedrock, "Obsidian", "Colour", "Texture");
+	for (int32 I = 0; I < Obsidians; ++I)
+	{
+		Shape(Bedrock + I, FString::Printf(TEXT("Block_Obsidian_%d"), I));
+		TextureLook(Tune, Bedrock + I, "Obsidian", "Colour", "Texture");
+	}
 	TextureLook(Tune, Chip, Where, "Rock", "RockTexture");
 	// Solid rock as far as anyone knows, only darker, whatever is really there.
 	Shape(Unseen, FString::Printf(TEXT("Block_%s_1"), *Name));
@@ -440,7 +443,7 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		break;
 	case Tile::Bedrock:
 		// The same wherever it is, so that the wall of a boss room gives nothing away.
-		AddPiece(Cell, Bedrock, FTransform(Turn, At, FVector(1.f, 1.f, 1.15f)));
+		AddPiece(Cell, Bedrock + CellPick(Cell, 2, Obsidians), FTransform(Turn, At, FVector(1.f, 1.f, 1.15f)));
 		break;
 	case Tile::Pool:
 		AddPiece(Cell, Lava, FTransform(FQuat::Identity, At + FVector(0.f, 0.f, -18.f), FVector(1.f, 1.f, 0.1f)));

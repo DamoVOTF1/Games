@@ -166,3 +166,15 @@ band = lambda at, wide: np.clip(1 - np.abs(far - at) / wide, 0, 1)
 teeth = band(0.80, 0.075) * (np.abs((turn / (2 * np.pi) * 24) % 1 - 0.5) < 0.17)
 marks = band(0.60, 0.05) * (np.abs((turn / (2 * np.pi) * 9) % 1 - 0.5) < 0.30)
 shine("Ring", grey(1.2 * band(0.93, 0.035) + 0.9 * teeth + 0.7 * marks + 0.8 * band(0.50, 0.02) + 0.10 * (far < 0.95)))
+
+# ---- Obsidian, the stone nothing can dig ------------------------------------------------------------
+# Last, with dice of its own, so that the pictures above come out as they always have. The model has the dark of the glass and
+# the pale of its edges: this is only the ripple in it, the way it spreads from where a flake was struck off.
+rng = np.random.default_rng(2024)
+near, far, which = cells(30, 30)
+struck = np.clip((far - near) / 40, 0, 1)
+ripple = 0.5 + 0.5 * np.cos(near * (0.20 + 0.10 * rng.random(30)[which]) + 6 * rng.random(30)[which])
+flow, smoke = noise(3, stretch=5), noise(5)
+height = 0.30 * ripple * struck * (0.35 + 0.65 * smoke) + 0.25 * noise(4)
+colour = blend(rgb("66646E"), rgb("8E8C96"), np.clip(0.5 * flow + 0.3 * smoke + 0.2 * rng.random(30)[which], 0, 1))
+save("Obsidian", colour, height, 5)

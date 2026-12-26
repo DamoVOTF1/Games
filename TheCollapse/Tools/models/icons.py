@@ -85,8 +85,8 @@ def heal():
     for x in (-1, 1):
         s.add(ball((x * 7.5, 0, 6), (10, 6, 10)), leaf, 2)
     s.add(rod((0, 0, 2), (0, 0, -19), 12, 1.0), leaf, 4)
-    s.add(box((0, 6, 3), (2.6, 2, 8), soft=1), Finish("F4FFF4", 0.4, glow=0.9, amount=0))
-    s.add(box((0, 6, 3), (8, 2, 2.6), soft=1), Finish("F4FFF4", 0.4, glow=0.9, amount=0))
+    for half in ((2.4, 2, 7), (7, 2, 2.4)):
+        s.add(box((0, 11, 4), half, soft=1), Finish("F4FFF4", 0.4, glow=0.9, amount=0))
     return s
 
 
@@ -296,15 +296,20 @@ SPELLS = {"Spark": spark, "Flare": flare, "Detector": detector, "IceBolt": ice_b
           "NeverMind": lambda: portal("back"), "ImOff": lambda: portal("off")}
 
 
+# How far round to look at the weapons that are flat the other way.
+TURNS = {"FryingPanOfBreakfast": 66}
+
+
 def draw_one(name, size=160):
     import stuff
     import things
     import weapons
     if name in SPELLS:
-        picture = draw(SPELLS[name]().mesh((-30, -16, -30), (32, 16, 32), 0.6, 2600), size, 8, 6)
+        picture = draw(SPELLS[name]().carve((-30, -16, -30), (32, 16, 32), 0.6, 2600), size, 8, 6)
     elif name in stuff.WEAPONS_FOUND or name in weapons.WEAPONS:
         # Leaning, so that long things fill the square.
-        picture = draw((stuff if name in stuff.WEAPONS_FOUND else weapons).make(name), size, 35 if name in stuff.WEAPONS_FOUND else 12, 8, 38)
+        found = name in stuff.WEAPONS_FOUND
+        picture = draw((stuff if found else weapons).make(name), size, TURNS.get(name, 35) if found else 12, 8, 38)
     else:
         picture = draw((stuff if name in stuff.STUFF else things).make(name), size, 22, 24)
     picture.save(os.path.join(PICTURES, "Icon_" + name + ".png"))

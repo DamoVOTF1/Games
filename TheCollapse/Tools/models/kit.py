@@ -164,6 +164,64 @@ def both(f, g, soft=0.0):
     return lambda p: smax(f(p), g(p), soft)
 
 
+def melt(f, g, soft):
+    """Two shapes run together."""
+    def h(p):
+        a, b = f(p), g(p)
+        t = np.clip(0.5 + 0.5 * (b - a) / soft, 0, 1)
+        return b + (a - b) * t - soft * t * (1 - t)
+    return h
+
+
+def outline(points):
+    """Distance to a shape drawn on paper. points go round it."""
+    pts = np.array(points, float)
+
+    def f(q):
+        d = np.full(len(q), 1e9)
+        inside = np.zeros(len(q), bool)
+        for a, b in zip(pts, np.roll(pts, -1, 0)):
+            e, w = b - a, q - a
+            t = np.clip((w @ e) / (e @ e), 0, 1)
+            d = np.minimum(d, np.linalg.norm(w - t[:, None] * e, axis=-1))
+            hit = ((a[1] > q[:, 1]) != (b[1] > q[:, 1])) & (q[:, 0] < (b[0] - a[0]) * (q[:, 1] - a[1]) / (b[1] - a[1] + 1e-12) + a[0])
+            inside ^= hit
+        return np.where(inside, -d, d)
+    return f
+
+
+def spun(points, at=(0, 0, 0), soft=0.0):
+    """Turned on a lathe: points are (how far out, how high), going round what is solid."""
+    at, flat = V(*at), outline(points)
+    return lambda p: flat(np.stack([np.linalg.norm((p - at)[:, :2], axis=-1), (p - at)[:, 2]], -1)) - soft
+
+
+def vessel(points, thick, floor=2.0):
+    """The profile for spun of something you can pour into. points are its outside from the bottom up."""
+    pts = np.array(points, float)
+    way = np.gradient(pts, axis=0)
+    way /= np.linalg.norm(way, axis=-1, keepdims=True)
+    inner = pts + np.stack([-way[:, 1], way[:, 0]], -1) * thick
+    inner = inner[inner[:, 1] > pts[0, 1] + floor]
+    inner[-1, 1] = pts[-1, 1]
+    low = pts[0, 1] + floor
+    return [(0, pts[0, 1]), *map(tuple, pts), *map(tuple, inner[::-1]), (max(inner[0, 0] - 0.4, 0.5), low), (0, low)]
+
+
+def curve(points, count=24, closed=False):
+    """A smooth line through points."""
+    pts = np.array(points, float)
+    n = len(pts)
+    get = (lambda i: pts[i % n]) if closed else (lambda i: pts[min(max(i, 0), n - 1)])
+    out = []
+    for at in np.linspace(0, n if closed else n - 1, count):
+        i = min(int(at), n - (1 if closed else 2))
+        u = at - i
+        a, b, c, d = (get(i + k) for k in (-1, 0, 1, 2))
+        out.append(0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3))
+    return out
+
+
 def shell(f, thick):
     return lambda p: np.abs(f(p)) - thick
 
@@ -262,6 +320,127 @@ class Sculpt:
         if np.mean(self.field(mid + unit * step * 0.5) - self.field(mid - unit * step * 0.5)) < 0:
             f = f[:, ::-1]
         return Mesh.build(v, f, self.finish, crease, ao, weather)
+
+    def carve(self, low, high, step, triangles, crease=38.0, weather=0.35):
+        """A sharper way to make a mesh, for things people made: rims, cuts and corners come out straight. Every finish
+        gets a surface of its own, so where two meet the line between them is clean as well."""
+        low, high = V(*low), V(*high)
+        groups = {}
+        for f, m, blend in self.parts:
+            key = (*m.colour, *m.second, m.rough, m.metal, m.glow, m.grain, m.amount)
+            groups.setdefault(key, Sculpt()).add(f, m, blend)
+        groups = list(groups.values())
+        # Where two would lie in the same place, the later one stands proud of the earlier.
+        fields = [lambda p, s=s, k=k: s.field(p) - 0.03 * k for k, s in enumerate(groups)]
+        # They are thinned out all in one go, set side by side, so the triangles go wherever they are needed most. Close to
+        # the origin, because the sums lose their accuracy further out.
+        room, centre = high - low + 4, (low + high) / 2
+        places = sorted(np.ndindex(5, 5, 5), key=lambda c: np.linalg.norm((np.array(c) - 2) * room))
+        places = np.array(places[:len(fields)]) - 2
+        v, f, base = [], [], 0
+        for k, field in enumerate(fields):
+            points, faces = contour(field, low, high, step)
+            v.append(points - centre + places[k] * room), f.append(faces + base)
+            base += len(points)
+        whole, all_ = np.concatenate(v).astype(np.float32), np.concatenate(f).astype(np.int32)
+
+        def simpler(count):
+            v, f = thinned(whole, all_, count)
+            spot = np.round(v / room).astype(int)
+            own = (spot[f[:, 0]][:, None] == places[None]).all(-1).argmax(1)
+            v = v - spot * room + centre
+            # Nobody will see what is buried in something else.
+            seen = np.ones(len(f), bool)
+            if len(fields) > 1:
+                a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+                spots = np.concatenate([a, b, c, (a + b) / 2, (b + c) / 2, (c + a) / 2, (a + b + c) / 3])
+                depth = np.stack([field(spots) for field in fields], 0)
+                depth[np.tile(own, 7), np.arange(len(spots))] = 1e9
+                seen = depth.min(0).reshape(7, -1).max(0) > -0.1
+            return v, f[seen], own[seen]
+        v, f, own = simpler(triangles)
+        if len(f) < triangles * 0.9:
+            v, f, own = simpler(int(triangles * min(triangles / len(f), 1.8)))
+        parts = []
+        for k, group in enumerate(groups):
+            mine = f[own == k]
+            if len(mine):
+                parts.append(Mesh.build(v, mine, group.finish, crease, ao=False))
+        return Mesh.join(parts).shade(weather, rays=96)
+
+
+def thinned(v, f, count):
+    """Down to about count triangles, gently at first so that thin things last."""
+    v, f, hard = v.astype(np.float32), f.astype(np.int32), 4
+    while len(f) > count * 1.05 and hard < 11:
+        before = len(f)
+        v, f = fast_simplification.simplify(v, f, target_count=count, agg=hard)
+        hard += len(f) > before * 0.8
+    return v.astype(float), f
+
+
+def contour(field, low, high, step):
+    """The surface of a field, with one point in every cell it passes through, put where the faces there meet."""
+    # Off to one side a little: shapes that lie exactly along the grid come out full of slivers.
+    low = low - V(0.137, 0.211, 0.173) * step
+    n = np.ceil((high - low) / step).astype(int) + 1
+    axes = [low[i] + step * np.arange(n[i]) for i in range(3)]
+    grid = np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3)
+    d = np.concatenate([field(part) for part in np.array_split(grid, max(1, len(grid) // 300000))]).reshape(n)
+    inside = d < 0
+    around = {0: ((0, 0, 0), (0, -1, 0), (0, -1, -1), (0, 0, -1)), 1: ((0, 0, 0), (0, 0, -1), (-1, 0, -1), (-1, 0, 0)), 2: ((0, 0, 0), (-1, 0, 0), (-1, -1, 0), (0, -1, 0))}
+    points, quads = [], []
+    for axis in range(3):
+        side = np.eye(3, dtype=int)[axis]
+        a = inside[tuple(slice(1, n[i] - 1) for i in range(3))]
+        b = inside[tuple(slice(1 + side[i], n[i] - 1 + side[i]) for i in range(3))]
+        at = np.argwhere(a != b) + 1
+        if not len(at):
+            continue
+        into = inside[tuple(at.T)]
+        lo, hi = low + at * step, low + (at + side) * step
+        lo, hi = np.where(into[:, None], lo, hi), np.where(into[:, None], hi, lo)
+        for _ in range(9):
+            mid = (lo + hi) / 2
+            within = (field(mid) < 0)[:, None]
+            lo, hi = np.where(within, mid, lo), np.where(within, hi, mid)
+        points.append((lo + hi) / 2)
+        quad = np.stack([at + V(*o).astype(int) for o in around[axis]], 1)
+        quads.append(np.where(into[:, None, None], quad, quad[:, ::-1]))
+    if not points:
+        return np.zeros((0, 3)), np.zeros((0, 3), int)
+    points, quads = np.concatenate(points), np.concatenate(quads)
+    small = step * 0.02
+    normal = np.stack([field(points + small * e) - field(points - small * e) for e in np.eye(3)], -1)
+    normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-9)
+    # Each crossing pulls on the four cells round it.
+    cell, which = np.unique(np.ravel_multi_index(quads.reshape(-1, 3).T, n), return_inverse=True)
+    which = which.reshape(-1)
+    pull, spot = np.repeat(normal, 4, 0), np.repeat(points, 4, 0)
+    count = np.bincount(which)[:, None]
+    total = lambda values: np.stack([np.bincount(which, values[:, i]) for i in range(values.shape[1])], -1)
+    middle = total(spot) / count
+    square = total((pull[:, :, None] * pull[:, None, :]).reshape(-1, 9)).reshape(-1, 3, 3)
+    wanted = total(pull * ((spot - middle[which]) * pull).sum(-1, keepdims=True))
+    size, way = np.linalg.eigh(square)
+    size = np.where(size > 0.06 * size[:, -1:], 1 / np.maximum(size, 1e-9), 0)
+    move = np.einsum("nij,nj,nkj,nk->ni", way, size, way, wanted)
+    corner = low + np.stack(np.unravel_index(cell, n), -1) * step
+    v = np.clip(middle + move, corner, corner + step)
+    q = which.reshape(-1, 4)
+    # Fold each square the way that leaves it flatter.
+    a, b, c, e = (v[q[:, i]] for i in range(4))
+    face = lambda x, y, z: np.cross(y - x, z - x)
+    unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
+    one = (unit(face(a, b, c)) * unit(face(a, c, e))).sum(-1)
+    two = (unit(face(b, c, e)) * unit(face(b, e, a))).sum(-1)
+    f = np.where((one >= two)[:, None, None], np.stack([q[:, [0, 1, 2]], q[:, [0, 2, 3]]], 1), np.stack([q[:, [1, 2, 3]], q[:, [1, 3, 0]]], 1)).reshape(-1, 3)
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    out = np.cross(b - a, c - a)
+    mid = (a + b + c) / 3
+    way = out / np.maximum(np.linalg.norm(out, axis=-1, keepdims=True), 1e-9) * step * 0.5
+    return v, f if np.mean(field(mid + way) - field(mid - way)) > 0 else f[:, ::-1]
 
 
 class Mesh:

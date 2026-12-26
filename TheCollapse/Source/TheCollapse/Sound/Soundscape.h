@@ -46,9 +46,21 @@ namespace collapse
 
 		/** Plays it as loud as it would be from where the player stands. */
 		void PlayAt(const std::string& Name, const Simulation& Sim, Vec Where, Mixer& Out, float Volume = 1.f);
+		/** What the weapon sounds like by itself, from [Weapon.*], or else the usual. */
+		std::string OfWeapon(const WeaponDef& Weapon, bool Hit, const char* Otherwise) const;
+		/** True if a potion of health has gone since last time. */
+		bool Drank(const Simulation& Sim) const;
 		void Loop(const std::string& Name, float Volume, float Fade, bool Music, Mixer& Out);
 
+		/** Names of entries. Empty for the usual. */
+		struct Material
+		{
+			std::string Swing;
+			std::string Hit;
+		};
+
 		std::map<std::string, Entry> Entries;
+		std::map<std::string, Material> ByWeapon;
 		std::vector<std::string> NotFound;
 		Random Rng{7};
 		double Clock = 0.0;
@@ -58,5 +70,8 @@ namespace collapse
 		int CardWas = -1;
 		bool WasCharged = false;
 		bool WasJumping = false;
+		float DigWas = 0.f;
+		std::vector<int> ScrollsWas;
+		std::vector<int> PotionsWas;
 	};
 }

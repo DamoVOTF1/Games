@@ -35,6 +35,7 @@ public:
 
 private:
 	static constexpr int32 Blocks = 4;
+	static constexpr int32 Obsidians = 3;
 	static constexpr int32 Pavings = 3;
 	static constexpr int32 PropKinds = 6;
 	static constexpr int32 Pairs = 2;
@@ -50,7 +51,8 @@ private:
 		Timber = Prop + PropKinds,
 		GlowProp = Timber + Pairs,
 		Bedrock = GlowProp + Pairs,
-		Unseen, Stakes, Lava, ExitArch,
+		Unseen = Bedrock + Obsidians,
+		Stakes, Lava, ExitArch,
 		// From here on the copies are placed again every frame.
 		FirstMoving,
 		Arrow = FirstMoving, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip,
