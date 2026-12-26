@@ -631,6 +631,14 @@ CLOTHES = {
     "LoyaltyCardOnAString": round_neck("LoyaltyCardOnAString"), "ThirdEnergyDrinkOnAChain": round_neck("ThirdEnergyDrinkOnAChain", 0.6, STEEL),
     "AmuletOfHavingEatenBreakfast": round_neck("AmuletOfHavingEatenBreakfast"), "LibraryCardOnAString": round_neck("LibraryCardOnAString"),
     "MedalForTakingPart": round_neck("MedalForTakingPart"), "LanyardOfMildAuthority": round_neck("LanyardOfMildAuthority", 0.55, BLUE)}
+
+# The second hundred: see the end of stuff.py.
+import worn_more  # noqa: E402
+
+HATS.update(stuff.stuff_held.HATS)
+CLOTHES.update({name: round_neck(name, *how) for name, how in stuff.stuff_held.NECKS.items()})
+CLOTHES.update(worn_more.CLOTHES)
+
 NAMES = [*HATS, *CLOTHES]
 ONE_SIDED = ("OneGlove",)
 BUDGET = {"spine_05": 1900, "spine_03": 600, "pelvis": 1200, "foot_l": 1200, "hand_l": 650}

@@ -12,7 +12,8 @@ balance comes from playing the real rules with bots, never from a guess.
 - **An item never gives the same thing twice.** Constitution is health, so an item with Constitution does not also give
   health. The same goes for any other pair that comes to the same thing.
 - **Tiers are fixed.** Common (white) no stat points. Uncommon (green) +1. Rare (blue) +2, in one stat or two. Unique
-  (purple) +4 and 1 special skill. Legendary (orange) +8 and 2 special skills. 100 items, 6 of them legendary.
+  (purple) +4 and 1 special skill. Legendary (orange) +8 and 2 special skills. 200 items: 80 common, 58
+  uncommon, 36 rare, 18 unique and 8 legendary. Most of what there is should be rubbish.
 - **Names are his favourite part.** Never rename an item. If what it gives has to change, it must still suit the name.
 - **It gets hard quickly**, and players leave floor 1 at level 2. Do not make the game easier to make a number look good.
 - Monsters drop an item one time in ten, bosses always. Do not change that.

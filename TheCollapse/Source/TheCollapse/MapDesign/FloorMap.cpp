@@ -277,7 +277,12 @@ namespace collapse
 				Room.Radius = Rng.Range(Tune.Number("Rooms", "Rooms", "Smallest"), Tune.Number("Rooms", "Rooms", "Largest"));
 				Room.Center = Map.CenterOf(Rng.Int(0, Map.Count() - 1));
 				Room.Way = static_cast<WayIn>(Rng.Int(0, 2));
-				Room.Front = Hex::SideNormal(Rng.Int(0, 5));
+				// The front is always on a side that you can see from where you are looking.
+				do
+				{
+					Room.Front = Hex::SideNormal(Rng.Int(0, 5));
+				}
+				while (Room.Front.Dot(FloorMap::Inwards) > -0.2f);
 				const float Outside = Room.Radius + 2.2f;
 				if ((Room.Center - Map.Start).Length() < Outside + 7.f || (Room.Center - Map.Exit).Length() < Outside + 3.f || !FreeSpot(Map, Room.Center, Outside + 1.5f))
 				{
@@ -330,6 +335,7 @@ namespace collapse
 					Map.Cells = Before;
 					continue;
 				}
+				Room.Face = Room.Door;
 				Room.Door = Room.Way == WayIn::Lock ? Room.Door : -1;
 				Map.Chambers.push_back(Room);
 			}

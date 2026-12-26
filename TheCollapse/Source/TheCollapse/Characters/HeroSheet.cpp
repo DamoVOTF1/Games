@@ -123,7 +123,7 @@ namespace collapse
 			}
 			for (const ItemSkill Own : What.Skills)
 			{
-				ItemSkills |= 1u << static_cast<int>(Own);
+				ItemSkills |= uint64_t{1} << static_cast<int>(Own);
 			}
 		};
 		std::for_each(Worn, Worn + WornPlaces, Use);
@@ -158,6 +158,7 @@ namespace collapse
 		MaxMana = Intelligence * Tune.Number(Area, "Intelligence", "ManaPerPoint");
 		ManaBack = Intelligence * Tune.Number(Area, "Intelligence", "ManaBackPerPoint");
 		HealthBack = Tune.Number(Area, "Strength", "HealthBack") + std::max(0.f, Strength - Tune.Number(Area, "Strength", "HealthBackFrom")) * Tune.Number(Area, "Strength", "HealthBackPerPoint");
+		HealthBack *= Can(ItemSkill::WorkingFromHome) ? Tune.Number("ItemSkills", "ItemSkill.WorkingFromHome", "Times") : 1.f;
 		MaxSprint = Tune.Number(Area, "Dexterity", "SprintBase") + Dexterity * Tune.Number(Area, "Dexterity", "SprintPerPoint");
 		SprintBack = Tune.Number("Gameplay", "Sprint", "Recovery") + Dexterity * Tune.Number(Area, "Dexterity", "SprintBackPerPoint");
 		const Attribute Stomach[2] = {Attribute::Constitution, Attribute::Intelligence};
@@ -165,6 +166,7 @@ namespace collapse
 		{
 			PotionWait[I] = std::max(Tune.Number("Items", "Potions", "LeastWait"),
 				Tune.Number("Items", "Potions", "Wait") - static_cast<float>(Get(Stomach[I])) * Tune.Number("Items", "Potions", "LessPerPoint"));
+			PotionWait[I] *= Can(ItemSkill::GetWellSoon) ? 1.f - Tune.Number("ItemSkills", "ItemSkill.GetWellSoon", "Share") : 1.f;
 		}
 		JumpCost = std::max(Tune.Number(Area, "Dexterity", "JumpCostLeast"),
 			Tune.Number(Area, "Dexterity", "JumpCost") - Dexterity * Tune.Number(Area, "Dexterity", "JumpCostLessPerPoint"));

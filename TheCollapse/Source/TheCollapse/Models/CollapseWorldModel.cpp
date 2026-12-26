@@ -22,6 +22,12 @@ namespace
 	/** The arch is this much bigger than it was sculpted, so that there is room to walk through it. Its sides are in FloorMap.cpp. */
 	constexpr float DoorScale = 1.25f;
 
+	/** How tall the walls of a house are while its roof is on, how far it is from the middle of the roof to its edge as sculpted, and
+		where the chimney is on it. The last two are in walls.py. */
+	constexpr float HouseHigh = 1.6f;
+	constexpr float RoofSculpted = 500.f;
+	const FVector2f ChimneyAt(190.f, 150.f);
+
 	/** The same number from 0 to 1 for a cell every time, so blocks do not change shape when redrawn. */
 	float CellNoise(int32 Cell, int32 Salt)
 	{
@@ -254,8 +260,12 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 		Shape(Brick + I, FString::Printf(TEXT("Block_%s_%d"), UTF8_TO_TCHAR(Walls[I / Bricks]), I % Bricks));
 		SculptLook(Tune, Brick + I, I / Bricks == 1 ? Tune.Number("Models", Shared, "GemGlow") : ModelGlow);
 	}
-	Shape(Padlock, TEXT("Block_Door"));
-	SculptLook(Tune, Padlock, ModelGlow);
+	const TCHAR* const Fronts[] = {TEXT("Block_BrickFront"), TEXT("Block_RuneFront"), TEXT("Block_Door")};
+	for (int32 I = 0; I < 3; ++I)
+	{
+		Shape(FrontDoor + I, Fronts[I]);
+		SculptLook(Tune, FrontDoor + I, ModelGlow);
+	}
 	TextureLook(Tune, Chip, Where, "Rock", "RockTexture");
 	Shape(Boulder, FString::Printf(TEXT("Block_%s_0"), *Name));
 	TextureLook(Tune, Boulder, Where, "Rock", "RockTexture");
@@ -385,6 +395,15 @@ void ACollapseWorldModel::Clear()
 		}
 	}
 	Furnishings.Empty();
+	for (UStaticMeshComponent* Piece : Roofs)
+	{
+		if (Piece)
+		{
+			Piece->DestroyComponent();
+		}
+	}
+	Roofs.Empty();
+	RoofGone.Empty();
 	Pieces.Empty();
 	bTorchPlaced = false;
 	CellLamps.Empty();
@@ -494,16 +513,19 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		break;
 	case Tile::Brick:
 	{
-		// Built by somebody, so all of a height and square to each other.
+		// The wall of a house, as tall as a house until the roof is off, and then low enough to see over.
 		const collapse::Chamber& Room = Map.Chambers[C.Chamber];
-		if (Cell == Room.Door)
+		const FVector Tall(1.f, 1.f, Room.Open ? 1.1f : HouseHigh);
+		const int32 Way = static_cast<int32>(Room.Way);
+		if (Cell == Room.Face)
 		{
-			// The door faces the clearing.
-			AddPiece(Cell, Padlock, FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Room.Front.Y, Room.Front.X)), 0.f), At, FVector(1.f, 1.f, 1.1f)));
-			CellLamps.Add(Cell, FLamp{At + FVector(Room.Front.X, Room.Front.Y, 0.f) * 75.f + FVector(0.f, 0.f, 120.f), FLinearColor(1.f, 0.62f, 0.25f), 1.4f, 420.f});
+			// The front door, with a light over it.
+			AddPiece(Cell, FrontDoor + Way, FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Room.Front.Y, Room.Front.X)), 0.f), At, Tall));
+			CellLamps.Add(Cell, FLamp{At + FVector(Room.Front.X, Room.Front.Y, 0.f) * 80.f + FVector(0.f, 0.f, 135.f),
+				Room.Way == collapse::WayIn::Magic ? FLinearColor(0.45f, 0.5f, 1.f) : FLinearColor(1.f, 0.62f, 0.25f), 1.8f, 460.f});
 			break;
 		}
-		AddPiece(Cell, Brick + Bricks * static_cast<int32>(Room.Way) + CellPick(Cell, 2, Bricks), FTransform(Turn, At, FVector(1.f, 1.f, 1.1f)));
+		AddPiece(Cell, Brick + Bricks * Way + CellPick(Cell, 2, Bricks), FTransform(Turn, At, Tall));
 		if (Room.Way == collapse::WayIn::Magic && CellPick(Cell, 91, 3) == 0)
 		{
 			CellLamps.Add(Cell, FLamp{At + FVector(0.f, 0.f, 150.f), FLinearColor(0.45f, 0.35f, 1.f), 0.7f, 320.f});
@@ -591,6 +613,65 @@ void ACollapseWorldModel::DrawClutter(const collapse::FloorMap& Map, int32 Cell,
 	else
 	{
 		AddPiece(Cell, Prop + CellPick(Cell, 55, PropKinds), Where);
+	}
+}
+
+void ACollapseWorldModel::ShowRoofs(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
+{
+	const collapse::FloorMap& Map = Sim.Map;
+	const TCHAR* const Models[] = {TEXT("Roof_Brick"), TEXT("Roof_Rune"), TEXT("Roof_Iron")}; // in the order of WayIn
+	for (int32 I = 0; I < static_cast<int32>(Map.Chambers.size()); ++I)
+	{
+		const collapse::Chamber& Room = Map.Chambers[I];
+		const float Wide = (Room.Radius + 0.95f) * CollapseStyle::Block / RoofSculpted;
+		const FVector Foot = CollapseStyle::ToWorld(Room.Center) + FVector(0.f, 0.f, 100.f * (HouseHigh - 1.f));
+		if (I >= Roofs.Num())
+		{
+			UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(this);
+			Piece->SetupAttachment(RootComponent);
+			Piece->SetMobility(EComponentMobility::Movable);
+			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Piece->SetStaticMesh(CollapseMesh::Load(Models[static_cast<int32>(Room.Way)]));
+			Piece->SetMaterial(0, CollapseStyle::Sculpted(this, Tune, Tune.Number("Models", Shared, "ModelGlow")));
+			Piece->SetRelativeTransform(FTransform(FRotator::ZeroRotator, Foot, FVector(Wide, Wide, 1.f)));
+			Piece->SetVisibility(false);
+			Piece->RegisterComponent();
+			Roofs.Add(Piece);
+			RoofGone.Add(0.f);
+		}
+		if (!Roofs[I])
+		{
+			continue;
+		}
+		if (Room.Open)
+		{
+			// Up it goes, turning over a little, and that is the last anybody sees of it.
+			if (RoofGone[I] <= 0.f)
+			{
+				Dust(Room.Center, 26, 260.f);
+			}
+			RoofGone[I] += DeltaSeconds;
+			const float Age = RoofGone[I];
+			Roofs[I]->SetVisibility(Age < 0.9f && Roofs[I]->IsVisible());
+			Roofs[I]->SetRelativeTransform(FTransform(FRotator(16.f * Age, 30.f * Age, 9.f * Age), Foot + FVector(0.f, 0.f, 300.f * Age + 1500.f * Age * Age), FVector(Wide, Wide, 1.f)));
+			continue;
+		}
+		// There once any of the walls has been seen, unless you have gone round the back, where it would be in the way.
+		const collapse::Vec Off = Sim.Leader().Pos - Room.Center;
+		const float Far = Off.Length();
+		const bool bBehind = Off.Dot(collapse::FloorMap::Inwards) > 0.35f * Far && Far < Room.Radius + 3.8f;
+		bool bSeen = false;
+		for (const int Cell : Map.Near(Room.Center, Far < 16.f ? Room.Radius + 1.3f : 0.f))
+		{
+			bSeen = bSeen || (Map.Cells[Cell].Seen && Map.Cells[Cell].Chamber == I);
+		}
+		Roofs[I]->SetVisibility(bSeen && !bBehind);
+		if (bSeen && !bBehind && FMath::FRand() < DeltaSeconds * 5.f)
+		{
+			// Somebody is at home.
+			const FVector Pot = Foot + FVector(ChimneyAt.X * Wide, ChimneyAt.Y * Wide, 352.f);
+			Puff(Pot, FVector(FMath::FRandRange(4.f, 16.f), FMath::FRandRange(4.f, 16.f), FMath::FRandRange(40.f, 65.f)), FLinearColor(0.30f, 0.29f, 0.30f), 2.4f, 26.f, 34.f, 0.f, Smoke, true);
+		}
 	}
 }
 
@@ -1818,6 +1899,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 			SeeOff(Event.Amount);
 		}
 	}
+	ShowRoofs(Tune, Sim, DeltaSeconds);
 	FollowFurniture(Tune, Sim, DeltaSeconds);
 	FollowUnits(Tune, Sim, DeltaSeconds);
 	FollowTorch(Tune, Sim, DeltaSeconds);

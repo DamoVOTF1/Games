@@ -45,7 +45,8 @@ namespace collapse
 		static const char* const Names[ItemSkillCount] = {
 			"KnockThrough", "CompulsoryPurchase", "ReplyAll", "ReadReceipt", "UnexpectedItem", "AssistanceRequired", "NotToday", "ToldYouSo",
 			"FeelTheBenefit", "RoomToGrow", "EveryTenth", "DoublePoints", "SnoozeButton", "TakesItsCut", "GrowFonder", "ShockingBehaviour",
-			"FiveMoreMinutes", "PersonalSpace", "KeepDigging", "HoldingItAllUp", "SlipsOut", "Toasty", "GetYouBack", "BitJittery"};
+			"FiveMoreMinutes", "PersonalSpace", "KeepDigging", "HoldingItAllUp", "SlipsOut", "Toasty", "GetYouBack", "BitJittery",
+			"TomorrowsProblem", "NoRush", "Diversion", "RushHour", "SuctionCup", "WasntMe", "WorkingFromHome", "FirstImpression", "GetWellSoon", "ForgotToScan"};
 		return Names[static_cast<int>(Which)];
 	}
 

@@ -62,8 +62,8 @@ private:
 		SoilFloor = Sand + Lumps, // where dirt was, then where sand was
 		Relic = SoilFloor + 2,
 		Brick = Relic + Relics * Rooms * 2,
-		Padlock = Brick + Bricks * 3,
-		Unseen,
+		FrontDoor = Brick + Bricks * 3, // one for each kind of wall
+		Unseen = FrontDoor + 3,
 		Stakes, Lava, ExitArch,
 		// From here on the copies are placed again every frame.
 		FirstMoving,
@@ -190,6 +190,11 @@ private:
 	/** One for each of the map's posts. Null for those there is nothing to see of. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Furnishings;
+	/** One for each walled room. It comes off when somebody gets in. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Roofs;
+	TArray<float> RoofGone; // seconds since it came off
+	void ShowRoofs(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 
 	UPROPERTY()
 	TObjectPtr<UDirectionalLightComponent> Sun;

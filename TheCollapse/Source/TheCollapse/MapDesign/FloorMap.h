@@ -59,6 +59,7 @@ namespace collapse
 		float Radius = 0.f;
 		WayIn Way = WayIn::Strength;
 		int Door = -1;  // the cell with the lock, if that is the way in
+		int Face = -1;  // the bit of wall with the front door in it, whether or not that opens
 		Vec Front;      // the side with some room in front of it
 		int Who = -1;   // an index into Roster::Rooms
 		bool Open = false;    // somebody has been through the wall

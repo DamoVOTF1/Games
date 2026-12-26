@@ -94,6 +94,11 @@ namespace collapse
 		float MarkedFor = 0.f; // the player can see it wherever it is
 		float HasteFor = 0.f;
 		float SafeFor = 0.f;
+		float Owed = 0.f;     // damage put off until later, and how fast it comes
+		float OwedEach = 0.f;
+		float RushFor = 0.f;  // hurrying after a kill, and by what share
+		float Rush = 0.f;
+		float WasntIn = 0.f;  // until it can have been somebody else again
 		float ShieldFor = 0.f;
 		float ShieldLeft = 0.f; // damage it will still take
 
@@ -474,6 +479,8 @@ namespace collapse
 		void Shatter(Unit& U, bool Hits);
 		void RunPatches(float Dt);
 		// Rooms.cpp
+		/** Whether something you are buying slips through for nothing. */
+		bool Unscanned();
 		void HitWall(Unit& U, int CellIndex);
 		void Breach(int CellIndex);
 		/** Magic at P, on any runes within Reach of it. */

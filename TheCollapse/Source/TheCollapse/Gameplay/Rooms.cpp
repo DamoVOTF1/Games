@@ -36,9 +36,20 @@ namespace collapse
 		C.Kind = Tile::Floor;
 		C.Dug = true;
 		C.Health = 0.f;
-		Map.Chambers[C.Chamber].Open = true;
 		Emit(EventKind::BlockBroken, Map.CenterOf(CellIndex));
 		Changed.push_back(CellIndex);
+		if (!Map.Chambers[C.Chamber].Open)
+		{
+			// Off comes the roof, so the whole house looks different.
+			Map.Chambers[C.Chamber].Open = true;
+			for (int I = 0; I < Map.Count(); ++I)
+			{
+				if (Map.Cells[I].Chamber == C.Chamber && I != CellIndex)
+				{
+					Changed.push_back(I);
+				}
+			}
+		}
 		ThinkIn = 0.f;
 	}
 

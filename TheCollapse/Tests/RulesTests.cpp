@@ -701,7 +701,7 @@ static void TestGear(const Tuning& T)
 		EXPECT("nothing gives the same thing twice", Item.Points[1] == 0 || Item.Health == 0);
 		EXPECT("nothing sells for more than it costs", S.SellPrice(S.Rules.Gear.FindItem(Item.Id)) < S.Rules.Gear.GoldPrice(S.Rules.Gear.FindItem(Item.Id)));
 	}
-	EXPECT("a hundred items, 6 of them legendary", Listed == 100 && Tiers[4] == 6 && Tiers[3] == 12 && Tiers[2] == 20 && Tiers[1] == 28 && Tiers[0] == 34);
+	EXPECT("two hundred items, 8 of them legendary, and most of them rubbish", Listed == 200 && Tiers[4] == 8 && Tiers[3] == 18 && Tiers[2] == 36 && Tiers[1] == 58 && Tiers[0] == 80);
 	for (const auto& Kinds : Has) EXPECT("melee, ranged and staff in each tier", Kinds[1] && Kinds[2] && Kinds[3] && !Kinds[0]);
 	std::set<int> Used;
 	for (const ItemDef& Item : S.Rules.Gear.Items) for (const ItemSkill Skill : Item.Skills) EXPECT("a skill is on one item only", Used.insert(static_cast<int>(Skill)).second);
@@ -1056,6 +1056,69 @@ static void TestItems(const Tuning& T)
 	const float Slow = S.StatsOf(S.Leader()).Speed;
 	Give("ThirdEnergyDrinkOnAChain");
 	EXPECT("jittery", S.StatsOf(S.Leader()).Speed > Slow * 1.05f);
+
+	// The second lot.
+	Fresh();
+	Give("SlippersOfDoingItTomorrow");
+	S.Units[0].Health = 90.f;
+	const float Clock = S.TimeLeft;
+	Blow(40.f);
+	EXPECT("half of it later", std::fabs(S.Leader().Health - 70.f) < 1.f && S.Leader().Owed > 18.f);
+	Wait(60 * 9);
+	EXPECT("but it does turn up", std::fabs(S.Leader().Health - 50.f) < 1.5f && S.Leader().Owed <= 0.f);
+	EXPECT("no rush", std::fabs(Clock - S.TimeLeft - 9.f * 0.85f) < 0.2f);
+	Fresh();
+	Give("TheOneRingRoad");
+	int Missed = 0;
+	for (int I = 0; I < 120; ++I) { S.Units[0].Health = 90.f; Blow(10.f); Missed += S.Leader().Health > 89.f; }
+	EXPECT("one in six goes round", Missed > 8 && Missed < 34);
+	const float Pace = S.Leader().Rush;
+	Foe({0.9f, 0.f}, 0.1f);
+	Swing(1);
+	EXPECT("rush hour", Pace == 0.f && S.Leader().Rush > 0.07f && S.Leader().RushFor > 5.f);
+	Fresh();
+	Give("PlungerOfFullCommitment");
+	for (int I = 0; I < 12; ++I) S.HoldWeapon(I % 4);
+	S.Sheets[0].Held = static_cast<int>(std::find(Hero.Weapons, Hero.Weapons + QuickSlots, S.Rules.Gear.FindWeapon("PlungerOfFullCommitment")) - Hero.Weapons);
+	S.RefreshHero(S.Units[0]);
+	Foe({0.9f, 0.f}, 1000.f);
+	Foe({0.f, 3.f}, 1000.f);
+	Swing(4);
+	EXPECT("come here", (S.Units[2].Pos - S.Leader().Pos).Length() < 1.7f);
+	Fresh();
+	Give("WigOfPlausibleDeniability");
+	Foe({0.9f, 0.f}, 0.1f);
+	Swing(1);
+	EXPECT("it was not you", S.Leader().SafeFor > 1.f);
+	Fresh();
+	const float Mends = S.Sheet().HealthBack, Waits = S.Sheet().PotionWait[0];
+	Give("DressingGownOfWorkingFromHome");
+	EXPECT("four times as fast", std::fabs(S.Sheet().HealthBack - 4.f * Mends) < 0.001f);
+	Give("PlasterCastEverybodySigned");
+	EXPECT("another one sooner", S.Sheet().PotionWait[0] < Waits * 0.68f);
+	Fresh();
+	Foe({0.9f, 0.f}, 1000.f);
+	Swing(1);
+	const float Plain = 1000.f - S.Units[1].Health;
+	Fresh();
+	Give("BoxingGlovesOfConflictResolution");
+	Foe({0.9f, 0.f}, 1000.f);
+	Swing(1);
+	const float One = 1000.f - S.Units[1].Health;
+	Swing(1);
+	EXPECT("a good first impression", One >= Plain * 1.99f && std::fabs(One * 0.5f - (1000.f - S.Units[1].Health - One)) < 0.01f);
+	Fresh();
+	Give("RingOfForgettingToScanIt");
+	S.Purse.Gold = 100000;
+	int Free = 0;
+	for (int I = 0; I < 100; ++I)
+	{
+		S.Sheets[0].Potions.assign(S.Sheets[0].Potions.size(), 0);
+		S.HasShop = true;
+		const int Before = S.Purse.Gold;
+		if (S.BuyFromKeeper(Sip)) Free += S.Purse.Gold == Before;
+	}
+	EXPECT("one in four, more or less", Free > 12 && Free < 42);
 
 	// The scrolls that take you places.
 	for (const char* Id : {"OverThere", "SomewhereElse", "NeverMind", "ImOff"})
@@ -2034,8 +2097,20 @@ static void TestScenery(const Tuning& T)
 		EXPECT("every monster has a body", Shows);
 		for (const std::string& Line : Who.Regrets) EXPECT("and every regret has words", T.Has("Gameplay", "Say." + Line, "Words") && T.Has("Gameplay", "Say." + Line, "For"));
 	}
-	for (const char* Name : {"Block_Brick_0", "Block_Brick_2", "Block_Rune_0", "Block_Rune_2", "Block_Iron_0", "Block_Iron_2", "Block_Door", "Grub_upper", "Grub_lower"}) EXPECT("walls and teeth", HasModel(Name));
+	for (const char* Name : {"Block_Brick_0", "Block_Brick_2", "Block_Rune_0", "Block_Rune_2", "Block_Iron_0", "Block_Iron_2", "Block_Door", "Block_BrickFront", "Block_RuneFront", "Roof_Brick", "Roof_Rune", "Roof_Iron", "Grub_upper", "Grub_lower"}) EXPECT("walls and teeth", HasModel(Name));
 	for (const char* Name : {"Block_Dirt_0", "Block_Dirt_1", "Block_Dirt_2", "Block_Sand_0", "Block_Sand_1", "Block_Sand_2", "Floor_Dirt", "Floor_Sand"}) EXPECT("soft ground has a look", HasModel(Name));
+}
+
+/** Everything there is to find has a model and a picture. */
+static void TestPictures(const Tuning& T)
+{
+	for (const ItemDef& Item : GearRules::Read(T).Items)
+	{
+		const bool Model = HasModel((Item.Weapon >= 0 ? "Weapon_" : "Item_") + Item.Look);
+		const bool Picture = std::ifstream(std::string(TUNING_DIR) + "/../Textures/Icon_" + Item.Look + ".png").good();
+		if (!Model || !Picture) std::printf("nothing to show for %s\n", Item.Id.c_str());
+		EXPECT("everything can be seen", Model && Picture);
+	}
 }
 
 /** Everything that can be worn has something to show for it, on both bodies. */
@@ -2486,6 +2561,7 @@ static void TestRooms(const Tuning& T)
 				Ways.insert(static_cast<int>(Room.Way));
 				Whose.insert(Room.Who);
 				EXPECT("walled in", Walk[S.Map.IndexAt(Room.Center)] < 0 && S.Map.ChamberAt(Room.Center) == I);
+				EXPECT("a front door on every house, where it can be seen", Room.Face >= 0 && S.Map.Cells[Room.Face].Kind == Tile::Brick && Room.Front.Dot(FloorMap::Inwards) < 0.f && (Room.Door < 0 || Room.Door == Room.Face));
 				EXPECT("a door for those with a lock and nobody else", (Room.Door >= 0) == (Room.Way == WayIn::Lock));
 				if (Room.Door >= 0)
 				{
@@ -2772,7 +2848,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Rooms", TestRooms},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Rooms", TestRooms},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;
