@@ -167,7 +167,7 @@ namespace collapse
 				return false;
 			}
 			const std::vector<int> Around = Map.Near(P, Clearance + Hex::Width);
-			return std::none_of(Around.begin(), Around.end(), [&Map](int I) { return Map.Cells[I].Arena >= 0; });
+			return std::none_of(Around.begin(), Around.end(), [&Map](int I) { return Map.Cells[I].Arena >= 0 || Map.Cells[I].Chamber >= 0; });
 		}
 
 		/** Room is the boss room to put the exit in, or -1 for somewhere of its own. */
@@ -268,6 +268,73 @@ namespace collapse
 			}
 		}
 
+		/** Rooms with brick walls, out of everybody's way, with a bit of a clearing in front so that they can be found. */
+		void PlaceChambers(FloorMap& Map, const Tuning& Tune, int Wanted, Random& Rng)
+		{
+			for (int Try = 0; Try < 1500 && static_cast<int>(Map.Chambers.size()) < Wanted; ++Try)
+			{
+				Chamber Room;
+				Room.Radius = Rng.Range(Tune.Number("Rooms", "Rooms", "Smallest"), Tune.Number("Rooms", "Rooms", "Largest"));
+				Room.Center = Map.CenterOf(Rng.Int(0, Map.Count() - 1));
+				Room.Way = static_cast<WayIn>(Rng.Int(0, 2));
+				Room.Front = Hex::SideNormal(Rng.Int(0, 5));
+				const float Outside = Room.Radius + 2.2f;
+				if ((Room.Center - Map.Start).Length() < Outside + 7.f || (Room.Center - Map.Exit).Length() < Outside + 3.f || !FreeSpot(Map, Room.Center, Outside + 1.5f))
+				{
+					continue;
+				}
+				const std::vector<Cell> Before = Map.Cells;
+				const int8_t Id = static_cast<int8_t>(Map.Chambers.size());
+				const std::vector<int> Inside = Map.Near(Room.Center, Room.Radius);
+				for (const int I : Inside)
+				{
+					Map.Cells[I] = Cell();
+					Map.Cells[I].Kind = Tile::Floor;
+					Map.Cells[I].Chamber = Id;
+				}
+				float Best = -1.f;
+				for (const int I : Inside)
+				{
+					for (int Side = 0; Side < 6; ++Side)
+					{
+						const int Next = Map.Neighbour(I, Side);
+						if (Map.Cells[Next].Chamber == Id)
+						{
+							continue;
+						}
+						Map.Cells[Next] = Cell();
+						Map.Cells[Next].Kind = Tile::Brick;
+						Map.Cells[Next].Chamber = Id;
+					}
+				}
+				for (const int I : Map.Near(Room.Center, Outside))
+				{
+					// The door is wherever the wall faces the clearing most squarely.
+					const float Faces = Map.Cells[I].Kind == Tile::Brick && Map.Cells[I].Chamber == Id ? (Map.CenterOf(I) - Room.Center).Unit().Dot(Room.Front) : -1.f;
+					if (Faces > Best)
+					{
+						Best = Faces;
+						Room.Door = I;
+					}
+				}
+				const Vec Step = Map.CenterOf(Room.Door) + Room.Front * Hex::Width;
+				for (const int I : Map.Near(Step + Room.Front * 0.6f, 1.7f))
+				{
+					if (Map.Cells[I].Chamber < 0 && Map.Cells[I].Arena < 0)
+					{
+						Map.Cells[I].Kind = Tile::Floor;
+					}
+				}
+				if (!Map.Reachable(Map.IndexAt(Step)) || !Map.ExitReachable())
+				{
+					Map.Cells = Before;
+					continue;
+				}
+				Room.Door = Room.Way == WayIn::Lock ? Room.Door : -1;
+				Map.Chambers.push_back(Room);
+			}
+		}
+
 		void PlacePools(FloorMap& Map, float Share, Random& Rng)
 		{
 			int Open = 0;
@@ -323,6 +390,7 @@ namespace collapse
 		P.TimeLimit = Tune.Number("Floors", Section, "TimeLimit");
 		P.Arenas = Tune.Whole("Floors", Section, "Arenas");
 		P.Enemies = Tune.Whole("Floors", Section, "Enemies");
+		P.Rooms = Tune.Whole("Floors", Section, "Rooms");
 		P.Mobs = Tune.Has("Floors", Section, "Mobs") ? Tune.Text("Floors", Section, "Mobs") : "";
 		P.EnemyPower = Tune.Number("Floors", Section, "EnemyPower");
 		P.ExitLocked = Tune.Whole("Floors", Section, "ExitLocked") != 0;
@@ -416,6 +484,7 @@ namespace collapse
 		case Tile::Gold:
 		case Tile::Gem:
 		case Tile::Bedrock:
+		case Tile::Brick:
 			return true;
 		case Tile::Gate:
 			return Arenas[C.Arena].State == ArenaState::Sealed;
@@ -472,14 +541,25 @@ namespace collapse
 
 	bool FloorMap::Diggable(int CellIndex) const
 	{
-		const Tile Kind = Cells[CellIndex].Kind;
-		return Kind == Tile::Rock || Kind == Tile::Gold || Kind == Tile::Gem;
+		const Cell& C = Cells[CellIndex];
+		return C.Kind == Tile::Rock || C.Kind == Tile::Gold || C.Kind == Tile::Gem || (C.Kind == Tile::Brick && Chambers[C.Chamber].Way == WayIn::Strength);
 	}
 
 	int FloorMap::ArenaAt(Vec P) const
 	{
 		const Cell& C = Cells[IndexAt(P)];
 		return C.Kind == Tile::Gate ? -1 : C.Arena;
+	}
+
+	int FloorMap::ChamberAt(Vec P) const
+	{
+		const int I = Find(P);
+		if (I < 0 || Cells[I].Chamber < 0)
+		{
+			return -1;
+		}
+		const int Room = Cells[I].Chamber;
+		return (CenterOf(I) - Chambers[Room].Center).Length() <= Chambers[Room].Radius ? Room : -1;
 	}
 
 	bool FloorMap::ClearLine(Vec From, Vec To) const
@@ -524,12 +604,11 @@ namespace collapse
 		return Distance;
 	}
 
-	bool FloorMap::ExitReachable() const
+	bool FloorMap::Reachable(int Goal) const
 	{
 		std::vector<char> Visited(Cells.size(), 0);
 		std::vector<int> Queue{IndexAt(Start)};
 		Visited[Queue[0]] = 1;
-		const int Goal = IndexAt(Exit);
 		const int Room = Cells[Goal].Arena; // the one it is in, if it is in one
 		for (size_t Head = 0; Head < Queue.size(); ++Head)
 		{
@@ -545,7 +624,7 @@ namespace collapse
 					continue;
 				}
 				const Cell& C = Cells[Next];
-				if (C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && (C.Arena < 0 || C.Arena == Room))
+				if (C.Kind != Tile::Bedrock && C.Kind != Tile::Pool && C.Kind != Tile::Brick && (C.Arena < 0 || C.Arena == Room))
 				{
 					Visited[Next] = 1;
 					Queue.push_back(Next);
@@ -719,6 +798,7 @@ namespace collapse
 			Spares = EmptySpares(Map, Plan.Arenas);
 			PlaceVeins(Map, Tune.Number("MapDesign", "Obsidian", "Share"), Tune.Whole("MapDesign", "Obsidian", "Length"), Tile::Bedrock, Rng);
 			PlacePools(Map, Tune.Number("MapDesign", Theme, "PoolShare"), Rng);
+			PlaceChambers(Map, Tune, Plan.Rooms, Rng);
 			if (static_cast<int>(Map.Arenas.size()) == Plan.Arenas && Map.ExitReachable())
 			{
 				break;
@@ -741,6 +821,15 @@ namespace collapse
 			C.Health = C.Kind == Tile::Rock ? Tough * Soft[static_cast<int>(C.Made)] : (C.Kind == Tile::Gold || C.Kind == Tile::Gem) ? OreTough : 0.f;
 		}
 
+		for (Cell& C : Map.Cells)
+		{
+			if (C.Kind == Tile::Brick)
+			{
+				const WayIn Way = Map.Chambers[C.Chamber].Way;
+				C.Health = Tune.Number("Rooms", "Rooms", Way == WayIn::Strength ? "BrickHealth" : Way == WayIn::Magic ? "RuneHealth" : "LockHealth");
+			}
+		}
+
 		const float Safe = Tune.Number("MapDesign", "Placement", "SafeRadius");
 		for (int Try = 0; Try < 40000 && static_cast<int>(Map.EnemySpawns.size()) < Plan.Enemies; ++Try)
 		{
@@ -748,7 +837,7 @@ namespace collapse
 			const Vec P = Map.CenterOf(Spot);
 			// As quiet in there as it is in the real ones.
 			const bool Spare = std::any_of(Spares.begin(), Spares.end(), [P, &Tune](Vec Center) { return (P - Center).Length() < Tune.Number("MapDesign", "Arena", "Radius"); });
-			if (Map.Cells[Spot].Kind == Tile::Floor && Map.Cells[Spot].Arena < 0 && !Spare && (P - Map.Start).Length() > Safe)
+			if (Map.Cells[Spot].Kind == Tile::Floor && Map.Cells[Spot].Arena < 0 && Map.Cells[Spot].Chamber < 0 && !Spare && (P - Map.Start).Length() > Safe)
 			{
 				Map.EnemySpawns.push_back(P);
 			}

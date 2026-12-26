@@ -142,7 +142,14 @@ namespace collapse
 			case EventKind::BlockHit:
 			{
 				// Obsidian is the same whatever is behind it, down to the blow that lets somebody out and leaves a hole there.
-				const Tile Kind = Sim.Map.Cells[Sim.Map.IndexAt(E.Pos)].Kind;
+				const int Struck = Sim.Map.IndexAt(E.Pos);
+				const Tile Kind = Sim.Map.Cells[Struck].Kind;
+				if (Kind == Tile::Brick)
+				{
+					const Chamber& Room = Sim.Map.Chambers[Sim.Map.Cells[Struck].Chamber];
+					Here(Struck == Room.Door ? "LockPick" : Room.Way == WayIn::Lock ? "IronHit" : Room.Way == WayIn::Magic ? "RuneHit" : "BrickHit");
+					break;
+				}
 				if (Kind == Tile::Gate)
 				{
 					Here("GateHit");
@@ -158,7 +165,13 @@ namespace collapse
 			}
 			case EventKind::BlockBroken:
 			{
-				const Soil Made = Sim.Map.Cells[Sim.Map.IndexAt(E.Pos)].Made;
+				const int Struck = Sim.Map.IndexAt(E.Pos);
+				if (const int Room = Sim.Map.Cells[Struck].Chamber; Room >= 0)
+				{
+					Here(Struck == Sim.Map.Chambers[Room].Door ? "LockOpen" : Sim.Map.Chambers[Room].Way == WayIn::Magic ? "RuneBreak" : "BrickBreak");
+					break;
+				}
+				const Soil Made = Sim.Map.Cells[Struck].Made;
 				Here(Made == Soil::Sand ? "BreakSand" : Made == Soil::Dirt ? "BreakDirt" : Ice ? "BreakIce" : "Break");
 				break;
 			}
@@ -217,7 +230,18 @@ namespace collapse
 				break;
 			case EventKind::Saved: Here("Saved"); break;
 			case EventKind::StoneLanded: Here("StoneLands", 0.5f + 0.5f * E.Damage); break;
-			case EventKind::Snarled: Here("Snarl"); break;
+			case EventKind::Snarled:
+			case EventKind::Roused:
+			{
+				// Everybody in the rooms has their own way of putting it.
+				const int Who = E.Amount;
+				const std::string Id = Who >= 0 && Who < static_cast<int>(Sim.Cast.Enemies.size()) ? Sim.Cast.Enemies[Who].Id : std::string();
+				Here(Id == "Ram" ? "RamRoar" : Id == "Mother" ? "MotherGrowl" : Id == "Bear" || Id == "DaddyBear" ? "BearRoar" : Id == "Goblin" || Id == "Steward" ? "GoblinShout" : "Snarl");
+				break;
+			}
+			case EventKind::PoorThing: Here(Sim.Cast.Enemies[E.Amount].Does == Manner::Follows ? "Whimper" : "Bleat"); break;
+			case EventKind::Shrugged: Here("Shrug"); break;
+			case EventKind::RoomEntered: Play("RoomIntro", Out); break;
 			case EventKind::CavedIn: Play("CaveIn", Out); break;
 			case EventKind::Spoke: Play(Sim.SayingId, Out); break;
 			case EventKind::LevelUp: Here("LevelUp"); break;
@@ -300,6 +324,23 @@ namespace collapse
 				Play("Jump", Out);
 			}
 			WasJumping = Jumping;
+			// What lives in the rooms can be heard through the walls, if you are close enough.
+			for (const Unit& U : Sim->Units)
+			{
+				const Manner Does = Sim->StatsOf(U).Does;
+				if (U.Kind != UnitKind::Enemy || U.Room < 0 || !U.Alive || (Does != Manner::Flees && Does != Manner::Follows && !U.Dozing))
+				{
+					continue;
+				}
+				// A cry from each every few seconds, not all at once.
+				const float Every = U.Dozing ? 3.9f : 4.6f;
+				const float Turn = std::fmod(Clock + 1.37f * static_cast<float>(U.Id), Every);
+				if (Turn < Dt)
+				{
+					const bool Inside = Sim->Map.ChamberAt(Me) == U.Room;
+					PlayAt(U.Dozing ? "Snore" : Does == Manner::Flees ? "Bleat" : "Yap", *Sim, U.Pos, Out, Inside ? 1.f : 0.45f);
+				}
+			}
 			Burning = Sim->Leader().BurnFor > 0.f && Sim->Leader().Alive;
 			if (Burning && !WasBurning)
 			{

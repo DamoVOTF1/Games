@@ -403,7 +403,9 @@ void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, const collapse:
 
 	const float InAir = Unit.JumpFor > 0.f ? FMath::Sin(UE_PI * FMath::Clamp(Unit.JumpFor / JumpTime, 0.f, 1.f)) : 0.f;
 	Figure->SetRelativeLocation(FVector(0.f, 0.f, InAir * 55.f));
-	Figure->SetRelativeRotation(FRotator(0.f, Heading, 0.f));
+	// Worms have teeth for it. Everybody else leans back before they let you have it.
+	const float Leans = !bWorm && Unit.BiteIn > 0.f && Stats.Windup > 0.f ? FMath::Sin(UE_PI * 0.5f * FMath::Clamp((Stats.Windup - Unit.BiteIn) / (0.7f * Stats.Windup), 0.f, 1.f)) : 0.f;
+	Figure->SetRelativeRotation(FRotator(24.f * Leans, Heading, 0.f));
 	Flash = Unit.SinceHurt < LastHurt ? 1.f : FMath::Max(0.f, Flash - DeltaSeconds * 7.f);
 	if (Skin)
 	{

@@ -82,6 +82,7 @@ private:
 	void DrawMap(const collapse::Simulation& Sim, float Left, float Top, float Size, float Most);
 	void DrawCompass(const collapse::Simulation& Sim);
 	void DrawBoss(const collapse::Simulation& Sim);
+	void DrawRoom(const collapse::Simulation& Sim);
 	/** You against whatever you have just been shut in with. */
 	void DrawCard(const collapse::Simulation& Sim);
 	void DrawNumbers();

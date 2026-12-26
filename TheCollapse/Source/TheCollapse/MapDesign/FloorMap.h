@@ -18,6 +18,7 @@ namespace collapse
 		Bedrock, // black obsidian: cannot be dug. The map edge, the walls of boss rooms, and here and there
 		Gate,    // boss room gate, open or shut depending on its arena
 		Pool,    // lava, burns heroes
+		Brick,   // the wall of a chamber. How it comes down depends on which one
 		Exit
 	};
 
@@ -29,6 +30,7 @@ namespace collapse
 		Tile Kind = Tile::Rock;
 		Soil Made = Soil::Firm;
 		int8_t Arena = -1; // which boss room this cell is inside or part of
+		int8_t Chamber = -1; // which walled room it is inside or part of
 		bool Dug = false; // was rock until the player dug it out
 		bool Seen = false;
 		bool Buried = false; // somebody is walled up in here. Nothing shows it
@@ -45,6 +47,22 @@ namespace collapse
 		std::vector<int> GateCells;
 		ArenaState State = ArenaState::Open;
 		float SealIn = 0.f;
+	};
+
+	/** What gets you through the walls of a chamber. */
+	enum class WayIn : uint8_t { Strength, Magic, Lock };
+
+	/** A room that somebody has built, with somebody in it. */
+	struct Chamber
+	{
+		Vec Center;
+		float Radius = 0.f;
+		WayIn Way = WayIn::Strength;
+		int Door = -1;  // the cell with the lock, if that is the way in
+		Vec Front;      // the side with some room in front of it
+		int Who = -1;   // an index into Roster::Rooms
+		bool Open = false;    // somebody has been through the wall
+		bool Entered = false;
 	};
 
 	enum class Furniture : uint8_t { Sofa, Telly, Fire, Table, Bedroll, Space }; // Space is only in the way
@@ -65,6 +83,7 @@ namespace collapse
 		int Size = 48; // tiles across; the map is as deep as it is wide
 		float TimeLimit = 180.f;
 		int Arenas = 1;
+		int Rooms = 0; // with walls. There can be fewer, if they do not fit
 		std::string Mobs; // the only kind of monster there, or nothing for all that live there
 		int Enemies = 10;
 		float EnemyPower = 1.f;
@@ -83,6 +102,7 @@ namespace collapse
 		int Rows = 0;
 		std::vector<Cell> Cells;
 		std::vector<Arena> Arenas;
+		std::vector<Chamber> Chambers;
 		std::vector<Vec> EnemySpawns;
 		std::vector<Post> Posts;
 		Vec Start;
@@ -109,13 +129,16 @@ namespace collapse
 		bool Diggable(int CellIndex) const;
 		/** The boss room whose floor contains P, or -1. The gateway does not count. */
 		int ArenaAt(Vec P) const;
+		/** The chamber whose floor contains P, or -1. Its walls do not count, even with a hole in them. */
+		int ChamberAt(Vec P) const;
 		bool ClearLine(Vec From, Vec To) const;
 
 		/** Tiles walked from the nearest source to every cell. -1 = cannot be reached. */
 		std::vector<int> WalkDistances(const std::vector<Vec>& Sources) const;
 
 		/** True if the exit can be reached by walking and digging, without crossing lava or a boss room. */
-		bool ExitReachable() const;
+		bool ExitReachable() const { return Reachable(IndexAt(Exit)); }
+		bool Reachable(int Goal) const;
 		/** The way you go through the exit, which is up the screen: in at the front, out at the back. */
 		static constexpr Vec Inwards{0.70711f, 0.70711f};
 		/** Puts the two sides of the door in the way, once everything else is where it should be. */

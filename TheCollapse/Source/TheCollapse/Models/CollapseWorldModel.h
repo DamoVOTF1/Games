@@ -40,7 +40,8 @@ private:
 	static constexpr int32 Obsidians = 3;
 	static constexpr int32 Pavings = 3;
 	static constexpr int32 Relics = 3; // sorts of thing each boss leaves about
-	static constexpr int32 Rooms = 4;  // boss rooms on a floor that can have their own
+	static constexpr int32 Rooms = 4;  // boss rooms on a floor that can have their own, and as many of the walled ones
+	static constexpr int32 Bricks = 3; // of each of the three kinds of wall
 	static constexpr int32 Lumps = 3; // of dirt, and as many of sand
 	static constexpr int32 PropKinds = 6;
 	static constexpr int32 Pairs = 2;
@@ -60,7 +61,9 @@ private:
 		Sand = Dirt + Lumps,
 		SoilFloor = Sand + Lumps, // where dirt was, then where sand was
 		Relic = SoilFloor + 2,
-		Unseen = Relic + Relics * Rooms,
+		Brick = Relic + Relics * Rooms * 2,
+		Padlock = Brick + Bricks * 3,
+		Unseen,
 		Stakes, Lava, ExitArch,
 		// From here on the copies are placed again every frame.
 		FirstMoving,
@@ -160,8 +163,8 @@ private:
 	void BringDown(const collapse::Simulation& Sim);
 	/** Brings the gate of a boss's cave up out of the ground, with everybody looking. */
 	void RaiseGate(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
-	/** Works out where a boss's things lie about their room. They are there to be seen from the start. */
-	void FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room);
+	/** Works out where things lie about a boss's room, or a walled one. They are there to be seen from the start. */
+	void FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room, bool bWalled);
 	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
 	void PlaceLamps(const collapse::Simulation& Sim);

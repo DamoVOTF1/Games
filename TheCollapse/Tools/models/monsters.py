@@ -457,6 +457,185 @@ def shade(sex):
 
 
 # Name: body, sculpture, and the colours of its bare limbs and trunk.
+def laid(f, points, r):
+    """A line drawn on the outside of f."""
+    q = np.array(curve(points, 9))
+    for _ in range(12):
+        d = f(q)
+        way = np.stack([f(q + 0.1 * e) - f(q - 0.1 * e) for e in np.eye(3)], -1)
+        q = q - d[:, None] * way / np.maximum(np.linalg.norm(way, axis=-1, keepdims=True), 1e-9) * 0.8
+    return path(list(q), [0.3 * r, *[r] * (len(q) - 2), 0.3 * r])
+
+
+# ---- The picket line -----------------------------------------------------------------------------------
+
+GREENSKIN = Finish("5E8A34", 0.65, second="2E4A1C", grain=7, amount=0.6)
+HIVIS = Finish("FF7A1E", 0.7, second="D8560E", grain=9, amount=0.5)
+TAPE = Finish("E8E8F0", 0.25, glow=0.3, amount=0.1)
+TWEED = Finish("6E6A60", 0.95, second="3E3A34", grain=2, amount=0.9)
+SHIRT = Finish("E8E6DC", 0.95, second="B8B4A6", grain=9, amount=0.5)
+
+
+def goblin_face(h, wide=1.0):
+    """Nose first, ears second, everything else later."""
+    skin = GREENSKIN
+    h.add(ball((0, 2, 169), (14.5 * wide, 14.5, 14.0)), skin)
+    h.add(ball((0, 8, 159.5), (11.5 * wide, 10.5, 8.5)), skin, 3)
+    h.add(rough(path([(0, 14, 169), (0, 24, 166), (0, 28.5, 160)], [3.8, 4.4, 4.0]), 4, 0.5, 2), skin, 2)
+    for x in (-1, 1):
+        ear = lambda p, x=x: np.maximum(path([(x * 12 * wide, 0, 168), (x * 25, -3, 171), (x * 38, -6, 175)], [6.5, 6.0, 0.6])(p), np.abs(p[:, 1] + 0.25 * np.abs(p[:, 0]) - 3.0) - 2.0)
+        h.add(ear, skin, 1.5)
+        h.add(ball((x * 5.8, 13.6, 171.4), (3.6, 2.8, 3.2)), Finish("FFE27A", 0.3, glow=0.45, amount=0))
+        h.add(ball((x * 5.4, 16.2, 170.8), 1.3), DARK)
+        h.add(path([(x * 7, 17.6, 156.5), (x * 7.6, 18.4, 161)], [1.5, 0.3]), BONE)
+    h.add(path([(-8, 15.4, 156), (0, 18.6, 157.4), (8, 15.4, 156)], [0.9, 1.1, 0.9]), DARK)
+
+
+def flat_cap(h, cloth, wide=1.0):
+    crown = ball((0, 0.5, 178), (16.6 * wide, 18.2, 7.6))
+    h.add(both(crown, lambda p: 175.5 - p[:, 2]), cloth)
+    h.add(both(ball((0, 7, 176.6), (13.5 * wide, 17, 5.2)), lambda p: np.maximum(174.6 - p[:, 2], 9 - p[:, 1])), cloth, 1)
+    h.add(ball((0, 0, 185.6), (2.2, 2.2, 1.4)), cloth)
+
+
+def waistcoat(o, open_, long, grow, belly=None):
+    """The orange kind that lets you walk into anywhere."""
+    top = lambda p: trunk(o.sex, grow, 118, 151, grain=0.4)(p)
+    front = lambda p, more=0.0: np.maximum(np.abs(p[:, 0]) - open_ - more - 0.10 * np.abs(p[:, 2] - 128), -p[:, 1])
+    low = lambda p: trunk(o.sex, grow, long, 120, flare=1.5, grain=0.4)(p)
+    if belly:
+        round_, plain_ = belly, low
+        low = lambda p: np.maximum(np.minimum(plain_(p), round_(p) - 1.4), np.maximum(long - p[:, 2], p[:, 2] - 121))
+    c, s = o.on("spine_05"), o.on("spine_03")
+    c.add(cut(top, front), HIVIS)
+    s.add(cut(low, front), HIVIS)
+    for piece, shape, zs in ((c, top, (128,)), (s, low, (110,))):
+        for z in zs:
+            piece.add(cut(both(lambda p, f=shape: f(p) - 0.8, lambda p, z=z: np.abs(p[:, 2] - z) - 2.6), front), TAPE)
+    for x in (-1, 1):
+        c.add(both(lambda p: top(p) - 0.8, lambda p, x=x: np.maximum(np.abs(p[:, 0] - x * 11.5) - 2.2, 130 - p[:, 2])), TAPE)
+
+
+def picket_legs(o, cloth, boot):
+    o.on("thigh_l").add(rough(o.limb("thigh", "calf", 1.8, 0.0, 1.0), 7, 0.6, 3), cloth)
+    o.on("calf_l").add(rough(o.limb("calf", "foot", 2.4, 0.0, 0.86, (0, 1.4)), 6, 0.8, 4), cloth)
+    f, a, b = o.on("foot_l"), o.j["foot"], o.j["ball"]
+    f.add(ball((a[0], a[1], 8), (7.4, 8.6, 8)), boot)
+    f.add(ball((b[0], b[1] - 1, 5.4), (9.2, 13.5, 7.0)), boot, 3)
+    f.add(both(ball((b[0] - 0.6, b[1] - 6, 2.0), (9.6, 19.5, 6)), lambda p: np.abs(p[:, 2] - 0.8) - 1.8), DARK)
+
+
+def picket(sex):
+    """Out since Tuesday. Cannot remember what for."""
+    o = Outfit(sex)
+    vest_ = Finish("4A5A78", 0.95, second="2A3448", grain=8)
+    h = o.on("head")
+    goblin_face(h)
+    flat_cap(h, TWEED)
+    h.add(rod((-13.5, 0, 173), (-15, 15, 171.5), 1.1), Finish("E8B830", 0.6, amount=0.1))  # a pencil, in case
+    h.add(rod((-15, 15, 171.5), (-15.3, 17.6, 171.2), 1.1, 0.2), DARK)
+    o.on("spine_05").add(trunk(sex, 1.0, 118, 150, grain=0.4), vest_)
+    o.on("spine_03").add(trunk(sex, 0.8, 100, 122, grain=0.4), vest_)
+    waistcoat(o, 5.0, 98, 3.0)
+    p = o.on("pelvis")
+    cord = Finish("5A4632", 0.95, second="30241A", grain=5)
+    p.add(trunk(sex, 1.8, 82, 104), cord)
+    p.add(trunk(sex, 3.0, 99, 104), LEATHER)
+    # A flask.
+    p.add(rod((-20, 3, 88), (-20, 3, 102), 4.6), Finish("3A7A8A", 0.4, 0.4, second="1E4450", amount=0.5))
+    p.add(rod((-20, 3, 102), (-20, 3, 107), 4.0, 3.6), Finish("C8CCD0", 0.3, 0.7, amount=0.2))
+    u = o.on("upperarm_l")
+    u.add(ball(o.j["upperarm"], o.r["upperarm"][0] + 1.2), vest_)
+    u.add(o.limb("upperarm", "lowerarm", 1.4, 0.0, 0.55, (0, 0.8)), vest_, 2)
+    u.add(o.limb("upperarm", "lowerarm", 0.2, 0.3, 1.0), GREENSKIN)
+    w = o.on("lowerarm_l")
+    w.add(o.limb("lowerarm", "hand", 0.4, 0.0, 0.95), GREENSKIN)
+    w.add(ball(o.j["lowerarm"], o.r["lowerarm"][0] + 0.4), GREENSKIN)
+    w.add(o.limb("lowerarm", "hand", 1.6, 0.72, 0.9), Finish("8A8A90", 0.95, amount=0.5))
+    picket_legs(o, cord, Finish("3A2C22", 0.7, second="1A120C", grain=5))
+    return o
+
+
+def steward(sex):
+    """Has a clipboard, and is not afraid to read from it."""
+    o = Outfit(sex)
+    j = o.j
+    navy, gold_ = Finish("2A3A6E", 0.7, second="1A2448", amount=0.4), Finish("F0B83A", 0.6, amount=0.2)
+    slacks = Finish("4A4A58", 0.95, second="2A2A34", grain=8)
+    h = o.on("head")
+    goblin_face(h, 1.12)
+    h.add(ball((0, 9, 153), (14, 11, 7)), GREENSKIN, 3)  # chins
+    flat_cap(h, Finish("8A4A32", 0.95, second="4E2618", grain=2, amount=0.9), 1.1)
+    h.add(ball((7, 17.5, 180), (2.6, 1.4, 2.6)), GOLD)
+    for x in (-1, 1):
+        h.add(rough(path([(x * 1.5, 21, 158.6), (x * 7.5, 18.4, 157.0), (x * 12.5, 13, 153)], [2.6, 2.9, 1.0]), 2, 0.6, 3), Finish("C8C4B8", 0.95, second="8E8A80", grain=3))
+        h.add(ring((x * 5.8, 18.8, 168.6), 4.0, 0.7, axis=1), GOLD)  # only for reading out what is on it
+    chest = lambda p: trunk(sex, 4.0, 118, 152, grain=0.3)(p)
+    belly = melt(ball((0, 9.5, 109), (28.5, 25, 20)), lambda p: trunk(sex, 4.0, 98, 122)(p), 5)
+    c, s, q = o.on("spine_05"), o.on("spine_03"), o.on("pelvis")
+    c.add(chest, SHIRT)
+    c.add(ball((0, 9, 128), (20, 15, 13)), SHIRT, 5)
+    s.add(both(belly, lambda p: np.maximum(98 - p[:, 2], p[:, 2] - 122)), SHIRT)
+    all_ = melt(melt(chest, ball((0, 9, 128), (20, 15, 13)), 5), belly, 3)
+    for x in (-1, 1):
+        c.add(box((x * 5, 13.4, 150.5), (4.8, 2.2, 2.6), turn((0, 1, 0), x * 28) @ turn((1, 0, 0), 24), soft=0.8), SHIRT)
+    # A tie, done up by somebody who was shouting at the time. It gives up half way down.
+    c.add(ball((0, 17.0, 147.5), (3.4, 2.6, 3.0)), navy)
+    line = np.array([(0, 17, 146), (0, 24, 136), (0, 27, 126), (0, 33, 117), (0, 34.5, 108)])
+    tie = laid(all_, line, 5.0)
+    flat = lambda p: np.maximum(np.maximum(tie(p), all_(p) - 1.3), np.abs(p[:, 0]) - np.interp(p[:, 2], [100, 104, 148], [0, 6.4, 2.8]))
+    stripes = lambda p: np.abs(((p[:, 2] + 0.8 * p[:, 0]) / 9) % 1 - 0.5) * 9 - 1.4
+    for piece, part in ((c, lambda p: 118.5 - p[:, 2]), (s, lambda p: p[:, 2] - 118.5)):
+        piece.add(both(flat, part), navy)
+        piece.add(both(both(lambda p: flat(p) - 0.3, part), stripes), gold_)
+    waistcoat(o, 11.0, 97, 5.0, belly)
+    # The rosette. Nobody gave it to him.
+    at = V(12.5, 22.0, 139)
+    rib = Finish("D8262E", 0.6, second="8E1218", grain=4, amount=0.4)
+    face_ = turn((1, 0, 0), -14) @ turn((0, 0, 1), -22)
+    frill = lambda p: np.maximum(np.hypot(p[:, 0], p[:, 2]) - 8.6 - 0.9 * np.cos(14 * np.arctan2(p[:, 2], p[:, 0])), np.abs(p[:, 1]) - 1.3) * 0.8
+    for x in (-1, 1):
+        c.add(moved(box((x * 3.2, -0.6, -13), (2.5, 0.8, 8), turn((0, 1, 0), -x * 10)), at, face_), rib)
+    c.add(moved(frill, at, face_), rib)
+    c.add(moved(disc((0, 1.2, 0), 5.4, 1.2, axis=1, soft=0.4), at, face_), Finish("F6F2E4", 0.6, amount=0.1))
+    c.add(moved(disc((0, 2.0, 0), 2.6, 1.2, axis=1, soft=0.4), at, face_), GOLD)
+    q.add(trunk(sex, 4.2, 80, 104, flare=1.5), slacks)
+    q.add(trunk(sex, 5.6, 97, 102), LEATHER)
+    # And the other thing he brought, on his belt.
+    tin = Finish("E8E4DC", 0.5, second="B0ACA0", amount=0.4)
+    q.add(moved(rod((0, -4, 0), (0, 15, 0), 3.4, 9.8), (-25, 4, 93), turn((1, 0, 0), -30)), tin)
+    q.add(moved(cut(ring((0, 15, 0), 9.6, 1.5, axis=1), ball((0, 0, 0), 1)), (-25, 4, 93), turn((1, 0, 0), -30)), rib)
+    q.add(moved(ball((0, 16.5, 0), (8.6, 3, 8.6)), (-25, 4, 93), turn((1, 0, 0), -30)), VOID)
+    q.add(moved(disc((0, -7, 0), 4.6, 3.6, axis=1, soft=1), (-25, 4, 93), turn((1, 0, 0), -30)), rib)
+    u = o.on("upperarm_l")
+    u.add(ball(j["upperarm"], o.r["upperarm"][0] + 3.6), SHIRT)
+    u.add(rough(o.limb("upperarm", "lowerarm", 3.4, 0.0, 0.92), 6, 0.6, 2), SHIRT, 2)
+    u.add(o.limb("upperarm", "lowerarm", 4.4, 0.8, 0.95), SHIRT)
+
+    def arm(w):
+        w.add(o.limb("lowerarm", "hand", 1.8, 0.0, 0.96), GREENSKIN)
+        w.add(ball(j["lowerarm"], o.r["lowerarm"][0] + 1.8), GREENSKIN)
+    arm(o.on("lowerarm_l"))
+    right = Sculpt()
+    arm(right)
+    flip = V(-1, 1, 1)
+    o.pieces["lowerarm_r"] = Sculpt()
+    for f, m, blend in right.parts:
+        o.pieces["lowerarm_r"].add(lambda p, f=f: f(p * flip), m, blend)
+    # The clipboard goes with the left hand only.
+    board = turn((0, 0, 1), -18) @ turn((1, 0, 0), 38)
+    spot = j["hand"] + V(-1, 9, 5)
+    put = lambda f, m: o.on("lowerarm_l").add(moved(f, spot, board), m)
+    put(box((0, 0, 0), (13, 1.3, 17), soft=0.6), Finish("9A6234", 0.8, second="6A3E1C", grain=6))
+    for side in (-1, 1):
+        put(box((0, side * 1.8, -1.5), (11, 0.7, 14)), Finish("F6F4EA", 0.9, amount=0.1))
+        for k in range(3):
+            put(box((-1.5 - (k % 2) * 1.5, side * 2.6, 6 - 7.2 * k), (7.5 - (k % 2) * 1.5, 0.6, 1.3)), navy)
+    put(box((0, 0, 15.5), (5.5, 3.2, 2.6), soft=0.8), STEEL)
+    picket_legs(o, slacks, Finish("2A1E18", 0.4, second="120C08", grain=5))
+    return o
+
+
 MONSTERS = {
     "Slinger": ("Female", goblin, ("55692A", "6F8A34")),
     "Shard": ("Female", shardcaster, ("1C3558", "9CC4E4")),
@@ -466,4 +645,6 @@ MONSTERS = {
     "Warden": ("Male", warden, ("1C2A40", "3E5674")),
     "Tyrant": ("Male", tyrant, ("241A1A", "3A2422")),
     "Queen": ("Female", queen, ("2A4064", "B4CCE0")),
-    "Shade": ("Male", shade, ("0C0B12", "16141E"))}
+    "Shade": ("Male", shade, ("0C0B12", "16141E")),
+    "Goblin": ("Male", picket, ("5A4632", "5E8A34")),
+    "Steward": ("Male", steward, ("4A4A58", "5E8A34"))}

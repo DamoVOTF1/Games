@@ -248,6 +248,14 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 		Shape(SoilFloor + Kind, FString::Printf(TEXT("Floor_%s"), UTF8_TO_TCHAR(Own)));
 		TextureLook(Tune, SoilFloor + Kind, Own, "FloorColour", "Texture");
 	}
+	const char* const Walls[] = {"Brick", "Rune", "Iron"}; // in the order of WayIn
+	for (int32 I = 0; I < Bricks * 3; ++I)
+	{
+		Shape(Brick + I, FString::Printf(TEXT("Block_%s_%d"), UTF8_TO_TCHAR(Walls[I / Bricks]), I % Bricks));
+		SculptLook(Tune, Brick + I, I / Bricks == 1 ? Tune.Number("Models", Shared, "GemGlow") : ModelGlow);
+	}
+	Shape(Padlock, TEXT("Block_Door"));
+	SculptLook(Tune, Padlock, ModelGlow);
 	TextureLook(Tune, Chip, Where, "Rock", "RockTexture");
 	Shape(Boulder, FString::Printf(TEXT("Block_%s_0"), *Name));
 	TextureLook(Tune, Boulder, Where, "Rock", "RockTexture");
@@ -408,7 +416,11 @@ void ACollapseWorldModel::ShowFloor(const collapse::Tuning& Tune, const collapse
 	Lying.Reset();
 	for (int32 Room = 0; Room < static_cast<int32>(Sim.Map.Arenas.size()); ++Room)
 	{
-		FurnishRoom(Tune, Sim, Room);
+		FurnishRoom(Tune, Sim, Room, false);
+	}
+	for (int32 Room = 0; Room < static_cast<int32>(Sim.Map.Chambers.size()); ++Room)
+	{
+		FurnishRoom(Tune, Sim, Room, true);
 	}
 	for (int32 Cell = 0; Cell < Cells; ++Cell)
 	{
@@ -480,6 +492,24 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		// The same wherever it is, so that nobody can tell a boss room from outside.
 		AddPiece(Cell, Bedrock + CellPick(Cell, 2, Obsidians), FTransform(Turn, At, FVector(1.f, 1.f, 1.15f)));
 		break;
+	case Tile::Brick:
+	{
+		// Built by somebody, so all of a height and square to each other.
+		const collapse::Chamber& Room = Map.Chambers[C.Chamber];
+		if (Cell == Room.Door)
+		{
+			// The door faces the clearing.
+			AddPiece(Cell, Padlock, FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Room.Front.Y, Room.Front.X)), 0.f), At, FVector(1.f, 1.f, 1.1f)));
+			CellLamps.Add(Cell, FLamp{At + FVector(Room.Front.X, Room.Front.Y, 0.f) * 75.f + FVector(0.f, 0.f, 120.f), FLinearColor(1.f, 0.62f, 0.25f), 1.4f, 420.f});
+			break;
+		}
+		AddPiece(Cell, Brick + Bricks * static_cast<int32>(Room.Way) + CellPick(Cell, 2, Bricks), FTransform(Turn, At, FVector(1.f, 1.f, 1.1f)));
+		if (Room.Way == collapse::WayIn::Magic && CellPick(Cell, 91, 3) == 0)
+		{
+			CellLamps.Add(Cell, FLamp{At + FVector(0.f, 0.f, 150.f), FLinearColor(0.45f, 0.35f, 1.f), 0.7f, 320.f});
+		}
+		break;
+	}
 	case Tile::Pool:
 		AddPiece(Cell, Lava, FTransform(FQuat::Identity, At + FVector(0.f, 0.f, -18.f), FVector(1.f, 1.f, 0.1f)));
 		CellLamps.Add(Cell, FLamp{At + FVector(0.f, 0.f, 45.f), LavaColour, 1.f, 420.f});
@@ -852,6 +882,8 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 			break;
 		}
 		case EventKind::CavedIn: BringDown(Sim); break;
+		case EventKind::Roused: Sparks(Event.Pos, 1.f, FLinearColor(1.f, 0.25f, 0.1f), 12, 0.8f); break;
+		case EventKind::Shrugged: Sparks(Event.Pos, 0.7f, FLinearColor(0.8f, 0.85f, 1.f), 8, 0.6f); break;
 		case EventKind::Exploded:
 			Sparks(Event.Pos, 0.5f, LavaColour, 26, 1.5f);
 			Flash(CollapseStyle::ToWorld(Event.Pos, 0.6f), LavaColour, 6.f, 800.f, 0.4f);
@@ -1036,6 +1068,9 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		Body->SetPace(Pace);
 		Body->Follow(Unit, Stats, JumpTime, DeltaSeconds * Pace);
 		Body->SetActorHiddenInGame(!bShown);
+		// Bigger if it is that sort of elite, and flatter, up and down with its breath, if it is asleep.
+		const float Size = Unit.Trait >= 0 ? Sim.Cast.Traits[Unit.Trait].Size : 1.f;
+		Body->SetActorScale3D(FVector(Size, Size, Unit.Dozing ? Size * (0.68f + 0.035f * FMath::Sin(Clock * 1.6f + static_cast<float>(Unit.Id))) : Size));
 	}
 	for (auto Entry = Bodies.CreateIterator(); Entry; ++Entry)
 	{
@@ -1137,43 +1172,43 @@ FVector ACollapseWorldModel::ShowPortrait(const collapse::Tuning& Tune, const co
 	return At;
 }
 
-void ACollapseWorldModel::FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room)
+void ACollapseWorldModel::FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room, bool bWalled)
 {
-	int32 Whose = -1;
+	int32 Whose = bWalled ? Sim.Map.Chambers[Room].Who : -1;
 	for (const collapse::Unit& Unit : Sim.Units)
 	{
-		Whose = Unit.Kind == collapse::UnitKind::Boss && Unit.Arena == Room ? Unit.Type : Whose;
+		Whose = !bWalled && Unit.Kind == collapse::UnitKind::Boss && Unit.Arena == Room ? Unit.Type : Whose;
 	}
 	if (Whose < 0)
 	{
 		return;
 	}
-	const FString Boss = CollapseStyle::ToFString(Sim.Cast.Bosses[Whose].Id);
-	const std::string Section = "Relics." + Sim.Cast.Bosses[Whose].Id;
+	const std::string& Owner = bWalled ? Sim.Cast.Rooms[Whose].Id : Sim.Cast.Bosses[Whose].Id;
+	const std::string Section = "Relics." + Owner;
 	const FLinearColor Light = CollapseStyle::Colour(Tune, "Models", Section.c_str(), "Light");
-	const int32 First = Relic + Relics * (Room % Rooms);
+	const int32 First = Relic + Relics * (Room % Rooms + (bWalled ? Rooms : 0));
 	for (int32 I = 0; I < Relics; ++I)
 	{
-		Shape(First + I, FString::Printf(TEXT("Relic_%s_%d"), *Boss, I));
+		Shape(First + I, FString::Printf(TEXT("Relic_%s_%d"), *CollapseStyle::ToFString(Owner), I));
 		SculptLook(Tune, First + I, Tune.Number("Models", Shared, "ModelGlow"));
 	}
 	const collapse::FloorMap& Map = Sim.Map;
-	const collapse::Vec Middle = Map.Arenas[Room].Center;
+	const collapse::Vec Middle = bWalled ? Map.Chambers[Room].Center : Map.Arenas[Room].Center;
 	const float Many = Tune.Number("Models", "Relics", "AlongTheWall");
 	const float Few = Tune.Number("Models", "Relics", "InTheOpen");
 	int32 Next = 0;
 	for (int32 Cell = 0; Cell < static_cast<int32>(Map.Cells.size()); ++Cell)
 	{
-		if (Map.Cells[Cell].Arena != Room || Map.Cells[Cell].Kind != collapse::Tile::Floor)
+		if ((bWalled ? Map.Cells[Cell].Chamber : Map.Cells[Cell].Arena) != Room || Map.Cells[Cell].Kind != collapse::Tile::Floor)
 		{
 			continue;
 		}
 		const collapse::Vec At = Map.CenterOf(Cell);
 		// Out of the way of the gate, the way out, and any furniture of theirs.
 		bool bClear = (At - Map.Exit).Length() > 2.6f;
-		for (const int Gate : Map.Arenas[Room].GateCells)
+		for (const int Gate : bWalled ? std::vector<int>{Map.Chambers[Room].Door} : Map.Arenas[Room].GateCells)
 		{
-			bClear = bClear && (At - Map.CenterOf(Gate)).Length() > 1.5f;
+			bClear = bClear && (Gate < 0 || (At - Map.CenterOf(Gate)).Length() > 1.5f);
 		}
 		for (const collapse::Post& Post : Map.Posts)
 		{
@@ -1538,6 +1573,22 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 			{
 				Puff(At + FVector(0.f, 0.f, 90.f), Scatter(45.f, 210.f), Flame * 3.f, FMath::FRandRange(0.6f, 1.3f), 6.f, -3.f, -30.f, Soft);
 				Puff(At + FVector(0.f, 0.f, 140.f), FVector(FMath::FRandRange(-14.f, 14.f), FMath::FRandRange(-14.f, 14.f), 80.f), FLinearColor(0.10f, 0.09f, 0.08f), 1.4f, 40.f, 50.f, 0.f, Smoke);
+			}
+		}
+		if (Unit.Alive && Unit.Dozing && Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen && FMath::FRand() < DeltaSeconds * 1.1f)
+		{
+			// Breath, on a cold night.
+			Puff(At + FVector(FMath::FRandRange(-8.f, 8.f), FMath::FRandRange(-8.f, 8.f), 70.f), FVector(FMath::FRandRange(-6.f, 6.f), 14.f, 42.f), FLinearColor(0.35f, 0.38f, 0.45f), 1.8f, 16.f, 22.f, 0.f, Smoke, true);
+		}
+		if (Unit.Alive && Unit.Trait >= 0 && !Unit.Dozing && Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen)
+		{
+			// Something is the matter with the one in charge, and it shows.
+			const collapse::TraitDef& Trait = Sim.Cast.Traits[Unit.Trait];
+			const FLinearColor Odd = Trait.Burn > 0.f ? FLinearColor(1.f, 0.36f, 0.07f) : Trait.Chill > 0.f ? FLinearColor(0.3f, 0.75f, 1.2f) : Trait.Burst > 0.f ? FLinearColor(0.45f, 0.85f, 0.15f) : Trait.Drain > 0.f ? FLinearColor(0.9f, 0.1f, 0.3f) : FLinearColor(0.9f, 0.7f, 0.25f);
+			DrawHaze(Ring, At, FQuat::Identity, 120.f * Trait.Size * (1.f + 0.06f * FMath::Sin(Clock * 4.f)), Odd * (0.55f + 0.12f * FMath::Min(Unit.Heat, 6.f)));
+			if ((Trait.Burn > 0.f || Trait.Burst > 0.f || Trait.Chill > 0.f) && FMath::FRand() < DeltaSeconds * 22.f)
+			{
+				Puff(At + FVector(FMath::FRandRange(-26.f, 26.f), FMath::FRandRange(-26.f, 26.f), FMath::FRandRange(15.f, 90.f)), FVector(0.f, 0.f, FMath::FRandRange(40.f, 110.f)), Odd * 0.9f, 0.6f, 28.f, Trait.Burst > 0.f ? 20.f : -30.f, 0.f, Soft);
 			}
 		}
 		if (Unit.SafeFor > 0.f || Unit.ShieldLeft > 0.f)

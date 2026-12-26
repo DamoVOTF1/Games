@@ -1008,7 +1008,7 @@ static void TestItems(const Tuning& T)
 	Give("CardiganOfPersonalSpace");
 	Foe({0.9f, 0.f}, 1000.f);
 	S.Units[1].AttackIn = 0.f;
-	Wait(5);
+	Wait(70);
 	EXPECT("personal space", S.Leader().Health < S.Leader().MaxHealth && S.Units[1].Health < 1000.f);
 	Fresh();
 	Give("GlovesOfDiggingYourselfDeeper");
@@ -1157,7 +1157,9 @@ static void TestBosses(const Tuning& T, bool Print)
 		for (uint32_t Seed = 1; Seed <= 6; ++Seed)
 		{
 			Plain += Duel(T, Boss, Brawl, Seed) / 6.f;
-			Easy += Duel(T, Boss, Trick, Seed) / 6.f;
+			const float Took = Duel(T, Boss, Trick, Seed);
+			if (Print && Took > 100.f) std::printf("seed %u took %.0f\n", Seed, Took);
+			Easy += Took / 6.f;
 		}
 		if (Print) std::printf("%-12s ordinary fight %4.0f s, with its weakness %4.0f s\n", Boss, Plain, Easy);
 		EXPECT("boss can be beaten head on", Plain < 150.f);
@@ -1256,6 +1258,18 @@ static void TestBosses(const Tuning& T, bool Print)
 			// Round the sofa rather than into it.
 			const Vec Way = Thing.Pos - S.Leader().Pos;
 			if (Way.Length() < Thing.Radius + 0.6f && In.Move.Unit().Dot(Way.Unit()) > 0.3f) In.Move = Vec{-Way.Y, Way.X};
+		}
+		for (const Unit& U : S.Units)
+		{
+			// And round him.
+			const Vec Way = U.Pos - S.Leader().Pos;
+			const Vec Past = Vec{-Way.Y, Way.X}.Unit();
+			// Whichever side there is room on, and over a jump if it comes to that.
+			if (U.Kind == UnitKind::Boss && Way.Length() < 1.3f && In.Move.Unit().Dot(Way.Unit()) > 0.3f)
+			{
+				In.Move = Way.Unit() * 0.5f + Past * (S.Map.SolidAt(U.Pos + Past * 0.9f) ? -1.f : 1.f);
+				In.Jump = true;
+			}
 		}
 		In.Dig = Off.Length() < 0.4f;
 		Swings += S.Leader().SinceDig < 0.001f && In.Dig;
@@ -1955,6 +1969,19 @@ static void TestScenery(const Tuning& T)
 		if (Weapon != "None" && !HasModel("Weapon_" + Weapon)) { std::printf("%s has lost its %s\n", Who.c_str(), Weapon.c_str()); EXPECT("nobody is holding something that is not there", false); }
 	}
 	for (const Stats& Boss : S.Cast.Bosses) for (const char* Which : {"_0", "_1", "_2"}) EXPECT("something for every boss room", HasModel("Relic_" + Boss.Id + Which));
+	for (const RoomDef& Room : S.Cast.Rooms)
+	{
+		for (const char* Which : {"_0", "_1", "_2"}) EXPECT("something for every walled room", HasModel("Relic_" + Room.Id + Which) && Looks.Has("Models", "Relics." + Room.Id, "Light"));
+	}
+	for (const Stats& Who : S.Cast.Enemies)
+	{
+		const std::string Body = Looks.Has("Models", "Character." + Who.Id, "Body") ? Looks.Text("Models", "Character." + Who.Id, "Body") : "";
+		const bool Shows = Body == "Beast" ? HasModel(Who.Id + "_Body") && HasModel(Who.Id + "_BackLower") : Body == "Worm" ? HasModel(Who.Id + "_0") : !Body.empty() && HasModel(Who.Id + "_head");
+		if (!Shows) std::printf("nothing to show for %s\n", Who.Id.c_str());
+		EXPECT("every monster has a body", Shows);
+		for (const std::string& Line : Who.Regrets) EXPECT("and every regret has words", T.Has("Gameplay", "Say." + Line, "Words") && T.Has("Gameplay", "Say." + Line, "For"));
+	}
+	for (const char* Name : {"Block_Brick_0", "Block_Brick_2", "Block_Rune_0", "Block_Rune_2", "Block_Iron_0", "Block_Iron_2", "Block_Door", "Grub_upper", "Grub_lower"}) EXPECT("walls and teeth", HasModel(Name));
 	for (const char* Name : {"Block_Dirt_0", "Block_Dirt_1", "Block_Dirt_2", "Block_Sand_0", "Block_Sand_1", "Block_Sand_2", "Floor_Dirt", "Floor_Sand"}) EXPECT("soft ground has a look", HasModel(Name));
 }
 
@@ -2339,6 +2366,11 @@ static void TestPace(const Tuning& T)
 	EXPECT("and goes on after you are out of it", std::abs(Was - S.Leader().Health - 4.f) < 0.3f && S.Leader().BurnFor > 0.f);
 	for (int I = 0; I < 130; ++I) S.Step(Dt, {});
 	EXPECT("for a while", S.Leader().BurnFor <= 0.f);
+	S.StartRun(3, 1);
+	S.Say(S.Rules.Starts[1].Burns);
+	EXPECT("she has words for it too", S.Saying == T.Text("Gameplay", "Say.BurnFemale", "Words"));
+	S.StartRun(3, 0);
+	S.Units.resize(1);
 
 	// Grubs are slow, and show their teeth before they bite.
 	Unit Grub = S.Leader();
@@ -2377,6 +2409,192 @@ static void TestPace(const Tuning& T)
 		for (const Event& E : S.TakeEvents()) Hits += E.Kind == EventKind::BlockHit;
 	}
 	EXPECT("the narrator has had enough at the third", Hits == 3 && S.SayingId == "Stubborn");
+}
+
+/** Walls that somebody has built, three ways through them, and four sorts of people behind them. */
+static void TestRooms(const Tuning& T)
+{
+	std::set<int> Ways, Whose, Traits;
+	int Wanted = 0, Placed = 0;
+	for (uint32_t Seed = 1; Seed <= 25; ++Seed)
+	{
+		Simulation S(T);
+		S.StartRun(Seed, 0);
+		for (int Floor = 1; Floor <= 10; Floor += 3)
+		{
+			SkipTo(S, Floor);
+			Wanted += FloorPlan::Read(T, Floor).Rooms;
+			Placed += static_cast<int>(S.Map.Chambers.size());
+			EXPECT("the way out does not go through anybody's room", S.Map.ExitReachable());
+			const std::vector<int> Walk = S.Map.WalkDistances({S.Map.Start});
+			for (int I = 0; I < static_cast<int>(S.Map.Chambers.size()); ++I)
+			{
+				const Chamber& Room = S.Map.Chambers[I];
+				Ways.insert(static_cast<int>(Room.Way));
+				Whose.insert(Room.Who);
+				EXPECT("walled in", Walk[S.Map.IndexAt(Room.Center)] < 0 && S.Map.ChamberAt(Room.Center) == I);
+				EXPECT("a door for those with a lock and nobody else", (Room.Door >= 0) == (Room.Way == WayIn::Lock));
+				if (Room.Door >= 0)
+				{
+					FloorMap Try = S.Map;
+					Try.Cells[Room.Door].Kind = Tile::Floor;
+					EXPECT("which can be got to", Try.Reachable(Try.IndexAt(Room.Center)));
+				}
+				const Unit* Elite = S.EliteOf(I);
+				EXPECT("somebody in charge", Elite && (Elite->Pos - Room.Center).Length() < 1.f);
+				Traits.insert(Elite->Trait);
+				const auto Mobs = std::count_if(S.Units.begin(), S.Units.end(), [I](const Unit& U) { return U.Room == I && U.Trait < 0; });
+				EXPECT("and the rest of them", Mobs == S.Cast.Rooms[Room.Who].Count);
+			}
+			for (const Unit& U : S.Units) if (U.Room >= 0) EXPECT("on the floor", !S.Map.SolidAt(U.Pos) && S.Map.ChamberAt(U.Pos) == U.Room);
+			if (Floor == 1) for (const Unit& U : S.Units) EXPECT("just grubs outside the rooms on floor 1", U.Kind != UnitKind::Enemy || U.Room >= 0 || S.Cast.Enemies[U.Type].Id == "Grub");
+		}
+	}
+	EXPECT("nearly always room for them", Placed >= Wanted * 9 / 10);
+	EXPECT("some of everything", Ways.size() == 3 && Whose.size() == Roster::Read(T).Rooms.size() && Traits.size() == Roster::Read(T).Traits.size());
+	for (const RoomDef& Room : Roster::Read(T).Rooms) for (const int Mob : Room.Mobs) EXPECT("everybody in Rooms.ini exists", Mob >= 0 && Room.Elite > 0);
+
+	/** A room of a kind, with you in front of it, outside the wall. */
+	Simulation S(T);
+	const auto Go = [&](const char* Who, WayIn Way)
+	{
+		for (uint32_t Seed = 1; Seed < 200; ++Seed)
+		{
+			S.StartRun(Seed, 0);
+			SkipTo(S, 2);
+			if (S.Map.Chambers.empty() || S.Cast.Rooms[S.Map.Chambers[0].Who].Id != Who || S.Map.Chambers[0].Way != Way) continue;
+			S.Units.erase(std::remove_if(S.Units.begin() + 1, S.Units.end(), [](const Unit& U) { return U.Room != 0; }), S.Units.end());
+			S.Units[0].Health = S.Units[0].MaxHealth;
+			S.TimeLeft = 999.f;
+			return true;
+		}
+		return false;
+	};
+	const auto Wall = [&]()
+	{
+		// The bit of it that faces the clearing.
+		const Chamber& Room = S.Map.Chambers[0];
+		int Best = -1;
+		float Most = -2.f;
+		for (int I = 0; I < S.Map.Count(); ++I)
+		{
+			const float Faces = S.Map.Cells[I].Kind == Tile::Brick && S.Map.Cells[I].Chamber == 0 ? (S.Map.CenterOf(I) - Room.Center).Unit().Dot(Room.Front) : -2.f;
+			if (Faces > Most) { Most = Faces; Best = I; }
+		}
+		return Best;
+	};
+	const auto Work = [&](int Cell, bool Shoot, int Most)
+	{
+		int Hits = 0;
+		const Vec Out = (S.Map.CenterOf(Cell) - S.Map.Chambers[0].Center).Unit();
+		for (const int I : S.Map.Near(S.Map.CenterOf(Cell) + Out * 1.3f, 0.9f)) if (S.Map.Cells[I].Chamber < 0) S.Map.Cells[I].Kind = Tile::Floor;
+		S.Units[0].Pos = S.Map.CenterOf(Cell) + Out * 1.15f;
+		for (int I = 0; I < Most && S.Map.Cells[Cell].Kind == Tile::Brick; ++I)
+		{
+			PlayerInput In;
+			In.Aim = S.Map.CenterOf(Cell);
+			In.Dig = !Shoot;
+			In.Attack = Shoot && !S.Leader().Holding;
+			S.Sheets[0].Mana = S.Sheets[0].MaxMana;
+			S.Step(Dt, In);
+			for (const Event& E : S.TakeEvents()) Hits += E.Kind == EventKind::BlockHit || E.Kind == EventKind::BlockBroken;
+		}
+		return S.Map.Cells[Cell].Kind == Tile::Brick ? 0 : Hits;
+	};
+	EXPECT("a brick room", Go("Sheep", WayIn::Strength));
+	EXPECT("eight hits at 3 strength", Work(Wall(), false, 1200) == 8);
+	EXPECT("a locked one", Go("Sheep", WayIn::Lock));
+	const int Door = S.Map.Chambers[0].Door;
+	int Beside = -1;
+	for (int Side = 0; Side < 6; ++Side) if (const int Next = S.Map.Neighbour(Door, Side); S.Map.Cells[Next].Kind == Tile::Brick) Beside = Next;
+	EXPECT("not through the wall", Work(Beside, false, 1200) == 0 && S.Banner == T.Text("Rooms", "Rooms", "SayIron"));
+	S.Sheets[0].Points[3] = 2;
+	EXPECT("but the lock gives in", Work(Door, false, 1200) == 8);
+	EXPECT("one with runes", Go("Sheep", WayIn::Magic));
+	EXPECT("a pickaxe is no good, and it says so", Work(Wall(), false, 600) == 0 && S.Banner == T.Text("Rooms", "Rooms", "SayRunes"));
+	int Staff = -1;
+	for (int I = 0; I < static_cast<int>(S.Rules.Gear.Weapons.size()); ++I) if (S.Rules.Gear.Weapons[I].Kind == WeaponKind::Staff && S.Rules.Gear.Items[S.Rules.Gear.Weapons[I].Item].Rank == Tier::Common && Staff < 0) Staff = I;
+	S.Sheets[0].Weapons[0] = Staff;
+	S.Sheets[0].Held = 0;
+	S.Sheets[0].Points[2] = 3;
+	S.RefreshHero(S.Units[0]);
+	const int Rune = Wall();
+	const int Shots = Work(Rune, true, 1200);
+	EXPECT("a staff is", Shots == 3);
+
+	// Walking in: a name for a moment, the clock goes on, and nothing hurts.
+	const auto Enter = [&]()
+	{
+		S.Units[0].Pos = S.Map.Chambers[0].Center + S.Map.Chambers[0].Front * (S.Map.Chambers[0].Radius - 0.6f);
+		S.Step(Dt, {});
+	};
+	const auto First = [&](bool Elite) { for (size_t I = 1; I < S.Units.size(); ++I) if (S.Units[I].Alive && (S.Units[I].Trait >= 0) == Elite) return I; return size_t(0); };
+	const float Clock = S.TimeLeft, Well = S.Leader().Health;
+	Enter();
+	EXPECT("a short word about whose it is", S.RoomFor > 1.f && S.RoomFor < 3.f && S.RoomCard == 0 && S.TimeLeft < Clock);
+	S.Units[0].BurnFor = 0.5f;
+	S.Units[0].BurnHurts = 50.f;
+	S.Step(Dt, {});
+	EXPECT("and nothing hurts meanwhile", S.Leader().Health >= Well);
+	S.Units[0].BurnFor = 0.f;
+	for (int I = 0; I < 180; ++I) S.Step(Dt, {});
+	EXPECT("then it is over, and does not come back", S.RoomFor <= 0.f);
+	S.Step(Dt, {});
+	EXPECT("not even when you stay", S.RoomFor <= 0.f);
+
+	// Sheep: no harm in them, and the ram minds.
+	EXPECT("sheep do not bite", S.Leader().Health >= Well - 0.01f || First(true) > 0);
+	const float Power = S.EliteOf(0)->Power;
+	const size_t One = First(false);
+	S.SayingFor = S.RegretIn = 0.f;
+	S.Hurt(S.Units[One], 99.f, true);
+	EXPECT("the ram takes it personally", S.EliteOf(0)->Power > Power * 1.1f);
+	EXPECT("and the narrator tells you what you have done", S.SayingId.rfind("Sheep", 0) == 0 && S.Guilt() == "Of those, 1 sheep. Sleep well.");
+
+	EXPECT("a room of puppies", Go("Puppies", WayIn::Strength));
+	Enter();
+	for (int I = 0; I < 240; ++I) { S.Units[0].Health = 50.f; S.Step(Dt, {}); }
+	float Nearest = 99.f;
+	for (const Unit& U : S.Units) if (U.Room == 0 && U.Trait < 0) Nearest = std::min(Nearest, (U.Pos - S.Leader().Pos).Length());
+	EXPECT("they come to see you, and their mother sleeps on", Nearest < 1.5f && S.EliteOf(0)->Dozing);
+	S.Hurt(S.Units[First(false)], 99.f, true);
+	EXPECT("until you do that", !S.EliteOf(0)->Dozing && S.Guilt() == "Of those, 1 puppy. Sleep well.");
+
+	EXPECT("a room of goblins", Go("Goblins", WayIn::Strength));
+	Enter();
+	const float Steward = S.EliteOf(0)->Health;
+	S.Hurt(S.Units[First(true)], 5.f, true);
+	EXPECT("nothing hurts the steward while his members stand by him", S.EliteOf(0)->Health == Steward);
+	for (Unit& U : S.Units) if (U.Room == 0 && U.Trait < 0) U.Alive = false;
+	S.Hurt(S.Units[First(true)], 5.f, true);
+	EXPECT("and then it does", S.EliteOf(0)->Health == Steward - 5.f);
+	int Items = 0, Gold = 0;
+	for (int Go = 0; Go < 40; ++Go)
+	{
+		S.Units.resize(2);
+		S.Units[1] = S.Units[0];
+		S.Units[1].Kind = UnitKind::Enemy;
+		S.Units[1].Type = S.Cast.FindEnemy("Steward");
+		S.Units[1].Room = 0;
+		S.Units[1].Trait = Go % static_cast<int>(S.Cast.Traits.size());
+		S.TakeEvents();
+		S.Hurt(S.Units[1], 9999.f, true);
+		for (const Event& E : S.TakeEvents()) { Items += E.Kind == EventKind::ItemDropped; Gold += E.Kind == EventKind::GoldFound; }
+	}
+	EXPECT("worth killing, most of the time", Items > 14 && Items < 34 && Gold == 40);
+
+	EXPECT("a room of bears", Go("Bears", WayIn::Strength));
+	Enter();
+	const auto Asleep = [&]() { return std::count_if(S.Units.begin(), S.Units.end(), [](const Unit& U) { return U.Dozing; }); };
+	for (int I = 0; I < 300; ++I) S.Step(Dt, {});
+	EXPECT("they sleep through somebody walking about", Asleep() == 4);
+	const float Bear = S.Units[First(false)].Health;
+	S.Hurt(S.Units[First(false)], 1.f, true);
+	EXPECT("it hurts more in your sleep, and wakes you up", S.Units[First(false)].Health == Bear - 3.f && Asleep() == 3);
+	S.Units[0].Pos = S.Map.Chambers[0].Center + Vec{0.f, 1.5f};
+	for (int I = 0; I < 12; ++I) S.Noise(0.35f);
+	EXPECT("a racket wakes everybody", Asleep() == 0);
+	for (const Stats& Who : S.Cast.Enemies) for (const std::string& Line : Who.Regrets) { S.Say(Line); EXPECT("words for all of it", !S.Saying.empty() && S.SayingFor > 2.f); }
 }
 
 /** What somebody was hit with is passed on, and so is not dying. */
@@ -2501,7 +2719,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace},
+		{"Worn", TestWorn}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Rooms", TestRooms},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

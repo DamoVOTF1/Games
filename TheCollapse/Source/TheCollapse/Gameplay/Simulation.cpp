@@ -273,6 +273,8 @@ namespace collapse
 		Swings = Shoots = Counted = 0;
 		Kills = 0;
 		BossOrder.clear();
+		RoomOrder.clear();
+		Slain.clear();
 		for (int I = 0; I < static_cast<int>(Cast.Bosses.size()); ++I)
 		{
 			BossOrder.insert(BossOrder.begin() + Rng.Int(0, I), I);
@@ -358,6 +360,7 @@ namespace collapse
 			}
 			Units.push_back(Boss);
 		}
+		FillRooms();
 		State = Phase::Playing;
 		Announce("Floor " + std::to_string(Number) + " - " + BiomeName(Plan.Theme) + ": find the exit gate", 4.f);
 		Think();
@@ -373,7 +376,8 @@ namespace collapse
 		LastItemFor = 0.f;
 		LastSkillFor = 0.f;
 		CardFor = GateFor = WarmFor = GuideFor = 0.f;
-		GateRoom = -1;
+		GateRoom = RoomCard = -1;
+		RoomFor = RegretIn = WrongWayIn = 0.f;
 		Guided = SeenArrow = Warmed = false;
 		Units.resize(static_cast<size_t>(Heroes));
 		Shots.clear();
@@ -998,6 +1002,7 @@ namespace collapse
 			Think();
 		}
 		RunGates(World);
+		RunRooms(Dt);
 
 		for (size_t I = 0; I < Units.size() && Walking(); ++I)
 		{
@@ -1164,6 +1169,7 @@ namespace collapse
 		if (U.Sprinting)
 		{
 			Sheet.SprintLeft -= Dt;
+			Noise(Tune.Number("Rooms", "Rooms", "SprintNoise") * Dt);
 			Sheet.Winded = Sheet.SprintLeft <= 0.f;
 		}
 		else
@@ -1327,6 +1333,10 @@ namespace collapse
 			if (U.Sprinting)
 			{
 				Speed *= Tune.Number("Gameplay", "Sprint", "Speed");
+			}
+			if (U.Trait >= 0)
+			{
+				Speed *= Cast.Traits[U.Trait].Speed;
 			}
 			if (U.HasteFor > 0.f)
 			{

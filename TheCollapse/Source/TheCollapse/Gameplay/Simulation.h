@@ -100,6 +100,11 @@ namespace collapse
 		float SinceHurt = 9.f;
 		float BiteIn = 0.f;    // showing its teeth: seconds until it bites whatever is still there
 		float SinceDig = 9.f;
+		// For those who live in a room.
+		int Room = -1;       // which of the map's chambers
+		int Trait = -1;      // what is the matter with it, if it is the one in charge: an index into Roster::Traits
+		bool Dozing = false; // asleep
+		float Stir = 0.f;    // how nearly awake
 		bool Sprinting = false;
 	};
 
@@ -176,7 +181,11 @@ namespace collapse
 		Saved, // a hero who should have died, and did not
 		StoneLanded, // a bit of the roof
 		CavedIn,     // all of it
-		Snarled,     // a monster showing its teeth
+		Snarled,     // a monster about to hit you; Amount is the kind
+		RoomEntered, // Amount is whose it is
+		Roused,      // somebody has woken up, or got angrier; Amount is the kind of monster
+		PoorThing,   // something harmless has died; Amount is the kind
+		Shrugged,    // a blow that did nothing, because of who else is there
 		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
 	};
 
@@ -296,6 +305,12 @@ namespace collapse
 		std::string Banner; // latest announcement
 		float BannerFor = 0.f;
 		std::string LostReason;
+		std::vector<int> RoomOrder; // whose rooms are still to come
+		int RoomCard = -1;   // the chamber whose name is up, an index into Map.Chambers
+		float RoomFor = 0.f; // seconds left of it, during which nothing hurts you. The clock goes on
+		float RegretIn = 0.f;
+		float WrongWayIn = 0.f;
+		std::vector<int> Slain; // how many of each kind of monster on this run
 		std::vector<int> BossOrder; // the bosses nobody has met on this run, next one first
 		int CardBoss = -1;   // whose card is up, an index into Roster::Bosses. The world waits meanwhile
 		float CardFor = 0.f; // seconds it stays up
@@ -321,6 +336,12 @@ namespace collapse
 		float Tremor() const;
 		/** True while a gate is shut behind the player. */
 		bool ShutIn() const;
+		/** The one in charge of a chamber, if it is still alive. */
+		const Unit* EliteOf(int Room) const;
+		/** What to call somebody, with whatever is the matter with them. */
+		std::string NameOf(const Unit& U) const;
+		/** A last word on the sheep and the puppies, or nothing. */
+		std::string Guilt() const;
 		/** The time a floor has left does not run out during a fight with a boss, if Gameplay.ini says so. */
 		bool ClockStopped() const { return ShutIn() && Tune.Number("Gameplay", "Boss", "StopsClock") > 0.f; }
 		bool ExitOpen() const;
@@ -338,6 +359,13 @@ namespace collapse
 		std::vector<Event> TakeEvents();
 		/** Returns and clears the cells whose look changed since the last call. */
 		std::vector<int> TakeChangedCells();
+
+
+		void Say(const std::string& Id);
+		void Hurt(Unit& U, float Amount, bool Exact = false);
+		/** Wakes up whoever is asleep nearby, if there is enough of it. */
+		void Noise(float Loud);
+		void RefreshHero(Unit& U);
 
 	private:
 		const Tuning& Tune;
@@ -379,14 +407,12 @@ namespace collapse
 		void Arrive();
 		void OpenShop(Vec Table);
 		Unit MakeHostile(UnitKind Kind, int Type, Vec Where);
-		void RefreshHero(Unit& U);
 		void Announce(const std::string& Text, float Seconds);
 		void Emit(EventKind Kind, Vec Pos, int Amount = 0);
 		/** Warnings, falling stones and the end of the floor. Was is how long there was left before this step. */
 		void CrumbleAway(float Was, float Dt);
 		/** Waking up, and being told where you are. */
 		void Speak(float Dt);
-		void Say(const std::string& Id);
 		/** Notices when the bow or the staff has nothing left to shoot, and when it has again. */
 		void CheckPool(Unit& U);
 		/** Somebody who has not seen an arrow for long enough is shown one. */
@@ -406,6 +432,18 @@ namespace collapse
 		int NextBoss(std::vector<int>& Here);
 		int BossesOn(int Number);
 		void FurnishDen(Vec Middle);
+		// Rooms.cpp
+		void HitWall(Unit& U, int CellIndex);
+		void Breach(int CellIndex);
+		/** Magic at P, on any runes within Reach of it. */
+		void Dispel(Vec P, float Reach, float Times);
+		void FillRooms();
+		void RunRooms(float Dt);
+		void Rouse(Unit& U);
+		bool RoomTakes(Unit& U, float& Amount);
+		void RoomDeath(const Unit& U);
+		bool RunRoomer(Unit& U, float Dt);
+		void Regret(const Unit& U);
 		void FinishFloor();
 		void Lose(const std::string& Reason);
 
@@ -440,7 +478,6 @@ namespace collapse
 		/** Leaves somebody cold or on fire. Damage is what the blow did. */
 		void Afflict(Unit& U, float Chill, float Burn, float Damage);
 		/** Exact = no armour or other rules between the amount and the health lost. */
-		void Hurt(Unit& U, float Amount, bool Exact = false);
 		void KillHostile(Unit& U);
 		void KillHero(Unit& U);
 		Blow Hitting = Blow::Hand; // what anyone hurt just now is being hurt with

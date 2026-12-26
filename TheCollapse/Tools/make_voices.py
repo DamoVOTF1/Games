@@ -33,7 +33,25 @@ LINES = {
     "NarratorPickaxe": ("Nobody's coming to get you. You have a pickaxe. Work it out.", NARRATOR, 0.85),
     "NarratorQuietly": ("Do try to die quietly. Some of us are working.", NARRATOR, 0.85),
     "BurnMale": ("Ow! Ow! Hot! Hot! Hot! Shit!", HE, 1.15), "BurnFemale": ("Ow! Ow! Hot! Hot! Hot!", SHE, 1.15),
-    "Stubborn": ("We're gonna be here a long time, waiting for you to mine that, bro.", NARRATOR, 0.92),
+    "Stubborn": ("We're gonna be here a long time, waiting for you, to mine, that, bro.", NARRATOR, 0.86),
+    # What you have done, and to whom.
+    "SheepBarbara": ("That was Barbara. She liked clover.", NARRATOR, 0.80),
+    "SheepCounting": ("Somebody was counting that, to get to sleep.", NARRATOR, 0.82),
+    "SheepJumper": ("She was going to be a jumper. Now, she's just sad.", NARRATOR, 0.85),
+    "PuppySit": ("He had only just learnt, to sit.", NARRATOR, 0.80),
+    "PuppyBiscuit": ("His name was Biscuit. He thought you were his friend.", NARRATOR, 0.80),
+    "PuppyBall": ("He was bringing you, the ball. That's all he wanted.", NARRATOR, 0.80),
+    "PuppyBowl": ("Somewhere, a little bowl goes, uneaten.", NARRATOR, 0.78),
+    "MotherOrphans": ("Well done. Now, they're orphans.", NARRATOR, 0.80),
+    "RamFamily": ("He was only protecting his family. From you.", NARRATOR, 0.82),
+    "GoblinRetired": ("Two days from retirement, that one.", NARRATOR, 0.82),
+    "GoblinMortgage": ("Nine children. And a mortgage.", NARRATOR, 0.80),
+    "StewardUnion": ("There will be a strongly worded letter, about this.", NARRATOR, 0.85),
+    "BearAsleep": ("It was asleep. It was literally, asleep.", NARRATOR, 0.82),
+    "DaddyPorridge": ("And his porridge was, just right.", NARRATOR, 0.80),
+    "GrubButterfly": ("That would have been a butterfly, you know.", NARRATOR, 0.82),
+    "GrubMum": ("Its mum is going to ask where it is.", NARRATOR, 0.80),
+    "MobQuiet": ("It never, even, learnt to swim.", NARRATOR, 0.80),
     "Lost": ("God, you're bad. Here, I'll give you a hand.", NARRATOR, 0.90)}
 
 if __name__ == "__main__":

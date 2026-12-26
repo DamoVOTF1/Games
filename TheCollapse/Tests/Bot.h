@@ -52,7 +52,7 @@ struct Bot
 				float Step = 1.f + (DigCost - 1.f) * 0.6f; // unlit: assume it may need digging
 				if (C.Seen)
 				{
-					if (C.Kind == Tile::Bedrock || (C.Kind == Tile::Gate && M.Solid(Next))) continue;
+					if (C.Kind == Tile::Bedrock || C.Kind == Tile::Brick || (C.Kind == Tile::Gate && M.Solid(Next))) continue;
 					Step = M.Diggable(Next) ? DigCost : C.Kind == Tile::Pool ? 60.f : 1.f;
 				}
 				if (Spent + Step < Cost[Next])

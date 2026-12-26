@@ -50,7 +50,7 @@ namespace collapse
 
 	void Simulation::RunEnemy(Unit& U, float Dt)
 	{
-		if (RunHatchling(U, Dt))
+		if (RunHatchling(U, Dt) || RunRoomer(U, Dt))
 		{
 			return;
 		}
@@ -85,7 +85,7 @@ namespace collapse
 				if (S.Windup > 0.f)
 				{
 					U.BiteIn = S.Windup;
-					Emit(EventKind::Snarled, U.Pos);
+					Emit(EventKind::Snarled, U.Pos, U.Type);
 					return;
 				}
 				Attack(U, U.Facing);
