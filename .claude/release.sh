@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^ProjectVersion=//p' TheCollapse/Config/DefaultGame.ini | tr -d '\r')
 NAME="TheCollapse-v$VERSION"
 grep -q "^## v$VERSION " TheCollapse/CHANGELOG.md || { echo "CHANGELOG.md says nothing about v$VERSION"; exit 1; }
+# What the release on GitHub says, once the game has been built: what is new, and how to play it.
+{ echo "## What is new"; awk -v v="## v$VERSION " 'index($0, v) == 1 { on = 1; next } /^## v/ { on = 0 } on' TheCollapse/CHANGELOG.md
+  echo "## How to play"; sed -n '/^To play:/,$p' TheCollapse/Tools/ForFriends.txt | tail -n +2 | tr -d '\r'; } > TheCollapse/Tools/ReleaseNotes.md
 sed -i -E "s/(TheCollapse-|The Collapse )v[0-9]+\.[0-9]+/\1v$VERSION/g" README.md
 grep -q "raw/downloads/$NAME.zip" README.md || { echo "The download link in README.md is missing"; exit 1; }
 git add -A . && git commit -qm "$1" && git push -q origin the-collapse
@@ -16,7 +19,7 @@ git merge -q --no-ff the-collapse -m "Merge The Collapse v$VERSION"
 
 # The zip goes up before the link to it does.
 WORK=$(mktemp -d)
-git archive --format=zip --prefix="$NAME/" -o "$WORK/$NAME.zip" main:TheCollapse
+git archive --format=zip --add-virtual-file="$NAME/Tools/Commit.txt:$(git rev-parse main)" --prefix="$NAME/" -o "$WORK/$NAME.zip" main:TheCollapse
 BLOB=$(git hash-object -w "$WORK/$NAME.zip")
 TREE=$(printf '100644 blob %s\t%s\n' "$BLOB" "$NAME.zip" | git mktree)
 COMMIT=$(git commit-tree "$TREE" -m "The Collapse v$VERSION")

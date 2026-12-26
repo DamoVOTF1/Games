@@ -3,6 +3,12 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.027 - 26 December 2026
+
+- Every version you build and upload gets a release of its own on GitHub. It says what is new in that version, and points at the exact
+  code it was built from.
+- The game itself is the same as v0.026.
+
 ## v0.026 - 26 December 2026
 
 - 100 more items, which makes 200: 46 common, 30 uncommon, 16 rare, 6 unique and 2 legendary. Each has its own model and picture, and

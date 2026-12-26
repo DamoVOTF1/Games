@@ -33,8 +33,9 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 ## Share it with friends
 
 `Tools/PackageWindows.bat` does this as well. When the game is built, it zips it as `TheCollapse-for-Friends-v` and the number, and puts it
-on the [releases page](https://github.com/DamoVOTF1/Games/releases/latest), where anyone can download it. That link always leads to the
-latest version. The first time, it installs GitHub's uploader and asks you to sign in to GitHub, before it starts building. If either of
+on the [releases page](https://github.com/DamoVOTF1/Games/releases), where anyone can download it. Every version you build gets a release of
+its own, with what is new in it, and the old ones stay. [This link](https://github.com/DamoVOTF1/Games/releases/latest) always leads to the
+latest. Building the same version again swaps its file. The first time, it installs GitHub's uploader and asks you to sign in to GitHub, before it starts building. If either of
 those does not work, it opens the page for you to drop the zip on.
 
 To build without uploading, run `Tools\PackageWindows.bat local`.
