@@ -39,8 +39,15 @@ namespace collapse
 					FreeChild(CellIndex);
 				}
 			}
+			else if (++Stubborn >= Tune.Whole("Gameplay", "Obsidian", "After") && StubbornIn <= 0.f && SayingFor <= 0.f)
+			{
+				Stubborn = 0;
+				StubbornIn = Tune.Number("Gameplay", "Obsidian", "Every");
+				Say("Stubborn");
+			}
 			return;
 		}
+		Stubborn = 0;
 		const bool Clean = Sheets[U.Type].Can(ItemSkill::KeepDigging) && Rng.Unit() < SkillNumber(ItemSkill::KeepDigging, "Chance");
 		C.Health -= Clean ? C.Health : Sheets[U.Type].Digging;
 		if (C.Health > 0.f)
@@ -111,6 +118,7 @@ namespace collapse
 
 	void Simulation::Fire(const Unit& U, Vec Direction, float Speed)
 	{
+		Speed *= Tune.Number("Gameplay", "Pace", "Shots");
 		const Stats& S = StatsOf(U);
 		Shot B;
 		B.Id = NextId++;
@@ -149,6 +157,10 @@ namespace collapse
 		if (StatsOf(U).Projectile > 0.f)
 		{
 			Sheet.PoolOf(Sheet.HeldKind(Rules)) -= Sheet.InHand(Rules).Cost;
+			if (Sheet.HeldKind(Rules) == WeaponKind::Staff)
+			{
+				Sheet.ManaIn = Tune.Number("Characters", "Intelligence", "ManaBackAfter");
+			}
 		}
 		else if (Sheet.Empty && EmptyIn <= 0.f)
 		{
@@ -384,6 +396,7 @@ namespace collapse
 			Sheet.UseScroll(Rules, Spell);
 		}
 		Sheet.SpellIn[Spell] = S.Wait;
+		Sheet.ManaIn = Tune.Number("Characters", "Intelligence", "ManaBackAfter");
 		U.SinceSwing = 0.f;
 		Conjure(U, Spell, Aim);
 	}
@@ -494,8 +507,9 @@ namespace collapse
 			}
 			B.Id = NextId++;
 			B.Pos = U.Pos + U.Facing * StatsOf(U).Radius;
-			B.Vel = U.Facing * S.Speed;
-			B.Life = 9.f / S.Speed;
+			const float Speed = S.Speed * Tune.Number("Gameplay", "Pace", "Shots");
+			B.Vel = U.Facing * Speed;
+			B.Life = 9.f / Speed;
 			B.Magic = true;
 			Shots.push_back(B);
 		}
@@ -851,6 +865,10 @@ namespace collapse
 			Amount = BossTakes(U, Amount);
 		}
 		U.Health -= Amount;
+		if (U.Kind == UnitKind::Hero)
+		{
+			Sheets[U.Type].HealthIn = Tune.Number("Characters", "Strength", "HealthBackAfter");
+		}
 		U.Awake = true;
 		// Burning a little every frame does not count as a blow.
 		if (Amount >= (U.Kind == UnitKind::Hero ? 1.f : 0.2f))
@@ -1083,7 +1101,7 @@ namespace collapse
 		else if (Gift.Spell >= 0)
 		{
 			const int Slot = Hero.TakeSpell(Rules, Gift.Spell, Gift.Scroll);
-			LastSlot = Slot < 0 ? InBag : WeaponSlots + Slot;
+			LastSlot = Slot < 0 ? InBag : Slot < SpellSlots ? QuickSlots + Slot : Slot - SpellSlots;
 		}
 		else
 		{

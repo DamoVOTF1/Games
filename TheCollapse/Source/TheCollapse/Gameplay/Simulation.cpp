@@ -273,12 +273,17 @@ namespace collapse
 		Swings = Shoots = Counted = 0;
 		Kills = 0;
 		BossOrder.clear();
+		for (int I = 0; I < static_cast<int>(Cast.Bosses.size()); ++I)
+		{
+			BossOrder.insert(BossOrder.begin() + Rng.Int(0, I), I);
+		}
 		EmptyIn = 0.f;
 		Crumbs = Random(Seed ^ 0x5A5Au);
 		Line = 0;
 		LineIn = Tune.Number("Gameplay", "Intro", "Wait");
 		SayingFor = 0.f;
-		EtherealIn = 0.f;
+		EtherealIn = StubbornIn = ShoutIn = 0.f;
+		Stubborn = 0;
 		Units.clear();
 
 		// One player for now. Each extra player will add a sheet and a unit here.
@@ -324,6 +329,7 @@ namespace collapse
 	void Simulation::EnterFloor(int Number)
 	{
 		Plan = FloorPlan::Read(Tune, Number);
+		Plan.Arenas = BossesOn(Number);
 		Map = FloorMap::Generate(Tune, Plan, Rng);
 		Arrive();
 		TimeLeft = Plan.TimeLimit + (Sheet().Can(ItemSkill::FiveMoreMinutes) ? SkillNumber(ItemSkill::FiveMoreMinutes, "Seconds") : 0.f);
@@ -337,7 +343,7 @@ namespace collapse
 
 		for (const Vec& Spot : Map.EnemySpawns)
 		{
-			Units.push_back(MakeHostile(UnitKind::Enemy, Cast.PickEnemy(Plan.Theme, Rng), Spot));
+			Units.push_back(MakeHostile(UnitKind::Enemy, Cast.PickEnemy(Plan.Theme, Rng, Plan.Mobs), Spot));
 		}
 		// Any boss can turn up anywhere, but never two of the same on one floor.
 		std::vector<int> Here;
@@ -348,6 +354,7 @@ namespace collapse
 			if (StatsOf(Boss).Style == BossStyle::Couch)
 			{
 				Map.Bury(I, 3, 1.f, Rng); // behind loose stones, which anybody can shift in one go
+				FurnishDen(Map.Arenas[I].Center);
 			}
 			Units.push_back(Boss);
 		}
@@ -531,7 +538,7 @@ namespace collapse
 	void Simulation::SellWeapon(int Slot)
 	{
 		HeroSheet& Hero = Sheets[Leader().Type];
-		if (Slot < 0 || Slot >= WeaponSlots || Hero.Weapons[Slot] < 0)
+		if (Slot < 0 || Slot >= QuickSlots || Hero.Weapons[Slot] < 0)
 		{
 			return;
 		}
@@ -592,11 +599,22 @@ namespace collapse
 	void Simulation::HoldWeapon(int Slot)
 	{
 		HeroSheet& Hero = Sheets[Leader().Type];
-		if (Slot >= 0 && Slot < WeaponSlots && Hero.Weapons[Slot] >= 0 && Slot != Hero.Held)
+		if (Slot >= 0 && Slot < QuickSlots && Hero.Weapons[Slot] >= 0 && Slot != Hero.Held)
 		{
 			Hero.Held = Slot;
 			RefreshHero(Units[Controlled]);
 		}
+	}
+
+	namespace
+	{
+		/** The one thing on a key. */
+		struct OnKey
+		{
+			int Weapon = -1;
+			int Spell = -1;
+			int Drink = -1;
+		};
 	}
 
 	bool Simulation::MoveThing(ThingAt From, ThingAt To)
@@ -604,100 +622,153 @@ namespace collapse
 		Unit& U = Units[Controlled];
 		HeroSheet& Hero = Sheets[U.Type];
 		const GearRules& Gear = Rules.Gear;
-		if (From.Where == Place::Weapon && From.Index >= 0 && From.Index < WeaponSlots && Hero.SpellAt(From.Index) >= 0)
+		const int InHand = Hero.Weapons[Hero.Held];
+		const auto Fits = [&](ThingAt Where)
 		{
-			From = {Place::Spell, SpellSlots + From.Index};
-		}
-		if (From.Where == Place::Spell || From.Where == Place::Book)
+			const int Many = Where.Where == Place::Quick ? QuickSlots : Where.Where == Place::Worn ? WornPlaces : Where.Where == Place::Spell ? SpellSlots
+				: Where.Where == Place::Drink ? 2 : Where.Where == Place::Book ? static_cast<int>(Rules.Spells.size()) : static_cast<int>(Hero.Bag.size());
+			return Where.Index >= 0 && Where.Index < Many;
+		};
+		// Takes whatever is on a key off it, and puts something on one that is empty.
+		const auto Lift = [&](ThingAt Key)
 		{
-			// Spells only go on keys, and only ones there is a way to cast.
-			To = To.Where == Place::Weapon && To.Index >= 0 && To.Index < WeaponSlots ? ThingAt{Place::Spell, SpellSlots + To.Index} : To;
-			if (To.Where != Place::Spell || To.Index < 0 || To.Index >= SpellKeys)
+			OnKey Was;
+			if (Key.Where == Place::Spell)
 			{
-				return false;
+				std::swap(Was.Spell, Hero.Spells[Key.Index]);
 			}
-			const int Spell = From.Where == Place::Book ? From.Index : From.Index >= 0 && From.Index < SpellKeys ? Hero.Spells[From.Index] : -1;
-			if (Spell < 0 || Spell >= static_cast<int>(Rules.Spells.size()) || (!Hero.Known[Spell] && Hero.Scrolls[Spell] <= 0))
+			else
 			{
-				return false;
+				std::swap(Was.Weapon, Hero.Weapons[Key.Index]);
+				std::swap(Was.Spell, Hero.SpellAt(Key.Index));
+				std::swap(Was.Drink, Hero.Drinks[Key.Index]);
 			}
-			const int Was = Hero.SlotOf(Spell);
-			if (Was >= 0)
+			return Was;
+		};
+		const auto Lay = [&](ThingAt Key, OnKey What)
+		{
+			if (Key.Where == Place::Spell)
 			{
-				std::swap(Hero.Spells[Was], Hero.Spells[To.Index]);
+				Hero.Spells[Key.Index] = What.Spell;
 			}
-			Hero.Spells[To.Index] = Spell;
-			if (const int Slot = To.Index - SpellSlots; Slot >= 0 && Hero.Weapons[Slot] >= 0)
+			else
 			{
-				// The weapon that was there makes way: to a free key, or else to the bag.
-				const int Free = Hero.FreeSlot();
-				const int Weapon = Hero.Weapons[Slot];
-				Hero.Weapons[Slot] = -1;
-				if (Free >= 0)
+				Hero.Weapons[Key.Index] = What.Weapon;
+				Hero.SpellAt(Key.Index) = What.Spell;
+				Hero.Drinks[Key.Index] = What.Drink;
+			}
+		};
+		// Finds room for what has been pushed off a key. A spell without any is still in the book, and potions have keys of their own.
+		const auto Rehome = [&](OnKey What, ThingAt Key)
+		{
+			if (Fits(Key) && (Key.Where == Place::Quick || (Key.Where == Place::Spell && What.Weapon < 0 && What.Drink < 0)))
+			{
+				Lay(Key, What);
+			}
+			else if (What.Weapon >= 0)
+			{
+				if (const int Free = Hero.FreeSlot(); Free >= 0)
 				{
-					Hero.Weapons[Free] = Weapon;
+					Hero.Weapons[Free] = What.Weapon;
 				}
 				else
 				{
-					Hero.Bag.push_back(Gear.Weapons[Weapon].Item);
+					Hero.Bag.push_back(Gear.Weapons[What.Weapon].Item);
 				}
-				if (Hero.Held == Slot)
-				{
-					Hero.Held = Free;
-					for (int I = 0; I < WeaponSlots && Free < 0; ++I)
-					{
-						Hero.Held = Hero.Held < 0 || Hero.Worth(Rules, I) > Hero.Worth(Rules, Hero.Held) ? I : Hero.Held;
-					}
-				}
-				const float Share = U.Health / U.MaxHealth;
-				RefreshHero(U);
-				U.Health = U.MaxHealth * Share;
 			}
+			else if (const int Free = Hero.FreeSpellKey(); What.Spell >= 0 && Free >= 0)
+			{
+				Hero.Spells[Free] = What.Spell;
+			}
+		};
+		const auto Done = [&](bool Pushed)
+		{
+			// The weapon in your hand stays there, whichever key it is on now.
+			const int* const Now = std::find(Hero.Weapons, Hero.Weapons + QuickSlots, InHand);
+			if (InHand >= 0 && Now != Hero.Weapons + QuickSlots)
+			{
+				Hero.Held = static_cast<int>(Now - Hero.Weapons);
+			}
+			else if (Pushed && InHand >= 0 && Hero.Weapons[Hero.Held] < 0)
+			{
+				for (int I = 0; I < QuickSlots; ++I)
+				{
+					Hero.Held = Hero.Worth(Rules, I) > Hero.Worth(Rules, Hero.Held) ? I : Hero.Held;
+				}
+			}
+			const float Share = U.Health / U.MaxHealth;
+			RefreshHero(U);
+			U.Health = U.MaxHealth * Share;
 			return true;
+		};
+		if (!Fits(From) || (To.Where != Place::Bag && !Fits(To)))
+		{
+			return false;
 		}
+
+		OnKey Moved;
+		Moved.Spell = From.Where == Place::Book ? From.Index : From.Where == Place::Spell ? Hero.Spells[From.Index] : From.Where == Place::Quick ? Hero.SpellAt(From.Index) : -1;
+		Moved.Drink = From.Where == Place::Drink ? From.Index : From.Where == Place::Quick ? Hero.Drinks[From.Index] : -1;
+		if (Moved.Spell >= 0 || Moved.Drink >= 0)
+		{
+			if (Moved.Spell >= 0 && !Hero.Known[Moved.Spell] && Hero.Scrolls[Moved.Spell] <= 0)
+			{
+				return false;
+			}
+			if (To.Where == Place::Bag && (From.Where == Place::Quick || From.Where == Place::Spell))
+			{
+				Lift(From); // off its key
+				return true;
+			}
+			if (To.Where != Place::Quick && (To.Where != Place::Spell || Moved.Spell < 0))
+			{
+				return false;
+			}
+			// Only ever on one key, so what was on the new one can have the old one.
+			ThingAt Old{Place::Quick, -1};
+			if (const int Key = Moved.Spell >= 0 ? Hero.SlotOf(Moved.Spell) : -1; Key >= 0)
+			{
+				Old = Key < SpellSlots ? ThingAt{Place::Spell, Key} : ThingAt{Place::Quick, Key - SpellSlots};
+			}
+			else if (Moved.Drink >= 0)
+			{
+				const int* const Key_ = std::find(Hero.Drinks, Hero.Drinks + QuickSlots, Moved.Drink);
+				Old.Index = Key_ == Hero.Drinks + QuickSlots ? -1 : static_cast<int>(Key_ - Hero.Drinks);
+			}
+			if (Fits(Old))
+			{
+				Lift(Old);
+			}
+			const OnKey Was = Lift(To);
+			Lay(To, Moved);
+			Rehome(Was, Old);
+			return Done(true);
+		}
+
 		// Everything else is an item, wherever it is. Reads one place, or writes it.
-		const auto Fits = [&](ThingAt Where) { return Where.Index >= 0 && Where.Index < (Where.Where == Place::Weapon ? WeaponSlots : Where.Where == Place::Worn ? WornPlaces : static_cast<int>(Hero.Bag.size())); };
 		const auto Read = [&](ThingAt Where)
 		{
 			if (!Fits(Where))
 			{
 				return -1;
 			}
-			const int Weapon = Where.Where == Place::Weapon ? Hero.Weapons[Where.Index] : -1;
-			return Where.Where == Place::Weapon ? (Weapon < 0 ? -1 : Gear.Weapons[Weapon].Item) : Where.Where == Place::Worn ? Hero.Worn[Where.Index] : Hero.Bag[Where.Index];
+			const int Weapon = Where.Where == Place::Quick ? Hero.Weapons[Where.Index] : -1;
+			return Where.Where == Place::Quick ? (Weapon < 0 ? -1 : Gear.Weapons[Weapon].Item) : Where.Where == Place::Worn ? Hero.Worn[Where.Index]
+				: Where.Where == Place::Bag ? Hero.Bag[Where.Index] : -1;
 		};
 		const auto Goes = [&](int Item, Place Where, int Index)
 		{
-			return Item < 0 || Where == Place::Bag || (Where == Place::Weapon ? Gear.Items[Item].Weapon >= 0 : SlotOfPlace(Index) == Gear.Items[Item].Slot);
+			return Item < 0 || Where == Place::Bag || (Where == Place::Quick ? Gear.Items[Item].Weapon >= 0 : Where == Place::Worn && SlotOfPlace(Index) == Gear.Items[Item].Slot);
 		};
 		const int Moving = Read(From);
-		if (Moving < 0 || To.Where == Place::Spell || To.Where == Place::Book || (To.Where != Place::Bag && !Fits(To)))
-		{
-			return false;
-		}
 		const int Back = Read(To);
-		if (!Goes(Moving, To.Where, To.Index) || !Goes(Back, From.Where, From.Index))
+		if (Moving < 0 || !Goes(Moving, To.Where, To.Index) || !Goes(Back, From.Where, From.Index))
 		{
 			return false;
-		}
-		if (To.Where == Place::Weapon && Hero.SpellAt(To.Index) >= 0)
-		{
-			// The spell that was there goes where the weapon came from, or on a free key. Without one it is still in the book.
-			const int Spell = Hero.SpellAt(To.Index);
-			Hero.SpellAt(To.Index) = -1;
-			int* const Free = From.Where == Place::Weapon ? &Hero.SpellAt(From.Index) : std::find(Hero.Spells, Hero.Spells + SpellSlots, -1);
-			if (Free != Hero.Spells + SpellSlots || From.Where == Place::Weapon)
-			{
-				*Free = Spell;
-			}
-		}
-		if (From.Where == Place::Weapon && To.Where == Place::Weapon && Hero.Held == From.Index)
-		{
-			Hero.Held = To.Index; // it stays in your hand
 		}
 		const auto Write = [&](ThingAt Where, int Item)
 		{
-			if (Where.Where == Place::Weapon)
+			if (Where.Where == Place::Quick)
 			{
 				Hero.Weapons[Where.Index] = Item < 0 ? -1 : Gear.Items[Item].Weapon;
 			}
@@ -714,35 +785,46 @@ namespace collapse
 				Hero.Bag.push_back(Item); // onto an empty square
 			}
 		};
+		OnKey Was;
+		if (To.Where == Place::Quick && Hero.Taken(To.Index))
+		{
+			Was = Lift(To);
+		}
 		Write(To, Moving);
 		Write(From, Back);
+		if (Was.Spell >= 0 || Was.Drink >= 0)
+		{
+			Rehome(Was, From.Where == Place::Quick ? From : ThingAt{Place::Quick, -1});
+		}
 		Hero.Bag.erase(std::remove(Hero.Bag.begin(), Hero.Bag.end(), -1), Hero.Bag.end());
-		const float Share = U.Health / U.MaxHealth;
-		RefreshHero(U);
-		U.Health = U.MaxHealth * Share;
-		return true;
+		return Done(false);
 	}
 
 	/** Deals the next boss. All of them come up before any comes up again. */
 	int Simulation::NextBoss(std::vector<int>& Here)
 	{
-		const auto Fresh = [&Here](int Boss) { return std::find(Here.begin(), Here.end(), Boss) == Here.end(); };
-		auto Next = std::find_if(BossOrder.begin(), BossOrder.end(), Fresh);
-		if (Next == BossOrder.end())
-		{
-			const auto Middle = static_cast<int>(BossOrder.size());
-			for (int I = 0; I < static_cast<int>(Cast.Bosses.size()); ++I)
-			{
-				BossOrder.insert(BossOrder.begin() + Rng.Int(Middle, static_cast<int>(BossOrder.size())), I);
-			}
-			Next = std::find_if(BossOrder.begin(), BossOrder.end(), Fresh);
-			Next = Next == BossOrder.end() ? BossOrder.begin() : Next;
-		}
-		const int Boss = *Next;
-		BossOrder.erase(Next);
-		Here.push_back(Boss);
-		return Boss;
+		// They stay in the list until somebody is shut in with them. See RunGates.
+		const auto Next = std::find_if(BossOrder.begin(), BossOrder.end(), [&Here](int Boss) { return std::find(Here.begin(), Here.end(), Boss) == Here.end(); });
+		Here.push_back(Next == BossOrder.end() ? BossOrder.front() : *Next);
+		return Here.back();
 	}
+
+	/** How many of the bosses you have not met are on a floor. They are spread over the floors to come, and one is kept for the last. */
+	int Simulation::BossesOn(int Number)
+	{
+		const int Left = static_cast<int>(BossOrder.size());
+		const int Most = std::min(Plan.Arenas, Left);
+		const int Between = FloorPlan::Count(Tune) - Number;
+		if (Between <= 0)
+		{
+			return Most;
+		}
+		const float Share = static_cast<float>(std::max(0, Left - 1)) / static_cast<float>(Between);
+		const int Sure = Number <= Tune.Whole("Gameplay", "Boss", "SureUntil") ? 1 : 0;
+		const int Whole = static_cast<int>(Share);
+		return std::min(Most, std::max(Sure, Whole + (Rng.Chance(Share - static_cast<float>(Whole)) ? 1 : 0)));
+	}
+
 
 	Unit Simulation::MakeHostile(UnitKind Kind, int Type, Vec Where)
 	{
@@ -884,6 +966,8 @@ namespace collapse
 		LastItemFor -= Dt;
 		LastSkillFor -= Dt;
 		EtherealIn -= Dt;
+		StubbornIn -= Dt;
+		ShoutIn -= Dt;
 		EmptyIn -= Dt;
 		WarmFor -= Dt;
 		SeenArrow = SeenArrow || Pointing;
@@ -962,6 +1046,17 @@ namespace collapse
 			}
 			if (U.Kind == UnitKind::Hero && U.Alive && !Airborne(U) && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Pool && !Sheet().Can(ItemSkill::Toasty))
 			{
+				if (U.SafeFor <= 0.f)
+				{
+					const float Hurts = Tune.Number("Gameplay", "Hazards", "LavaBurnHurts");
+					U.BurnHurts = U.BurnFor > 0.f ? std::max(U.BurnHurts, Hurts) : Hurts;
+					U.BurnFor = std::max(U.BurnFor, Tune.Number("Gameplay", "Hazards", "LavaBurns"));
+					if (ShoutIn <= 0.f && SayingFor <= 0.f)
+					{
+						ShoutIn = Tune.Number("Gameplay", "Hazards", "ShoutEvery");
+						Say(Rules.Starts[Sheet().Start].Burns);
+					}
+				}
 				Hurt(U, Tune.Number("Gameplay", "Hazards", "PoolDamage") * Pace);
 			}
 		}
@@ -1025,7 +1120,16 @@ namespace collapse
 			BuyWare(WareAt());
 		}
 		HeroSheet& Sheet = Sheets[U.Type];
-		Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
+		Sheet.HealthIn -= Dt;
+		Sheet.ManaIn -= Dt;
+		if (Sheet.HealthIn <= 0.f)
+		{
+			U.Health = std::max(U.Health, std::min(U.MaxHealth, U.Health + Sheet.HealthBack * Dt));
+		}
+		if (Sheet.ManaIn <= 0.f)
+		{
+			Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
+		}
 		Sheet.UltimateIn -= Dt;
 		Sheet.PotionIn[0] -= Dt;
 		Sheet.PotionIn[1] -= Dt;
@@ -1034,9 +1138,13 @@ namespace collapse
 			Wait -= Dt;
 		}
 
-		// Any key with a spell on it casts it, even one of the first four.
-		const bool Instead = Input.Weapon >= 0 && Input.Weapon < WeaponSlots && Sheet.SpellAt(Input.Weapon) >= 0;
-		const int Key = Input.Spell >= 0 ? Input.Spell : Instead ? SpellSlots + Input.Weapon : -1;
+		// Any of the six keys casts, drinks or takes in hand whatever is on it.
+		const int Quick = Input.Weapon >= 0 && Input.Weapon < QuickSlots ? Input.Weapon : -1;
+		const int Key = Input.Spell >= 0 ? Input.Spell : Quick >= 0 && Sheet.SpellAt(Quick) >= 0 ? SpellSlots + Quick : -1;
+		if (Quick >= 0 && Sheet.Drinks[Quick] >= 0)
+		{
+			Drink(U, Sheet.Drinks[Quick] == 0 ? ItemSlot::HealthPotion : ItemSlot::ManaPotion);
+		}
 		const bool Moving = Move.Length() > 0.1f;
 		if (Input.Jump && U.JumpFor <= 0.f && Sheet.SprintLeft >= Sheet.JumpCost)
 		{
@@ -1211,7 +1319,11 @@ namespace collapse
 		}
 		if (!Airborne(U))
 		{
-			float Speed = StatsOf(U).Speed;
+			float Speed = StatsOf(U).Speed * Tune.Number("Gameplay", "Pace", "Walking");
+			if (U.Kind == UnitKind::Hero && Wanted.Length() > 0.1f && Wanted.Unit().Dot(U.Facing) < -0.5f)
+			{
+				Speed *= Tune.Number("Gameplay", "Pace", "Backwards");
+			}
 			if (U.Sprinting)
 			{
 				Speed *= Tune.Number("Gameplay", "Sprint", "Speed");

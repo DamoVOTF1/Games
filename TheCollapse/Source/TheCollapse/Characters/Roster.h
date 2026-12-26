@@ -31,6 +31,7 @@ namespace collapse
 		int Xp = 0;
 		float Chill = 0.f; // seconds of each that whoever it hits is left with
 		float Burn = 0.f;
+		float Windup = 0.f; // seconds of showing its teeth before a bite
 
 		// Bosses. The last few mean something different for each style.
 		BossStyle Style = BossStyle::Golem;
@@ -62,7 +63,8 @@ namespace collapse
 
 		static Roster Read(const Tuning& Tune);
 		/** Picks an enemy that lives in Theme, weighted by Share. Returns an index into Enemies. */
-		int PickEnemy(Biome Theme, Random& Rng) const;
+		/** One of those that live there. Only means just that one, whatever else does. */
+		int PickEnemy(Biome Theme, Random& Rng, const std::string& Only = {}) const;
 		int FindEnemy(const std::string& Id) const;
 	};
 }

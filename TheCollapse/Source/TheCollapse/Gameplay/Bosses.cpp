@@ -198,7 +198,7 @@ namespace collapse
 			for (int I = 0; I < S.SummonCount && Already + I < 8; ++I)
 			{
 				const float Angle = Rng.Range(0.f, 6.28f);
-				const int Type = S.Summons.empty() ? Cast.PickEnemy(Plan.Theme, Rng) : Cast.FindEnemy(S.Summons);
+				const int Type = S.Summons.empty() ? Cast.PickEnemy(Plan.Theme, Rng, Plan.Mobs) : Cast.FindEnemy(S.Summons);
 				Unit Helper = MakeHostile(UnitKind::Enemy, Type, Map.Arenas[U.Arena].Center + Vec{std::cos(Angle), std::sin(Angle)} * 2.5f);
 				Helper.Awake = true;
 				Helper.Arena = U.Arena;
@@ -256,6 +256,7 @@ namespace collapse
 	{
 		const Stats& S = StatsOf(U);
 		const Vec Offset = Hero.Pos - U.Pos;
+		const float Rush = S.SpecialPower * Tune.Number("Gameplay", "Pace", "Walking");
 		if (U.Stage == 0)
 		{
 			if (U.SpecialIn > 0.f)
@@ -275,13 +276,13 @@ namespace collapse
 				U.Stage = 2;
 				U.Way = Offset.Unit();
 				U.Primed = true;
-				U.SpecialFor = (Offset.Length() + 0.8f) / S.SpecialPower;
+				U.SpecialFor = (Offset.Length() + 0.8f) / Rush;
 			}
 			return true;
 		}
 		const Vec Before = U.Pos;
-		Slide(U, U.Way * (S.SpecialPower * Dt));
-		U.Vel = U.Way * S.SpecialPower;
+		Slide(U, U.Way * (Rush * Dt));
+		U.Vel = U.Way * Rush;
 		if (U.Primed && (Hero.Pos - U.Pos).Length() < S.Radius + StatsOf(Hero).Radius + 0.25f)
 		{
 			U.Primed = false;
@@ -291,7 +292,7 @@ namespace collapse
 				U.SpecialFor = 0.f; // the blow stops him
 			}
 		}
-		const bool Crashed = (U.Pos - Before).Dot(U.Way) < 0.6f * S.SpecialPower * Dt;
+		const bool Crashed = (U.Pos - Before).Dot(U.Way) < 0.6f * Rush * Dt;
 		if (Crashed || U.SpecialFor <= 0.f)
 		{
 			U.Stage = 0;
@@ -395,21 +396,13 @@ namespace collapse
 		return true;
 	}
 
-	/** A sofa and a telly. They come up with him, so nothing in the room gives him away before the gate shuts. */
-	void Simulation::FurnishDen(Unit& Boss)
+	/** A sofa and a telly, there from the start. He turns up on it when the gate shuts. */
+	void Simulation::FurnishDen(Vec Middle)
 	{
-		const Arena& Room = Map.Arenas[Boss.Arena];
 		// Turned towards the camera, near enough, so you can see who is on it.
 		const Vec Out{0.f, -1.f};
-		Boss.Facing = Out;
-		Boss.Pose = Posture::Seated;
-		Map.Posts.push_back({Furniture::Sofa, Room.Center, Out, 0.75f});
-		Map.Posts.push_back({Furniture::Telly, Room.Center + Out * 2.6f, Out * -1.f, 0.4f});
-		Boss.Pos = Room.Center;
-		for (int I = 0; I < Heroes; ++I)
-		{
-			Slide(Units[I], {}); // out from under it
-		}
+		Map.Posts.push_back({Furniture::Sofa, Middle, Out, 0.75f});
+		Map.Posts.push_back({Furniture::Telly, Middle + Out * 2.6f, Out * -1.f, 0.4f});
 	}
 
 	/** Goes out of sight, comes up behind you, strikes, and is gone again. */

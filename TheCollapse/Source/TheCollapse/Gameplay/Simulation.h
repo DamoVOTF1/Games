@@ -28,7 +28,7 @@ namespace collapse
 		bool Stand = false;  // held: stay put, whatever Move says
 		bool Dig = false;    // held: swing the pickaxe at rock and monsters
 		bool Attack = false; // the weapon key is down: one attack a press, and holding it does something too
-		int Weapon = -1;     // slot to switch to, or -1
+		int Weapon = -1;     // which of the six keys was pressed, or -1. Takes the weapon there, or uses whatever else is
 		bool Sprint = false; // held
 		bool Jump = false;
 		bool Potion = false;     // of health
@@ -98,6 +98,7 @@ namespace collapse
 		// For animation only: seconds since the last swing and the last hit taken.
 		float SinceSwing = 9.f;
 		float SinceHurt = 9.f;
+		float BiteIn = 0.f;    // showing its teeth: seconds until it bites whatever is still there
 		float SinceDig = 9.f;
 		bool Sprinting = false;
 	};
@@ -175,6 +176,7 @@ namespace collapse
 		Saved, // a hero who should have died, and did not
 		StoneLanded, // a bit of the roof
 		CavedIn,     // all of it
+		Snarled,     // a monster showing its teeth
 		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
 	};
 
@@ -238,7 +240,8 @@ namespace collapse
 		/** Breath enough for a jump. */
 		bool CanJump() const { return Leader().JumpFor <= 0.f && Sheet().SprintLeft >= Sheet().JumpCost; }
 		/** Somewhere a thing of the hero's can be. Book is every spell there is, whether or not it is on a key. */
-		enum class Place : uint8_t { Bag, Weapon, Worn, Spell, Book };
+		/** Quick is the six keys, Spell the ones for spells only, and Drink the two for potions only. */
+		enum class Place : uint8_t { Bag, Quick, Worn, Spell, Book, Drink };
 		struct ThingAt
 		{
 			Place Where = Place::Bag;
@@ -277,7 +280,7 @@ namespace collapse
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
 		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
-		int LastSlot = -1; // the slot it went into, counting weapons and then spells, or one of the four below
+		int LastSlot = -1; // the slot it went into, counting the six keys and then the ones for spells, or one of the four below
 		static constexpr int PutOn = -1, InBag = -2, WithHealth = -3, WithMana = -4;
 		float LastItemFor = 0.f;
 		int LastSkill = -1; // the latest skill to be learnt or go up
@@ -293,7 +296,7 @@ namespace collapse
 		std::string Banner; // latest announcement
 		float BannerFor = 0.f;
 		std::string LostReason;
-		std::vector<int> BossOrder; // which bosses are still to come, next one first
+		std::vector<int> BossOrder; // the bosses nobody has met on this run, next one first
 		int CardBoss = -1;   // whose card is up, an index into Roster::Bosses. The world waits meanwhile
 		float CardFor = 0.f; // seconds it stays up
 		int GateRoom = -1;   // the arena whose gate shut last, an index into Map.Arenas
@@ -349,6 +352,9 @@ namespace collapse
 		float NextStone = 0.f;
 		int Line = 0;            // which of the lines at the start comes next
 		float LineIn = 0.f;
+		int Stubborn = 0;         // hits on black stone, running
+		float StubbornIn = 0.f;  // seconds until the narrator would mention it again
+		float ShoutIn = 0.f;     // and until you would shout about the lava again
 		float EtherealIn = 0.f;  // seconds until the pickaxe is mentioned again
 		float EmptyIn = 0.f;    // the same, for having nothing left to shoot with
 		bool Guided = false;    // the arrow shows from anywhere on this floor
@@ -398,7 +404,8 @@ namespace collapse
 		void SeparateUnits();
 		void RunPlayer(Unit& U, const PlayerInput& Input, float Dt);
 		int NextBoss(std::vector<int>& Here);
-		void FurnishDen(Unit& Boss);
+		int BossesOn(int Number);
+		void FurnishDen(Vec Middle);
 		void FinishFloor();
 		void Lose(const std::string& Reason);
 

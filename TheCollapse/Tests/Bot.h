@@ -171,7 +171,7 @@ struct Bot
 			const bool Shooter = S.StatsOf(Me).Projectile > 0.f;
 			if (Fighting) In.Move = Near > InHand.Range * 0.8f ? (Foe->Pos - Me.Pos).Unit() : Vec{};
 			if (Shooter && Near < 3.f) In.Move = (Me.Pos - Foe->Pos).Unit();
-			for (int Slot = 0; Slot < SpellSlots; ++Slot)
+			for (int Slot = 0; Slot < SpellKeys; ++Slot)
 			{
 				const int I = S.Sheet().Spells[Slot];
 				if (!S.CanCast(I)) continue;
@@ -190,7 +190,7 @@ struct Bot
 		In.Sprint = !Foe && !In.Dig && S.Sheet().SprintLeft > S.Sheet().MaxSprint * 0.3f;
 		// Uses whichever weapon does the most damage a second.
 		float Most = 0.f;
-		for (int Slot = 0; Slot < WeaponSlots; ++Slot)
+		for (int Slot = 0; Slot < QuickSlots; ++Slot)
 		{
 			const int Weapon = S.Sheet().Weapons[Slot];
 			if (Weapon < 0) continue;

@@ -100,8 +100,26 @@ def worm(shell_, flesh, eye, plates=1.0, sacs=0, spikes=True, seed=0):
     return parts
 
 
+def jaw(way):
+    """Half of a mouth much too big for a grub, up (1) or down (-1). It hinges at the middle of the head, and opens out of nowhere."""
+    q = Sculpt()
+    gum = Finish("A02830", 0.3, second="4A0C12", grain=4, amount=0.8)
+    arch = [np.radians(a) for a in np.linspace(-78, 78, 13)]
+    at = lambda a, out=0.0, up=0.0: (6 + (15 + out) * np.cos(a), (15 + out) * np.sin(a), way * (2.5 + up))
+    q.add(rough(path([at(a) for a in arch], [3.2] * len(arch)), 3, 0.5, 5), gum)
+    q.add(both(ball((6, 0, way * 5.5), (16, 15, 6)), lambda p: 1.0 - way * p[:, 2]), VOID)
+    for k, a in enumerate(np.radians(np.linspace(-70, 70, 8))):
+        # The long ones are at the front corners, and none are quite straight.
+        long = (17.0 if k in (2, 5) else 12.5 if k in (3, 4) else 10.0) * (1.0 if way > 0 else 0.85)
+        lean = 0.10 * np.sin(5.0 * k + way)
+        q.add(path([at(a, 0.4, 0), at(a + lean * 0.5, 2.6, -long * 0.5), at(a + lean, 1.2, -long)], [3.0, 2.1, 0.25]), BONE)
+    return q
+
+
 def grub():
-    return worm(Finish("6A4A30", 0.45, second="241408", grain=5, amount=0.8), Finish("BFA078", 0.6, second="7A5A3C", grain=5), EYE_RED)
+    parts = worm(Finish("6A4A30", 0.45, second="241408", grain=5, amount=0.8), Finish("BFA078", 0.6, second="7A5A3C", grain=5), EYE_RED)
+    parts["upper"], parts["lower"] = (jaw(1), (27, 0, 19)), (jaw(-1), (27, 0, 19))
+    return parts
 
 
 def broodmother():

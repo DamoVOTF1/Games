@@ -51,8 +51,8 @@ To build without uploading, run `Tools\PackageWindows.bat local`.
 | Mouse, on the Tab screen | Click a thing in your bag to use it, or drag it where you want it. Point at anything to see what it does |
 | Left Shift | Sprint |
 | Space | Jump: clears lava and slams, and takes stamina |
-| 1 to 4 | Choose a weapon, or cast a spell you have dragged there on the Tab screen |
-| Q, E, then 7 to 0 | Cast a spell, once you have found any |
+| 1, 2, 3, 4, Q, E | Whatever you have put there on the Tab screen: a weapon goes in your hand for the right mouse button, a spell is cast and a potion is drunk |
+| 7 to 0 | More spells |
 | R, F | Drink a potion of health, or of mana: the smallest that will fill you up |
 | M | The big map |
 | Tab or I | Everything about you: stats and skills on the left, you in the middle, your bag on the right, weapons and spells below |
@@ -69,18 +69,20 @@ You can change the keys, screen, graphics and more in the options.
 - One monster in ten drops an item, and every boss does. There are 100 of them. Common ones (white) have no stat points,
   uncommon (green) have 1, rare (blue) 2, unique (purple) 4 and a skill, and legendary (orange) 8 and two skills. The skills work by
   themselves.
-- You wear one thing each on your head, chest, hands, arms, legs, feet and neck, and two rings. You carry four weapons, and only the
-  one in your hand gives its stats. Better things go on by themselves; the rest goes in your bag, to swap or sell. What you wear shows,
+- You wear one thing each on your head, chest, hands, arms, legs, feet and neck, and two rings. You can have a weapon on any of six
+  keys, and only the one in your hand gives its stats. Better things go on by themselves; the rest goes in your bag, to swap or sell. What you wear shows,
   all but the rings.
 - Nobody knows a spell to begin with, and none are shown. A book teaches you one for good. A scroll casts one once, for no mana,
   whoever you are. There are 19 spells in the same five tiers, and four scrolls that take you somewhere else.
-- Strength digs faster and hits harder up close, and at 10 each swing reaches the tile behind as well. Constitution is health and how
+- Strength digs faster and hits harder up close, and at 10 each swing reaches the tile behind as well. It also heals you: 0.1 health
+  a second to begin with and more with each point above 3, but not for 5 seconds after something hurts you. Constitution is health and how
   soon you can drink another health potion. Intelligence is mana, spells, staves and mana potions. Dexterity is bows, sprinting,
   how many jumps your stamina is good for, and what you get for things you sell: 10% of what they are worth, up to 50% at 10.
 - Killing things gives XP, at least 500 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
   level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage. It says so over your head,
   and a mage knows Spark from then on. Nobody is given a weapon.
-- A bow takes stamina for each shot and a staff takes mana. Without enough, you hit people with it instead, and that goes by Strength.
+- A bow takes stamina for each shot and a staff takes mana. Without enough, you hit people with it instead, and that goes by
+  Strength. Mana comes back by itself, but not for 3 seconds after a spell or a shot from a staff.
 - With 3 Strength a stone tile takes 3 hits to break. Each point more takes one hit off. Ice and lava rock are harder.
   Black obsidian cannot be dug at all. Loose dirt takes half the hits and sand a quarter, but each block of sand you break slows you by
   10%, up to 50%. It wears off by 5% for each clean tile you walk over.
@@ -97,7 +99,9 @@ You can change the keys, screen, graphics and more in the options.
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
-  dies, and the clock stops meanwhile. There are seven bosses, in a new order every run, each with its own way of fighting. Each drops an item and a map of the floor.
+  dies, and the clock stops meanwhile. There are seven bosses, in a new order
+  every run, each with its own way of fighting, and you never meet the same one twice in a run. Floors 1, 2 and 10 always have one, and
+  the rest are spread over the floors between. Each drops an item and a map of the floor.
   On floor 10 the exit is locked until you win.
 - If you die, or time runs out, the run is over.
 - Gold and gems are for the shops.

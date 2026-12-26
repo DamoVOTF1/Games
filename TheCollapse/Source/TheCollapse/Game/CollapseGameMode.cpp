@@ -369,9 +369,10 @@ void ACollapseGameMode::RunSheet(const ACollapsePlayerController& Player, const 
 	{
 		return Id >= ACollapseHUD::HotBag ? Simulation::ThingAt{Simulation::Place::Bag, Id - ACollapseHUD::HotBag}
 			: Id >= ACollapseHUD::HotBook ? Simulation::ThingAt{Simulation::Place::Book, Id - ACollapseHUD::HotBook}
+			: Id >= ACollapseHUD::HotDrink ? Simulation::ThingAt{Simulation::Place::Drink, Id - ACollapseHUD::HotDrink}
 			: Id >= ACollapseHUD::HotSpell ? Simulation::ThingAt{Simulation::Place::Spell, Id - ACollapseHUD::HotSpell}
 			: Id >= ACollapseHUD::HotWorn ? Simulation::ThingAt{Simulation::Place::Worn, Id - ACollapseHUD::HotWorn}
-			: Simulation::ThingAt{Simulation::Place::Weapon, Id - ACollapseHUD::HotWeapon};
+			: Simulation::ThingAt{Simulation::Place::Quick, Id - ACollapseHUD::HotWeapon};
 	};
 	const int32 Onto = Display.HotAt(Cursor);
 	if (!bDragging)
@@ -494,7 +495,7 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
 	if (Player.Pressed(*Tune, "Use") && Sim->WareAt() >= 0)
 	{
-		Input.Spell = -1; // the same key, but there is shopping to do
+		Input.Weapon = Input.Spell = -1; // the same key, but there is shopping to do
 	}
 	WaitingSpell = Input.Spell >= 0 ? Input.Spell : WaitingSpell;
 	WaitingWeapon = Input.Weapon >= 0 ? Input.Weapon : WaitingWeapon;

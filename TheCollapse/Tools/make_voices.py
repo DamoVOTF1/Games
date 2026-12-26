@@ -32,6 +32,8 @@ LINES = {
     "NarratorLast": ("That's what the last one said. You're standing in him.", NARRATOR, 0.85),
     "NarratorPickaxe": ("Nobody's coming to get you. You have a pickaxe. Work it out.", NARRATOR, 0.85),
     "NarratorQuietly": ("Do try to die quietly. Some of us are working.", NARRATOR, 0.85),
+    "BurnMale": ("Ow! Ow! Hot! Hot! Hot! Shit!", HE, 1.15), "BurnFemale": ("Ow! Ow! Hot! Hot! Hot!", SHE, 1.15),
+    "Stubborn": ("We're gonna be here a long time, waiting for you to mine that, bro.", NARRATOR, 0.92),
     "Lost": ("God, you're bad. Here, I'll give you a hand.", NARRATOR, 0.90)}
 
 if __name__ == "__main__":

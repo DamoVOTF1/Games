@@ -3,6 +3,21 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.023 - 26 December 2026
+
+- 1, 2, 3, 4, Q and E are all the same now: put a weapon, a spell or a potion on any of them on the Tab screen. A weapon goes in
+  your hand for the right mouse button, a spell is cast, a potion is drunk. New weapons go on 1 to 4 by themselves, and new spells
+  on Q and E and then on 7 to 0. Dragging a spell or potion to the bag takes it off its key.
+- What a boss has lying about is in their cave when you walk in, sofa and telly included.
+- You meet each boss once in a run at most. They are spread over the ten floors: 1, 2 and 10 always have one.
+- Health comes back by itself: 0.1 a second, more with each point of Strength above 3, and not for 5 seconds after you are hurt.
+- No mana comes back for 3 seconds after a spell or a shot from a staff.
+- Potions take twice as long to get over.
+- Everybody walks at half the speed, and everything that is fired flies at half the speed. Walking backwards halves yours again.
+- Lava sets you on fire, for 3 seconds after you get out of it. There are flames, and you have something to say about it.
+- The narrator has had enough at the third hit on black stone.
+- Floor 1 has nothing but grubs. They are slow, and show their teeth before they bite, so you can get out of the way.
+
 ## v0.022 - 26 December 2026
 
 - Mana comes back half as fast

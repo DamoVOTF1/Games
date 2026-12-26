@@ -31,6 +31,7 @@ public:
 	static constexpr int32 HotWeapon = 400;
 	static constexpr int32 HotWorn = 500;
 	static constexpr int32 HotSpell = 600;
+	static constexpr int32 HotDrink = 650;
 	static constexpr int32 HotBook = 700;
 	static constexpr int32 HotBag = 1000;
 	/** What the mouse is over, going by what was last drawn, or -1. Cursor is in pixels. */

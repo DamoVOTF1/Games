@@ -12,7 +12,8 @@ the player's torch.
   clear at a glance in a picture 76 pixels wide.
 - Standard tier colours: common white, uncommon green, rare blue, unique purple, legendary orange.
 - Black obsidian is the stone that cannot be dug. It must be plain at a glance which stone that is, on all three kinds of floor.
-- **Nothing you make may give away a boss room, a boss's weakness or how a skill is learnt.** No marks, no colours, no glow.
+- **Nothing you make may give away a boss's weakness or how a skill is learnt.** No marks, no colours, no glow. A boss's own things may
+  lie about inside their cave from the start, but nothing outside it may say that there is a boss in there.
 - Nothing copied from another game, film or brand.
 
 ## Your files

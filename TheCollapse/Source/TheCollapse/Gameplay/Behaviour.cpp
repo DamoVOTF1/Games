@@ -62,6 +62,17 @@ namespace collapse
 			U.Awake = Steps >= 0 && static_cast<float>(Steps) * Hex::Width <= Notices;
 			return;
 		}
+		if (U.BiteIn > 0.f)
+		{
+			// Stays where it is, facing the way it was, so there is time to get out of the way or hit it first.
+			U.BiteIn -= Dt;
+			Drive(U, {}, Dt);
+			if (U.BiteIn <= 0.f)
+			{
+				Attack(U, U.Facing);
+			}
+			return;
+		}
 		Vec Move;
 		const Unit* Foe = NearestFoe(U, std::max(S.Range, 2.f));
 		if (Foe)
@@ -69,11 +80,17 @@ namespace collapse
 			const Vec Offset = Foe->Pos - U.Pos;
 			const float Gap = Offset.Length() - StatsOf(*Foe).Radius;
 			U.Facing = Offset.Unit();
-			if (Gap <= S.Range && U.AttackIn <= 0.f)
+			if (Gap <= S.Range * (S.Windup > 0.f ? 0.8f : 1.f) && U.AttackIn <= 0.f)
 			{
+				if (S.Windup > 0.f)
+				{
+					U.BiteIn = S.Windup;
+					Emit(EventKind::Snarled, U.Pos);
+					return;
+				}
 				Attack(U, U.Facing);
 			}
-			if (Gap > S.Range * 0.8f)
+			if (Gap > S.Range * (S.Windup > 0.f ? 0.6f : 0.8f))
 			{
 				Move = U.Facing;
 			}
@@ -174,9 +191,16 @@ namespace collapse
 						U.Awake = true;
 						if (StatsOf(U).Style == BossStyle::Couch)
 						{
-							FurnishDen(U);
+							U.Pos = A.Center;
+							U.Facing = {0.f, -1.f};
+							U.Pose = Posture::Seated;
 						}
 						CardBoss = U.Type;
+						// Once a run is enough.
+						if (const auto Met = std::find(BossOrder.begin(), BossOrder.end(), U.Type); Met != BossOrder.end())
+						{
+							BossOrder.erase(Met);
+						}
 						GateRoom = I;
 						GateFor = Tune.Number("Gameplay", "Boss", "GateTime");
 						BannerFor = 0.f;

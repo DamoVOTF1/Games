@@ -19,6 +19,7 @@ namespace collapse
 		std::string Name; // what the boss cards call them
 		std::vector<std::string> Wakes; // the first thing they say is one of these, from the Say sections of Gameplay.ini
 		std::string Warms; // and this is by a fire
+		std::string Burns; // and this is in lava
 		int Points[AttributeCount] = {};
 		float Speed = 1.f;
 		float Radius = 0.3f;
@@ -76,9 +77,11 @@ namespace collapse
 		static HeroRules Read(const Tuning& Tune);
 	};
 
-	constexpr int WeaponSlots = 4;
-	constexpr int SpellSlots = 6;
-	constexpr int SpellKeys = SpellSlots + WeaponSlots; // a spell can take the place of a weapon
+	/** Keys that take a weapon, a spell or a potion: 1 to 4, then Q and E. */
+	constexpr int QuickSlots = 6;
+	constexpr int WeaponsFirst = 4; // new weapons only go on this many of them by themselves, and new spells on the rest
+	constexpr int SpellSlots = 4;   // and keys for nothing but spells: 7 to 0
+	constexpr int SpellKeys = SpellSlots + QuickSlots;
 
 	/** One player's hero. */
 	struct HeroSheet
@@ -89,10 +92,12 @@ namespace collapse
 		int Level = 1;
 		int Xp = 0;
 		int Unspent = 0;
-		int Weapons[WeaponSlots] = {-1, -1, -1, -1}; // indexes into GearRules::Weapons
-		int Held = 0;                                // which slot is in use
-		int Spells[SpellKeys] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}; // the ones on the keys: indexes into HeroRules::Spells. The last
-		                                                                  // four are on the keys of the weapons
+		// What is on the six keys. There is never more than one thing on each.
+		int Weapons[QuickSlots] = {-1, -1, -1, -1, -1, -1}; // indexes into GearRules::Weapons
+		int Drinks[QuickSlots] = {-1, -1, -1, -1, -1, -1};  // 0 for a health potion, 1 for a mana potion
+		int Held = 0;                                       // the one with the weapon that is in use
+		/** The spells on all the keys, as indexes into HeroRules::Spells: first the keys for nothing else, then the six. */
+		int Spells[SpellKeys] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 		std::vector<bool> Known;                     // for each spell, whether a book has taught it
 		std::vector<int> Scrolls;                    // and how many scrolls of it there are
 		int Worn[WornPlaces] = {-1, -1, -1, -1, -1, -1, -1, -1, -1}; // indexes into GearRules::Items
@@ -104,6 +109,8 @@ namespace collapse
 
 		float Mana = 0.f;
 		float SprintLeft = 0.f;
+		float HealthIn = 0.f; // seconds until health starts to come back again
+		float ManaIn = 0.f;   // and mana
 		bool Winded = false; // sprinted to nothing; has to get some back first
 		bool Empty = false;  // too little mana or stamina to shoot what is in hand, so it is something to hit with
 		float UltimateIn = 0.f; // seconds until the next one
@@ -117,6 +124,7 @@ namespace collapse
 		float Digging = 0.f;
 		float MaxMana = 0.f;
 		float ManaBack = 0.f;
+		float HealthBack = 0.f;
 		float MaxSprint = 0.f;
 		float SprintBack = 0.f; // seconds of it back for each second without
 		float JumpCost = 0.f;   // and seconds of it that a jump takes
@@ -136,11 +144,15 @@ namespace collapse
 		bool TooEmptyToShoot(const HeroRules& Rules) const { return InHand(Rules).Cost > (HeldKind(Rules) == WeaponKind::Staff ? Mana : SprintLeft); }
 		/** True if there is anything to do with mana: a spell, or a staff. */
 		bool UsesMana(const HeroRules& Rules) const;
-		/** The spell on the key of a weapon slot, or -1. There is never a weapon there as well. */
-		int& SpellAt(int WeaponSlot) { return Spells[SpellSlots + WeaponSlot]; }
-		int SpellAt(int WeaponSlot) const { return Spells[SpellSlots + WeaponSlot]; }
-		/** A weapon slot with nothing at all in it, or -1. */
+		/** The spell on one of the six keys, or -1. */
+		int& SpellAt(int Slot) { return Spells[SpellSlots + Slot]; }
+		int SpellAt(int Slot) const { return Spells[SpellSlots + Slot]; }
+		/** True if there is a spell or a potion there. */
+		bool Taken(int Slot) const { return SpellAt(Slot) >= 0 || Drinks[Slot] >= 0; }
+		/** The first of the six keys with nothing on it, or -1. */
 		int FreeSlot() const;
+		/** The first empty key that new spells go on by themselves, as an index into Spells, or -1. */
+		int FreeSpellKey() const;
 		/** Damage a second with what is in a slot, or -1 if it is empty. */
 		float Worth(const HeroRules& Rules, int Slot) const;
 		/** True if this exact item is carried now. */

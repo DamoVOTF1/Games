@@ -217,6 +217,7 @@ namespace collapse
 				break;
 			case EventKind::Saved: Here("Saved"); break;
 			case EventKind::StoneLanded: Here("StoneLands", 0.5f + 0.5f * E.Damage); break;
+			case EventKind::Snarled: Here("Snarl"); break;
 			case EventKind::CavedIn: Play("CaveIn", Out); break;
 			case EventKind::Spoke: Play(Sim.SayingId, Out); break;
 			case EventKind::LevelUp: Here("LevelUp"); break;
@@ -267,6 +268,7 @@ namespace collapse
 		bool Fight = false;
 		bool Telly = false;
 		float Fire = 0.f;
+		bool Burning = false;
 		if (Walking)
 		{
 			const Vec Me = Sim->Leader().Pos;
@@ -298,7 +300,13 @@ namespace collapse
 				Play("Jump", Out);
 			}
 			WasJumping = Jumping;
+			Burning = Sim->Leader().BurnFor > 0.f && Sim->Leader().Alive;
+			if (Burning && !WasBurning)
+			{
+				Play("Sizzle", Out);
+			}
 		}
+		WasBurning = Burning;
 		const bool Resting = Sim && Sim->State == Phase::Rest;
 		const bool Over = Sim && !Walking;
 		// The card has its own fanfare, and the music comes in under the end of it.
@@ -308,6 +316,7 @@ namespace collapse
 		Loop("TitleMusic", !Sim || Over ? 1.f : 0.f, Fade, true, Out);
 		Loop("Cave", Fight ? 0.35f : 1.f, 1.f, false, Out);
 		Loop("Fire", Fire, 0.3f, false, Out);
+		Loop("Burning", Burning ? 1.f : 0.f, 0.2f, false, Out);
 		Loop("Telly", Telly ? 1.f : 0.f, 0.5f, false, Out);
 		Loop("Rumble", !Walking ? 0.f : Sim->Tremor() > 0.f ? 1.f : Sim->Collapsing() ? 0.25f : 0.f, 0.5f, false, Out);
 	}

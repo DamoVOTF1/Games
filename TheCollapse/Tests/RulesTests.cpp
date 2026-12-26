@@ -57,7 +57,8 @@ static void Leave(Simulation& S)
 /** Puts the simulation on a later floor by walking the leader out of each one. */
 static void SkipTo(Simulation& S, int Floor)
 {
-	while (S.Plan.Number < Floor)
+	int Tries = 0;
+	while (S.Plan.Number < Floor && ++Tries < 40)
 	{
 		if (const int Room = S.Map.Cells[S.Map.IndexAt(S.Map.Exit)].Arena; Room >= 0) S.Map.Arenas[Room].State = ArenaState::Cleared;
 		Leave(S);
@@ -486,17 +487,18 @@ static void TestHandsAndBooks(const Tuning& T)
 
 	HeroSheet& Hero = S.Sheets[0];
 	const int Meteor = static_cast<int>(std::find_if(S.Rules.Spells.begin(), S.Rules.Spells.end(), [](const SpellDef& X) { return X.Id == "Meteor"; }) - S.Rules.Spells.begin());
-	EXPECT("a scroll goes on a key", Hero.TakeSpell(S.Rules, Meteor, true) == 0 && !Hero.KnowsMagic() && S.CanCast(Meteor));
+	EXPECT("a scroll goes on a key", Hero.TakeSpell(S.Rules, Meteor, true) == SpellSlots + 4 && !Hero.KnowsMagic() && S.CanCast(Meteor));
 	const float Mana = Hero.Mana;
 	In = {};
 	In.Aim = Home + Vec{1.f, 0.f};
-	In.Spell = 0;
+	In.Weapon = 4;
 	S.Step(Dt, In);
-	EXPECT("anyone can read one, once, for nothing", S.Strikes.size() == 1 && Hero.Mana >= Mana && Hero.Spells[0] < 0 && !S.CanCast(Meteor));
-	for (int I = 0; I < SpellSlots; ++I) Hero.TakeSpell(S.Rules, I, false);
-	EXPECT("a better spell makes room for itself", Hero.TakeSpell(S.Rules, Meteor, true) >= 0 && Hero.SlotOf(0) < 0 && Hero.Known[0]);
+	EXPECT("anyone can read one, once, for nothing", S.Strikes.size() == 1 && Hero.Mana >= Mana && Hero.SlotOf(Meteor) < 0 && !S.CanCast(Meteor));
+	for (int I = 0; I < SpellSlots + QuickSlots - WeaponsFirst; ++I) Hero.TakeSpell(S.Rules, I, false);
+	const auto OffKeys = [&]() { int Many = 0; for (int I = 0; I < SpellSlots + QuickSlots - WeaponsFirst; ++I) Many += Hero.Known[I] && Hero.SlotOf(I) < 0; return Many; };
+	EXPECT("a better spell makes room for itself", Hero.TakeSpell(S.Rules, Meteor, true) >= 0 && OffKeys() == 1);
 	Hero.UseScroll(S.Rules, Meteor);
-	EXPECT("and the old one comes back after", Hero.SlotOf(0) >= 0 && Hero.SlotOf(Meteor) < 0);
+	EXPECT("and the old one comes back after", OffKeys() == 0 && Hero.SlotOf(Meteor) < 0);
 	for (const SpellDef& Spell : S.Rules.Spells)
 	{
 		int Books = 0, Scrolls = 0;
@@ -572,7 +574,7 @@ static void TestHeroes(const Tuning& T)
 	EXPECT("nobody is handed a weapon", S.ChooseClass(2) && S.Sheet().Weapons[0] < 0 && !S.Sheet().KnowsMagic());
 	S.StartRun(2, 0);
 	S.Sheets[0].Level = 3;
-	EXPECT("a mage knows Spark", S.ChooseClass(3) && S.Sheet().Spells[0] == 0 && S.Rules.Spells[0].Id == "Spark" && S.CanCast(0) && S.Sheet().Weapons[0] < 0);
+	EXPECT("a mage knows Spark", S.ChooseClass(3) && S.Sheet().SpellAt(4) == 0 && S.Rules.Spells[0].Id == "Spark" && S.CanCast(0) && S.Sheet().Weapons[0] < 0);
 }
 
 /** Dirt and sand: quicker to get through than rock, and sand gets in your boots. */
@@ -1064,7 +1066,7 @@ static void TestItems(const Tuning& T)
 		Give((std::string(Id) + "Scroll").c_str());
 		In = {};
 		In.Aim = Before + Vec{5.f, 0.f};
-		In.Spell = 0;
+		In.Weapon = 4;
 		S.Step(Dt, In);
 		const Vec After = S.Leader().Pos;
 		Vec Away;
@@ -1272,9 +1274,11 @@ static void TestBossOrder(const Tuning& T)
 		Simulation S(T);
 		S.StartRun(Seed, 0);
 		std::vector<int> Met;
+		const bool Meets = Seed % 2 == 0;
 		for (int Floor = 1; Floor <= 10; ++Floor)
 		{
 			SkipTo(S, Floor);
+			EXPECT("got as far as this floor", S.Plan.Number == Floor);
 			std::set<int> Here;
 			for (const Unit& U : S.Units)
 			{
@@ -1282,7 +1286,9 @@ static void TestBossOrder(const Tuning& T)
 				EXPECT("no boss twice on one floor", Here.insert(U.Type).second);
 				Met.push_back(U.Type);
 				if (S.Cast.Bosses[U.Type].Style != BossStyle::Couch) continue;
-				for (const Post& Thing : S.Map.Posts) EXPECT("nothing gives him away beforehand", Thing.Kind != Furniture::Sofa && Thing.Kind != Furniture::Telly);
+				int SofasAndTellies = 0;
+				for (const Post& Thing : S.Map.Posts) SofasAndTellies += Thing.Kind == Furniture::Sofa || Thing.Kind == Furniture::Telly;
+				EXPECT("his things are there as you walk in, and he is not", SofasAndTellies == 2 && !U.Awake && U.Pose != Posture::Seated);
 				EXPECT("with three children in the walls", S.Map.BuriedIn(U.Arena).size() == 3);
 				EXPECT("and the way out still open to everyone else", S.Map.ExitReachable());
 				// Digging them all out must not open the room.
@@ -1295,10 +1301,28 @@ static void TestBossOrder(const Tuning& T)
 				EXPECT("and no way out through where they were", !Leak);
 			}
 			for (const Unit& U : S.Units) EXPECT("nobody starts inside a wall", !S.Map.SolidAt(U.Pos));
+			EXPECT("a boss to begin with and at the end", !Here.empty() || (Floor > 2 && Floor < 10));
+			for (Arena& Room : S.Map.Arenas)
+			{
+				if (!Meets) break;
+				S.GateFor = S.CardFor = 0.f;
+				S.Units[0].Pos = Room.Center;
+				S.Units[0].Health = 1e6f; // some of them hit you there and then
+				Room.State = ArenaState::Closing;
+				Room.SealIn = 0.f;
+				S.Step(Dt, {});
+				EXPECT("shut in with him", Room.State == ArenaState::Sealed);
+				Room.State = ArenaState::Cleared;
+			}
+			S.GateFor = S.CardFor = 0.f;
+			S.Units.resize(1);
+			S.Units[0].Health = S.Units[0].MaxHealth;
+			S.Slams.clear();
+			S.Shots.clear();
 		}
 		First.insert(Met[0]);
-		std::set<int> Early(Met.begin(), Met.begin() + 7);
-		EXPECT("all seven come up before any comes back", Early.size() == 7 || Met.size() < 7);
+		EXPECT("nobody left at the end when you have met them all, and nobody twice", !Meets || (Met.size() == 7 && std::set<int>(Met.begin(), Met.end()).size() == 7));
+		EXPECT("more to come for those who go round them", Meets || Met.size() > 7);
 	}
 	EXPECT("anyone can come first", First.size() == 7);
 
@@ -1520,7 +1544,7 @@ static void TestMovesSpellsAndCompass(const Tuning& T)
 		In = {};
 		In.Aim = Foe.Pos;
 		S.Sheets[0].Known.assign(S.Rules.Spells.size(), false);
-		std::fill(S.Sheets[0].Spells, S.Sheets[0].Spells + SpellSlots, -1);
+		std::fill(S.Sheets[0].Spells, S.Sheets[0].Spells + SpellKeys, -1);
 		if (S.Rules.Spells[Spell].Kind >= SpellKind::Hop) continue; // these are on scrolls only, and tested with the items
 		In.Spell = S.Sheets[0].TakeSpell(S.Rules, Spell, false);
 		S.Step(Dt, In);
@@ -1540,7 +1564,7 @@ static void TestMovesSpellsAndCompass(const Tuning& T)
 			const float Was = S.Leader().Health;
 			S.Units.resize(1);
 			S.Step(Dt, In);
-			EXPECT("a shield takes the blow", S.Leader().Health == Was && (Kind == SpellKind::Safe || S.Leader().ShieldLeft == Shield - 10.f));
+			EXPECT("a shield takes the blow", S.Leader().Health >= Was && (Kind == SpellKind::Safe || S.Leader().ShieldLeft == Shield - 10.f));
 		}
 		if (Kind == SpellKind::Haste) EXPECT("haste lasts", S.Leader().HasteFor > 3.f);
 		if (Kind == SpellKind::Slow)
@@ -1978,11 +2002,11 @@ static void TestEnding(const Tuning& T)
 		for (int I = 0; I < Steps && S.State == Phase::Playing; ++I) S.Step(Dt, In);
 		return S.State == Phase::Rest;
 	};
-	EXPECT("in at the front", Walk(North * -1.1f, North, 60));
-	EXPECT("even if not quite straight", Walk(North * -1.1f + East * 0.3f, North, 90) && Walk(North * -1.1f - East * 0.3f, North, 90));
-	EXPECT("not from the side", !Walk(East * 1.1f, East * -1.f, 60));
+	EXPECT("in at the front", Walk(North * -1.1f, North, 110));
+	EXPECT("even if not quite straight", Walk(North * -1.1f + East * 0.3f, North, 170) && Walk(North * -1.1f - East * 0.3f, North, 170));
+	EXPECT("not from the side", !Walk(East * 1.1f, East * -1.f, 110));
 	EXPECT("not by standing in it", !Walk(Vec{0.f, 0.f}, Vec{}, 60));
-	EXPECT("not from the back, which gets a mention", !Walk(North * 1.1f, North * -1.f, 60) && S.Banner == T.Text("Gameplay", "Exit", "WrongWay"));
+	EXPECT("not from the back, which gets a mention", !Walk(North * 1.1f, North * -1.f, 110) && S.Banner == T.Text("Gameplay", "Exit", "WrongWay"));
 	for (uint32_t Seed = 1; Seed <= 30; ++Seed)
 	{
 		S.StartRun(Seed, 0);
@@ -2051,37 +2075,65 @@ static void TestThings(const Tuning& T)
 	const auto Id = [&](const char* Name) { return S.Rules.Gear.FindItem(Name); };
 	const auto Gun = [&](const char* Name) { return S.Rules.Gear.FindWeapon(Name); };
 	Hero.Bag = {Id("TableLeg"), Id("PaperHat"), Id("AStick"), Id("RingOfOneFact")};
-	EXPECT("out of the bag into any slot", S.MoveThing({Place::Bag, 0}, {Place::Weapon, 2}) && Hero.Weapons[2] == Gun("TableLeg") && Hero.Bag.size() == 3);
-	EXPECT("and swapped for what is there", S.MoveThing({Place::Bag, 1}, {Place::Weapon, 2}) && Hero.Weapons[2] == Gun("AStick") && Hero.Bag[1] == Id("TableLeg"));
-	EXPECT("from one slot to another", S.MoveThing({Place::Weapon, 2}, {Place::Weapon, 0}) && Hero.Weapons[0] == Gun("AStick") && Hero.Weapons[2] < 0);
-	EXPECT("a hat is not a weapon", !S.MoveThing({Place::Bag, 0}, {Place::Weapon, 1}) && !S.MoveThing({Place::Bag, 0}, {Place::Worn, 1}) && Hero.Bag.size() == 3);
+	EXPECT("out of the bag into any slot", S.MoveThing({Place::Bag, 0}, {Place::Quick, 2}) && Hero.Weapons[2] == Gun("TableLeg") && Hero.Bag.size() == 3);
+	EXPECT("and swapped for what is there", S.MoveThing({Place::Bag, 1}, {Place::Quick, 2}) && Hero.Weapons[2] == Gun("AStick") && Hero.Bag[1] == Id("TableLeg"));
+	EXPECT("from one slot to another", S.MoveThing({Place::Quick, 2}, {Place::Quick, 0}) && Hero.Weapons[0] == Gun("AStick") && Hero.Weapons[2] < 0);
+	EXPECT("a hat is not a weapon", !S.MoveThing({Place::Bag, 0}, {Place::Quick, 1}) && !S.MoveThing({Place::Bag, 0}, {Place::Worn, 1}) && Hero.Bag.size() == 3);
 	EXPECT("it goes on a head", S.MoveThing({Place::Bag, 0}, {Place::Worn, 0}) && Hero.Worn[0] == Id("PaperHat"));
 	EXPECT("a ring on either hand", S.MoveThing({Place::Bag, 1}, {Place::Worn, 7}) && Hero.Worn[7] == Id("RingOfOneFact") && Hero.Get(Attribute::Intelligence) == 3 && S.MoveThing({Place::Worn, 7}, {Place::Worn, 6}) && Hero.Worn[7] < 0);
 	EXPECT("and off again", S.MoveThing({Place::Worn, 0}, {Place::Bag, 99}) && Hero.Worn[0] < 0 && Hero.Bag.back() == Id("PaperHat"));
-	EXPECT("a weapon can be put away", S.MoveThing({Place::Weapon, 0}, {Place::Bag, -1}) && Hero.Weapons[0] < 0 && Hero.Bag.size() == 3);
-	EXPECT("nothing comes of nothing", !S.MoveThing({Place::Weapon, 0}, {Place::Bag, 0}) && !S.MoveThing({Place::Bag, 50}, {Place::Weapon, 0}) && Hero.Bag.size() == 3);
+	EXPECT("a weapon can be put away", S.MoveThing({Place::Quick, 0}, {Place::Bag, -1}) && Hero.Weapons[0] < 0 && Hero.Bag.size() == 3);
+	EXPECT("nothing comes of nothing", !S.MoveThing({Place::Quick, 0}, {Place::Bag, 0}) && !S.MoveThing({Place::Bag, 50}, {Place::Quick, 0}) && Hero.Bag.size() == 3);
 	Hero.Known[0] = Hero.Known[1] = true;
-	EXPECT("a spell on a key", S.MoveThing({Place::Book, 1}, {Place::Spell, 4}) && Hero.Spells[4] == 1 && !S.MoveThing({Place::Book, 5}, {Place::Spell, 0}));
-	EXPECT("and only the one", S.MoveThing({Place::Book, 0}, {Place::Spell, 0}) && S.MoveThing({Place::Spell, 0}, {Place::Spell, 4}) && Hero.Spells[4] == 0 && Hero.Spells[0] == 1);
+	EXPECT("a spell on a key", S.MoveThing({Place::Book, 1}, {Place::Spell, 3}) && Hero.Spells[3] == 1 && !S.MoveThing({Place::Book, 5}, {Place::Spell, 0}));
+	EXPECT("and only the one", S.MoveThing({Place::Book, 0}, {Place::Spell, 0}) && S.MoveThing({Place::Spell, 0}, {Place::Spell, 3}) && Hero.Spells[3] == 0 && Hero.Spells[0] == 1);
 
-	// Any of the first four keys can have a spell on it. Now 0 is on the fifth spell key, and 1 on the first.
+	// Anything goes on any of the six. Now spell 0 is on the last key for spells, and 1 on the first.
 	Hero.Weapons[0] = Gun("TableLeg");
 	Hero.Held = 0;
 	Hero.Bag.clear();
-	const auto OneThing = [&]() { for (int I = 0; I < WeaponSlots; ++I) if (Hero.Weapons[I] >= 0 && Hero.SpellAt(I) >= 0) return false; return true; };
-	EXPECT("a spell on a free weapon key", S.MoveThing({Place::Book, 0}, {Place::Weapon, 2}) && Hero.SpellAt(2) == 0 && Hero.Spells[4] < 0 && Hero.Weapons[0] == Gun("TableLeg"));
-	EXPECT("in place of a weapon, which moves along and stays in your hand", S.MoveThing({Place::Spell, 0}, {Place::Weapon, 0}) && Hero.SpellAt(0) == 1 && Hero.Weapons[1] == Gun("TableLeg") && Hero.Held == 1 && OneThing());
-	EXPECT("two of them change places", S.MoveThing({Place::Weapon, 0}, {Place::Weapon, 2}) && Hero.SpellAt(0) == 0 && Hero.SpellAt(2) == 1);
-	EXPECT("a weapon and a spell change places", S.MoveThing({Place::Weapon, 1}, {Place::Weapon, 0}) && Hero.Weapons[0] == Gun("TableLeg") && Hero.SpellAt(1) == 0 && Hero.Held == 0 && OneThing());
+	const auto OneEach = [&]() { for (int I = 0; I < QuickSlots; ++I) if ((Hero.Weapons[I] >= 0) + (Hero.SpellAt(I) >= 0) + (Hero.Drinks[I] >= 0) > 1) return false; return true; };
+	EXPECT("a spell on a free one", S.MoveThing({Place::Book, 0}, {Place::Quick, 2}) && Hero.SpellAt(2) == 0 && Hero.Spells[3] < 0 && Hero.Weapons[0] == Gun("TableLeg"));
+	EXPECT("in place of a weapon, which moves along and stays in your hand", S.MoveThing({Place::Spell, 0}, {Place::Quick, 0}) && Hero.SpellAt(0) == 1 && Hero.Weapons[1] == Gun("TableLeg") && Hero.Held == 1 && OneEach());
+	EXPECT("two of them change places", S.MoveThing({Place::Quick, 0}, {Place::Quick, 2}) && Hero.SpellAt(0) == 0 && Hero.SpellAt(2) == 1);
+	EXPECT("a weapon and a spell change places", S.MoveThing({Place::Quick, 1}, {Place::Quick, 0}) && Hero.Weapons[0] == Gun("TableLeg") && Hero.SpellAt(1) == 0 && Hero.Held == 0 && OneEach());
+	EXPECT("potions as well, one key for each sort", S.MoveThing({Place::Drink, 0}, {Place::Quick, 3}) && S.MoveThing({Place::Drink, 1}, {Place::Quick, 4}) && S.MoveThing({Place::Drink, 0}, {Place::Quick, 5}) && Hero.Drinks[3] < 0 && Hero.Drinks[4] == 1 && Hero.Drinks[5] == 0 && OneEach());
+	EXPECT("but not on the keys for spells", !S.MoveThing({Place::Drink, 0}, {Place::Spell, 0}) && !S.MoveThing({Place::Quick, 5}, {Place::Spell, 0}) && !S.MoveThing({Place::Drink, 2}, {Place::Quick, 0}) && Hero.Drinks[5] == 0);
+	EXPECT("a potion and a weapon change places", S.MoveThing({Place::Quick, 5}, {Place::Quick, 0}) && Hero.Drinks[0] == 0 && Hero.Weapons[5] == Gun("TableLeg") && Hero.Held == 5 && OneEach());
 	Hero.Bag = {Id("AStick"), Id("PaperHat")};
-	EXPECT("a hat does not push a spell off", !S.MoveThing({Place::Bag, 1}, {Place::Weapon, 1}) && Hero.SpellAt(1) == 0);
-	EXPECT("a weapon does, onto a free key", S.MoveThing({Place::Bag, 0}, {Place::Weapon, 1}) && Hero.Weapons[1] == Gun("AStick") && Hero.SpellAt(1) < 0 && Hero.SlotOf(0) >= 0 && Hero.SlotOf(0) < SpellSlots && Hero.Bag.size() == 1 && OneThing());
+	EXPECT("a hat does not push anything off", !S.MoveThing({Place::Bag, 1}, {Place::Quick, 1}) && Hero.SpellAt(1) == 0 && !S.MoveThing({Place::Bag, 1}, {Place::Quick, 0}) && Hero.Drinks[0] == 0);
+	EXPECT("a weapon does, and the spell finds another key", S.MoveThing({Place::Bag, 0}, {Place::Quick, 1}) && Hero.Weapons[1] == Gun("AStick") && Hero.SpellAt(1) < 0 && Hero.SlotOf(0) >= 0 && Hero.Bag.size() == 1 && Hero.Held == 5 && OneEach());
+	EXPECT("into the bag is off its key, and nothing is lost", S.MoveThing({Place::Quick, 0}, {Place::Bag, -1}) && Hero.Drinks[0] < 0 && S.MoveThing({Place::Quick, 2}, {Place::Bag, 0}) && Hero.SlotOf(1) < 0 && Hero.Known[1] && Hero.Bag.size() == 1);
 	Hero.Known[2] = Hero.Known[3] = true;
-	EXPECT("spells on all four", S.MoveThing({Place::Book, 0}, {Place::Weapon, 0}) && S.MoveThing({Place::Book, 2}, {Place::Weapon, 1}) && S.MoveThing({Place::Book, 3}, {Place::Weapon, 3}) && S.MoveThing({Place::Book, 2}, {Place::Weapon, 1}) && OneThing());
+	Hero.Drinks[4] = -1;
+	EXPECT("spells and potions on all six", S.MoveThing({Place::Book, 0}, {Place::Quick, 0}) && S.MoveThing({Place::Book, 1}, {Place::Quick, 1}) && S.MoveThing({Place::Book, 2}, {Place::Quick, 2}) && S.MoveThing({Place::Book, 3}, {Place::Quick, 3}) && S.MoveThing({Place::Drink, 0}, {Place::Quick, 4}) && S.MoveThing({Place::Drink, 1}, {Place::Quick, 5}) && OneEach());
+	for (int I = 0; I < QuickSlots; ++I) if (Hero.Weapons[I] >= 0) S.MoveThing(I == 4 ? Simulation::ThingAt{Place::Drink, 0} : Simulation::ThingAt{Place::Drink, 1}, {Place::Quick, I});
 	EXPECT("leaves you with your fists, and the weapons in the bag", Hero.FreeSlot() < 0 && Hero.Bag.size() == 3 && Hero.InHand(S.Rules).Id == "Fists");
-	EXPECT("and so does the next one you find", Hero.TakeWeapon(S.Rules, Gun("StabbyThing")) < 0 && Hero.Bag.size() == 4 && OneThing());
+	EXPECT("and so does the next one you find", Hero.TakeWeapon(S.Rules, Gun("StabbyThing")) < 0 && Hero.Bag.size() == 4 && OneEach());
 	S.EquipFromBag(1);
-	EXPECT("unless you ask for it", Hero.Weapons[Hero.Held] >= 0 && OneThing());
+	EXPECT("unless you ask for it", Hero.Weapons[Hero.Held] >= 0 && OneEach());
+	Hero = HeroSheet();
+	S.StartRun(3, 0);
+	S.Units.resize(1);
+	EXPECT("new spells go on Q and E, then the keys for spells", Hero.TakeSpell(S.Rules, 0, false) == SpellSlots + 4 && Hero.TakeSpell(S.Rules, 1, false) == SpellSlots + 5 && Hero.TakeSpell(S.Rules, 2, false) == 0);
+	S.StartRun(3, 0);
+	S.Units.resize(1);
+	Hero.Weapons[4] = Gun("StickWithString");
+	Hero.Weapons[0] = Gun("TableLeg");
+	Hero.Drinks[1] = 0;
+	const int Mug = Id("MugOfFeelingBetter");
+	S.Step(Dt, {});
+	Hero.Potions[Mug] = 1;
+	S.Units[0].Health = 10.f;
+	PlayerInput Press;
+	Press.Weapon = 4;
+	S.Step(Dt, Press);
+	EXPECT("Q takes the bow on it in your hand", Hero.Held == 4 && S.StatsOf(S.Leader()).Projectile > 0.f);
+	Press.Weapon = 1;
+	S.Step(Dt, Press);
+	EXPECT("and 2 drinks", Hero.Potions[Mug] == 0 && S.Units[0].Health > 30.f && Hero.Held == 4);
+	Hero.TakeSpell(S.Rules, 0, false);
+	EXPECT("a new spell leaves the bow where it is", Hero.Weapons[4] == Gun("StickWithString") && Hero.SpellAt(5) == 0 && OneEach());
 	// Pressing the key casts it. Without a spell there it is a weapon like before.
 	S.StartRun(3, 0);
 	S.Units.resize(1);
@@ -2194,7 +2246,7 @@ static void TestPotionWait(const Tuning& T)
 	HeroSheet& Hero = S.Sheets[0];
 	Hero.Potions.assign(Hero.Potions.size(), 2);
 	const auto Waits = [&](int Constitution, int Intelligence) { Hero.Points[1] = Constitution; Hero.Points[2] = Intelligence; Hero.Refresh(T, S.Rules); return std::make_pair(Hero.PotionWait[0], Hero.PotionWait[1]); };
-	EXPECT("more of the stat, less of a wait", Waits(3, 2) == std::make_pair(18.f, 20.f) && Waits(8, 2).first == 8.f && Waits(3, 30).second == 4.f);
+	EXPECT("more of the stat, less of a wait", Waits(3, 2) == std::make_pair(36.f, 40.f) && Waits(8, 2).first == 16.f && Waits(3, 30).second == 8.f);
 	Waits(9, 9);
 	PlayerInput In;
 	In.Potion = In.ManaPotion = true;
@@ -2210,7 +2262,121 @@ static void TestPotionWait(const Tuning& T)
 		}
 		return std::make_pair(Health, Mana);
 	};
-	EXPECT("one of each, and then you wait", Drinks(5.f) == std::make_pair(1, 1) && Drinks(2.f) == std::make_pair(1, 1));
+	EXPECT("one of each, and then you wait", Drinks(11.f) == std::make_pair(1, 1) && Drinks(2.f) == std::make_pair(1, 1));
+}
+
+/** Health and mana come back by themselves, until you are hurt or cast something. */
+static void TestComingBack(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(3, 0);
+	S.Units.resize(1);
+	HeroSheet& Hero = S.Sheets[0];
+	PlayerInput In;
+	In.Aim = S.Units[0].Pos + Vec{3.f, 0.f};
+	const auto Wait = [&](float Seconds) { for (int I = 0; I < static_cast<int>(std::lround(Seconds * 60.f)); ++I) S.Step(Dt, In); };
+	const auto Healed = [&](float Seconds) { const float Was = S.Units[0].Health; Wait(Seconds); return S.Units[0].Health - Was; };
+	const auto Near = [](float A, float B) { return std::abs(A - B) < 0.02f; };
+	S.Units[0].Health = 20.f;
+	EXPECT("a tenth of a point a second to begin with", Near(Healed(10.f), 1.f));
+	Hero.Points[0] = 13;
+	Hero.Refresh(T, S.Rules);
+	S.Units[0].Health = 20.f;
+	EXPECT("more with more strength", Near(Healed(10.f), 6.f));
+	S.Units[0].BurnHurts = 0.5f;
+	S.Units[0].BurnFor = 0.05f;
+	Wait(0.1f);
+	EXPECT("none after being hurt, however little", Near(Healed(4.8f), 0.f));
+	Wait(0.3f);
+	EXPECT("and then it goes on", Near(Healed(10.f), 6.f));
+	S.Units[0].Health = S.Units[0].MaxHealth;
+	EXPECT("never more than all of it", Healed(2.f) == 0.f);
+
+	Hero.Points[2] = 12;
+	Hero.Refresh(T, S.Rules);
+	Hero.TakeSpell(S.Rules, 0, false);
+	Hero.Mana = 60.f;
+	const auto Refilled = [&](float Seconds) { const float Was = Hero.Mana; Wait(Seconds); return Hero.Mana - Was; };
+	EXPECT("mana comes back", Refilled(1.f) > 1.f);
+	In.Spell = Hero.SlotOf(0);
+	Wait(1.f / 60.f);
+	In.Spell = -1;
+	EXPECT("a spell was cast", Hero.ManaIn > 0.f);
+	EXPECT("not after a spell", Near(Refilled(2.9f), 0.f));
+	Wait(0.2f);
+	EXPECT("and then it does", Refilled(1.f) > 1.f);
+}
+
+/** Half the speed, half of that backwards, on fire in lava, and what the narrator thinks of digging black stone. */
+static void TestPace(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(3, 0);
+	S.Units.resize(1);
+	const Vec Home = S.Leader().Pos;
+	const auto Walked = [&](Vec Way)
+	{
+		S.Units[0].Pos = Home;
+		PlayerInput In;
+		In.Move = Way;
+		for (int I = 0; I < 30; ++I) { In.Aim = S.Leader().Pos + Vec{3.f, 0.f}; S.Step(Dt, In); }
+		return (S.Leader().Pos - Home).Length();
+	};
+	const float Ahead = Walked({1.f, 0.f}), Back = Walked({-1.f, 0.f});
+	EXPECT("half as fast as it was", std::abs(Ahead - 4.2f * 0.5f * 0.5f) < 0.05f);
+	EXPECT("and half of that going backwards", std::abs(Back - Ahead * 0.5f) < 0.05f);
+
+	S.Units[0].Pos = Home;
+	S.SayingFor = 0.f;
+	S.TakeEvents();
+	Cell& Here = S.Map.Cells[S.Map.IndexAt(Home)];
+	Here.Kind = Tile::Pool;
+	S.Step(Dt, {});
+	EXPECT("lava sets you on fire, and you say so", S.Leader().BurnFor > 2.5f && S.SayingId == S.Rules.Starts[0].Burns);
+	Here.Kind = Tile::Floor;
+	const float Was = S.Leader().Health;
+	for (int I = 0; I < 60; ++I) S.Step(Dt, {});
+	EXPECT("and goes on after you are out of it", std::abs(Was - S.Leader().Health - 4.f) < 0.3f && S.Leader().BurnFor > 0.f);
+	for (int I = 0; I < 130; ++I) S.Step(Dt, {});
+	EXPECT("for a while", S.Leader().BurnFor <= 0.f);
+
+	// Grubs are slow, and show their teeth before they bite.
+	Unit Grub = S.Leader();
+	Grub.Kind = UnitKind::Enemy;
+	Grub.Type = S.Cast.FindEnemy("Grub");
+	Grub.Arena = -1;
+	Grub.Health = Grub.MaxHealth = 3.f;
+	Grub.Pos = Home + Vec{0.8f, 0.f};
+	Grub.Awake = true;
+	S.Units.push_back(Grub);
+	S.Units[0].Pos = Home;
+	S.Units[0].Health = S.Units[0].MaxHealth;
+	float Shown = 0.f;
+	for (int I = 0; I < 200 && S.Leader().Health > S.Leader().MaxHealth - 1.f; ++I) { S.Step(Dt, {}); Shown += S.Units[1].BiteIn > 0.f ? Dt : 0.f; }
+	EXPECT("teeth first, then the bite", S.Leader().Health < S.Leader().MaxHealth - 1.f && std::abs(Shown - S.Cast.Enemies[S.Units[1].Type].Windup) < 0.05f);
+	for (int I = 0; I < 200 && S.Units[1].BiteIn <= 0.f; ++I) S.Step(Dt, {});
+	const float Bitten = S.Leader().Health;
+	S.Units[0].Pos = Home + Vec{-3.f, 0.f};
+	for (int I = 0; I < 50; ++I) S.Step(Dt, {});
+	EXPECT("time enough to get out of the way", S.Leader().Health >= Bitten);
+	S.Units.resize(1);
+	S.Units[0].Pos = Home;
+
+	int Next = 0;
+	for (int Side = 0; Side < 6; ++Side) if (S.Map.Neighbour(S.Map.IndexAt(Home), Side) >= 0) Next = S.Map.Neighbour(S.Map.IndexAt(Home), Side);
+	S.Map.Cells[Next].Kind = Tile::Bedrock;
+	S.SayingId.clear();
+	S.SayingFor = 0.f;
+	PlayerInput In;
+	In.Aim = S.Map.CenterOf(Next);
+	In.Dig = true;
+	int Hits = 0;
+	for (int I = 0; I < 600 && S.SayingId != "Stubborn"; ++I)
+	{
+		S.Step(Dt, In);
+		for (const Event& E : S.TakeEvents()) Hits += E.Kind == EventKind::BlockHit;
+	}
+	EXPECT("the narrator has had enough at the third", Hits == 3 && S.SayingId == "Stubborn");
 }
 
 /** What somebody was hit with is passed on, and so is not dying. */
@@ -2335,7 +2501,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait},
+		{"Worn", TestWorn}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

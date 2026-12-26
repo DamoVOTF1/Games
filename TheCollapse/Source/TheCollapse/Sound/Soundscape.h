@@ -70,6 +70,7 @@ namespace collapse
 		int CardWas = -1;
 		bool WasCharged = false;
 		bool WasJumping = false;
+		bool WasBurning = false;
 		float DigWas = 0.f;
 		std::vector<int> ScrollsWas;
 		std::vector<int> PotionsWas;

@@ -8,7 +8,7 @@ You look after how The Collapse sounds: a dungeon crawler in `TheCollapse/`, in 
 ## What Damien wants
 - Mining, weapon swings, bows, a sound for each spell, and proper boss battle music.
 - A cave that feels deep and unfriendly, and items that are daft: a frying pan should sound like one.
-- **Nothing you make may give away a boss room, a boss's weakness or how a skill is learnt.**
+- **Nothing you make may give away where a boss is, a boss's weakness or how a skill is learnt.**
 - Every sound is made here from scratch. Nothing sampled, and no tune that belongs to somebody.
   The spoken lines are the exception: `Tools/make_voices.py` records them with Kokoro, a free speech model.
 

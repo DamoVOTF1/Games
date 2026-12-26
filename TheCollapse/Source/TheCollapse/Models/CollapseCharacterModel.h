@@ -37,7 +37,7 @@ public:
 	void Die();
 
 private:
-	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, AttackThree, Charged, Hurt, Death, MotionCount };
+	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, AttackThree, Charged, Hurt, Death, WalkForward, WalkBack, WalkLeft, WalkRight, MotionCount };
 
 	UStaticMeshComponent* AddPart(USceneComponent* Parent, const FString& Model, const FTransform& Where, FName Bone = NAME_None);
 	USceneComponent* AddJoint(USceneComponent* Parent, const FVector& Offset);
@@ -69,6 +69,12 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Head;
+	/** The two halves of a grub's other mouth. */
+	UPROPERTY()
+	TObjectPtr<USceneComponent> JawUp;
+	UPROPERTY()
+	TObjectPtr<USceneComponent> JawDown;
+	float Teeth = 0.f; // how much of it is out
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Tail;
@@ -97,6 +103,8 @@ private:
 	bool bDressed = false;
 	EMotion Playing = MotionCount;
 	float StrideSpeed = 3.f;
+	float WalkSpeed = 1.5f;
+	float WalkBelow = 2.2f;
 	float Glow = 1.f;
 	float Height = 1.f;
 	float Stride = 0.f;

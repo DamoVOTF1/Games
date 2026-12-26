@@ -38,6 +38,7 @@ namespace collapse
 			S.Home = BiomeFromName(Tune.Text("Enemies", Section, "Biome"));
 			S.Share = Tune.Number("Enemies", Section, "Share");
 			S.Chill = Tune.Has("Enemies", Section, "Chill") ? Tune.Number("Enemies", Section, "Chill") : 0.f;
+			S.Windup = Tune.Has("Enemies", Section, "Windup") ? Tune.Number("Enemies", Section, "Windup") : 0.f;
 			S.Burn = Tune.Has("Enemies", Section, "Burn") ? Tune.Number("Enemies", Section, "Burn") : 0.f;
 			R.Enemies.push_back(S);
 		}
@@ -73,8 +74,12 @@ namespace collapse
 		return R;
 	}
 
-	int Roster::PickEnemy(Biome Theme, Random& Rng) const
+	int Roster::PickEnemy(Biome Theme, Random& Rng, const std::string& Only) const
 	{
+		if (!Only.empty())
+		{
+			return FindEnemy(Only);
+		}
 		float Total = 0.f;
 		for (const Stats& S : Enemies)
 		{
