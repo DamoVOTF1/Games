@@ -1,5 +1,6 @@
 #include "Characters/Roster.h"
 
+#include <sstream>
 #include "MapDesign/FloorMap.h"
 
 namespace collapse
@@ -21,6 +22,17 @@ namespace collapse
 			return S;
 		}
 
+		std::vector<std::string> Listed(const std::string& Text)
+		{
+			std::vector<std::string> All;
+			std::istringstream In(Text);
+			for (std::string Name; std::getline(In, Name, ',');)
+			{
+				All.push_back(Name);
+			}
+			return All;
+		}
+
 		void ReadHostile(const Tuning& Tune, const char* Area, const std::string& Section, Stats& S)
 		{
 			S.Aggro = Tune.Number(Area, Section, "Aggro");
@@ -40,6 +52,13 @@ namespace collapse
 			S.Chill = Tune.Has("Enemies", Section, "Chill") ? Tune.Number("Enemies", Section, "Chill") : 0.f;
 			S.Windup = Tune.Has("Enemies", Section, "Windup") ? Tune.Number("Enemies", Section, "Windup") : 0.f;
 			S.Burn = Tune.Has("Enemies", Section, "Burn") ? Tune.Number("Enemies", Section, "Burn") : 0.f;
+			const std::string Does = Tune.Has("Enemies", Section, "Manner") ? Tune.Text("Enemies", Section, "Manner") : "";
+			S.Does = Does == "Flees" ? Manner::Flees : Does == "Follows" ? Manner::Follows : Does == "Sleeps" ? Manner::Sleeps : Manner::Fights;
+			if (Tune.Has("Enemies", Section, "Regrets"))
+			{
+				S.Regrets = Listed(Tune.Text("Enemies", Section, "Regrets"));
+				S.RegretChance = Tune.Number("Enemies", Section, "RegretChance");
+			}
 			R.Enemies.push_back(S);
 		}
 		for (const std::string& Section : Tune.Sections("Bosses", "Boss."))
@@ -70,6 +89,39 @@ namespace collapse
 			S.EnrageAt = Tune.Number(Area, Section, "EnrageAt");
 			S.EnrageSpeed = Tune.Number(Area, Section, "EnrageSpeed");
 			R.Bosses.push_back(S);
+		}
+		for (const std::string& Section : Tune.Sections("Rooms", "Room."))
+		{
+			RoomDef Room;
+			Room.Id = Section.substr(Section.find('.') + 1);
+			Room.Label = Tune.Text("Rooms", Section, "Label");
+			Room.About = Tune.Text("Rooms", Section, "About");
+			const std::string What = Tune.Text("Rooms", Section, "Gimmick");
+			Room.What = What == "Orphans" ? Gimmick::Orphans : What == "Union" ? Gimmick::Union : What == "Asleep" ? Gimmick::Asleep : Gimmick::Flock;
+			for (const std::string& Mob : Listed(Tune.Text("Rooms", Section, "Mobs")))
+			{
+				Room.Mobs.push_back(R.FindEnemy(Mob));
+			}
+			Room.Count = Tune.Whole("Rooms", Section, "Count");
+			Room.Elite = R.FindEnemy(Tune.Text("Rooms", Section, "Elite"));
+			Room.Nastier = Tune.Number("Rooms", Section, "Nastier");
+			Room.From = Tune.Whole("Rooms", Section, "From");
+			R.Rooms.push_back(Room);
+		}
+		for (const std::string& Section : Tune.Sections("Rooms", "Trait."))
+		{
+			const auto Number = [&](const char* Key) { return Tune.Number("Rooms", Section, Key); };
+			TraitDef Trait;
+			Trait.Label = Tune.Text("Rooms", Section, "Label");
+			Trait.Health = Number("Health");
+			Trait.Damage = Number("Damage");
+			Trait.Speed = Number("Speed");
+			Trait.Size = Number("Size");
+			Trait.Chill = Number("Chill");
+			Trait.Burn = Number("Burn");
+			Trait.Drain = Number("Drain");
+			Trait.Burst = Number("Burst");
+			R.Traits.push_back(Trait);
 		}
 		return R;
 	}

@@ -3,6 +3,19 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.024 - 26 December 2026
+
+- Rooms with walls, one or two on the early floors and three further down. There are three kinds: old bricks that come down with
+  Strength, bricks with glowing marks that only magic breaks, and iron walls with a padlocked door, which goes by Dexterity. You can
+  hear who is in there through the walls, and they are brick red on the map.
+- Four sorts of room, each with a trick to it and its own things lying about: sheep, puppies, goblins and, from floor 2, bears.
+- Each has somebody in charge, bigger and worse, with one of six things the matter with them. They usually drop an item.
+- A very short introduction when you walk in. The clock keeps going, but nothing can hurt you while it is up.
+- The narrator has something to say about what you have killed, 17 lines in all. Always for sheep and puppies, now and then for the
+  rest. The last screen counts the sheep and the puppies.
+- Gold for time left on the clock is 0.3 a second, down from 0.4.
+- The narrator's line about black stone is recorded again, so that you can make it out.
+
 ## v0.023 - 26 December 2026
 
 - 1, 2, 3, 4, Q and E are all the same now: put a weapon, a spell or a potion on any of them on the Tab screen. A weapon goes in

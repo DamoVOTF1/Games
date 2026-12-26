@@ -27,6 +27,11 @@ namespace collapse
 	{
 		Cell& C = Map.Cells[CellIndex];
 		const Vec P = Map.CenterOf(CellIndex);
+		if (C.Kind == Tile::Brick)
+		{
+			HitWall(U, CellIndex);
+			return;
+		}
 		if (!Map.Diggable(CellIndex))
 		{
 			// Too hard to dig, but it rings like any other block, so it gives nothing away.
@@ -154,6 +159,7 @@ namespace collapse
 	{
 		HeroSheet& Sheet = Sheets[U.Type];
 		U.Wants = false;
+		Noise(Tune.Number("Rooms", "Rooms", "SwingNoise"));
 		if (StatsOf(U).Projectile > 0.f)
 		{
 			Sheet.PoolOf(Sheet.HeldKind(Rules)) -= Sheet.InHand(Rules).Cost;
@@ -193,6 +199,7 @@ namespace collapse
 		const WeaponDef& Pickaxe = Rules.Gear.Weapons[Rules.Gear.Pickaxe];
 		U.Skill = U.SkillLook = -1;
 		U.SinceDig = 0.f;
+		Noise(Tune.Number("Rooms", "Rooms", "SwingNoise"));
 		if (DigBoss(U))
 		{
 			U.AttackIn = Pickaxe.Interval;
@@ -342,7 +349,9 @@ namespace collapse
 				Hit = true;
 				if (!ByHero)
 				{
-					Afflict(Other, S.Chill, S.Burn, Damage);
+					const TraitDef Odd = U.Trait >= 0 ? Cast.Traits[U.Trait] : TraitDef();
+					Afflict(Other, std::max(S.Chill, Odd.Chill), std::max(S.Burn, Odd.Burn), Damage);
+					U.Health = std::min(U.MaxHealth, U.Health + Damage * Odd.Drain);
 				}
 				if (ByHero && !With)
 				{
@@ -398,6 +407,7 @@ namespace collapse
 		Sheet.SpellIn[Spell] = S.Wait;
 		Sheet.ManaIn = Tune.Number("Characters", "Intelligence", "ManaBackAfter");
 		U.SinceSwing = 0.f;
+		Noise(Tune.Number("Rooms", "Rooms", "SpellNoise"));
 		Conjure(U, Spell, Aim);
 	}
 
@@ -616,6 +626,7 @@ namespace collapse
 				Now.Pos = Near.empty() ? Now.Pos : Near[Rng.Int(0, static_cast<int>(Near.size()) - 1)];
 			}
 			Emit(EventKind::Struck, Now.Pos, Now.Spell);
+			Dispel(Now.Pos, S.Radius + 0.4f, Tune.Number("Rooms", "Rooms", "SpellTimes"));
 			for (Unit& U : Units)
 			{
 				if (U.Alive && (U.Kind == UnitKind::Enemy || U.Kind == UnitKind::Boss) && (U.Pos - Now.Pos).Length() < S.Radius + StatsOf(U).Radius)
@@ -631,6 +642,10 @@ namespace collapse
 	void Simulation::Explode(const Shot& B)
 	{
 		Emit(EventKind::Exploded, B.Pos);
+		if (B.FromHero && (B.Magic || B.Spell >= 0))
+		{
+			Dispel(B.Pos, B.Blast + 0.4f, B.Spell >= 0 ? Tune.Number("Rooms", "Rooms", "SpellTimes") : 1.f);
+		}
 		for (Unit& U : Units)
 		{
 			if (U.Alive && U.Kind != UnitKind::Friend && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < B.Blast + StatsOf(U).Radius)
@@ -655,6 +670,10 @@ namespace collapse
 				B.Pos = B.Pos + B.Vel * (Dt / static_cast<float>(Hops));
 				if (Map.SolidAt(B.Pos))
 				{
+					if (B.Magic && B.FromHero && B.Blast <= 0.f)
+					{
+						Dispel(Map.CenterOf(Map.IndexAt(B.Pos)), 0.1f, B.Spell >= 0 ? Tune.Number("Rooms", "Rooms", "SpellTimes") : 1.f);
+					}
 					B.Pos = Before;
 					B.Life = 0.f;
 					break;
@@ -834,6 +853,10 @@ namespace collapse
 		{
 			return;
 		}
+		if (U.Kind == UnitKind::Hero ? RoomFor > 0.f : U.Room >= 0 && !RoomTakes(U, Amount))
+		{
+			return;
+		}
 		if (U.Kind != UnitKind::Hero && !Exact && Sheet().Can(ItemSkill::FeelTheBenefit) && FloorTime < SkillNumber(ItemSkill::FeelTheBenefit, "Time"))
 		{
 			Amount *= 1.f + SkillNumber(ItemSkill::FeelTheBenefit, "Damage");
@@ -926,12 +949,17 @@ namespace collapse
 	void Simulation::KillHostile(Unit& U)
 	{
 		++Kills;
+		if (U.Room >= 0)
+		{
+			RoomDeath(U);
+		}
+		Regret(U);
 		const bool IsBoss = U.Kind == UnitKind::Boss;
 		const bool Counts = IsBoss || U.Arena < 0; // whatever a boss calls in is worth nothing
 		if (Counts)
 		{
 			const float Cut = Sheet().Can(ItemSkill::TakesItsCut) ? SkillNumber(ItemSkill::TakesItsCut, "Times") : 1.f;
-			Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : "EnemyGold", Plan.Number, GoldTimes() * Cut));
+			Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : U.Trait >= 0 ? "EliteGold" : "EnemyGold", Plan.Number, GoldTimes() * Cut));
 		}
 		if (IsBoss)
 		{
@@ -1007,9 +1035,10 @@ namespace collapse
 			Emit(EventKind::ItemDropped, Where, Item);
 		};
 		const bool Free = ++Counted % static_cast<int>(SkillNumber(ItemSkill::EveryTenth, "Every")) == 0 && Sheet().Can(ItemSkill::EveryTenth);
-		if (Rng.Unit() < Tune.Number("Items", "Drops", IsBoss ? "Boss" : "Monster") || Free)
+		const bool IsElite = From.Trait >= 0;
+		if (Rng.Unit() < (IsElite ? Tune.Number("Rooms", "Rooms", "EliteDrop") : Tune.Number("Items", "Drops", IsBoss ? "Boss" : "Monster")) || Free)
 		{
-			const float Floor = static_cast<float>(Plan.Number) + (IsBoss ? Tune.Number("Items", "Drops", "BossFloors") : 0.f);
+			const float Floor = static_cast<float>(Plan.Number) + (IsBoss ? Tune.Number("Items", "Drops", "BossFloors") : IsElite ? Tune.Number("Rooms", "Rooms", "EliteFloors") : 0.f);
 			Drop(From.Pos, Rules.Gear.RollDrop(Floor, Sheet().Found, Rules.Classes[Sheet().Class].Kind, Rng));
 		}
 		if (IsBoss && Rng.Unit() < Tune.Number("Items", "Drops", "BossMap"))

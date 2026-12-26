@@ -778,6 +778,258 @@ def rumble_loop():
     return level(loop(mix((bed, 3.0), (scatter(pebble, long, 70, 501, 1.0, 0.0), 0.15), (sine(33, whole) * fade, 0.25)), long), 0.7, 1.4)
 
 
+# ---- Rooms ---------------------------------------------------------------------------------------
+# Three kinds of wall: brick, brick with runes in it, and stone bound in iron with a padlocked door.
+
+def brick(seed):
+    """One old brick knocking on another: a clack, with nothing hollow behind it."""
+    r = rng(seed)
+    f = r.uniform(760, 1250)
+    return ringing([(f, 1, 0.035), (f * 1.83, 0.8, 0.026), (f * 3.1, 0.4, 0.014)], 0.08, seed) + 0.8 * band(noise(0.08, seed), 900, 4200) * fall(0.08, 0.014)
+
+
+def mortar(long, count, seed, early=1.4):
+    """What is between the bricks, trickling out."""
+    return scatter(lambda k: band(noise(0.012, k), 2600, 8500) * fall(0.012, rng(k).uniform(0.003, 0.008)), long, count, seed, early, 0.8)
+
+
+def brick_hit(seed):
+    r = rng(seed)
+    chip = band(noise(0.05, seed + 1), 1500, 6000) * fall(0.05, 0.012)
+    thock = ringing([(r.uniform(330, 390), 1, 0.05), (r.uniform(640, 720), 0.7, 0.035)], 0.1, seed)
+    return even(trim(cave(mix((brick(seed), 1.0), (thock, 0.8), (chip, 0.7), (brick(seed + 5), 0.3, 0.05), (mortar(0.32, 45, seed + 2), 0.35, 0.03)), 0.05, 0.5)), -17)
+
+
+def brick_break(seed):
+    """The bricks come out one at a time, then all together, and land on each other."""
+    r = rng(seed)
+    fallen = [(brick(seed + 10 + k), r.uniform(0.5, 1), 0.72 * (k / 20) ** 1.25 + r.uniform(0, 0.02)) for k in range(21)]
+    give = mix((low(noise(0.3, seed), 700) * fall(0.3, 0.12), 1.3), (sine(np.geomspace(150, 70, int(0.2 * SR))) * fall(0.2, 0.09), 0.8))
+    dust = band(noise(0.9, seed + 1), 1800, 6500) * swell(0.9, 0.12, 0.75)
+    return even(trim(cave(mix((give, 1.0), *fallen, (mortar(0.9, 130, seed + 2, 1.1), 0.4, 0.05), (dust, 0.10, 0.05)), 0.08, 0.7)), -13)
+
+
+def rune_hum(long, bend=None, waver=5.5):
+    """D and A, held by something that would rather not be touched."""
+    t = t_(long)
+    bend = np.ones(len(t)) if bend is None else bend
+    return sum(sine(f * bend * (1 + d)) * a for f, d, a in ((293.7, 0, 0.6), (293.7, 0.006, 0.5), (440, 0, 0.4), (440, -0.005, 0.35), (880, 0.002, 0.16))) * (0.75 + 0.25 * np.sin(2 * np.pi * waver * t))
+
+
+def rune_hit(seed, note):
+    long = 0.75
+    struck = glass(note, long, seed, 1.6) * np.minimum(1, t_(long) / 0.004)
+    spit = scatter(lambda k: sine(np.geomspace(rng(k).uniform(2500, 5000), 1400, 882)) * fall(0.02, 0.008), 0.22, 9, seed, 1.3)
+    return even(trim(cave(mix((struck, 0.35), (rune_hum(long) * fall(long, 0.55, 0.012), 0.5), (blow(seed, 0.07, 260), 0.45), (spit, 0.12, 0.02)), 0.2, 1.3, 7000)), -15)
+
+
+def rune_break():
+    """It is held too hard, and then it isn't."""
+    long = 1.5
+    t = t_(long)
+    bend = np.interp(t, [0, 0.42, 0.5, long], [1, 1.03, 1, 0.25])
+    held = np.interp(t, [0, 0.03, 0.42, 0.48, long], [0, 0.5, 1, 0.8, 0]) * np.where(t > 0.5, 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * (26 - 14 * t) * t)), 1)
+    hum = rune_hum(long, bend, 11) * low(held, 200)
+    crack = high(noise(0.06, 601), 2200) * fall(0.06, 0.015)
+    chord = [(glass(f, 0.7, 602 + k, 1.3), 0.17, 0.46 + 0.05 * k) for k, f in enumerate((1174.7, 880, 698.5, 587.3))]
+    return even(trim(cave(mix((hum, 0.6), (crack, 1.1, 0.45), *chord, (scatter(shard, 0.6, 20, 606, 1.6), 0.16, 0.46), (brick_break(610).mean(1), 1.0, 0.5)), 0.28, 1.7, 6500)), -13)
+
+
+def scratch(long, seed):
+    """A bent bit of wire feeling its way about in a lock."""
+    rub = low(np.abs(noise(long, seed + 1)), 45)
+    return band(noise(long, seed), 3000, 7500) * np.clip(rub / rub.max(), 0, 1) ** 2 * swell(long, long * 0.4, long * 0.3)
+
+
+def pin(f, seed):
+    return ringing([(f, 1, 0.022), (f * 1.62, 0.7, 0.018), (f * 2.7, 0.4, 0.012)], 0.07, seed) + 0.5 * high(noise(0.07, seed), 2500) * fall(0.07, 0.005)
+
+
+def lock_pick(seed):
+    r = rng(seed)
+    a, b = r.uniform(0.09, 0.13), r.uniform(0.07, 0.11)
+    click = a + b + r.uniform(0.03, 0.06)
+    return even(trim(cave(mix((scratch(a, seed), 1.1), (pin(r.uniform(2900, 3500), seed + 2), 0.22, a * 0.7), (scratch(b, seed + 4), 1.0, a + 0.02),
+                              (pin(r.uniform(1650, 2050), seed + 3), 0.8, click), (ringing([(440, 1, 0.03), (930, 0.6, 0.02)], 0.07, seed), 0.35, click)), 0.07, 0.6)), -20)
+
+
+def lock_open():
+    """The padlock gives. Then the bolt, which nobody has oiled."""
+    n = int(0.55 * SR)
+    t = t_(0.55)
+    chatter = 0.55 + 0.45 * low(np.sign(np.sin(2 * np.pi * np.cumsum(np.linspace(34, 58, n)) / SR)), 400)
+    slide = (band(noise(0.55, 621), 350, 1500) + 0.5 * band(noise(0.55, 622), 2200, 5200)) * chatter * swell(0.55, 0.1, 0.06)
+    squeal = sine(1174.7 * (1 + 0.03 * np.sin(2 * np.pi * 7 * t) + 0.05 * t)) * swell(0.55, 0.3, 0.2)
+    home = mix((ringing([(174.6, 1, 0.22), (415, 0.8, 0.17), (760, 0.5, 0.12), (1390, 0.35, 0.07)], 0.45, 623), 0.6), (blow(624, 0.12, 120), 1.1))
+    return even(trim(cave(mix((pin(1760, 625), 0.9), (pin(1320, 626), 0.8, 0.07), (ringing([(880, 1, 0.08), (2110, 0.6, 0.05)], 0.2, 627), 0.45, 0.075), (blow(628, 0.07, 240), 0.5, 0.075),
+                              (slide, 1.0, 0.27), (squeal, 0.05, 0.27), (home, 1.0, 0.80)), 0.18, 1.3)), -14)
+
+
+def iron_hit(seed):
+    """Iron straps on a yard of stone. The stone swallows the ring."""
+    f = 220 * rng(seed).uniform(0.985, 1.015)
+    clang = ringing([(f, 1, 0.26), (f * 2.14, 1.0, 0.22), (f * 3.87, 0.7, 0.15), (f * 6.1, 0.4, 0.08)], 0.45, seed)
+    stone = low(noise(0.1, seed), 800) * fall(0.1, 0.035)
+    return even(trim(cave(mix((clang, 0.6), (stone, 1.2), (blow(seed, 0.1, 150), 0.9), (high(noise(0.012, seed), 2500) * fall(0.012, 0.004), 0.4)), 0.1, 0.9)), -14)
+
+
+def room_intro():
+    """Somebody on tiptoe, and then somebody who is not."""
+    pizz = [(pluck(f, 0.3, 0.45, 0.985, 630 + k), a, at) for k, (f, a, at) in enumerate(((293.7, 0.55, 0), (349.2, 0.5, 0.11), (233.1, 0.55, 0.22), (277.2, 0.6, 0.33)))]
+    wobble = t_(0.52)
+    low_ones = [(horn(f, 0.5, 1300), a, 0.46) for f, a in ((73.4, 0.45), (146.8, 0.5), (174.6, 0.28))]
+    grin = sine(587.3 * (1 + 0.012 * np.sin(2 * np.pi * 9 * wobble))) * fall(0.52, 0.4, 0.01)
+    x = cave(mix(*pizz, (drum(631, 88, 0.45), 0.6, 0.46), *low_ones, (grin, 0.09, 0.46), (box(1174.7, 0.5), 0.12, 0.47)), 0.16, 0.8, 5000)[:int(1.18 * SR)]
+    return even(trim(x * np.minimum(1, (1.18 - np.arange(len(x)) / SR) / 0.18)[:, None]), -16)
+
+
+# ---- Who lives in them ---------------------------------------------------------------------------
+
+def cords(f, breath=0.1, seed=0, rough=0.0):
+    """What a throat makes before the mouth gets hold of it. f is the pitch for each sample; rough is how badly it holds it."""
+    n = len(f)
+    if rough:
+        f = f * (1 + rough * np.clip(low(noise(n / SR + 0.01, seed + 7), 40)[:n] * 12, -1, 1))
+    d = f / SR
+    p = np.cumsum(d) % 1
+    y = 1 - 2 * p
+    a, b = p < d, p > 1 - d
+    u, v = p[a] / d[a], (p[b] - 1) / d[b]
+    y[a] += u + u - u * u - 1
+    y[b] += v * v + v + v + 1
+    return y + breath * noise(n / SR + 0.01, seed)[:n]
+
+
+def mouth(x, shapes, q=6.0, bright=1.0):
+    """Vowels. Each shape is (when, first, second, third) with the times from 0 to 1, and it moves from one to the next."""
+    at = np.linspace(0, 1, len(x))
+    out = 0.12 * low(x, 500)
+    for k, loud in ((1, 1.0), (2, 0.7 * bright), (3, 0.35 * bright)):
+        out = out + loud * swept(x, np.interp(at, [s[0] for s in shapes], [s[k] for s in shapes]), q, "band", 64)
+    return out
+
+
+def curve(long, *points):
+    """points are (when from 0 to 1, how much)."""
+    return np.interp(np.linspace(0, 1, int(long * SR)), [p[0] for p in points], [p[1] for p in points])
+
+
+def bleat(seed, note, long):
+    """Meh."""
+    r = rng(seed)
+    t = t_(long)
+    shake = np.sin(2 * np.pi * np.cumsum(np.full(len(t), r.uniform(8.5, 10.5)) * curve(long, (0, 1.15), (1, 0.85))) / SR) * curve(long, (0, 0), (0.18, 1), (1, 1))
+    f = note * curve(long, (0, 0.86), (0.14, 1.05), (0.7, 1), (1, 0.84)) * (1 + 0.035 * shake)
+    x = mouth(cords(f, 0.12, seed, 0.02), ((0, 280, 1000, 2300), (0.10, 300, 1200, 2400), (0.2, 720, 1750, 2700), (0.8, 640, 1800, 2700), (1, 480, 1600, 2500)))
+    return even(trim(cave(x * (0.62 + 0.38 * shake) * curve(long, (0, 0), (0.06, 0.45), (0.2, 1), (0.75, 0.8), (1, 0)), 0.16, 1.2)), -16)
+
+
+def ram_roar(seed):
+    """The same thing, from somebody with horns."""
+    r = rng(seed)
+    long = r.uniform(1.0, 1.15)
+    t = t_(long)
+    shake = np.sin(2 * np.pi * r.uniform(12, 14) * t)
+    f = 110 * curve(long, (0, 0.7), (0.2, 1.12), (0.65, 1), (1, 0.6)) * (1 + 0.03 * shake)
+    x = cords(f, 0.35, seed, 0.09) + 0.6 * cords(f / 2, 0, seed + 1, 0.05)
+    x = mouth(x, ((0, 260, 800, 2000), (0.15, 520, 1250, 2300), (0.4, 680, 1500, 2500), (1, 380, 1000, 2100)), 4, 1.6)
+    x = x * (0.7 + 0.3 * shake) * curve(long, (0, 0), (0.08, 0.6), (0.22, 1), (0.7, 0.85), (1, 0))
+    return even(level(trim(cave(x, 0.25, 1.6)), 0.9, 2.0), -13)
+
+
+def yap(seed, count):
+    r = rng(seed)
+    out, at = [], 0.0
+    for k in range(count):
+        long = r.uniform(0.095, 0.125)
+        top = r.uniform(780, 930) * (1.12 if k == count - 1 and count > 1 else 1)
+        f = top * curve(long, (0, 0.6), (0.3, 1), (0.6, 0.92), (1, 0.55))
+        x = mouth(cords(f, 0.22, seed + k, 0.03), ((0, 600, 1500, 3200), (0.35, 1150, 2200, 3900), (1, 700, 1500, 3300)), 3, 1.8)
+        out.append((x * curve(long, (0, 0), (0.08, 1), (0.5, 0.8), (1, 0)), r.uniform(0.8, 1), at))
+        at += long + r.uniform(0.05, 0.09)
+    return even(trim(cave(mix(*out), 0.14, 1.0, 6000)), -16.5)
+
+
+def whimper(seed):
+    """Two of them, the second one smaller."""
+    r = rng(seed)
+    out, at = [], 0.0
+    for k, long in enumerate((r.uniform(0.42, 0.5), r.uniform(0.3, 0.36))):
+        top = (880, 698.5)[k] * r.uniform(0.98, 1.02)
+        f = top * curve(long, (0, 0.8), (0.25, 1.06), (0.5, 1), (1, 0.66)) * (1 + 0.018 * np.sin(2 * np.pi * 11 * t_(long)))
+        x = sine(f) + 0.35 * sine(2 * f) + 0.16 * sine(3 * f) + 0.07 * sine(4 * f) + 0.12 * band(noise(long, seed + k), 1500, 5000)
+        out.append((x * curve(long, (0, 0), (0.2, 1), (0.55, 0.7), (1, 0)), (1.0, 0.6)[k], at))
+        at += long + 0.09
+    return even(trim(cave(mix(*out), 0.25, 1.5, 5000)), -18.5)
+
+
+def mother_growl(seed):
+    """Quiet, to begin with. Those are hers."""
+    r = rng(seed)
+    long = 1.25
+    t = t_(long)
+    f = r.uniform(82, 92) * curve(long, (0, 0.85), (0.6, 1), (0.8, 1.35), (1, 0.9))
+    x = cords(f, 0.5, seed, 0.06)
+    flutter = 0.55 + 0.45 * np.sin(2 * np.pi * np.cumsum(curve(long, (0, 21), (0.7, 27), (1, 34))) / SR)
+    x = mouth(x, ((0, 300, 900, 2300), (0.65, 360, 1050, 2500), (0.8, 620, 1500, 3000), (1, 420, 1200, 2600)), 3.5)
+    teeth = band(noise(long, seed + 3), 2500, 6500) * curve(long, (0, 0), (0.6, 0.1), (0.8, 1), (1, 0))
+    return even(level(trim(cave(mix((x * flutter * curve(long, (0, 0), (0.12, 0.4), (0.6, 0.6), (0.78, 1), (0.88, 0.8), (1, 0)), 1.0), (teeth * flutter, 0.12)), 0.2, 1.4)), 0.9, 1.6), -15)
+
+
+def bear_roar(seed):
+    r = rng(seed)
+    long = r.uniform(1.5, 1.7)
+    f = r.uniform(92, 102) * curve(long, (0, 0.65), (0.18, 1.15), (0.5, 1.05), (0.8, 0.85), (1, 0.55))
+    x = cords(f, 0.6, seed, 0.12) + 0.8 * cords(f * 0.5, 0, seed + 1, 0.1) + 0.5 * cords(f * 1.47, 0, seed + 2, 0.12)
+    x = mouth(x, ((0, 280, 700, 1900), (0.2, 640, 1150, 2400), (0.55, 700, 1200, 2500), (1, 330, 750, 2000)), 2.6, 1.5)
+    rattle = 0.72 + 0.28 * np.sin(2 * np.pi * np.cumsum(curve(long, (0, 36), (0.4, 31), (1, 19))) / SR)
+    chest = low(noise(long, seed + 4), 170, 3) * 2.2
+    return even(level(trim(cave((x + chest) * rattle * curve(long, (0, 0), (0.08, 0.5), (0.2, 1), (0.6, 0.9), (1, 0)), 0.32, 2.2)), 0.95, 2.4), -11.5)
+
+
+OO, AH, EE, ER, OH = (380, 900, 2700), (900, 1500, 3100), (430, 2600, 3500), (600, 1650, 2900), (580, 1050, 2900)
+
+
+def goblin_shout(seed, said):
+    """It means something to another goblin. said is (consonant, vowel, pitch, seconds) for each syllable."""
+    out, at = [], 0.0
+    for k, (start, vowel, pitch, long) in enumerate(said):
+        if start in "ktg":
+            a, b = {"k": (1500, 3200), "g": (1100, 2400), "t": (3000, 7000)}[start]
+            out.append((band(noise(0.035, seed + k), a, b) * fall(0.035, 0.016), 1.1, at))
+            at += 0.03
+        elif start == "z":
+            out.append((band(noise(0.08, seed + k), 3500, 8500) * swell(0.08, 0.03, 0.02), 0.55, at))
+            at += 0.065
+        shut = {"n": (300, 1500, 2700), "b": (250, 700, 2300)}.get(start, tuple(0.75 * v for v in vowel))
+        last = k == len(said) - 1
+        f = pitch * curve(long, (0, 0.92), (0.25, 1.06), (0.6, 1), (1, 0.72 if last else 0.9))
+        x = mouth(cords(f, 0.25, seed + 20 + k, 0.05), ((0,) + shut, (0.22,) + vowel, (0.8,) + vowel, (1,) + tuple(0.85 * v for v in vowel)), 5, 1.7)
+        out.append((x * (0.8 + 0.2 * np.sin(2 * np.pi * 47 * t_(long)))[:len(x)] * curve(long, (0, 0), (0.12, 1), (0.7, 0.85), (1, 0)), 1.0 if last else 0.8, at))
+        at += long + 0.012
+    return even(level(trim(cave(mix(*out), 0.18, 1.3)), 0.9, 1.5), -15)
+
+
+def snore(seed):
+    """In, with a lot of loose skin in the way, and then out."""
+    r = rng(seed)
+    inn, out_ = r.uniform(1.15, 1.35), r.uniform(1.0, 1.2)
+    f = r.uniform(36, 41) * curve(inn, (0, 0.8), (0.6, 1.1), (1, 0.95))
+    flap = np.clip(np.sin(2 * np.pi * np.cumsum(f) / SR + 0.8 * np.clip(low(noise(inn, seed + 2), 9) * 12, -1, 1)), 0, 1) ** 2
+    x = (band(noise(inn, seed), 140, 650) * 1.6 + 0.5 * band(noise(inn, seed + 1), 900, 2400) + 0.5 * band(cords(f * 2, 0, seed, 0.1), 150, 700)) * flap
+    x = x * curve(inn, (0, 0), (0.35, 0.6), (0.85, 1), (0.95, 0.7), (1, 0))
+    air = swept(noise(out_, seed + 3), 380 * curve(out_, (0, 1.3), (1, 0.7)), 1.6) * swell(out_, 0.2, 0.8)
+    whistle = sine(587.3 * curve(out_, (0, 0.97), (0.3, 1.02), (1, 0.93))) * swell(out_, 0.35, 0.6)
+    return even(trim(cave(mix((x, 1.0), (air, 0.55, inn + 0.12), (whistle, 0.011, inn + 0.12)), 0.2, 1.5, 2600)), -20)
+
+
+def shrug():
+    """Tink. Nobody has been hurt."""
+    n = int(0.22 * SR)
+    tink = sine(1760 * (1 + 0.06 * np.exp(-t_(0.22) * 60))) * fall(0.22, 0.13, 0.002) + 0.35 * sine(np.full(n, 4720.0)) * fall(0.22, 0.05)
+    return even(trim(cave(mix((tink, 0.6), (low(noise(0.06, 641), 600) * fall(0.06, 0.03, 0.004), 0.6), (sine(880, 0.09) * fall(0.09, 0.05), 0.18, 0.09)), 0.1, 0.8)), -21)
+
+
 EFFECTS = {}
 for _k in range(4):
     EFFECTS["Dig_%d" % _k] = lambda k=_k: dig(10 + k)
@@ -832,9 +1084,31 @@ EFFECTS.update({
         "WorkMale", "BackMale", "BedMale", "AgainMale", "TrousersMale", "KebabMale", "DaveMale",
         "GravelFemale", "StarFemale", "HoleFemale", "DateFemale", "WorseFemale", "ShoeFemale", "WineFemale")},
     "Lost": lambda: voice("Lost", 0.4, 2.8, 1.05, 0.5, -14),
-    "Stubborn": lambda: voice("Stubborn", 0.4, 2.8, 1.05, 0.5, -14),
+    # The one in charge, when he has had to watch what you did.
+    **{name: lambda name=name: voice(name, 0.4, 2.8, 1.05, 0.5, -14) for name in (
+        "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
+        "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
     "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
     **{name: lambda name=name: voice(name, 0.5, 3.2, 1.05, 0.5, -14) for name in (
         "Narrator", "NarratorFiver", "NarratorLast", "NarratorPickaxe", "NarratorQuietly")}})
+# Rooms, and who lives in them.
+EFFECTS.update({
+    **{f"BrickHit_{k}": lambda k=k: brick_hit(500 + 20 * k) for k in range(3)},
+    **{f"BrickBreak_{k}": lambda k=k: brick_break(560 + 40 * k) for k in range(2)},
+    **{f"RuneHit_{k}": lambda k=k: rune_hit(650 + 3 * k, (587.3, 698.5, 880.0)[k]) for k in range(3)},
+    **{f"LockPick_{k}": lambda k=k: lock_pick(660 + 10 * k) for k in range(4)},
+    **{f"IronHit_{k}": lambda k=k: iron_hit(700 + 3 * k) for k in range(2)},
+    **{f"Bleat_{k}": lambda k=k: bleat(710 + 10 * k, *((293.7, 0.75), (349.2, 0.6), (261.6, 0.95), (440.0, 0.5))[k]) for k in range(4)},
+    **{f"RamRoar_{k}": lambda k=k: ram_roar(750 + 10 * k) for k in range(2)},
+    **{f"Yap_{k}": lambda k=k: yap(770 + 10 * k, (1, 2, 3, 2)[k]) for k in range(4)},
+    **{f"Whimper_{k}": lambda k=k: whimper(810 + 10 * k) for k in range(2)},
+    **{f"MotherGrowl_{k}": lambda k=k: mother_growl(830 + 10 * k) for k in range(2)},
+    **{f"BearRoar_{k}": lambda k=k: bear_roar(850 + 10 * k) for k in range(2)},
+    **{f"GoblinShout_{k}": lambda k=k: goblin_shout(870 + 40 * k, (
+        (("g", OO, 220, 0.09), ("n", AH, 262, 0.10), ("g", AH, 330, 0.26)),
+        (("z", EE, 294, 0.08), ("k", OH, 262, 0.09), ("b", ER, 220, 0.09), ("t", EE, 349, 0.24)),
+        (("b", OH, 233, 0.12), ("k", AH, 294, 0.30)))[k]) for k in range(3)},
+    **{f"Snore_{k}": lambda k=k: snore(1000 + 10 * k) for k in range(3)},
+    "RuneBreak": rune_break, "LockOpen": lock_open, "RoomIntro": room_intro, "Shrug": shrug})
 LOOPS = {"BurningLoop": (burning_loop, SR), "CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

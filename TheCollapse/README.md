@@ -98,6 +98,11 @@ You can change the keys, screen, graphics and more in the options.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
+- Somebody has built rooms down here too, one to three on a floor, and they can be heard through the walls. Old bricks come down with
+  Strength, bricks with marks on them with magic, and an iron wall has a door with a padlock, which goes by Dexterity: swing at it
+  with the left mouse button. From the inside, a pickaxe gets you out of any of them. There are sheep, puppies, goblins or bears in
+  there, each lot with its own ideas, and one in charge with something the matter with it. You get a lot of XP, and the narrator's
+  opinion of you. The name of the room comes up for a moment when you walk in. The clock goes on, but nothing hurts you until it has gone.
 - Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
   dies, and the clock stops meanwhile. There are seven bosses, in a new order
   every run, each with its own way of fighting, and you never meet the same one twice in a run. Floors 1, 2 and 10 always have one, and
@@ -126,6 +131,7 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp` |
 | Skills learnt by fighting | `Skills.ini` | `Characters/Skills` |
 | Bosses | `Bosses.ini` | `Gameplay/Bosses.cpp` |
+| Walled rooms, who is in them and what is odd about them | `Rooms.ini` | `Gameplay/Rooms.cpp` |
 | Colours, light and effects | `Models.ini` | `Models/` |
 | Models | files in `Content/Models` | `Tools/make_models.py` and `Tools/models/` |
 | Rock and floor textures | pictures in `Content/Textures` | `Tools/make_textures.py` |

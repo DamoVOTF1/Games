@@ -881,6 +881,7 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 	DrawMap(Sim, Wide - Edge - Layout("MapSize"), Edge, Layout("MapSize"), Layout("MapReach"));
 	DrawCompass(Sim);
 	DrawBoss(Sim);
+	DrawRoom(Sim);
 	if (Sim.SayingFor > 0.f)
 	{
 		const float Fade = FMath::Min(1.f, Sim.SayingFor * 3.f);
@@ -1359,6 +1360,7 @@ void ACollapseHUD::DrawMap(const collapse::Simulation& Sim, float Left, float To
 	const FLinearColor Unvisited(0.17f, 0.155f, 0.135f, 0.9f); // known only from the map
 	const FLinearColor Lava(0.9f, 0.25f, 0.03f, 0.9f);
 	const FLinearColor Obsidian(0.10f, 0.06f, 0.16f, 0.9f);
+	const FLinearColor Walls(0.62f, 0.25f, 0.16f, 0.95f);
 	const FLinearColor Gold = Colour("Gold");
 	const FLinearColor Gems = Colour("Gems");
 	const auto Shade = [&](const collapse::Cell& C) -> const FLinearColor&
@@ -1374,6 +1376,7 @@ void ACollapseHUD::DrawMap(const collapse::Simulation& Sim, float Left, float To
 		case Tile::Gold: return Gold;
 		case Tile::Gem: return Gems;
 		case Tile::Pool: return Lava;
+		case Tile::Brick: return Walls;
 		default: return C.Seen ? Open : Unvisited;
 		}
 	};
@@ -1468,6 +1471,43 @@ void ACollapseHUD::DrawBoss(const collapse::Simulation& Sim)
 				Box(Middle - 300.f + 20.f * static_cast<float>(Life), 178.f, 14.f, 8.f, Colour("Health"));
 			}
 		}
+	}
+}
+
+/** Whose room this is, for a moment, and how the one in charge is doing. */
+void ACollapseHUD::DrawRoom(const collapse::Simulation& Sim)
+{
+	const float Middle = Wide * 0.5f;
+	const bool bFighting = std::any_of(Sim.Units.begin(), Sim.Units.end(), [](const collapse::Unit& Unit) { return Unit.Kind == collapse::UnitKind::Boss && Unit.Awake && Unit.Alive; });
+	const collapse::Unit* Elite = Sim.EliteOf(Sim.Map.ChamberAt(Sim.Leader().Pos));
+	for (const collapse::Unit& Unit : Sim.Units)
+	{
+		// It may well have followed you out.
+		Elite = !Elite && Unit.Alive && Unit.Trait >= 0 && Unit.Awake && !Unit.Dozing && (Unit.Pos - Sim.Leader().Pos).Length() < 7.f ? &Unit : Elite;
+	}
+	if (Elite && !bFighting && Sim.RoomFor <= 0.f)
+	{
+		Write(CollapseStyle::ToFString(Sim.NameOf(*Elite)), Middle, 118.f, "Small", Elite->Dozing ? Colour("Dim") : Colour("Text"), EAlign::Centre);
+		Bar(Middle - 200.f, 146.f, 400.f, 12.f, Elite->Health / Elite->MaxHealth, Colour("Health"));
+	}
+	if (Sim.RoomFor <= 0.f || Sim.RoomCard < 0 || Sim.RoomCard >= static_cast<int32>(Sim.Map.Chambers.size()))
+	{
+		return;
+	}
+	const collapse::RoomDef& Room = Sim.Cast.Rooms[Sim.Map.Chambers[Sim.RoomCard].Who];
+	const float Age = Tune->Number("Rooms", "Rooms", "IntroTime") - Sim.RoomFor;
+	const float In = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(Age / 0.18f, 0.f, 1.f), 3.f);
+	const float Out = FMath::Clamp(Sim.RoomFor / 0.25f, 0.f, 1.f);
+	const auto Faded = [Out](FLinearColor Tint, float Share) { Tint.A *= FMath::Clamp(Share, 0.f, 1.f) * Out; return Tint; };
+	const float Top = 176.f;
+	Box(0.f, Top, Wide, 178.f * In, FLinearColor(0.f, 0.f, 0.f, 0.72f * Out));
+	Box(0.f, Top, Wide, 2.f, Faded(Colour("Gold"), In));
+	Box(0.f, Top + 178.f * In, Wide, 2.f, Faded(Colour("Gold"), In));
+	Write(CollapseStyle::ToFString(Room.Label).ToUpper(), Middle - (1.f - In) * 260.f, Top + 14.f, "Large", Faded(Colour("Text"), In), EAlign::Centre);
+	Write(CollapseStyle::ToFString(Room.About), Middle, Top + 84.f, "Medium", Faded(Colour("Dim"), (Age - 0.12f) * 6.f), EAlign::Centre);
+	if (const collapse::Unit* Boss = Sim.EliteOf(Sim.RoomCard))
+	{
+		Write(TEXT("With ") + CollapseStyle::ToFString(Sim.NameOf(*Boss)), Middle, Top + 124.f, "Medium", Faded(Colour("Warning"), (Age - 0.24f) * 6.f), EAlign::Centre);
 	}
 }
 
@@ -1726,5 +1766,6 @@ void ACollapseHUD::DrawEnd(const collapse::Simulation& Sim)
 	Write(bWon ? FString(TEXT("All ten floors cleared.")) : CollapseStyle::ToFString(Sim.LostReason), Middle, 440.f, "Medium", Colour("Text"), EAlign::Centre);
 	Write(FString::Printf(TEXT("Floor %d    Level %d    %d kills    %d gold earned"), Sim.Plan.Number, Sim.Sheet().Level, Sim.Kills, Sim.Purse.GoldEarned),
 		Middle, 510.f, "Medium", Colour("Dim"), EAlign::Centre);
+	Write(CollapseStyle::ToFString(Sim.Guilt()), Middle, 552.f, "Medium", Colour("Warning"), EAlign::Centre);
 	Next(FString::Printf(TEXT("Back to the start screen (%s)"), *KeyName("Confirm")), 660.f);
 }
