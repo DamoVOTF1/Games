@@ -158,6 +158,13 @@ struct Bot
 
 	static void Spend(collapse::Simulation& S)
 	{
+		// First whatever is on the table that beats what is in hand, or is a charm.
+		for (int I = 0; I < static_cast<int>(S.Wares.size()); ++I)
+		{
+			const int Weapon = S.Rules.Gear.Items[S.Wares[I].Item].Weapon;
+			const float Rate = Weapon < 0 ? 1e9f : S.Sheet().WeaponDamage(S.Rules, S.Purse, Weapon) / S.Rules.Gear.Weapons[Weapon].Interval;
+			if (S.CanBuyWare(I) && Rate > S.Sheet().Worth(S.Rules, S.Purse, S.Sheet().Held)) S.BuyWare(I);
+		}
 		for (bool Bought = true; Bought;)
 		{
 			Bought = false;
@@ -166,7 +173,7 @@ struct Bot
 			{
 				if (S.Purse.CanBuy(I) && (Cheapest < 0 || S.Purse.Shop[I].GoldPrice() < S.Purse.Shop[Cheapest].GoldPrice())) Cheapest = I;
 			}
-			if (Cheapest >= 0) Bought = S.Purse.Buy(Cheapest);
+			if (Cheapest >= 0) Bought = S.BuyUpgrade(Cheapest);
 		}
 	}
 };

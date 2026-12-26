@@ -338,7 +338,10 @@ void ACollapseWorldModel::Clear()
 	LootBodies.Empty();
 	for (UStaticMeshComponent* Piece : Furnishings)
 	{
-		Piece->DestroyComponent();
+		if (Piece)
+		{
+			Piece->DestroyComponent();
+		}
 	}
 	Furnishings.Empty();
 	Pieces.Empty();
@@ -694,6 +697,7 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 		case EventKind::EnemyHurt: Sparks(Event.Pos, 0.6f, Gore, 7, 0.8f); break;
 		case EventKind::HeroHurt: Sparks(Event.Pos, 0.7f, Gore, 5, 0.7f); break;
 		case EventKind::ItemDropped: Sparks(Event.Pos, 0.5f, Shine, 18, 1.1f); break;
+		case EventKind::Bought: Sparks(Event.Pos, 0.9f, Shine, 16, 0.8f); break;
 		case EventKind::ItemFound:
 		case EventKind::MapFound: Sparks(Event.Pos, 0.8f, Shine, 14, 0.7f); break;
 		case EventKind::SpellCast: Sparks(Event.Pos, 0.7f, MagicColour, 10, 0.7f); break;
@@ -947,34 +951,98 @@ void ACollapseWorldModel::SeeOff(int32 Unit)
 	Bodies.Remove(Unit);
 }
 
-void ACollapseWorldModel::FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim)
+void ACollapseWorldModel::FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
 {
+	using collapse::Furniture;
 	const int32 Count = static_cast<int32>(Sim.Map.Posts.size());
 	for (int32 I = 0; I < Count; ++I)
 	{
 		const collapse::Post& Post = Sim.Map.Posts[I];
-		const bool bTelly = Post.Kind == collapse::Furniture::Telly;
 		if (I >= Furnishings.Num())
 		{
-			UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(this);
-			Piece->SetupAttachment(RootComponent);
-			Piece->SetMobility(EComponentMobility::Movable);
-			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Piece->SetStaticMesh(CollapseMesh::Load(bTelly ? TEXT("Prop_Telly") : TEXT("Prop_Sofa")));
-			Piece->SetMaterial(0, CollapseStyle::Sculpted(this, Tune, Tune.Number("Models", Shared, "ModelGlow")));
-			// Sculpted facing +Y, like the bodies.
-			const float Turn = FMath::RadiansToDegrees(FMath::Atan2(Post.Facing.Y, Post.Facing.X)) - 90.f;
-			Piece->SetRelativeTransform(FTransform(FRotator(0.f, Turn, 0.f), CollapseStyle::ToWorld(Post.Pos)));
-			Piece->RegisterComponent();
+			const TCHAR* Model = Post.Kind == Furniture::Sofa ? TEXT("Prop_Sofa") : Post.Kind == Furniture::Telly ? TEXT("Prop_Telly")
+				: Post.Kind == Furniture::Fire ? TEXT("Prop_Fire") : Post.Kind == Furniture::Table ? TEXT("Prop_Table") : TEXT("Prop_Bedroll");
+			UStaticMeshComponent* Piece = nullptr;
+			if (Post.Kind != Furniture::Space)
+			{
+				Piece = NewObject<UStaticMeshComponent>(this);
+				Piece->SetupAttachment(RootComponent);
+				Piece->SetMobility(EComponentMobility::Movable);
+				Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Piece->SetStaticMesh(CollapseMesh::Load(Model));
+				Piece->SetMaterial(0, CollapseStyle::Sculpted(this, Tune, Tune.Number("Models", Shared, "ModelGlow")));
+				// Sculpted facing +Y, like the bodies.
+				const float Turn = FMath::RadiansToDegrees(FMath::Atan2(Post.Facing.Y, Post.Facing.X)) - 90.f;
+				Piece->SetRelativeTransform(FTransform(FRotator(0.f, Turn, 0.f), CollapseStyle::ToWorld(Post.Pos)));
+				Piece->RegisterComponent();
+			}
 			Furnishings.Add(Piece);
 		}
-		if (bTelly)
+		const bool bSeen = Sim.Map.Cells[Sim.Map.IndexAt(Post.Pos)].Seen;
+		if (Furnishings[I])
+		{
+			Furnishings[I]->SetVisibility(bSeen);
+		}
+		if (!bSeen)
+		{
+			continue;
+		}
+		if (Post.Kind == Furniture::Telly)
 		{
 			// Something is always on. The light jumps about as the picture changes.
 			const float Scene = FMath::Frac(FMath::Sin(FMath::FloorToFloat(Clock * 2.3f) * 12.9898f) * 43758.547f);
 			Lamps.Add(FLamp{CollapseStyle::ToWorld(Post.Pos + Post.Facing * 0.7f, 0.8f), FLinearColor(0.35f + 0.3f * Scene, 0.55f, 1.f), 2.f + 1.6f * Scene, 520.f});
 		}
+		else if (Post.Kind == Furniture::Fire)
+		{
+			const FLinearColor Flame(1.f, 0.36f, 0.07f);
+			const FVector At = CollapseStyle::ToWorld(Post.Pos, 0.3f);
+			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 50.f), FLinearColor(1.f, 0.5f, 0.18f), 7.f + 1.2f * Flicker, 950.f});
+			if (FMath::FRand() < DeltaSeconds * 60.f)
+			{
+				Puff(At + Scatter(15.f, 6.f), FVector(FMath::FRandRange(-10.f, 10.f), FMath::FRandRange(-10.f, 10.f), FMath::FRandRange(70.f, 130.f)),
+					Flame * FMath::FRandRange(0.8f, 1.5f), FMath::FRandRange(0.35f, 0.7f), FMath::FRandRange(34.f, 60.f), -55.f, 0.f, Soft);
+			}
+			if (FMath::FRand() < DeltaSeconds * 7.f)
+			{
+				Puff(At, Scatter(35.f, 190.f), Flame * 3.f, FMath::FRandRange(0.8f, 1.8f), 6.f, -2.f, -30.f, Soft);
+				Puff(At + FVector(0.f, 0.f, 60.f), FVector(FMath::FRandRange(-12.f, 12.f), FMath::FRandRange(-12.f, 12.f), 70.f), FLinearColor(0.10f, 0.09f, 0.08f), 1.9f, 50.f, 45.f, 0.f, Smoke);
+			}
+		}
+		else if (Post.Kind == Furniture::Table)
+		{
+			const collapse::Vec Along(collapse::Vec{-Post.Facing.Y, Post.Facing.X});
+			for (const float Side : {-0.8f, 0.8f})
+			{
+				Lamps.Add(FLamp{CollapseStyle::ToWorld(Post.Pos + Along * Side + Post.Facing * 0.3f, 1.45f), FLinearColor(1.f, 0.72f, 0.36f), 1.3f, 480.f});
+			}
+		}
 	}
+}
+
+void ACollapseWorldModel::ShowItem(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Id, int32 Which, const FVector& At, float Up, float Light)
+{
+	const collapse::ItemDef* Item = Which >= 0 ? &Sim.Rules.Gear.Items[Which] : nullptr;
+	const bool bWeapon = Item && Item->Weapon >= 0;
+	TObjectPtr<UStaticMeshComponent>& Body = LootBodies.FindOrAdd(Id);
+	if (!Body)
+	{
+		const FString Model = !Item ? FString(TEXT("Item_Map")) : bWeapon ? TEXT("Weapon_") + CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Item->Weapon].Id)
+			: TEXT("Item_") + CollapseStyle::ToFString(Item->Id);
+		Body = NewObject<UStaticMeshComponent>(this);
+		Body->SetupAttachment(RootComponent);
+		Body->SetMobility(EComponentMobility::Movable);
+		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Body->SetStaticMesh(CollapseMesh::Load(Model));
+		Body->SetMaterial(0, CollapseStyle::Sculpted(this, Tune, Tune.Number("Models", Shared, "ModelGlow")));
+		Body->RegisterComponent();
+	}
+	// Hangs there turning, over a pool of light in the colour of its tier.
+	Body->SetRelativeTransform(FTransform(FRotator(bWeapon ? 32.f : 0.f, Clock * 80.f, 0.f), At + FVector(0.f, 0.f, Up), FVector(bWeapon ? 0.75f : 1.25f)));
+	const FLinearColor Tint = Item ? CollapseStyle::Colour(Tune, "UI", "Colours", collapse::TierName(Item->Rank)) : ExitColour;
+	DrawHaze(Soft, At + FVector(0.f, 0.f, 5.f), FQuat::Identity, 170.f, Tint * 0.7f);
+	DrawHaze(Soft, At + FVector(0.f, 0.f, Up), FacingCamera, 130.f + 14.f * FMath::Sin(Clock * 4.f), Tint * 0.45f);
+	Lamps.Add(FLamp{At + FVector(0.f, 0.f, Up + 33.f), Tint, Light, 320.f});
 }
 
 void ACollapseWorldModel::FollowLoot(const collapse::Tuning& Tune, const collapse::Simulation& Sim)
@@ -982,31 +1050,19 @@ void ACollapseWorldModel::FollowLoot(const collapse::Tuning& Tune, const collaps
 	TSet<int32> Present;
 	for (const collapse::Loot& Loot : Sim.Drops)
 	{
+		// Pops up as it lands.
 		Present.Add(Loot.Id);
-		const collapse::ItemDef* Item = Loot.Item >= 0 ? &Sim.Rules.Gear.Items[Loot.Item] : nullptr;
-		const bool bWeapon = Item && Item->Weapon >= 0;
-		TObjectPtr<UStaticMeshComponent>& Body = LootBodies.FindOrAdd(Loot.Id);
-		if (!Body)
-		{
-			const FString Model = !Item ? FString(TEXT("Item_Map")) : bWeapon ? TEXT("Weapon_") + CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Item->Weapon].Id)
-				: TEXT("Item_") + CollapseStyle::ToFString(Item->Id);
-			Body = NewObject<UStaticMeshComponent>(this);
-			Body->SetupAttachment(RootComponent);
-			Body->SetMobility(EComponentMobility::Movable);
-			Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Body->SetStaticMesh(CollapseMesh::Load(Model));
-			Body->SetMaterial(0, CollapseStyle::Sculpted(this, Tune, Tune.Number("Models", Shared, "ModelGlow")));
-			Body->RegisterComponent();
-		}
-		// Pops up, then hangs there turning, over a pool of light in the colour of its tier.
-		const FVector At = CollapseStyle::ToWorld(Loot.Pos);
 		const float Hop = Loot.Age < 0.5f ? FMath::Sin(Loot.Age * 2.f * UE_PI) * 60.f : 0.f;
-		const float Up = 52.f + 6.f * FMath::Sin(Clock * 2.6f) + Hop;
-		Body->SetRelativeTransform(FTransform(FRotator(bWeapon ? 32.f : 0.f, Clock * 80.f, 0.f), At + FVector(0.f, 0.f, Up), FVector(bWeapon ? 0.75f : 1.25f)));
-		const FLinearColor Tint = Item ? CollapseStyle::Colour(Tune, "UI", "Colours", collapse::TierName(Item->Rank)) : ExitColour;
-		DrawHaze(Soft, At + FVector(0.f, 0.f, 5.f), FQuat::Identity, 170.f, Tint * 0.7f);
-		DrawHaze(Soft, At + FVector(0.f, 0.f, Up), FacingCamera, 130.f + 14.f * FMath::Sin(Clock * 4.f), Tint * 0.45f);
-		Lamps.Add(FLamp{At + FVector(0.f, 0.f, 85.f), Tint, 1.2f, 320.f});
+		ShowItem(Tune, Sim, Loot.Id, Loot.Item, CollapseStyle::ToWorld(Loot.Pos), 52.f + 6.f * FMath::Sin(Clock * 2.6f) + Hop, 1.2f);
+	}
+	for (const collapse::Ware& Ware : Sim.Wares)
+	{
+		if (!Ware.Sold && Sim.Map.Cells[Sim.Map.IndexAt(Ware.Pos)].Seen)
+		{
+			// Over the table.
+			Present.Add(Ware.Id);
+			ShowItem(Tune, Sim, Ware.Id, Ware.Item, CollapseStyle::ToWorld(Ware.Pos, 0.6f), 42.f + 4.f * FMath::Sin(Clock * 2.6f + Ware.Pos.X * 3.f), 0.4f);
+		}
 	}
 	for (auto Entry = LootBodies.CreateIterator(); Entry; ++Entry)
 	{
@@ -1137,7 +1193,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 			SeeOff(Event.Amount);
 		}
 	}
-	FollowFurniture(Tune, Sim);
+	FollowFurniture(Tune, Sim, DeltaSeconds);
 	FollowUnits(Tune, Sim, DeltaSeconds);
 	FollowTorch(Tune, Sim, DeltaSeconds);
 	FollowLoot(Tune, Sim);

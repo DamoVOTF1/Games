@@ -11,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "models"))
 import beasts
+import camp  # adds to den
 import den
 import icons
 import monsters

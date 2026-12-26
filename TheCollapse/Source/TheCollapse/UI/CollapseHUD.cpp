@@ -274,6 +274,7 @@ void ACollapseHUD::DrawHUD()
 		}
 		break;
 	case collapse::Phase::Playing:
+	case collapse::Phase::Rest:
 		Fit(Layout("Scale"));
 		DrawPlaying(Sim);
 		Fit(1.f);
@@ -286,6 +287,10 @@ void ACollapseHUD::DrawHUD()
 		{
 			DrawCharacter(Sim);
 		}
+		else if (Mode->IsTradeOpen())
+		{
+			DrawShop(Sim);
+		}
 		else if (Mode->IsMapOpen())
 		{
 			const float Size = Layout("BigMapSize");
@@ -295,9 +300,6 @@ void ACollapseHUD::DrawHUD()
 				Write(TEXT("Only what you have seen. Bosses carry a map of the whole floor."), Wide * 0.5f, (High + Size) * 0.5f - 40.f, "Small", Colour("Dim"), EAlign::Centre);
 			}
 		}
-		break;
-	case collapse::Phase::Shop:
-		DrawShop(Sim);
 		break;
 	default:
 		DrawEnd(Sim);
@@ -325,9 +327,10 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 
 	const int32 Seconds = FMath::CeilToInt32(Sim.TimeLeft);
 	const bool bFlash = Sim.Collapsing() && FMath::Fmod(Sim.TimeLeft, 1.f) > 0.5f;
-	Write(FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60), Middle, Edge, "Large",
+	const bool bResting = Sim.State == collapse::Phase::Rest;
+	Write(bResting ? FString(TEXT("Rest")) :FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60), Middle, Edge, "Large",
 		Sim.Collapsing() ? (bFlash ? Colour("Text") : Colour("Warning")) : Colour("Text"), EAlign::Centre);
-	Write(FString::Printf(TEXT("Floor %d of %d"), Sim.Plan.Number, Sim.FloorCount), Middle, Edge + 56.f, "Small", Colour("Dim"), EAlign::Centre);
+	Write(bResting ? FString::Printf(TEXT("The gate leads down to floor %d"), Sim.Plan.Number + 1) : FString::Printf(TEXT("Floor %d of %d"), Sim.Plan.Number, Sim.FloorCount), Middle, Edge + 56.f, "Small", Colour("Dim"), EAlign::Centre);
 
 	Write(FString::Printf(TEXT("%d gold"), Sim.Purse.Gold), Edge, Edge, "Medium", Colour("Gold"));
 	Write(FString::Printf(TEXT("%d gems"), Sim.Purse.Gems), Edge, Edge + 32.f, "Medium", Colour("Gems"));
@@ -337,6 +340,7 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 	DrawSlots(Sim);
 	DrawFind(Sim);
 	DrawSkill(Sim);
+	DrawWares(Sim);
 	DrawMap(Sim, Wide - Edge - Layout("MapSize"), Edge, Layout("MapSize"));
 	DrawCompass(Sim);
 	DrawBoss(Sim);
@@ -462,6 +466,49 @@ void ACollapseHUD::DrawFind(const collapse::Simulation& Sim)
 	Write(CollapseStyle::ToFString(Item.About) + Where, Left + 160.f, Top + 108.f, "Small", Colour("Text"));
 }
 
+void ACollapseHUD::DrawWares(const collapse::Simulation& Sim)
+{
+	const auto Price = [](const collapse::Ware& Ware)
+	{
+		return Ware.Gems > 0 ? FString::Printf(TEXT("%d gold + %d gems"), Ware.Gold, Ware.Gems) : FString::Printf(TEXT("%d gold"), Ware.Gold);
+	};
+	const int32 Here = Sim.WareAt();
+	for (int32 I = 0; I < static_cast<int32>(Sim.Wares.size()); ++I)
+	{
+		const collapse::Ware& Ware = Sim.Wares[I];
+		if (Ware.Sold || (Ware.Pos - Sim.Leader().Pos).Length() > 6.f || !Sim.Map.Cells[Sim.Map.IndexAt(Ware.Pos)].Seen)
+		{
+			continue;
+		}
+		const FVector Spot = Project(CollapseStyle::ToWorld(Ware.Pos, 1.75f));
+		if (Spot.Z > 0.0)
+		{
+			Write(FString::FromInt(Ware.Gold), static_cast<float>(Spot.X) / U, static_cast<float>(Spot.Y) / U, "Small", I == Here ? Colour("Gold") : Colour("Dim"), EAlign::Centre);
+		}
+	}
+	const float Middle = Wide * 0.5f;
+	const float Top = High - 380.f;
+	if (Sim.AtKeeper() && Here < 0)
+	{
+		Panel(Middle - 260.f, Top + 80.f, 520.f, 56.f, Colour("Gold"));
+		Write(FString::Printf(TEXT("%s: see what else he has"), *KeyName("Dig")), Middle, Top + 91.f, "Medium", Colour("Text"), EAlign::Centre);
+	}
+	if (Here < 0)
+	{
+		return;
+	}
+	const collapse::Ware& Ware = Sim.Wares[Here];
+	const collapse::ItemDef& Item = Sim.Rules.Gear.Items[Ware.Item];
+	const FLinearColor Tint = Colour(collapse::TierName(Item.Rank));
+	const float Left = Middle - 370.f;
+	Panel(Left, Top, 740.f, 150.f, Tint);
+	Icon(CollapseStyle::ToFString(Item.Weapon >= 0 ? Sim.Rules.Gear.Weapons[Item.Weapon].Id : Item.Id), Left + 10.f, Top + 10.f, 130.f);
+	Write(CollapseStyle::ToFString(Item.Label), Left + 160.f, Top + 14.f, "Menu", Tint);
+	Write(CollapseStyle::ToFString(Item.About), Left + 160.f, Top + 68.f, "Small", Colour("Text"));
+	const bool bCan = Sim.CanBuyWare(Here);
+	Write(bCan ? FString::Printf(TEXT("%s: buy for %s"), *KeyName("Dig"), *Price(Ware)) : Price(Ware) + TEXT(": more than you have"), Left + 160.f, Top + 104.f, "Medium", bCan ? Colour("Gold") : Colour("Dim"));
+}
+
 void ACollapseHUD::DrawSkill(const collapse::Simulation& Sim)
 {
 	if (Sim.LastSkillFor <= 0.f || Sim.LastSkill < 0)
@@ -575,6 +622,10 @@ void ACollapseHUD::DrawMap(const collapse::Simulation& Sim, float Left, float To
 	if (Sim.HasMap || Map.Cells[Map.IndexAt(Map.Exit)].Seen)
 	{
 		Mark(Map.Exit, 10.f, Colour("Exit"));
+	}
+	if (Sim.HasShop && (Sim.HasMap || Map.Cells[Map.IndexAt(Sim.ShopAt)].Seen))
+	{
+		Mark(Sim.ShopAt, 9.f, Colour("Gold"));
 	}
 	for (const collapse::Loot& Loot : Sim.Drops)
 	{
@@ -853,7 +904,7 @@ void ACollapseHUD::DrawHelp()
 	const auto Key = [this](const char* Action) { return KeyName(Action); };
 	const TPair<FString, FString> Lines[] = {
 		{Key("Up") + TEXT(" ") + Key("Left") + TEXT(" ") + Key("Down") + TEXT(" ") + Key("Right"), TEXT("Move")},
-		{Key("Dig"), TEXT("Dig towards the mouse. Gold and gems buy upgrades between floors")},
+		{Key("Dig"), TEXT("Dig towards the mouse. In a shop, buy what you are standing at")},
 		{Key("Weapon"), TEXT("Use your weapon towards the mouse. One press, one attack")},
 		{TEXT("1 to 4"), TEXT("Choose a weapon. You start with a pickaxe; the rest you find")},
 		{TEXT("5 to 0"), TEXT("Cast a spell, once you have the Intelligence for it")},
@@ -944,8 +995,8 @@ void ACollapseHUD::DrawShop(const collapse::Simulation& Sim)
 	const float Middle = Wide * 0.5f;
 	Numbers.Reset();
 	Backdrop();
-	Write(FString::Printf(TEXT("Floor %d cleared"), Sim.Plan.Number), Middle, 130.f, "Title", Colour("Text"), EAlign::Centre);
-	Write(FString::Printf(TEXT("%d seconds left: +%d gold"), FMath::FloorToInt32(Sim.TimeLeft), Sim.TimeBonus), Middle, 260.f, "Medium", Colour("Dim"), EAlign::Centre);
+	Write(TEXT("What else he has"), Middle, 150.f, "Large", Colour("Title"), EAlign::Centre);
+	Write(TEXT("Upgrades last for the whole run. An hourglass is for the next floor only"), Middle, 240.f, "Medium", Colour("Dim"), EAlign::Centre);
 	Write(FString::Printf(TEXT("%d gold"), Sim.Purse.Gold), Middle - 30.f, 330.f, "Large", Colour("Gold"), EAlign::Right);
 	Write(FString::Printf(TEXT("%d gems"), Sim.Purse.Gems), Middle + 30.f, 330.f, "Large", Colour("Gems"));
 	for (int32 I = 0; I < static_cast<int32>(Sim.Purse.Shop.size()); ++I)
@@ -968,7 +1019,7 @@ void ACollapseHUD::DrawShop(const collapse::Simulation& Sim)
 		}
 		Write(Price, Middle + 400.f, Y, "Medium", Tint, EAlign::Right);
 	}
-	Next(FString::Printf(TEXT("Down to floor %d (%s)"), Sim.Plan.Number + 1, *KeyName("Confirm")), 850.f);
+	Next(FString::Printf(TEXT("Done (%s)"), *KeyName("Dig")), 850.f);
 }
 
 void ACollapseHUD::DrawEnd(const collapse::Simulation& Sim)

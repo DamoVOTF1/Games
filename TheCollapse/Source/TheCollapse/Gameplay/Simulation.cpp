@@ -46,6 +46,10 @@ namespace collapse
 				}
 			}
 		}
+		if (State == Phase::Rest)
+		{
+			return false; // it is right there
+		}
 		const Vec Offset = Goal - Leader().Pos;
 		Direction = Offset.Unit();
 		const float Elapsed = Plan.TimeLimit + ExtraTime - TimeLeft;
@@ -111,7 +115,7 @@ namespace collapse
 
 	void Simulation::NextFloor()
 	{
-		if (State == Phase::Shop)
+		if (State == Phase::Rest)
 		{
 			EnterFloor(Plan.Number + 1);
 		}
@@ -121,39 +125,14 @@ namespace collapse
 	{
 		Plan = FloorPlan::Read(Tune, Number);
 		Map = FloorMap::Generate(Tune, Plan, Rng);
-		FoundLockedExit = false;
-		HasMap = false;
-		FlareFor = 0.f;
-		LastItemFor = 0.f;
-		LastSkillFor = 0.f;
+		Arrive();
 		ExtraTime = Purse.Bonus("Hourglass");
 		Purse.SetOwned("Hourglass", 0);
 		TimeLeft = Plan.TimeLimit + ExtraTime;
-		Units.resize(static_cast<size_t>(Heroes));
-		Shots.clear();
-		Slams.clear();
-		Drops.clear();
-		Arrivals.clear();
-		Events.clear();
-		Changed.clear();
-		Controlled = 0;
-
-		const float Mend = Tune.Number("Gameplay", "BetweenFloors", "Heal");
-		for (Unit& U : Units)
+		Vec Table;
+		if (Plan.Shop && Map.FindShop(8.f, 17.f, Table, Rng))
 		{
-			// Keep the share of health lost, so armour bought in the shop helps straight away.
-			const float Share = U.Health / U.MaxHealth;
-			RefreshHero(U);
-			U.Health = U.MaxHealth * std::min(1.f, Share + (1.f - Share) * (Number > 1 ? Mend : 1.f));
-			U.Alive = true;
-			U.Vel = Vec{};
-			U.AttackIn = U.JumpFor = U.JumpIn = U.HeldFor = 0.f;
-			U.Holding = U.Wants = false;
-			U.Pos = Map.Start;
-			HeroSheet& Sheet = Sheets[U.Type];
-			Sheet.Mana = Sheet.MaxMana;
-			Sheet.SprintLeft = Sheet.MaxSprint;
-			Sheet.Winded = false;
+			OpenShop(Table);
 		}
 
 		for (const Vec& Spot : Map.EnemySpawns)
@@ -175,6 +154,160 @@ namespace collapse
 		State = Phase::Playing;
 		Announce("Floor " + std::to_string(Number) + " - " + BiomeName(Plan.Theme) + ": find the exit gate", 4.f);
 		Think();
+	}
+
+	void Simulation::Arrive()
+	{
+		++MapNumber;
+		FoundLockedExit = false;
+		HasMap = false;
+		HasShop = false;
+		FlareFor = 0.f;
+		LastItemFor = 0.f;
+		LastSkillFor = 0.f;
+		CardFor = 0.f;
+		Units.resize(static_cast<size_t>(Heroes));
+		Shots.clear();
+		Slams.clear();
+		Drops.clear();
+		Wares.clear();
+		Arrivals.clear();
+		Events.clear();
+		Changed.clear();
+		Controlled = 0;
+		for (Unit& U : Units)
+		{
+			// Keep the share of health lost, so armour bought in the shop helps straight away.
+			const float Share = U.Health / U.MaxHealth;
+			RefreshHero(U);
+			U.Health = U.MaxHealth * std::min(1.f, Share);
+			U.Alive = true;
+			U.Vel = Vec{};
+			U.AttackIn = U.JumpFor = U.JumpIn = U.HeldFor = 0.f;
+			U.Holding = U.Wants = false;
+			U.Pos = Map.Start;
+			HeroSheet& Sheet = Sheets[U.Type];
+			Sheet.Mana = Sheet.MaxMana;
+			Sheet.SprintLeft = Sheet.MaxSprint;
+			Sheet.Winded = false;
+		}
+	}
+
+	/** The cave between floors: a fire, somewhere to lie down, a shop, and the way on. No clock and nothing that bites. */
+	void Simulation::EnterRest()
+	{
+		Vec Middle;
+		Map = FloorMap::Rest(Middle);
+		Arrive();
+		const Vec Up{0.707f, 0.707f};
+		const Vec Right{-0.707f, 0.707f};
+		Map.Posts.push_back({Furniture::Fire, Middle - Up * 0.4f, Up * -1.f, 0.55f});
+		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.6f - Right * 1.6f, (Up * 0.8f + Right * 0.6f).Unit(), 0.f});
+		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.9f + Right * 1.2f, (Up * 0.9f - Right * 0.4f).Unit(), 0.f});
+		OpenShop(Middle + Up * 3.4f);
+		State = Phase::Rest;
+		Announce("Floor " + std::to_string(Plan.Number) + " cleared. " + std::to_string(static_cast<int>(TimeLeft)) + " seconds left: +" + std::to_string(TimeBonus) + " gold", 5.f);
+		Think();
+	}
+
+	// ---- Shops --------------------------------------------------------------------
+
+	/** A pasting table of things that might have dropped, and whoever is selling them. */
+	void Simulation::OpenShop(Vec Table)
+	{
+		const Vec Front{-0.707f, -0.707f}; // towards the camera
+		const Vec Along{-0.707f, 0.707f};
+		HasShop = true;
+		ShopAt = Table + Along * 2.1f;
+		Map.Posts.push_back({Furniture::Table, Table, Front, 0.42f});
+		for (const float Side : {-1.1f, -0.55f, 0.55f, 1.1f})
+		{
+			Map.Posts.push_back({Furniture::Space, Table + Along * Side, Front, 0.42f});
+		}
+		Map.Posts.push_back({Furniture::Space, ShopAt, Front, 0.35f});
+		Unit Keeper = MakeHostile(UnitKind::Friend, Cast.FindEnemy("Keeper"), ShopAt);
+		Keeper.Awake = true;
+		Keeper.Facing = Front;
+		Units.push_back(Keeper);
+
+		std::vector<int> Had = Sheet().Found; // so that nothing on the table repeats, or is something you have
+		const int Count = Tune.Whole("Items", "Shop", "Items");
+		for (int I = 0; I < Count; ++I)
+		{
+			Ware W;
+			W.Id = NextId++;
+			for (int Try = 0; Try < 40; ++Try)
+			{
+				W.Item = Rules.Gear.RollDrop(static_cast<float>(Plan.Number) + Tune.Number("Items", "Shop", "Floors"), Had, Rules.Classes[Sheet().Class].Kind, Rng);
+				if (std::find(Had.begin(), Had.end(), W.Item) == Had.end())
+				{
+					break; // otherwise there is nothing new left in that tier
+				}
+			}
+			Had.push_back(W.Item);
+			const int Rank = static_cast<int>(Rules.Gear.Items[W.Item].Rank);
+			W.Gold = Rules.Gear.Price[Rank];
+			W.Gems = Rules.Gear.GemPrice[Rank];
+			W.Pos = Table + Along * ((static_cast<float>(I) - 0.5f * static_cast<float>(Count - 1)) * 2.4f / static_cast<float>(std::max(1, Count - 1)));
+			Wares.push_back(W);
+		}
+	}
+
+	int Simulation::WareAt() const
+	{
+		int Best = -1;
+		float Nearest = 1.35f;
+		for (int I = 0; I < static_cast<int>(Wares.size()); ++I)
+		{
+			const float Far = (Wares[I].Pos - Leader().Pos).Length();
+			if (!Wares[I].Sold && Far < Nearest)
+			{
+				Nearest = Far;
+				Best = I;
+			}
+		}
+		return AtKeeper() && (ShopAt - Leader().Pos).Length() < Nearest ? -1 : Best;
+	}
+
+	bool Simulation::AtKeeper() const
+	{
+		return HasShop && (ShopAt - Leader().Pos).Length() < 1.5f;
+	}
+
+	bool Simulation::CanBuyWare(int Which) const
+	{
+		return Which >= 0 && Which < static_cast<int>(Wares.size()) && !Wares[Which].Sold && Purse.Gold >= Wares[Which].Gold && Purse.Gems >= Wares[Which].Gems;
+	}
+
+	bool Simulation::BuyWare(int Which)
+	{
+		if (!CanBuyWare(Which))
+		{
+			Emit(EventKind::TooDear, Leader().Pos);
+			return false;
+		}
+		Ware& W = Wares[Which];
+		W.Sold = true;
+		Purse.Gold -= W.Gold;
+		Purse.Gems -= W.Gems;
+		Emit(EventKind::Bought, W.Pos, W.Item);
+		GiveItem(Units[Controlled], W.Item);
+		return true;
+	}
+
+	bool Simulation::BuyUpgrade(int Which)
+	{
+		Unit& U = Units[Controlled];
+		if (!Purse.Buy(Which))
+		{
+			Emit(EventKind::TooDear, U.Pos);
+			return false;
+		}
+		const float Before = U.MaxHealth;
+		RefreshHero(U);
+		U.Health += std::max(0.f, U.MaxHealth - Before);
+		Emit(EventKind::Bought, U.Pos, -1);
+		return true;
 	}
 
 	/** Deals the next boss. All of them come up before any comes up again. */
@@ -276,7 +409,12 @@ namespace collapse
 	void Simulation::FinishFloor()
 	{
 		TimeBonus = Purse.EarnGold(Tune, "GoldPerSecondLeft", Plan.Number, TimeLeft);
-		State = Plan.Number >= FloorCount ? Phase::Won : Phase::Shop;
+		if (Plan.Number >= FloorCount)
+		{
+			State = Phase::Won;
+			return;
+		}
+		EnterRest();
 	}
 
 	void Simulation::Lose(const std::string& Reason)
@@ -289,7 +427,7 @@ namespace collapse
 
 	void Simulation::Step(float Dt, const PlayerInput& Input)
 	{
-		if (State != Phase::Playing)
+		if (!Walking())
 		{
 			return;
 		}
@@ -299,8 +437,9 @@ namespace collapse
 			CardFor = Input.Skip ? 0.f : CardFor - Dt;
 			return;
 		}
+		const bool Resting = State == Phase::Rest;
 		const bool WasCollapsing = Collapsing();
-		TimeLeft -= Dt;
+		TimeLeft -= Resting ? 0.f : Dt;
 		BannerFor -= Dt;
 		FlareFor -= Dt;
 		LastItemFor -= Dt;
@@ -309,7 +448,7 @@ namespace collapse
 		{
 			Announce("The cave is collapsing!", 4.f);
 		}
-		if (TimeLeft <= 0.f)
+		if (!Resting && TimeLeft <= 0.f)
 		{
 			TimeLeft = 0.f;
 			Lose("The floor caved in before you reached the exit gate.");
@@ -323,7 +462,7 @@ namespace collapse
 		}
 		RunGates(Dt);
 
-		for (size_t I = 0; I < Units.size() && State == Phase::Playing; ++I)
+		for (size_t I = 0; I < Units.size() && Walking(); ++I)
 		{
 			Unit& U = Units[I];
 			U.AttackIn -= Dt;
@@ -357,7 +496,7 @@ namespace collapse
 				Hurt(U, Tune.Number("Gameplay", "Hazards", "PoolDamage") * Dt);
 			}
 		}
-		if (State != Phase::Playing)
+		if (!Walking())
 		{
 			return;
 		}
@@ -365,7 +504,7 @@ namespace collapse
 		MoveShots(Dt);
 		LandSlams(Dt);
 		PickUpLoot(Dt);
-		if (State != Phase::Playing)
+		if (!Walking())
 		{
 			return;
 		}
@@ -376,6 +515,20 @@ namespace collapse
 		Units.insert(Units.end(), Arrivals.begin(), Arrivals.end());
 		Arrivals.clear();
 
+		if (Resting)
+		{
+			// The fire does you good.
+			Unit& U = Units[Controlled];
+			if ((Map.Posts[0].Pos - U.Pos).Length() < Tune.Number("Gameplay", "Rest", "FireReach"))
+			{
+				U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Tune.Number("Gameplay", "Rest", "FireHeal") * Dt);
+			}
+			if ((U.Pos - Map.Exit).Length() < 0.8f)
+			{
+				NextFloor();
+			}
+			return;
+		}
 		if ((Leader().Pos - Map.Exit).Length() < 0.8f)
 		{
 			if (ExitOpen())
@@ -404,6 +557,10 @@ namespace collapse
 			U.Health = std::min(U.MaxHealth, U.Health + Amount);
 			Emit(EventKind::Healed, U.Pos, static_cast<int>(Amount));
 			Mended(U);
+		}
+		if (Input.Use && WareAt() >= 0)
+		{
+			BuyWare(WareAt());
 		}
 		HeroSheet& Sheet = Sheets[U.Type];
 		Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
@@ -565,8 +722,28 @@ namespace collapse
 		}
 	}
 
+	Vec Simulation::Around(const Unit& U, Vec Wanted) const
+	{
+		for (const Post& Thing : Map.Posts)
+		{
+			const Vec Off = Thing.Pos - U.Pos;
+			const Vec Way = Off.Unit();
+			if (Off.Length() < Thing.Radius + StatsOf(U).Radius + 0.2f && Wanted.Unit().Dot(Way) > 0.35f)
+			{
+				// Along its edge, on whichever side is nearer to where it was going.
+				const Vec Edge{-Way.Y, Way.X};
+				return Edge * (Wanted.Dot(Edge) < 0.f ? -Wanted.Length() : Wanted.Length());
+			}
+		}
+		return Wanted;
+	}
+
 	void Simulation::Drive(Unit& U, Vec Wanted, float Dt)
 	{
+		if (U.Kind != UnitKind::Hero)
+		{
+			Wanted = Around(U, Wanted);
+		}
 		if (!Airborne(U))
 		{
 			float Speed = StatsOf(U).Speed;

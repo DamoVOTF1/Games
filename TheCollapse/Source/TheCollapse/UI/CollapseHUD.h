@@ -55,6 +55,8 @@ private:
 	void DrawSlots(const collapse::Simulation& Sim);
 	void DrawFind(const collapse::Simulation& Sim);
 	/** A skill just learnt, or gone up. */
+	/** Prices over a shop table, and what you are standing at. */
+	void DrawWares(const collapse::Simulation& Sim);
 	void DrawSkill(const collapse::Simulation& Sim);
 	/** The skills learnt so far, down the side of the character screen. */
 	void DrawSkills(const collapse::Simulation& Sim);

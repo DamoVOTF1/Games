@@ -43,7 +43,7 @@ namespace collapse
 		float SealIn = 0.f;
 	};
 
-	enum class Furniture : uint8_t { Sofa, Telly };
+	enum class Furniture : uint8_t { Sofa, Telly, Fire, Table, Bedroll, Space }; // Space is only in the way
 
 	/** Something standing on the floor that has to be walked around. */
 	struct Post
@@ -64,6 +64,7 @@ namespace collapse
 		int Enemies = 10;
 		float EnemyPower = 1.f;
 		bool ExitLocked = false;
+		bool Shop = false; // somebody is selling things near the start
 
 		static FloorPlan Read(const Tuning& Tune, int Number);
 		static int Count(const Tuning& Tune);
@@ -113,6 +114,11 @@ namespace collapse
 		int Bury(int Room, int Count, float Tough, Random& Rng);
 		/** The blocks around a boss room with somebody still inside. */
 		std::vector<int> BuriedIn(int Room) const;
+
+		/** Clears a corner for a shop near the start. Centre is where its table goes; false if nowhere fits. */
+		bool FindShop(float Near, float Far, Vec& Center, Random& Rng);
+		/** The quiet cave between two floors, laid out round Center. */
+		static FloorMap Rest(Vec& Center);
 
 		static FloorMap Generate(const Tuning& Tune, const FloorPlan& Plan, Random& Rng);
 		/** Hits a block on this floor takes from someone who deals Digging a hit. */

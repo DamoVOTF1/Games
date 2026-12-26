@@ -116,7 +116,7 @@ static void TestStage(const Tuning& T)
 	EXPECT("everyone you can start as is on the start screen", S.Units.size() == S.Rules.Starts.size() && S.Sheets.size() == S.Units.size());
 	for (const Unit& U : S.Units) EXPECT("nobody on it stands in a wall", !S.Map.SolidAt(U.Pos) && !S.StatsOf(U).Label.empty());
 	EXPECT("the way out glows behind them", S.ExitOpen() && S.Map.Cells[S.Map.IndexAt(S.Map.Exit)].Seen && S.Map.Cells[S.Map.IndexAt(S.Map.Exit)].Kind == Tile::Exit);
-	EXPECT("and nothing else is about", S.Map.Arenas.empty() && S.Drops.empty());
+	EXPECT("and nothing else is about", S.Map.Arenas.empty() && S.Drops.empty() && S.Map.Posts.empty() && S.Wares.empty() && !S.HasShop);
 }
 
 static void TestHexagons(const Tuning& T)
@@ -237,12 +237,12 @@ static void TestBossGate(const Tuning& T)
 		EXPECT("nothing is announced before the gate seals", !Warned);
 		if (Floor == 10) EXPECT("last exit is locked", !S.ExitOpen());
 		const int Gold = S.Purse.Gold;
-		for (Unit& U : S.Units) if (U.Kind == UnitKind::Boss) { U.Health = 1.f; U.Lives = 0; }
+		for (Unit& U : S.Units) if (U.Kind == UnitKind::Boss) { U.Health = U.MaxHealth = U.Power = 1.f; U.Lives = 0; }
 		PlayerInput In;
 		In.Attack = true;
 		for (int I = 0; I < 1200 && Room.State == ArenaState::Sealed; ++I)
 		{
-			for (Unit& U : S.Units) if (U.Kind == UnitKind::Hero) U.Health = U.MaxHealth; else In.Aim = U.Pos;
+			for (Unit& U : S.Units) if (U.Kind == UnitKind::Hero) U.Health = U.MaxHealth; else if (U.Kind == UnitKind::Boss) In.Aim = U.Pos;
 			In.Move = In.Aim - S.Leader().Pos;
 			In.Attack = !S.Leader().Holding;
 			S.Step(Dt, In);
@@ -281,8 +281,9 @@ static void TestClockTeamAndShop(const Tuning& T)
 	S.Purse.Gems = 10;
 	S.Units[0].Pos = S.Map.Exit;
 	S.Step(Dt, {});
-	EXPECT("exit leads to the shop", S.State == Phase::Shop);
+	EXPECT("exit leads to the rest area", S.State == Phase::Rest && S.Plan.Number == 1);
 	const int Gold = S.Purse.Gold;
+	const float Whole = S.Units[0].MaxHealth;
 	int Armour = 0, Glass = 0;
 	for (int I = 0; I < static_cast<int>(S.Purse.Shop.size()); ++I)
 	{
@@ -290,12 +291,11 @@ static void TestClockTeamAndShop(const Tuning& T)
 		if (S.Purse.Shop[I].Id == "Hourglass") Glass = I;
 	}
 	const int Price = S.Purse.Shop[Armour].GoldPrice();
-	EXPECT("can buy", S.Purse.Buy(Armour) && S.Purse.Buy(Glass));
+	EXPECT("can buy", S.BuyUpgrade(Armour) && S.BuyUpgrade(Glass));
 	EXPECT("price is taken", S.Purse.Gold == Gold - Price);
 	EXPECT("price goes up", S.Purse.Shop[Armour].GoldPrice() > Price);
-	const float Health = S.Units[0].MaxHealth;
+	EXPECT("armour adds health", S.Units[0].MaxHealth > Whole);
 	S.NextFloor();
-	EXPECT("armour adds health", S.Units[0].MaxHealth > Health);
 	EXPECT("hourglass adds time", std::fabs(S.TimeLeft - 210.f) < 0.01f);
 
 	S.StartRun(4, 1);
@@ -304,6 +304,58 @@ static void TestClockTeamAndShop(const Tuning& T)
 	S.Units[S.Controlled].Pos = S.Map.Exit;
 	S.Step(Dt, {});
 	EXPECT("leaving floor 10 wins", S.State == Phase::Won);
+}
+
+static void TestShopsAndRest(const Tuning& T)
+{
+	for (uint32_t Seed = 1; Seed <= 40; ++Seed)
+	{
+		Simulation S(T);
+		S.StartRun(Seed, 0);
+		const auto Check = [&](const char* What)
+		{
+			EXPECT(What, S.HasShop && S.Wares.size() == 4);
+			std::set<int> Kinds;
+			for (const Ware& W : S.Wares) { Kinds.insert(W.Item); EXPECT("everything has a price", W.Gold > 0); }
+			EXPECT("four different things on the table", Kinds.size() == 4);
+			Vec Away;
+			EXPECT("there is room at the table", S.Map.Overlap(S.Wares[0].Pos + Vec{-0.6f, -0.6f}, 0.3f, Away) <= 0.01f && S.Map.Overlap(S.Wares[3].Pos + Vec{-0.6f, -0.6f}, 0.3f, Away) <= 0.01f);
+			S.Units[0].Pos = S.Wares[2].Pos + Vec{-0.6f, -0.6f};
+			EXPECT("standing there points at it", S.WareAt() == 2 && !S.AtKeeper());
+			S.Units[0].Pos = S.ShopAt + Vec{-0.6f, -0.6f};
+			EXPECT("and the keeper is beside it", S.AtKeeper() && S.WareAt() < 0);
+		};
+		const Vec Start = S.Map.Start;
+		Check("floor 1 has a shop");
+		EXPECT("not far from the start", (S.ShopAt - Start).Length() < 20.f && S.Map.ExitReachable());
+		PlayerInput Buy;
+		Buy.Use = true;
+		S.Units[0].Pos = S.Wares[2].Pos + Vec{-0.6f, -0.6f};
+		S.Step(Dt, Buy);
+		EXPECT("no money, no goods", !S.Wares[2].Sold && S.Sheet().Found.empty());
+		S.Purse.Gold = 1000;
+		S.Purse.Gems = 10;
+		S.Step(Dt, Buy);
+		EXPECT("money buys it", S.Wares[2].Sold && S.Sheet().Found.size() == 1 && S.Purse.Gold == 1000 - S.Wares[2].Gold);
+		EXPECT("once", !S.BuyWare(2) && S.WareAt() != 2);
+
+		S.Units[0].Pos = S.Map.Exit;
+		const int Here = S.MapNumber;
+		S.Step(Dt, {});
+		EXPECT("then there is somewhere to rest", S.State == Phase::Rest && S.MapNumber == Here + 1);
+		const Vec In = S.Leader().Pos;
+		EXPECT("the way out of it is open", S.Map.WalkDistances({In})[S.Map.IndexAt(S.Map.Exit)] > 0);
+		Check("the rest area has a shop");
+		for (const Ware& W : S.Wares) EXPECT("with nothing you have had", W.Item != S.Sheet().Found[0]);
+		const float Clock = S.TimeLeft;
+		S.Units[0].Health = 1.f;
+		S.Units[0].Pos = S.Map.Posts[0].Pos + Vec{-1.f, -1.f};
+		for (int I = 0; I < 60 * 12; ++I) S.Step(Dt, {});
+		EXPECT("the fire heals you and the clock stands still", S.Leader().Health == S.Leader().MaxHealth && S.TimeLeft == Clock && S.State == Phase::Rest);
+		S.Units[0].Pos = S.Map.Exit;
+		S.Step(Dt, {});
+		EXPECT("and the way out leads down", S.State == Phase::Playing && S.Plan.Number == 2 && S.MapNumber == Here + 2 && !S.HasShop);
+	}
 }
 
 static void TestHeroes(const Tuning& T)
@@ -632,6 +684,12 @@ static void TestBosses(const Tuning& T, bool Print)
 			const int Next = S.Map.Neighbour(Here, Side);
 			if (Next >= 0 && Walk[Next] >= 0 && Walk[Next] < Walk[Here]) In.Move = S.Map.CenterOf(Next) - S.Leader().Pos;
 		}
+		for (const Post& Thing : S.Map.Posts)
+		{
+			// Round the sofa rather than into it.
+			const Vec Way = Thing.Pos - S.Leader().Pos;
+			if (Way.Length() < Thing.Radius + 0.6f && In.Move.Unit().Dot(Way.Unit()) > 0.3f) In.Move = Vec{-Way.Y, Way.X};
+		}
 		In.Dig = Off.Length() < 0.4f;
 		Swings += S.Leader().SinceDig < 0.001f && In.Dig;
 		Stay += Dt;
@@ -659,7 +717,7 @@ static void TestBossOrder(const Tuning& T)
 				EXPECT("no boss twice on one floor", Here.insert(U.Type).second);
 				Met.push_back(U.Type);
 				if (S.Cast.Bosses[U.Type].Style != BossStyle::Couch) continue;
-				EXPECT("nothing gives him away beforehand", S.Map.Posts.empty());
+				for (const Post& Thing : S.Map.Posts) EXPECT("nothing gives him away beforehand", Thing.Kind != Furniture::Sofa && Thing.Kind != Furniture::Telly);
 				EXPECT("with three children in the walls", S.Map.BuriedIn(U.Arena).size() == 3);
 				EXPECT("and the way out still open to everyone else", S.Map.ExitReachable());
 				// Digging them all out must not open the room.
@@ -933,11 +991,13 @@ static int BotRuns(const Tuning& T, int Runs, std::vector<FloorTally>& Tally, fl
 		S.StartRun(static_cast<uint32_t>(Run) + 1, Run % 2);
 		Bot Player;
 		Player.WantedClass = 1 + Run % 3;
-		while (S.State == Phase::Playing || S.State == Phase::Shop)
+		while (S.Walking())
 		{
-			if (S.State == Phase::Shop)
+			if (S.State == Phase::Rest)
 			{
 				Bot::Spend(S);
+				S.Units[0].Pos = S.Map.Posts[0].Pos + Vec{-1.f, -1.f};
+				for (int I = 0; I < 600; ++I) S.Step(Dt, {}); // sits by the fire
 				S.NextFloor();
 				Player = Bot();
 				Player.WantedClass = 1 + Run % 3;
@@ -1027,6 +1087,7 @@ int main(int Count, char** Args)
 	TestDigging(T);
 	TestBossGate(T);
 	TestClockTeamAndShop(T);
+	TestShopsAndRest(T);
 	TestHeroes(T);
 	TestGear(T);
 	TestBosses(T, false);
