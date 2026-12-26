@@ -19,7 +19,8 @@ add_executable(collapse_tests
   ${GAME}/Gameplay/Simulation.cpp
   ${GAME}/Gameplay/Combat.cpp
   ${GAME}/Gameplay/Behaviour.cpp
-  ${GAME}/Gameplay/Bosses.cpp)
+  ${GAME}/Gameplay/Bosses.cpp
+  ${GAME}/Gameplay/Stage.cpp)
 target_include_directories(collapse_tests PRIVATE ${GAME})
 target_compile_definitions(collapse_tests PRIVATE TUNING_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../Content/Tuning")
 enable_testing()

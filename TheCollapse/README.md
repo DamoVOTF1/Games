@@ -1,6 +1,6 @@
 # The Collapse
 
-The version is on the title screen. What changed in each one is in [CHANGELOG.md](CHANGELOG.md).
+The version is on the start screen. What changed in each one is in [CHANGELOG.md](CHANGELOG.md).
 
 A 10-floor dungeon crawler RPG. You start somewhere random on a large, procedurally generated map and dig,
 fight and explore your way to the exit gate before the floor caves in. Built for Unreal Engine 5.9 in C++.
@@ -35,7 +35,7 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 |---|---|
 | W A S D | Move |
 | E (hold) | Dig towards the cursor |
-| Q or left mouse (hold) | Use your weapon towards the cursor |
+| Q (hold) | Use your weapon towards the cursor |
 | Left Shift | Sprint |
 | Space | Jump: clears lava and slams |
 | 1 to 4 | Choose a weapon |
@@ -45,8 +45,10 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 | Tab | Your character: spend points, choose a class |
 | Mouse wheel | Zoom |
 | P | Pause |
-| Escape | Pause, or quit from the title or pause screen |
-| R | Reload all tuning files and go back to the title |
+| Escape | Pause, or go back a page in the menus |
+| F5 | Reload all tuning files and go back to the start screen |
+
+You can change the keys, screen, graphics and more in the options.
 
 - You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman (2, 3, 3, 3), alone, with a pickaxe
   that does 1 damage. Everything else you have to find.
@@ -67,7 +69,7 @@ Selling or giving it away on Steam itself needs a Steamworks account and an App 
 
 ## Change it
 
-Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, save, press R in the game. No rebuild needed.
+Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, save, press F5 in the game. No rebuild needed.
 
 | Area | Tuning file | Code |
 |---|---|---|
@@ -86,6 +88,7 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Models | files in `Content/Models` | `Tools/make_models.py` and `Tools/models/` |
 | Rock and floor textures | pictures in `Content/Textures` | `Tools/make_textures.py` |
 | UI | `UI.ini` | `UI/` |
+| Start screen and options | keys start from `Controls.ini` | `Options/`, `UI/CollapseMenu.cpp`, `Gameplay/Stage.cpp` |
 | Camera | `Camera.ini` | `Camera/` |
 | Controls | `Controls.ini` | `Controls/` |
 

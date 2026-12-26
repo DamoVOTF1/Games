@@ -16,13 +16,15 @@ class ACollapseCamera : public AActor
 public:
 	ACollapseCamera();
 
-	/** Reads Camera.ini. */
+	/** Reads Camera.ini. Can be called again at any time. */
 	void Setup(const collapse::Tuning& Tune);
 	void Follow(const collapse::Tuning& Tune, const collapse::Simulation& Sim, collapse::Vec Aim,
 		const std::vector<collapse::Event>& Events, float DeltaSeconds);
+	/** Looks at the start screen's scene, swaying slowly. */
+	void WatchStage(const collapse::Tuning& Tune, const collapse::Simulation& Stage, float DeltaSeconds);
 	void Zoom(const collapse::Tuning& Tune, float Steps);
-	/** Jumps to the player on the next frame instead of gliding there. */
-	void Snap() { bSnap = true; }
+	/** Goes back to the usual distance, and jumps to the player on the next frame instead of gliding there. */
+	void Snap(const collapse::Tuning& Tune);
 
 private:
 	UPROPERTY()
@@ -31,5 +33,6 @@ private:
 	FVector Focus = FVector::ZeroVector;
 	float Distance = 2000.f;
 	float Shake = 0.f;
+	float Clock = 0.f;
 	bool bSnap = true;
 };

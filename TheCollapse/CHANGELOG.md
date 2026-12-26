@@ -3,6 +3,16 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.008 - 26 December 2026
+
+- A start screen: a cave with the way out glowing in it, and both heroes standing in front. Click one, or use the keys
+- Options that are remembered: graphics quality, display, resolution, vertical sync, frame limit, brightness, size of text
+  and icons, screen shake, mist, small lights, and a key for every action
+- A pause screen with the options, how to play, and giving up the run
+- The mouse works in every menu, the shop and the character screen
+- New lettering, and screens that come up out of the dark
+- Reloading the tuning files is now on F5, so R cannot end your run by accident
+
 ## v0.007 - 26 December 2026
 
 - New models for everything: heroes with their own clothes, faces and hair, a different outfit for each class, 7 monsters,

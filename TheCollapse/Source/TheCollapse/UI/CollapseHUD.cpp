@@ -4,11 +4,18 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
+#include "CanvasItem.h"
 #include "Engine/World.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Game/CollapseGameMode.h"
 #include "InputCoreTypes.h"
+#include "GameFramework/PlayerController.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/Paths.h"
 #include "Models/CollapseStyle.h"
+#include "Rendering/SlateRenderer.h"
+#include "UI/CollapseMenu.h"
 
 namespace
 {
@@ -41,21 +48,96 @@ float ACollapseHUD::Layout(const char* Name) const
 	return Tune->Number("UI", "Layout", Name);
 }
 
+UFont* ACollapseHUD::LoadFont(const char* Key)
+{
+	const FString Path = FPaths::ProjectContentDir() / TEXT("Fonts") / CollapseStyle::Text(*Tune, "UI", "Text", Key);
+	if (!FPaths::FileExists(Path) || !FSlateApplication::IsInitialized())
+	{
+		UE_LOG(LogCollapse, Error, TEXT("Could not read font %s"), *Path);
+		return nullptr;
+	}
+	UFont* Font = NewObject<UFont>(this);
+	Font->FontCacheType = EFontCacheType::Runtime;
+	Font->LegacyFontSize = 24;
+	Font->GetMutableInternalCompositeFont().DefaultTypeface.AppendFont(TEXT("Default"), Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+	return Font;
+}
+
+UFont* ACollapseHUD::FontFor(const char* Size) const
+{
+	const bool bBig = FCStringAnsi::Strcmp(Size, "Large") == 0 || FCStringAnsi::Strcmp(Size, "Title") == 0 || FCStringAnsi::Strcmp(Size, "Menu") == 0;
+	return bBig ? Heading.Get() : Plain.Get();
+}
+
 void ACollapseHUD::Write(const FString& Text, float X, float Y, const char* Size, const FLinearColor& Tint, EAlign Align)
 {
+	const float Tall = Tune->Number("UI", "Text", Size) * U;
+	const FLinearColor Shadow(0.f, 0.f, 0.f, 0.8f * Tint.A);
+	const auto LeftOf = [X, this, Align](float W) { return X * U - (Align == EAlign::Centre ? W * 0.5f : Align == EAlign::Right ? W : 0.f); };
+	if (UFont* Font = FontFor(Size))
+	{
+		// Drawn at its real size, so it stays sharp. Letters are as tall as UI.ini says, whatever the font.
+		const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+		const float Per100 = static_cast<float>(Measure->GetMaxCharacterHeight(FSlateFontInfo(Font, 100.f)));
+		const FSlateFontInfo Info(Font, FMath::Max(1.f, FMath::RoundToFloat(Tall * 100.f / FMath::Max(Per100, 1.f))));
+		const FVector2D Area(Measure->Measure(Text, Info));
+		FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(LeftOf(static_cast<float>(Area.X))), FMath::RoundToFloat(Y * U)), FText::FromString(Text), Info, Tint);
+		Item.EnableShadow(Shadow, FVector2D(FMath::Max(1.f, Tall * 0.06f)));
+		Canvas->DrawItem(Item);
+		return;
+	}
 	if (!Typeface)
 	{
 		return;
 	}
-	// Scale from the font's own height, so sizes in UI.ini are real letter heights.
 	float W = 0.f;
 	float H = 0.f;
 	GetTextSize(TEXT("Ag"), W, H, Typeface, 1.f);
-	const float Scale = Tune->Number("UI", "Text", Size) * U / FMath::Max(H, 1.f);
+	const float Scale = Tall / FMath::Max(H, 1.f);
 	GetTextSize(Text, W, H, Typeface, Scale);
-	const float Left = X * U - (Align == EAlign::Centre ? W * 0.5f : Align == EAlign::Right ? W : 0.f);
-	DrawText(Text, FLinearColor(0.f, 0.f, 0.f, 0.8f * Tint.A), Left + 2.f * U, Y * U + 2.f * U, Typeface, Scale);
-	DrawText(Text, Tint, Left, Y * U, Typeface, Scale);
+	DrawText(Text, Shadow, LeftOf(W) + 2.f * U, Y * U + 2.f * U, Typeface, Scale);
+	DrawText(Text, Tint, LeftOf(W), Y * U, Typeface, Scale);
+}
+
+void ACollapseHUD::Fit(float Scale)
+{
+	U = static_cast<float>(Canvas->SizeY) / 1080.f * Scale;
+	High = static_cast<float>(Canvas->SizeY) / U;
+	Wide = static_cast<float>(Canvas->SizeX) / U;
+}
+
+void ACollapseHUD::Hot(int32 Id, float X, float Y, float W, float H, float SliderFrom, float SliderTo)
+{
+	Hots.Add(FHot{Id, FBox2D(FVector2D(X, Y) * U, FVector2D(X + W, Y + H) * U), FVector2D(SliderFrom, SliderTo) * U});
+}
+
+bool ACollapseHUD::IsUnderCursor(float X, float Y, float W, float H) const
+{
+	return FBox2D(FVector2D(X, Y) * U, FVector2D(X + W, Y + H) * U).IsInside(Mouse);
+}
+
+int32 ACollapseHUD::HotAt(const FVector2D& Cursor) const
+{
+	for (const FHot& Spot : Hots)
+	{
+		if (Spot.Area.IsInside(Cursor))
+		{
+			return Spot.Id;
+		}
+	}
+	return -1;
+}
+
+float ACollapseHUD::ShareAt(int32 Id, const FVector2D& Cursor) const
+{
+	for (const FHot& Spot : Hots)
+	{
+		if (Spot.Id == Id && Spot.Slider.Y > Spot.Slider.X)
+		{
+			return FMath::Clamp(static_cast<float>((Cursor.X - Spot.Slider.X) / (Spot.Slider.Y - Spot.Slider.X)), 0.f, 1.f);
+		}
+	}
+	return 0.f;
 }
 
 void ACollapseHUD::Box(float X, float Y, float W, float H, const FLinearColor& Tint)
@@ -118,25 +200,56 @@ void ACollapseHUD::DrawHUD()
 	}
 	Tune = Mode->GetTuning();
 	const collapse::Simulation& Sim = *Mode->GetSimulation();
-	U = static_cast<float>(Canvas->SizeY) / High * Layout("Scale");
-	Wide = static_cast<float>(Canvas->SizeX) / U;
+	Fit(1.f);
+	Hots.Reset();
+	float MouseX = -1.f;
+	float MouseY = -1.f;
+	GetOwningPlayerController()->GetMousePosition(MouseX, MouseY);
+	Mouse = FVector2D(MouseX, MouseY);
 	if (!Typeface)
 	{
-		Typeface = LoadObject<UFont>(nullptr, *CollapseStyle::Text(*Tune, "UI", "Text", "Font"));
+		Typeface = LoadObject<UFont>(nullptr, *CollapseStyle::Text(*Tune, "UI", "Text", "Fallback"));
 		if (!Typeface)
 		{
 			Typeface = GEngine->GetLargeFont();
 		}
+		Heading = LoadFont("HeadingFont");
+		Plain = LoadFont("Font");
 	}
 
+	const FCollapseMenu& Menu = Mode->GetMenu();
+	const TArray<FMenuRow> Rows = Menu.Rows(*Tune, Sim, Mode->GetOptions());
 	switch (Sim.State)
 	{
 	case collapse::Phase::Title:
-		DrawTitle(Sim);
+		Numbers.Reset();
+		if (Menu.Page == EMenuPage::Main)
+		{
+			DrawStartScreen(Menu, Rows);
+		}
+		else if (Menu.Page == EMenuPage::Heroes && Mode->GetStage())
+		{
+			DrawHeroes(*Mode->GetStage(), Menu, Rows);
+		}
+		else
+		{
+			DrawPage(Menu, Rows);
+		}
 		break;
 	case collapse::Phase::Playing:
+		Fit(Layout("Scale"));
 		DrawPlaying(Sim);
-		if (Mode->IsMapOpen() && !Mode->IsCharacterOpen() && !Mode->IsGamePaused())
+		Fit(1.f);
+		Hots.Reset();
+		if (Menu.IsOpen())
+		{
+			DrawPage(Menu, Rows);
+		}
+		else if (Mode->IsCharacterOpen())
+		{
+			DrawCharacter(Sim);
+		}
+		else if (Mode->IsMapOpen())
 		{
 			const float Size = Layout("BigMapSize");
 			DrawMap(Sim, (Wide - Size) * 0.5f, (High - Size) * 0.5f, Size);
@@ -145,17 +258,6 @@ void ACollapseHUD::DrawHUD()
 				Write(TEXT("Only what you have seen. Bosses carry a map of the whole floor."), Wide * 0.5f, (High + Size) * 0.5f - 40.f, "Small", Colour("Dim"), EAlign::Centre);
 			}
 		}
-		if (Mode->IsCharacterOpen())
-		{
-			DrawCharacter(Sim);
-		}
-		else if (Mode->IsGamePaused())
-		{
-			Backdrop();
-			Write(TEXT("Paused"), Wide * 0.5f, 480.f, "Title", Colour("Text"), EAlign::Centre);
-			Write(FString::Printf(TEXT("%s to carry on, %s to quit"), *KeyName("Pause"), *KeyName("Quit")),
-				Wide * 0.5f, 610.f, "Medium", Colour("Dim"), EAlign::Centre);
-		}
 		break;
 	case collapse::Phase::Shop:
 		DrawShop(Sim);
@@ -163,6 +265,12 @@ void ACollapseHUD::DrawHUD()
 	default:
 		DrawEnd(Sim);
 		break;
+	}
+	// Everything comes up out of the dark.
+	const float Dark = 1.f - Mode->SinceShown() / FMath::Max(0.05f, Layout("FadeTime"));
+	if (Dark > 0.f)
+	{
+		Box(0.f, 0.f, Wide, High, FLinearColor(0.f, 0.f, 0.f, FMath::Min(1.f, Dark)));
 	}
 }
 
@@ -301,12 +409,12 @@ void ACollapseHUD::DrawFind(const collapse::Simulation& Sim)
 	}
 	const collapse::ItemDef& Item = Sim.Rules.Gear.Items[Sim.LastItem];
 	const FLinearColor Tint = Colour(collapse::TierName(Item.Rank));
-	const float Left = Wide * 0.5f - 320.f;
+	const float Left = Wide * 0.5f - 370.f;
 	const float Top = 290.f;
-	Panel(Left, Top, 640.f, 150.f, Tint);
+	Panel(Left, Top, 740.f, 150.f, Tint);
 	Icon(CollapseStyle::ToFString(Item.Weapon >= 0 ? Sim.Rules.Gear.Weapons[Item.Weapon].Id : Item.Id), Left + 10.f, Top + 10.f, 130.f);
 	Write(FString(UTF8_TO_TCHAR(collapse::TierName(Item.Rank))), Left + 160.f, Top + 14.f, "Small", Tint);
-	Write(CollapseStyle::ToFString(Item.Label), Left + 160.f, Top + 40.f, "Large", Tint);
+	Write(CollapseStyle::ToFString(Item.Label), Left + 160.f, Top + 38.f, "Large", Tint);
 	const FString Where = Sim.LastSlot >= 0 ? FString::Printf(TEXT(" (slot %d)"), Sim.LastSlot + 1) : FString();
 	Write(CollapseStyle::ToFString(Item.About) + Where, Left + 160.f, Top + 108.f, "Small", Colour("Text"));
 }
@@ -477,35 +585,160 @@ void ACollapseHUD::DrawNumbers()
 
 // ---- Menus ------------------------------------------------------------------------
 
-void ACollapseHUD::DrawTitle(const collapse::Simulation& Sim)
+void ACollapseHUD::Choice(const FString& Text, float X, float Y, float W, const char* Size, bool bPicked, int32 Id)
+{
+	const float H = Tune->Number("UI", "Text", Size) + 14.f;
+	if (bPicked)
+	{
+		// A band of light that fades out to both sides.
+		if (UTexture2D* Light = CollapseStyle::Picture(TEXT("Soft")))
+		{
+			DrawTexture(Light, (X - W * 0.6f) * U, (Y - H * 0.55f) * U, W * 1.2f * U, H * 2.f * U, 0.f, 0.f, 1.f, 1.f, Colour("Gold") * 0.30f, BLEND_Additive);
+		}
+	}
+	Write(Text, X, Y, Size, bPicked ? Colour("Gold") : Colour("Text"), EAlign::Centre);
+	Hot(Id, X - W * 0.5f, Y - 6.f, W, H);
+}
+
+void ACollapseHUD::Next(const FString& Text, float Y)
+{
+	const float W = 520.f;
+	Choice(Text, Wide * 0.5f, Y, W, "Medium", IsUnderCursor(Wide * 0.5f - W * 0.5f, Y - 6.f, W, 42.f), HotNext);
+}
+
+void ACollapseHUD::DrawStartScreen(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows)
 {
 	const float Middle = Wide * 0.5f;
-	const auto Key = [this](const char* Action) { return KeyName(Action); };
-	Numbers.Reset();
-	Backdrop();
-	Write(TEXT("The Collapse"), Middle, 170.f, "Title", Colour("Text"), EAlign::Centre);
+	const float Now = GetWorld()->GetTimeSeconds();
+	// The name, with an ember glow that breathes behind it.
+	if (UTexture2D* Light = CollapseStyle::Picture(TEXT("Soft")))
+	{
+		const float Glow = 0.20f + 0.05f * FMath::Sin(Now * 1.7f);
+		DrawTexture(Light, (Middle - 760.f) * U, 10.f * U, 1520.f * U, 300.f * U, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 0.30f, 0.06f) * Glow, BLEND_Additive);
+	}
+	Write(TEXT("THE COLLAPSE"), Middle, 78.f, "Title", Colour("Title"), EAlign::Centre);
+	Write(TEXT("Find the way out before the floor caves in"), Middle, 216.f, "Medium", Colour("Dim"), EAlign::Centre);
+	for (int32 I = 0; I < Rows.Num(); ++I)
+	{
+		Choice(Rows[I].Label, Middle, High - 330.f + 66.f * static_cast<float>(I), 420.f, "Menu", I == Menu.Selected, I);
+	}
 	FString Version;
 	GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni);
 	Write(TEXT("v") + Version, Wide - Layout("Margin"), High - Layout("Margin") - 20.f, "Small", Colour("Dim"), EAlign::Right);
-	Write(TEXT("Find the exit gate before the floor caves in."), Middle, 300.f, "Medium", Colour("Dim"), EAlign::Centre);
-	Write(TEXT("Who goes down?"), Middle, 400.f, "Large", Colour("Gold"), EAlign::Centre);
-	for (int32 I = 0; I < static_cast<int32>(Sim.Rules.Starts.size()); ++I)
+}
+
+void ACollapseHUD::DrawHeroes(const collapse::Simulation& Stage, const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows)
+{
+	Write(Menu.Title(), Wide * 0.5f, 70.f, "Large", Colour("Title"), EAlign::Centre);
+	for (int32 I = 0; I < Rows.Num(); ++I)
 	{
-		const collapse::HeroStart& Start = Sim.Rules.Starts[I];
-		const float X = Middle + (static_cast<float>(I) - 0.5f * static_cast<float>(Sim.Rules.Starts.size() - 1)) * 420.f;
-		Write(FString::Printf(TEXT("%d   %s"), I + 1, *CollapseStyle::ToFString(Start.Label)), X, 490.f, "Large", Colour("Text"), EAlign::Centre);
+		const bool bPicked = I == Menu.Selected;
+		if (Rows[I].Does != EMenuDoes::Start)
+		{
+			Choice(Rows[I].Label, Wide * 0.5f, High - 90.f, 260.f, "Medium", bPicked, I);
+			continue;
+		}
+		// Beside wherever that hero is standing on the screen, on the outer side.
+		const collapse::HeroStart& Start = Stage.Rules.Starts[Rows[I].Which];
+		const FVector Feet = Project(CollapseStyle::ToWorld(Stage.Units[Rows[I].Which].Pos));
+		const float Stands = static_cast<float>(Feet.X) / U;
+		const float Side = Stands < Wide * 0.5f ? -1.f : 1.f;
+		const float X = Stands + Side * 290.f;
+		const float W = 340.f;
+		const float Top = High - 450.f;
+		Panel(X - W * 0.5f, Top, W, 250.f, bPicked ? Colour("Gold") : FLinearColor(0.2f, 0.17f, 0.13f, 0.9f));
+		Write(CollapseStyle::ToFString(Start.Label), X, Top + 12.f, "Menu", bPicked ? Colour("Gold") : Colour("Text"), EAlign::Centre);
 		for (int32 Stat = 0; Stat < collapse::AttributeCount; ++Stat)
 		{
-			const float Y = 570.f + 34.f * static_cast<float>(Stat);
-			Write(UTF8_TO_TCHAR(collapse::AttributeName(Stat)), X - 110.f, Y, "Medium", Colour("Dim"));
-			Write(FString::FromInt(Start.Points[Stat]), X + 110.f, Y, "Medium", Colour("Text"), EAlign::Right);
+			const float Y = Top + 76.f + 40.f * static_cast<float>(Stat);
+			Write(FString(UTF8_TO_TCHAR(collapse::AttributeName(Stat))), X - W * 0.5f + 24.f, Y, "Small", Colour("Dim"));
+			for (int32 Pip = 0; Pip < 5; ++Pip)
+			{
+				Box(X + 24.f + 25.f * static_cast<float>(Pip), Y + 5.f, 19.f, 12.f, Pip < Start.Points[Stat] ? Colour("Xp") : FLinearColor(1.f, 1.f, 1.f, 0.08f));
+			}
 		}
+		// The hero can be clicked as well as the panel.
+		Hot(I, FMath::Min(X - W * 0.5f, Stands - 120.f), Top - 60.f, FMath::Abs(X - Stands) + W * 0.5f + 120.f, 420.f);
 	}
-	Write(FString::Printf(TEXT("%s%s%s%s move    %s dig    %s weapon    %s sprint    %s jump    %s potion"),
-		*Key("Up"), *Key("Left"), *Key("Down"), *Key("Right"), *Key("Dig"), *Key("Weapon"), *Key("Sprint"), *Key("Jump"), *Key("Potion")),
-		Middle, 800.f, "Small", Colour("Dim"), EAlign::Centre);
-	Write(FString::Printf(TEXT("1 to 4 choose a weapon    5 to 0 cast spells    %s character    %s map    %s pause    %s quit"),
-		*Key("Character"), *Key("Map"), *Key("Pause"), *Key("Quit")), Middle, 830.f, "Small", Colour("Dim"), EAlign::Centre);
+}
+
+void ACollapseHUD::DrawPage(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows)
+{
+	const float Middle = Wide * 0.5f;
+	Backdrop();
+	Write(Menu.Title(), Middle, 90.f, "Large", Colour("Title"), EAlign::Centre);
+	if (Menu.Page == EMenuPage::Help)
+	{
+		DrawHelp();
+		Choice(Rows[0].Label, Middle, High - 110.f, 260.f, "Medium", true, 0);
+		return;
+	}
+	const bool bList = Menu.Page == EMenuPage::Options || Menu.Page == EMenuPage::Controls;
+	const float Step = bList ? 54.f : 72.f;
+	const float W = 860.f;
+	float Y = bList ? 190.f : 340.f;
+	for (int32 I = 0; I < Rows.Num(); ++I)
+	{
+		const FMenuRow& Row = Rows[I];
+		const bool bPicked = I == Menu.Selected;
+		const bool bSetting = Row.Does == EMenuDoes::Setting || Row.Does == EMenuDoes::Rebind;
+		if (!bSetting)
+		{
+			Choice(Row.Label, Middle, Y + (bList ? 10.f : 0.f), 520.f, bList ? "Medium" : "Menu", bPicked, I);
+			Y += Step;
+			continue;
+		}
+		const float Left = Middle - W * 0.5f;
+		Box(Left, Y, W, Step - 8.f, bPicked ? FLinearColor(1.f, 0.75f, 0.35f, 0.13f) : FLinearColor(1.f, 1.f, 1.f, 0.035f));
+		Write(Row.Label, Left + 22.f, Y + 9.f, "Medium", bPicked ? Colour("Gold") : Colour("Text"));
+		const float Right = Left + W - 22.f;
+		if (Row.Share >= 0.f)
+		{
+			const float From = Right - 330.f;
+			const float To = Right - 90.f;
+			Bar(From, Y + 19.f, To - From, 8.f, Row.Share, bPicked ? Colour("Gold") : Colour("Dim"));
+			Box(From + (To - From) * Row.Share - 6.f, Y + 11.f, 12.f, 24.f, Colour("Text"));
+			Write(Row.Value, Right, Y + 9.f, "Medium", Colour("Text"), EAlign::Right);
+			Hot(I, Left, Y, W, Step - 8.f, From, To);
+		}
+		else
+		{
+			const bool bWaiting = Row.Does == EMenuDoes::Rebind && Menu.Waiting == Row.Which;
+			Write(Row.Value, Right, Y + 9.f, "Medium", bWaiting ? Colour("Warning") : bPicked ? Colour("Gold") : Colour("Text"), EAlign::Right);
+			Hot(I, Left, Y, W, Step - 8.f);
+		}
+		Y += Step;
+	}
+	if (!Menu.Note.IsEmpty())
+	{
+		Write(Menu.Note, Middle, Y + 14.f, "Small", Colour("Warning"), EAlign::Centre);
+	}
+}
+
+void ACollapseHUD::DrawHelp()
+{
+	const float Middle = Wide * 0.5f;
+	const auto Key = [this](const char* Action) { return KeyName(Action); };
+	const TPair<FString, FString> Lines[] = {
+		{Key("Up") + TEXT(" ") + Key("Left") + TEXT(" ") + Key("Down") + TEXT(" ") + Key("Right"), TEXT("Move")},
+		{Key("Dig"), TEXT("Dig towards the mouse. Gold and gems buy upgrades between floors")},
+		{Key("Weapon"), TEXT("Use your weapon towards the mouse")},
+		{TEXT("1 to 4"), TEXT("Choose a weapon. You start with a pickaxe; the rest you find")},
+		{TEXT("5 to 0"), TEXT("Cast a spell, once you have the Intelligence for it")},
+		{Key("Sprint"), TEXT("Sprint, for as long as your Dexterity allows")},
+		{Key("Jump"), TEXT("Jump over lava, and out of the way")},
+		{Key("Potion"), TEXT("Drink a potion")},
+		{Key("Character"), TEXT("Your character: spend points, and choose a class at level 3")},
+		{Key("Map"), TEXT("The map of what you have seen")}};
+	float Y = 190.f;
+	for (const TPair<FString, FString>& Line : Lines)
+	{
+		Write(Line.Key, Middle - 330.f, Y, "Medium", Colour("Gold"), EAlign::Right);
+		Write(Line.Value, Middle - 290.f, Y, "Medium", Colour("Text"));
+		Y += 46.f;
+	}
+	Write(TEXT("Every floor has a way out, and a clock. When the clock runs out, the floor comes down."), Middle, Y + 34.f, "Medium", Colour("Dim"), EAlign::Centre);
+	Write(TEXT("Some caves have something big living in them. You will know when you are inside."), Middle, Y + 74.f, "Medium", Colour("Dim"), EAlign::Centre);
 }
 
 void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
@@ -522,6 +755,9 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 		{
 			const collapse::ClassDef& Job = Sim.Rules.Classes[I];
 			const float Y = 320.f + 120.f * static_cast<float>(I - 1);
+			const bool bOver = IsUnderCursor(Middle - 500.f, Y - 12.f, 1000.f, 96.f);
+			Panel(Middle - 500.f, Y - 12.f, 1000.f, 96.f, bOver ? Colour("Gold") : FLinearColor(0.2f, 0.17f, 0.13f, 0.9f));
+			Hot(HotStat + I - 1, Middle - 500.f, Y - 12.f, 1000.f, 96.f);
 			FString Bonus;
 			for (int32 Stat = 0; Stat < collapse::AttributeCount; ++Stat)
 			{
@@ -530,9 +766,9 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 					Bonus += FString::Printf(TEXT("%s+%d %s"), Bonus.IsEmpty() ? TEXT("") : TEXT(", "), Job.Bonus[Stat], UTF8_TO_TCHAR(collapse::AttributeName(Stat)));
 				}
 			}
-			Write(FString::Printf(TEXT("%d   %s"), I, *CollapseStyle::ToFString(Job.Label)), Middle - 330.f, Y, "Large", Colour("Text"));
-			Write(CollapseStyle::ToFString(Job.About), Middle - 30.f, Y + 4.f, "Medium", Colour("Text"));
-			Write(Bonus, Middle - 30.f, Y + 38.f, "Small", Colour("Xp"));
+			Write(FString::Printf(TEXT("%d   %s"), I, *CollapseStyle::ToFString(Job.Label)), Middle - 470.f, Y, "Large", Colour("Text"));
+			Write(CollapseStyle::ToFString(Job.About), Middle - 120.f, Y + 2.f, "Medium", Colour("Text"));
+			Write(Bonus, Middle - 120.f, Y + 42.f, "Small", Colour("Xp"));
 		}
 	}
 	else
@@ -547,6 +783,11 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 		for (int32 Stat = 0; Stat < collapse::AttributeCount; ++Stat)
 		{
 			const float Y = 310.f + 60.f * static_cast<float>(Stat);
+			if (Sheet.Unspent > 0)
+			{
+				Hot(HotStat + Stat, Middle - 420.f, Y - 8.f, 880.f, 48.f);
+				Box(Middle - 420.f, Y - 8.f, 880.f, 48.f, IsUnderCursor(Middle - 420.f, Y - 8.f, 880.f, 48.f) ? FLinearColor(1.f, 0.75f, 0.35f, 0.16f) : FLinearColor(1.f, 1.f, 1.f, 0.035f));
+			}
 			Write(FString::Printf(TEXT("%d   %s"), Stat + 1, UTF8_TO_TCHAR(collapse::AttributeName(Stat))), Middle - 400.f, Y, "Medium", Colour("Text"));
 			Write(FString::FromInt(Sheet.Get(static_cast<collapse::Attribute>(Stat))), Middle - 90.f, Y, "Medium", Colour("Gold"), EAlign::Right);
 			Write(Does[Stat], Middle - 50.f, Y, "Medium", Colour("Dim"));
@@ -562,7 +803,7 @@ void ACollapseHUD::DrawCharacter(const collapse::Simulation& Sim)
 			Write(CollapseStyle::ToFString(Item.Label) + TEXT(": ") + CollapseStyle::ToFString(Item.About), X, Y, "Small", Colour(collapse::TierName(Item.Rank)));
 		}
 	}
-	Write(FString::Printf(TEXT("Number keys to choose, %s to carry on"), *KeyName("Character")), Middle, 850.f, "Medium", Colour("Exit"), EAlign::Centre);
+	Next(FString::Printf(TEXT("Carry on (%s)"), *KeyName("Character")), 870.f);
 }
 
 void ACollapseHUD::DrawShop(const collapse::Simulation& Sim)
@@ -579,6 +820,8 @@ void ACollapseHUD::DrawShop(const collapse::Simulation& Sim)
 		const collapse::ShopItem& Item = Sim.Purse.Shop[I];
 		const float Y = 440.f + 50.f * static_cast<float>(I);
 		const FLinearColor Tint = Sim.Purse.CanBuy(I) ? Colour("Text") : Colour("Dim");
+		Box(Middle - 410.f, Y - 6.f, 840.f, 44.f, Sim.Purse.CanBuy(I) && IsUnderCursor(Middle - 410.f, Y - 6.f, 840.f, 44.f) ? FLinearColor(1.f, 0.75f, 0.35f, 0.16f) : FLinearColor(1.f, 1.f, 1.f, 0.035f));
+		Hot(HotShop + I, Middle - 410.f, Y - 6.f, 840.f, 44.f);
 		Write(FString::Printf(TEXT("%d   %s"), I + 1, *CollapseStyle::ToFString(Item.Label)), Middle - 380.f, Y, "Medium", Tint);
 		Write(FString::Printf(TEXT("%d / %d"), Item.Owned, Item.Max), Middle + 90.f, Y, "Medium", Colour("Dim"));
 		FString Price = TEXT("full");
@@ -592,8 +835,7 @@ void ACollapseHUD::DrawShop(const collapse::Simulation& Sim)
 		}
 		Write(Price, Middle + 400.f, Y, "Medium", Tint, EAlign::Right);
 	}
-	Write(FString::Printf(TEXT("Number keys to buy, %s for floor %d"), *KeyName("Confirm"), Sim.Plan.Number + 1),
-		Middle, 850.f, "Medium", Colour("Exit"), EAlign::Centre);
+	Next(FString::Printf(TEXT("Down to floor %d (%s)"), Sim.Plan.Number + 1, *KeyName("Confirm")), 850.f);
 }
 
 void ACollapseHUD::DrawEnd(const collapse::Simulation& Sim)
@@ -606,5 +848,5 @@ void ACollapseHUD::DrawEnd(const collapse::Simulation& Sim)
 	Write(bWon ? FString(TEXT("All ten floors cleared.")) : CollapseStyle::ToFString(Sim.LostReason), Middle, 440.f, "Medium", Colour("Text"), EAlign::Centre);
 	Write(FString::Printf(TEXT("Floor %d    Level %d    %d kills    %d gold earned"), Sim.Plan.Number, Sim.Sheet().Level, Sim.Kills, Sim.Purse.GoldEarned),
 		Middle, 510.f, "Medium", Colour("Dim"), EAlign::Centre);
-	Write(FString::Printf(TEXT("%s to go back to the title"), *KeyName("Confirm")), Middle, 640.f, "Medium", Colour("Text"), EAlign::Centre);
+	Next(FString::Printf(TEXT("Back to the start screen (%s)"), *KeyName("Confirm")), 660.f);
 }

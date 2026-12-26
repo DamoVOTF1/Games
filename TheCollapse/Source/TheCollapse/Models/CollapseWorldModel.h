@@ -28,6 +28,10 @@ public:
 	void Follow(const collapse::Tuning& Tune, const collapse::Simulation& Sim, const std::vector<int>& ChangedCells,
 		const std::vector<collapse::Event>& Events, int32 HighlightCell, float DeltaSeconds);
 	void Clear();
+	/** Reads the few numbers players can change in the options. */
+	void Restyle(const collapse::Tuning& Tune);
+	/** Puts the torch somewhere other than over the player, for the start screen. */
+	void MoveTorch(const FVector& To) { TorchSpot = To; }
 
 private:
 	static constexpr int32 Blocks = 4;
@@ -181,6 +185,9 @@ private:
 	float LampPower = 1.f;
 	int32 StartCell = -1;
 	float TorchReach = 650.f;
+	TOptional<FVector> TorchSpot;
+	int32 LampCount = 0;
+	bool bTorchPlaced = false;
 	float Flicker = 0.f;
 	float Clock = 0.f;
 };

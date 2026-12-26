@@ -1,4 +1,4 @@
-// Everything drawn on the screen: clock, bars, spells, minimap, compass, numbers and menus.
+// Everything drawn on the screen: the start screen and menus, clock, bars, slots, map, compass and numbers.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -6,7 +6,10 @@
 #include "Gameplay/Simulation.h"
 #include "CollapseHUD.generated.h"
 
+class FCollapseMenu;
+class FCollapseOptions;
 class UFont;
+struct FMenuRow;
 
 UCLASS()
 class ACollapseHUD : public AHUD
@@ -19,7 +22,24 @@ public:
 	/** Turns damage, healing and loot into floating numbers. */
 	void AddEvents(const std::vector<collapse::Event>& Events);
 
+	// What a click can land on, besides the rows of a menu, which count up from 0.
+	static constexpr int32 HotShop = 100;
+	static constexpr int32 HotNext = 200;
+	static constexpr int32 HotStat = 300;
+	/** What the mouse is over, going by what was last drawn, or -1. Cursor is in pixels. */
+	int32 HotAt(const FVector2D& Cursor) const;
+	/** How far along a slider the mouse is, from 0 to 1. */
+	float ShareAt(int32 Id, const FVector2D& Cursor) const;
+
 private:
+	/** Somewhere that can be clicked, in pixels. */
+	struct FHot
+	{
+		int32 Id;
+		FBox2D Area;
+		FVector2D Slider; // where its slider starts and ends
+	};
+
 	struct FNumber
 	{
 		FVector At;
@@ -39,12 +59,24 @@ private:
 	void DrawCompass(const collapse::Simulation& Sim);
 	void DrawBoss(const collapse::Simulation& Sim);
 	void DrawNumbers();
-	void DrawTitle(const collapse::Simulation& Sim);
+	void DrawStartScreen(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
+	void DrawHeroes(const collapse::Simulation& Stage, const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
+	void DrawPage(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
+	void DrawHelp();
+	/** A line of text to click on. Lit up when it is picked out. */
+	void Choice(const FString& Text, float X, float Y, float W, const char* Size, bool bPicked, int32 Id);
+	void Next(const FString& Text, float Y);
 	void DrawCharacter(const collapse::Simulation& Sim);
 	void DrawShop(const collapse::Simulation& Sim);
 	void DrawEnd(const collapse::Simulation& Sim);
 
-	// Positions and sizes below are for a 1080-high screen; U scales them to the real one.
+	/** Positions and sizes below are for a screen this many units high; U turns them into pixels. */
+	void Fit(float Scale);
+	void Hot(int32 Id, float X, float Y, float W, float H, float SliderFrom = 0.f, float SliderTo = 0.f);
+	bool IsUnderCursor(float X, float Y, float W, float H) const;
+	UFont* LoadFont(const char* Key);
+	/** Which font a size of text uses. */
+	UFont* FontFor(const char* Size) const;
 	void Write(const FString& Text, float X, float Y, const char* Size, const FLinearColor& Tint, EAlign Align = EAlign::Left);
 	void Box(float X, float Y, float W, float H, const FLinearColor& Tint);
 	void Bar(float X, float Y, float W, float H, float Share, const FLinearColor& Tint);
@@ -60,12 +92,21 @@ private:
 	/** What a control's key is called, for example "Left Mouse Button". */
 	FString KeyName(const char* Action) const;
 
+	/** For titles, for everything else, and for when neither could be read. */
+	UPROPERTY()
+	TObjectPtr<UFont> Heading;
+
+	UPROPERTY()
+	TObjectPtr<UFont> Plain;
+
 	UPROPERTY()
 	TObjectPtr<UFont> Typeface;
 
 	const collapse::Tuning* Tune = nullptr; // set at the start of each DrawHUD
 	TArray<FNumber> Numbers;
+	TArray<FHot> Hots;
+	FVector2D Mouse = FVector2D::ZeroVector;
 	float U = 1.f;
-	float Wide = 1920.f; // screen width in 1080p units
-	static constexpr float High = 1080.f;
+	float Wide = 1920.f;
+	float High = 1080.f;
 };

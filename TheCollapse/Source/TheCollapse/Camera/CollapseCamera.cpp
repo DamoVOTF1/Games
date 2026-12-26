@@ -18,8 +18,29 @@ void ACollapseCamera::Setup(const collapse::Tuning& Tune)
 	Lens->PostProcessSettings.VignetteIntensity = Tune.Number("Camera", "Lens", "Vignette");
 	Lens->PostProcessSettings.bOverride_FilmGrainIntensity = true;
 	Lens->PostProcessSettings.FilmGrainIntensity = Tune.Number("Camera", "Lens", "Grain");
+	// The player's own brightness setting ends up here too.
+	const float Brightness = Tune.Number("Camera", "Lens", "Brightness");
+	Lens->PostProcessSettings.bOverride_ColorGain = true;
+	Lens->PostProcessSettings.ColorGain = FVector4(1.0, 1.0, 1.0, Brightness);
+	Lens->PostProcessSettings.bOverride_BloomIntensity = true;
+	Lens->PostProcessSettings.BloomIntensity = Tune.Number("Camera", "Lens", "Bloom");
+}
+
+void ACollapseCamera::Snap(const collapse::Tuning& Tune)
+{
 	Distance = Tune.Number("Camera", "View", "Distance") * CollapseStyle::Block;
 	bSnap = true;
+}
+
+void ACollapseCamera::WatchStage(const collapse::Tuning& Tune, const collapse::Simulation& Stage, float DeltaSeconds)
+{
+	const auto Number = [&Tune](const char* Key) { return Tune.Number("Camera", "StartScreen", Key); };
+	Clock += DeltaSeconds;
+	const float Sway = Number("Sway");
+	const FRotator Way(-Number("Tilt") + Sway * 0.4f * FMath::Sin(Clock * 0.31f), Tune.Number("Camera", "View", "Turn") + Sway * FMath::Sin(Clock * 0.23f), 0.f);
+	SetActorRotation(Way);
+	Lens->SetFieldOfView(Number("FieldOfView"));
+	SetActorLocation(CollapseStyle::ToWorld(Stage.Map.Start, Number("Height")) - Way.Vector() * (Number("Distance") * CollapseStyle::Block));
 }
 
 void ACollapseCamera::Zoom(const collapse::Tuning& Tune, float Steps)
@@ -52,6 +73,6 @@ void ACollapseCamera::Follow(const collapse::Tuning& Tune, const collapse::Simul
 		}
 	}
 	const float Now = Sim.Collapsing() ? FMath::Max(Shake, Tune.Number("Camera", "Shake", "Collapse")) : Shake;
-	const FVector Jitter = FMath::VRand() * (Now * CollapseStyle::Block);
+	const FVector Jitter = FMath::VRand() * (Now * Tune.Number("Camera", "Shake", "Strength") * CollapseStyle::Block);
 	SetActorLocation(Focus - GetActorForwardVector() * Distance + Jitter);
 }

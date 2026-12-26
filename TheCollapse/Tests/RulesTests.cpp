@@ -4,6 +4,7 @@
 //   collapse_tests bosses       how long each boss lasts (gives their weaknesses away)
 //   collapse_tests map 7 3      print floor 7 with seed 3
 #include "Bot.h"
+#include "Gameplay/Stage.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -105,6 +106,16 @@ static void TestMaps(const Tuning& T)
 	float Spread = 0.f;
 	for (const Vec& P : Seen) Spread = std::max(Spread, (P - Seen[0]).Length());
 	EXPECT("start location is random", Spread > 15.f);
+}
+
+static void TestStage(const Tuning& T)
+{
+	Simulation S(T);
+	SetStage(S, 0.785f);
+	EXPECT("everyone you can start as is on the start screen", S.Units.size() == S.Rules.Starts.size() && S.Sheets.size() == S.Units.size());
+	for (const Unit& U : S.Units) EXPECT("nobody on it stands in a wall", !S.Map.SolidAt(U.Pos) && !S.StatsOf(U).Label.empty());
+	EXPECT("the way out glows behind them", S.ExitOpen() && S.Map.Cells[S.Map.IndexAt(S.Map.Exit)].Seen && S.Map.Cells[S.Map.IndexAt(S.Map.Exit)].Kind == Tile::Exit);
+	EXPECT("and nothing else is about", S.Map.Arenas.empty() && S.Drops.empty());
 }
 
 static void TestHexagons(const Tuning& T)
@@ -753,6 +764,7 @@ int main(int Count, char** Args)
 	TestFloorsMatchBrief(T);
 	TestHexagons(T);
 	TestMaps(T);
+	TestStage(T);
 	TestHitsToBreak(T);
 	TestDigging(T);
 	TestBossGate(T);
