@@ -3,6 +3,13 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.013 - 26 December 2026
+
+- You are called by your Steam name, on the boss cards and everywhere else. Without Steam you are Bram or Wren
+- The permanent upgrades and the hourglass are gone from the shop, to make way for a new set of items. The shopkeeper still
+  sells health potions
+- Names can have Greek, Cyrillic, Chinese, Japanese and Korean letters
+
 ## v0.012 - 26 December 2026
 
 - Sound: digging, breaking blocks, gold and gems, weapon swings, bows, staves, a different one for each spell, hits,

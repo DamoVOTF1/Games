@@ -5,6 +5,7 @@
 //   collapse_tests map 7 3      print floor 7 with seed 3
 //   collapse_tests listen a.wav records what a player would hear: a bot digging and fighting, a boss, and a rest
 #include "Bot.h"
+#include "Characters/SteamName.h"
 #include "Gameplay/Stage.h"
 #include "Sound/Soundscape.h"
 
@@ -285,20 +286,13 @@ static void TestClockTeamAndShop(const Tuning& T)
 	S.Step(Dt, {});
 	EXPECT("exit leads to the rest area", S.State == Phase::Rest && S.Plan.Number == 1);
 	const int Gold = S.Purse.Gold;
-	const float Whole = S.Units[0].MaxHealth;
-	int Armour = 0, Glass = 0;
-	for (int I = 0; I < static_cast<int>(S.Purse.Shop.size()); ++I)
-	{
-		if (S.Purse.Shop[I].Id == "Armour") Armour = I;
-		if (S.Purse.Shop[I].Id == "Hourglass") Glass = I;
-	}
-	const int Price = S.Purse.Shop[Armour].GoldPrice();
-	EXPECT("can buy", S.BuyUpgrade(Armour) && S.BuyUpgrade(Glass));
-	EXPECT("price is taken", S.Purse.Gold == Gold - Price);
-	EXPECT("price goes up", S.Purse.Shop[Armour].GoldPrice() > Price);
-	EXPECT("armour adds health", S.Units[0].MaxHealth > Whole);
+	EXPECT("the keeper sells potions and nothing that makes you stronger", S.Purse.Shop.size() == 1 && S.Purse.Shop[0].Id == "Potion");
+	const int Had = S.Purse.Owned("Potion");
+	EXPECT("can buy", S.BuyFromKeeper(0) && S.Purse.Owned("Potion") == Had + 1 && S.Purse.Gold == Gold - S.Purse.Shop[0].GoldPrice());
+	while (S.BuyFromKeeper(0)) {}
+	EXPECT("up to as many as you can carry", S.Purse.Owned("Potion") == S.Purse.Shop[0].Max);
 	S.NextFloor();
-	EXPECT("hourglass adds time", std::fabs(S.TimeLeft - 210.f) < 0.01f);
+	EXPECT("each floor has its own time", S.TimeLeft == S.Plan.TimeLimit);
 
 	S.StartRun(4, 1);
 	SkipTo(S, 10);
@@ -358,6 +352,21 @@ static void TestShopsAndRest(const Tuning& T)
 		S.Step(Dt, {});
 		EXPECT("and the way out leads down", S.State == Phase::Playing && S.Plan.Number == 2 && S.MapNumber == Here + 2 && !S.HasShop);
 	}
+}
+
+static void TestPlayerName(const Tuning& T)
+{
+	const std::string File = "\"users\"\n{\n\t\"76561197960265729\"\n\t{\n\t\t\"AccountName\"\t\t\"secretlogin\"\n\t\t\"PersonaName\"\t\t\"One \\\"Ace\\\" {x}\"\n\t\t\"MostRecent\"\t\t\"0\"\n\t}\n"
+		"\t\"76561197960265730\"\n\t{\n\t\t\"AccountName\"\t\t\"otherlogin\"\n\t\t\"PersonaName\"\t\t\"D\xc3\xa1mo\"\n\t\t\"mostrecent\"\t\t\"1\"\n\t}\n}\n";
+	EXPECT("finds the player by number", SteamNameIn(File, "76561197960265729") == "One \"Ace\" {x}");
+	EXPECT("or whoever was last on Steam", SteamNameIn(File, "") == "D\xc3\xa1mo" && SteamNameIn(File, "5") == "D\xc3\xa1mo");
+	EXPECT("and gives nothing rather than nonsense", SteamNameIn("", "").empty() && SteamNameIn("\"users\" { \"1\" { \"AccountName\" \"a\" } }", "1").empty() && SteamNameIn("}}}\"", "").empty());
+	Simulation S(T);
+	S.StartRun(1, 1);
+	EXPECT("without Steam the heroes have names of their own", S.HeroName() == S.Rules.Starts[1].Name);
+	S.PlayerName = "Damo";
+	S.StartRun(2, 0);
+	EXPECT("with it the player's name stays from run to run", S.HeroName() == "Damo");
 }
 
 static void TestHeroes(const Tuning& T)
@@ -458,9 +467,9 @@ static void TestGear(const Tuning& T)
 	const GearRules& Gear = S.Rules.Gear;
 	EXPECT("starts with a pickaxe and nothing else", Hero.Weapons[0] == Gear.FindWeapon("Pickaxe") && Hero.Weapons[1] < 0 && Hero.Charms.empty());
 	Hero.Points[0] = 20;
-	EXPECT("a pickaxe always does 1 damage", S.StatsOf(S.Leader()).Damage == 1.f && Hero.WeaponDamage(S.Rules, S.Purse, Hero.Weapons[0]) == 1.f);
+	EXPECT("a pickaxe always does 1 damage", S.StatsOf(S.Leader()).Damage == 1.f && Hero.WeaponDamage(S.Rules, Hero.Weapons[0]) == 1.f);
 	Hero.Points[0] = 3;
-	EXPECT("every weapon beats the pickaxe", [&] { for (int I = 1; I < static_cast<int>(Gear.Weapons.size()); ++I) if (Hero.WeaponDamage(S.Rules, S.Purse, I) <= 1.f) return false; return true; }());
+	EXPECT("every weapon beats the pickaxe", [&] { for (int I = 1; I < static_cast<int>(Gear.Weapons.size()); ++I) if (Hero.WeaponDamage(S.Rules, I) <= 1.f) return false; return true; }());
 
 	// One monster in ten drops something.
 	int Dropped = 0;
@@ -489,7 +498,7 @@ static void TestGear(const Tuning& T)
 	EXPECT("about one monster in ten drops an item", Dropped > 240 && Dropped < 360);
 	S.StartRun(9, 0);
 	S.Units.resize(1);
-	EXPECT("a weapon goes in the next slot", Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("LongNight")) == 1);
+	EXPECT("a weapon goes in the next slot", Hero.TakeWeapon(S.Rules, Gear.FindWeapon("LongNight")) == 1);
 	PlayerInput In;
 	In.Weapon = 1;
 	S.Step(Dt, In);
@@ -497,9 +506,9 @@ static void TestGear(const Tuning& T)
 	In.Weapon = 3;
 	S.Step(Dt, In);
 	EXPECT("an empty slot does nothing", Hero.Held == 1);
-	Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("Worldsplitter"));
-	Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("StormRod"));
-	EXPECT("a full set replaces the weakest", Hero.TakeWeapon(S.Rules, S.Purse, Gear.FindWeapon("Dragonspine")) == 0);
+	Hero.TakeWeapon(S.Rules, Gear.FindWeapon("Worldsplitter"));
+	Hero.TakeWeapon(S.Rules, Gear.FindWeapon("StormRod"));
+	EXPECT("a full set replaces the weakest", Hero.TakeWeapon(S.Rules, Gear.FindWeapon("Dragonspine")) == 0);
 	EXPECT("knows what it carries", Hero.Weapons[0] != Gear.FindWeapon("Pickaxe"));
 
 	const auto Give = [&](const char* Id)
@@ -842,7 +851,7 @@ static void TestSkills(const Tuning& T)
 	for (const bool Bow : {false, true})
 	{
 		S.StartRun(6, 1);
-		if (Bow) S.Sheets[0].Held = S.Sheets[0].TakeWeapon(S.Rules, S.Purse, S.Rules.Gear.FindWeapon("LongNight"));
+		if (Bow) S.Sheets[0].Held = S.Sheets[0].TakeWeapon(S.Rules, S.Rules.Gear.FindWeapon("LongNight"));
 		S.Sheets[0].Unspent = 1;
 		S.SpendPoint(Attribute::Dexterity);
 		KillWith(S, Home, Bow, Plain);
@@ -1177,6 +1186,7 @@ int main(int Count, char** Args)
 	TestBossGate(T);
 	TestClockTeamAndShop(T);
 	TestShopsAndRest(T);
+	TestPlayerName(T);
 	TestHeroes(T);
 	TestGear(T);
 	TestBosses(T, false);

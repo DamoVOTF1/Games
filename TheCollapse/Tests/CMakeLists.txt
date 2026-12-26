@@ -15,6 +15,7 @@ add_executable(collapse_tests
   ${GAME}/Economy/Economy.cpp
   ${GAME}/Characters/Gear.cpp
   ${GAME}/Characters/Skills.cpp
+  ${GAME}/Characters/SteamName.cpp
   ${GAME}/Characters/HeroSheet.cpp
   ${GAME}/Characters/Roster.cpp
   ${GAME}/Gameplay/Simulation.cpp

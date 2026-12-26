@@ -65,7 +65,7 @@ namespace collapse
 		return R;
 	}
 
-	void HeroSheet::Refresh(const Tuning& Tune, const HeroRules& Rules, const Economy& Purse)
+	void HeroSheet::Refresh(const Tuning& Tune, const HeroRules& Rules)
 	{
 		const char* Area = "Characters";
 		const HeroStart& Body = Rules.Starts[Start];
@@ -82,21 +82,21 @@ namespace collapse
 		Now.Id = Body.Id;
 		Now.Label = Class == 0 ? Body.Label : Job.Label;
 		Now.Radius = Body.Radius;
-		Now.Speed = Body.Speed * (1.f + Purse.Bonus("Boots") + Charm(Rules, Effect::Speed));
+		Now.Speed = Body.Speed * (1.f + Charm(Rules, Effect::Speed));
 		Now.Health = (Tune.Number(Area, "Constitution", "HealthBase") + Constitution * Tune.Number(Area, "Constitution", "HealthPerPoint")) *
-			(1.f + Purse.Bonus("Armour") + Charm(Rules, Effect::Health));
+			(1.f + Charm(Rules, Effect::Health));
 		const int InHand = Weapons[Held];
 		if (InHand >= 0)
 		{
 			const WeaponDef& Weapon = Rules.Gear.Weapons[InHand];
-			Now.Damage = WeaponDamage(Rules, Purse, InHand);
+			Now.Damage = WeaponDamage(Rules, InHand);
 			Now.Range = Weapon.Range;
 			Now.Interval = Weapon.Interval;
 			Now.Projectile = Weapon.Projectile;
 			Now.Blast = Weapon.Blast;
 		}
 
-		Digging = (Tune.Number(Area, "Strength", "DigBase") + Strength * Tune.Number(Area, "Strength", "DigPerPoint")) * (1.f + Purse.Bonus("Pick"));
+		Digging = (Tune.Number(Area, "Strength", "DigBase") + Strength * Tune.Number(Area, "Strength", "DigPerPoint"));
 		MaxMana = Intelligence * Tune.Number(Area, "Intelligence", "ManaPerPoint");
 		ManaBack = Intelligence * Tune.Number(Area, "Intelligence", "ManaBackPerPoint");
 		MaxSprint = Tune.Number(Area, "Dexterity", "SprintBase") + Dexterity * Tune.Number(Area, "Dexterity", "SprintPerPoint");
@@ -116,7 +116,7 @@ namespace collapse
 		return Total;
 	}
 
-	float HeroSheet::WeaponDamage(const HeroRules& Rules, const Economy& Purse, int Weapon) const
+	float HeroSheet::WeaponDamage(const HeroRules& Rules, int Weapon) const
 	{
 		const WeaponDef& W = Rules.Gear.Weapons[Weapon];
 		if (W.Kind == WeaponKind::Tool)
@@ -126,12 +126,12 @@ namespace collapse
 		const Attribute Behind = W.Kind == WeaponKind::Bow ? Attribute::Dexterity : W.Kind == WeaponKind::Staff ? Attribute::Intelligence : Attribute::Strength;
 		const ClassDef& Job = Rules.Classes[Class];
 		return (W.Damage + W.DamagePerPoint * static_cast<float>(Get(Behind))) *
-			(1.f + Purse.Bonus("Weapon") + Charm(Rules, Effect::Damage) + (Job.Kind == W.Kind ? Job.Mastery : 0.f));
+			(1.f + Charm(Rules, Effect::Damage) + (Job.Kind == W.Kind ? Job.Mastery : 0.f));
 	}
 
-	float HeroSheet::Worth(const HeroRules& Rules, const Economy& Purse, int Slot) const
+	float HeroSheet::Worth(const HeroRules& Rules, int Slot) const
 	{
-		return Weapons[Slot] < 0 ? -1.f : WeaponDamage(Rules, Purse, Weapons[Slot]) / Rules.Gear.Weapons[Weapons[Slot]].Interval;
+		return Weapons[Slot] < 0 ? -1.f : WeaponDamage(Rules, Weapons[Slot]) / Rules.Gear.Weapons[Weapons[Slot]].Interval;
 	}
 
 	bool HeroSheet::Has(const HeroRules& Rules, int Item) const
@@ -141,7 +141,7 @@ namespace collapse
 			: std::find(Charms.begin(), Charms.end(), Item) != Charms.end();
 	}
 
-	int HeroSheet::TakeWeapon(const HeroRules& Rules, const Economy& Purse, int Weapon)
+	int HeroSheet::TakeWeapon(const HeroRules& Rules, int Weapon)
 	{
 		int Slot = 0;
 		float Weakest = 1e18f;
@@ -151,9 +151,9 @@ namespace collapse
 			{
 				return I;
 			}
-			if (Worth(Rules, Purse, I) < Weakest)
+			if (Worth(Rules, I) < Weakest)
 			{
-				Weakest = Worth(Rules, Purse, I);
+				Weakest = Worth(Rules, I);
 				Slot = I;
 			}
 		}
@@ -167,10 +167,10 @@ namespace collapse
 			std::pow(Tune.Number("Characters", "Levelling", "Growth"), static_cast<float>(Level - 1))));
 	}
 
-	float HeroSheet::SpellPower(const HeroRules& Rules, const SpellDef& Spell, const Economy& Purse) const
+	float HeroSheet::SpellPower(const HeroRules& Rules, const SpellDef& Spell) const
 	{
 		const float Plain = Spell.Power + Spell.PowerPerPoint * static_cast<float>(Get(Attribute::Intelligence));
 		return Spell.Kind == SpellKind::Light ? Plain : Plain * Rules.Classes[Class].SpellPower *
-			(1.f + Purse.Bonus("Weapon") + Charm(Rules, Effect::SpellPower));
+			(1.f + Charm(Rules, Effect::SpellPower));
 	}
 }
