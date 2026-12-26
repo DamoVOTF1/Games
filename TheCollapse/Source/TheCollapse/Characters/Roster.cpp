@@ -23,7 +23,6 @@ namespace collapse
 
 		void ReadHostile(const Tuning& Tune, const char* Area, const std::string& Section, Stats& S)
 		{
-			S.Home = BiomeFromName(Tune.Text(Area, Section, "Biome"));
 			S.Aggro = Tune.Number(Area, Section, "Aggro");
 			S.Xp = Tune.Whole(Area, Section, "Xp");
 		}
@@ -36,6 +35,7 @@ namespace collapse
 		{
 			Stats S = ReadCommon(Tune, "Enemies", Section);
 			ReadHostile(Tune, "Enemies", Section, S);
+			S.Home = BiomeFromName(Tune.Text("Enemies", Section, "Biome"));
 			S.Share = Tune.Number("Enemies", Section, "Share");
 			R.Enemies.push_back(S);
 		}
@@ -46,7 +46,9 @@ namespace collapse
 			ReadHostile(Tune, Area, Section, S);
 			const std::string Style = Tune.Text(Area, Section, "Style");
 			S.Style = Style == "Brood" ? BossStyle::Brood : Style == "Charger" ? BossStyle::Charger : Style == "Hollow" ? BossStyle::Hollow
-				: Style == "Furnace" ? BossStyle::Furnace : Style == "Shade" ? BossStyle::Shade : BossStyle::Golem;
+				: Style == "Furnace" ? BossStyle::Furnace : Style == "Shade" ? BossStyle::Shade : Style == "Couch" ? BossStyle::Couch : BossStyle::Golem;
+			S.About = Tune.Text(Area, Section, "About");
+			S.Lives = Tune.Whole(Area, Section, "Lives");
 			S.Summons = Tune.Text(Area, Section, "Summons");
 			S.Guard = Tune.Number(Area, Section, "Guard");
 			S.SpecialEvery = Tune.Number(Area, Section, "SpecialEvery");
@@ -104,18 +106,5 @@ namespace collapse
 			}
 		}
 		return 0;
-	}
-
-	std::vector<int> Roster::BossesFor(Biome Theme) const
-	{
-		std::vector<int> Out;
-		for (int I = 0; I < static_cast<int>(Bosses.size()); ++I)
-		{
-			if (Bosses[I].Home == Theme)
-			{
-				Out.push_back(I);
-			}
-		}
-		return Out;
 	}
 }

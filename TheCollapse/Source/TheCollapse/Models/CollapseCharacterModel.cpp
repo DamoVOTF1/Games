@@ -81,6 +81,11 @@ void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse
 	{
 		BuildSimplePerson(Tune, Stats.Radius * 2.f * CollapseStyle::Block);
 	}
+	if (CollapseMesh::Exists(Id + TEXT("_Seated")))
+	{
+		Seated = AddPart(Figure, Id + TEXT("_Seated"), FTransform(FRotator(0.f, -90.f, 0.f), FVector::ZeroVector, FVector(Height * CollapseStyle::Block / PersonHeight)));
+		Seated->SetVisibility(false);
+	}
 }
 
 bool ACollapseCharacterModel::BuildPerson(const collapse::Tuning& Tune, const FString& Sex)
@@ -106,6 +111,43 @@ bool ACollapseCharacterModel::BuildPerson(const collapse::Tuning& Tune, const FS
 	Person->RegisterComponent();
 	Play(Idle, true, 1.f);
 	return true;
+}
+
+bool ACollapseCharacterModel::Settle(const collapse::Unit& Unit)
+{
+	using collapse::Posture;
+	const bool bSit = Unit.Pose == Posture::Seated && Seated;
+	if (bSit != bSitting)
+	{
+		bSitting = bSit;
+		Seated->SetVisibility(bSit);
+		if (Person)
+		{
+			Person->SetVisibility(!bSit, true);
+		}
+	}
+	const bool bFallen = Unit.Pose == Posture::Down;
+	if (bFallen && !bDown)
+	{
+		bRising = false;
+		Play(Death, false, 1.8f);
+	}
+	else if (bFallen && !bRising && Unit.StunFor < 0.6f && Person && Motions[Death])
+	{
+		// The same fall backwards.
+		bRising = true;
+		const float Long = Motions[Death]->GetPlayLength();
+		Person->PlayAnimation(Motions[Death], false);
+		Person->SetPosition(Long, false);
+		Person->SetPlayRate(-Long / 0.6f);
+	}
+	if (bDown && !bFallen)
+	{
+		Playing = MotionCount; // so that it goes back to standing
+		BusyFor = 0.f;
+	}
+	bDown = bFallen;
+	return bSit || bFallen;
 }
 
 void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& Outfit)
@@ -295,7 +337,10 @@ void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, const collapse:
 	{
 		Skin->SetScalarParameterValue(TEXT("Flash"), Flash);
 	}
-	Animate(Unit, Stats, Unit.Vel.Length(), DeltaSeconds);
+	if (!Settle(Unit))
+	{
+		Animate(Unit, Stats, Unit.Vel.Length(), DeltaSeconds);
+	}
 	LastSwing = Unit.SinceSwing;
 	LastHurt = Unit.SinceHurt;
 }

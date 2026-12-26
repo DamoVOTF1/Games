@@ -41,6 +41,8 @@ private:
 	void BuildBeast(const FString& Id);
 	void BuildWorm(const FString& Id);
 	void Play(EMotion Motion, bool bLoop, float Rate);
+	/** Sits it down, lays it out or stands it up. True while that is all it is doing. */
+	bool Settle(const collapse::Unit& Unit);
 	void Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float Speed, float DeltaSeconds);
 
 	/** Turns and falls over; the actor itself only moves. */
@@ -73,6 +75,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> InHand;
 
+	/** The whole body sitting down, for those who do. */
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Seated;
+
 	/** Shared by every sculpted part, so the whole body can flash and go dark together. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Skin;
@@ -93,4 +99,7 @@ private:
 	bool bOtherSwing = false;
 	bool bPlaced = false;
 	bool bDead = false;
+	bool bSitting = false;
+	bool bDown = false;
+	bool bRising = false;
 };

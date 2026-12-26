@@ -56,7 +56,20 @@ void ACollapseCamera::Follow(const collapse::Tuning& Tune, const collapse::Simul
 	const collapse::Vec Lean = Aim - Sim.Leader().Pos;
 	const float Lead = FMath::Min(1.f, Lean.Length() / 8.f) * Tune.Number("Camera", "View", "LeadTowardsCursor");
 	const FVector Goal = CollapseStyle::ToWorld(Sim.Leader().Pos + Lean.Unit() * Lead, 0.4f);
-	Focus = bSnap ? Goal : FMath::VInterpTo(Focus, Goal, DeltaSeconds, Tune.Number("Camera", "View", "FollowSpeed"));
+	// Goes down to meet a boss while its card is up, and back again after.
+	const auto Card = [&Tune](const char* Key) { return Tune.Number("Camera", "BossCard", Key); };
+	FVector Look = Goal;
+	for (const collapse::Unit& Unit : Sim.Units)
+	{
+		if (Sim.CardFor > 0.f && Unit.Kind == collapse::UnitKind::Boss && Unit.Awake && Unit.Type == Sim.CardBoss)
+		{
+			Look = CollapseStyle::ToWorld(Unit.Pos, Card("Height"));
+		}
+	}
+	Meeting = bSnap ? 0.f : FMath::FInterpTo(Meeting, Sim.CardFor > 0.f ? 1.f : 0.f, DeltaSeconds, Card("Speed"));
+	SetActorRotation(FRotator(-FMath::Lerp(Tune.Number("Camera", "View", "Tilt"), Card("Tilt"), Meeting), Tune.Number("Camera", "View", "Turn"), 0.f));
+	const float Reach = FMath::Lerp(Distance, Card("Distance") * CollapseStyle::Block, Meeting);
+	Focus = bSnap ? Goal : FMath::VInterpTo(Focus, Look, DeltaSeconds, Sim.CardFor > 0.f ? Card("Speed") : Tune.Number("Camera", "View", "FollowSpeed"));
 	bSnap = false;
 
 	Shake = FMath::FInterpTo(Shake, 0.f, DeltaSeconds, 7.f);
@@ -74,5 +87,5 @@ void ACollapseCamera::Follow(const collapse::Tuning& Tune, const collapse::Simul
 	}
 	const float Now = Sim.Collapsing() ? FMath::Max(Shake, Tune.Number("Camera", "Shake", "Collapse")) : Shake;
 	const FVector Jitter = FMath::VRand() * (Now * Tune.Number("Camera", "Shake", "Strength") * CollapseStyle::Block);
-	SetActorLocation(Focus - GetActorForwardVector() * Distance + Jitter);
+	SetActorLocation(Focus - GetActorForwardVector() * Reach + Jitter);
 }

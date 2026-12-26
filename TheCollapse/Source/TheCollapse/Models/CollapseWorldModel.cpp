@@ -331,6 +331,11 @@ void ACollapseWorldModel::Clear()
 		}
 	}
 	LootBodies.Empty();
+	for (UStaticMeshComponent* Piece : Furnishings)
+	{
+		Piece->DestroyComponent();
+	}
+	Furnishings.Empty();
 	Pieces.Empty();
 	bTorchPlaced = false;
 	CellLamps.Empty();
@@ -579,6 +584,12 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 					(Event.Kind == EventKind::Healed ? Healing : Shine) * 1.5f, FMath::FRandRange(0.6f, 1.2f), 16.f, -6.f, 0.f, Soft);
 			}
 			break;
+		case EventKind::BossFell: Dust(Event.Pos, 10, 90.f); break;
+		case EventKind::BossRose:
+			Burst(Event.Pos, 0.1f, Chip, 8, 0.7f);
+			Sparks(Event.Pos, 0.3f, FLinearColor(0.3f, 1.f, 0.25f), 18, 1.1f);
+			break;
+		case EventKind::ChildFreed: Sparks(Event.Pos, 0.4f, Shine, 14, 0.7f); break;
 		case EventKind::SlamLanded:
 			Burst(Event.Pos, 0.1f, Chip, 24, 1.2f);
 			Dust(Event.Pos, 14, 110.f);
@@ -678,6 +689,21 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 		TorchAt = bTorchPlaced ? FMath::VInterpTo(Torch->GetRelativeLocation(), *TorchSpot, DeltaSeconds, 5.f) : *TorchSpot;
 		Around = Sim.Map.Start;
 	}
+	// A boss gets the light while its card is up.
+	for (const collapse::Unit& Unit : Sim.Units)
+	{
+		if (Sim.CardFor > 0.f && Unit.Kind == collapse::UnitKind::Boss && Unit.Awake && Unit.Type == Sim.CardBoss)
+		{
+			MetAt = Unit.Pos;
+		}
+	}
+	Meeting = bTorchPlaced ? FMath::FInterpTo(Meeting, Sim.CardFor > 0.f ? 1.f : 0.f, DeltaSeconds, 6.f) : 0.f;
+	if (Meeting > 0.01f)
+	{
+		const FVector Beside = CollapseStyle::ToWorld(MetAt, 2.2f) + FVector(FacingCamera.GetAxisZ().X, FacingCamera.GetAxisZ().Y, 0.0) * 260.0;
+		TorchAt = FMath::Lerp(TorchAt, Beside, static_cast<double>(Meeting));
+		Around = Around + (MetAt - Around) * Meeting;
+	}
 	bTorchPlaced = true;
 	Torch->SetRelativeLocation(TorchAt);
 	Limelight->SetLightColor(CollapseStyle::Colour(Tune, "Models", Shared, "LimelightColour"));
@@ -755,6 +781,53 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		}
 	}
 	Corpses.RemoveAll([](const TObjectPtr<ACollapseCharacterModel>& Corpse) { return !IsValid(Corpse); });
+}
+
+void ACollapseWorldModel::SeeOff(int32 Unit)
+{
+	TObjectPtr<ACollapseCharacterModel>* Body = Bodies.Find(Unit);
+	if (!Body || !*Body)
+	{
+		return;
+	}
+	const FVector At = (*Body)->GetActorLocation();
+	for (int32 I = 0; I < 34; ++I)
+	{
+		Puff(At + Scatter(40.f, 170.f), FVector(0.f, 0.f, FMath::FRandRange(50.f, 200.f)), FLinearColor(1.f, 0.72f, 0.3f) * 1.8f, FMath::FRandRange(0.8f, 1.8f), 18.f, -7.f, 0.f, Soft);
+	}
+	Puff(At + FVector(0.f, 0.f, 90.f), FVector::ZeroVector, FLinearColor(1.f, 0.72f, 0.3f) * 2.f, 0.7f, 200.f, 260.f, 0.f, Soft);
+	(*Body)->Destroy();
+	Bodies.Remove(Unit);
+}
+
+void ACollapseWorldModel::FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim)
+{
+	const int32 Count = static_cast<int32>(Sim.Map.Posts.size());
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const collapse::Post& Post = Sim.Map.Posts[I];
+		const bool bTelly = Post.Kind == collapse::Furniture::Telly;
+		if (I >= Furnishings.Num())
+		{
+			UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(this);
+			Piece->SetupAttachment(RootComponent);
+			Piece->SetMobility(EComponentMobility::Movable);
+			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Piece->SetStaticMesh(CollapseMesh::Load(bTelly ? TEXT("Prop_Telly") : TEXT("Prop_Sofa")));
+			Piece->SetMaterial(0, CollapseStyle::Sculpted(this, Tune, Tune.Number("Models", Shared, "ModelGlow")));
+			// Sculpted facing +Y, like the bodies.
+			const float Turn = FMath::RadiansToDegrees(FMath::Atan2(Post.Facing.Y, Post.Facing.X)) - 90.f;
+			Piece->SetRelativeTransform(FTransform(FRotator(0.f, Turn, 0.f), CollapseStyle::ToWorld(Post.Pos)));
+			Piece->RegisterComponent();
+			Furnishings.Add(Piece);
+		}
+		if (bTelly)
+		{
+			// Something is always on. The light jumps about as the picture changes.
+			const float Scene = FMath::Frac(FMath::Sin(FMath::FloorToFloat(Clock * 2.3f) * 12.9898f) * 43758.547f);
+			Lamps.Add(FLamp{CollapseStyle::ToWorld(Post.Pos + Post.Facing * 0.7f, 0.8f), FLinearColor(0.35f + 0.3f * Scene, 0.55f, 1.f), 2.f + 1.6f * Scene, 520.f});
+		}
+	}
 }
 
 void ACollapseWorldModel::FollowLoot(const collapse::Tuning& Tune, const collapse::Simulation& Sim)
@@ -896,6 +969,14 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 	}
 	Clock += DeltaSeconds;
 	Lamps.Reset();
+	for (const collapse::Event& Event : Events)
+	{
+		if (Event.Kind == collapse::EventKind::WentHome)
+		{
+			SeeOff(Event.Amount);
+		}
+	}
+	FollowFurniture(Tune, Sim);
 	FollowUnits(Tune, Sim, DeltaSeconds);
 	FollowTorch(Tune, Sim, DeltaSeconds);
 	FollowLoot(Tune, Sim);

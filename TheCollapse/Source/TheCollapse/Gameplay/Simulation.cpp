@@ -12,7 +12,7 @@ namespace collapse
 
 	const Stats& Simulation::StatsOf(const Unit& U) const
 	{
-		return U.Kind == UnitKind::Hero ? Sheets[U.Type].Now : U.Kind == UnitKind::Enemy ? Cast.Enemies[U.Type] : Cast.Bosses[U.Type];
+		return U.Kind == UnitKind::Hero ? Sheets[U.Type].Now : U.Kind == UnitKind::Boss ? Cast.Bosses[U.Type] : Cast.Enemies[U.Type];
 	}
 
 	bool Simulation::Collapsing() const
@@ -86,6 +86,8 @@ namespace collapse
 		Purse.Reset(Tune);
 		Purse.SetOwned("Potion", Tune.Whole("Gameplay", "Potion", "StartWith"));
 		Kills = 0;
+		BossOrder.clear();
+		CardFor = 0.f;
 		Units.clear();
 
 		// One player for now. Each extra player will add a sheet and a unit here.
@@ -156,18 +158,42 @@ namespace collapse
 		{
 			Units.push_back(MakeHostile(UnitKind::Enemy, Cast.PickEnemy(Plan.Theme, Rng), Spot));
 		}
-		// A different boss in each room, as far as they go round.
-		const std::vector<int> Choices = Cast.BossesFor(Plan.Theme);
-		const int First = Rng.Int(0, static_cast<int>(Choices.size()) - 1);
+		// Any boss can turn up anywhere, but never two of the same on one floor.
+		std::vector<int> Here;
 		for (int I = 0; I < static_cast<int>(Map.Arenas.size()); ++I)
 		{
-			Unit Boss = MakeHostile(UnitKind::Boss, Choices[(First + I) % static_cast<int>(Choices.size())], Map.Arenas[I].Center);
+			Unit Boss = MakeHostile(UnitKind::Boss, NextBoss(Here), Map.Arenas[I].Center);
 			Boss.Arena = I;
+			if (StatsOf(Boss).Style == BossStyle::Couch)
+			{
+				Map.Bury(I, 3, 1.f, Rng); // behind loose stones, which anybody can shift in one go
+			}
 			Units.push_back(Boss);
 		}
 		State = Phase::Playing;
 		Announce("Floor " + std::to_string(Number) + " - " + BiomeName(Plan.Theme) + ": find the exit gate", 4.f);
 		Think();
+	}
+
+	/** Deals the next boss. All of them come up before any comes up again. */
+	int Simulation::NextBoss(std::vector<int>& Here)
+	{
+		const auto Fresh = [&Here](int Boss) { return std::find(Here.begin(), Here.end(), Boss) == Here.end(); };
+		auto Next = std::find_if(BossOrder.begin(), BossOrder.end(), Fresh);
+		if (Next == BossOrder.end())
+		{
+			const auto Middle = static_cast<int>(BossOrder.size());
+			for (int I = 0; I < static_cast<int>(Cast.Bosses.size()); ++I)
+			{
+				BossOrder.insert(BossOrder.begin() + Rng.Int(Middle, static_cast<int>(BossOrder.size())), I);
+			}
+			Next = std::find_if(BossOrder.begin(), BossOrder.end(), Fresh);
+			Next = Next == BossOrder.end() ? BossOrder.begin() : Next;
+		}
+		const int Boss = *Next;
+		BossOrder.erase(Next);
+		Here.push_back(Boss);
+		return Boss;
 	}
 
 	Unit Simulation::MakeHostile(UnitKind Kind, int Type, Vec Where)
@@ -184,6 +210,7 @@ namespace collapse
 		U.VolleyIn = S.VolleyEvery * 0.8f;
 		U.SummonIn = S.SummonEvery * 0.3f;
 		U.SpecialIn = S.SpecialEvery;
+		U.Lives = S.Lives;
 		return U;
 	}
 
@@ -264,6 +291,12 @@ namespace collapse
 		{
 			return;
 		}
+		if (CardFor > 0.f)
+		{
+			// Everything holds its breath while the card is up.
+			CardFor = Input.Skip ? 0.f : CardFor - Dt;
+			return;
+		}
 		const bool WasCollapsing = Collapsing();
 		TimeLeft -= Dt;
 		BannerFor -= Dt;
@@ -307,6 +340,10 @@ namespace collapse
 			else if (U.Kind == UnitKind::Enemy)
 			{
 				RunEnemy(U, Dt);
+			}
+			else if (U.Kind == UnitKind::Friend)
+			{
+				RunFriend(U, Dt);
 			}
 			else
 			{
@@ -545,7 +582,7 @@ namespace collapse
 			{
 				Unit& First = Units[A];
 				Unit& Second = Units[B];
-				if (!First.Alive || !Second.Alive || First.Hidden || Second.Hidden)
+				if (!First.Alive || !Second.Alive || First.Hidden || Second.Hidden || First.Kind == UnitKind::Friend || Second.Kind == UnitKind::Friend)
 				{
 					continue;
 				}
