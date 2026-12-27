@@ -12,7 +12,12 @@ namespace collapse
 	enum class BossStyle : uint8_t { Golem, Brood, Charger, Hollow, Furnace, Shade, Couch };
 
 	/** What a monster does instead of coming for you. */
-	enum class Manner : uint8_t { Fights, Flees, Follows, Sleeps };
+	enum class Manner : uint8_t
+	{
+		Fights, Flees, Follows, Sleeps,
+		// These are in Gameplay/Oddities.cpp.
+		Burrows, Swarms, Pretends, Steals, Guards, Stares, Slides, Throws, Drops, Splits, Burns, Boils, Heals, Fines, Haunts, Digs
+	};
 
 	/** What is odd about a room. See Gameplay/Rooms.cpp. */
 	enum class Gimmick : uint8_t { Flock, Orphans, Union, Asleep };
@@ -60,6 +65,10 @@ namespace collapse
 
 		// Enemies and bosses
 		Biome Home = Biome::Stone; // enemies only
+		bool Anywhere = false;     // at home on any floor
+		int From = 1;              // the first floor it can be on
+		int Most = 0;              // how many spots on a floor it can have, or 0 for as many as it likes
+		int Pack = 1;              // how many come at once
 		float Share = 1.f;
 		float Aggro = 0.f;
 		int Xp = 0;
@@ -90,8 +99,9 @@ namespace collapse
 
 		static Roster Read(const Tuning& Tune);
 		/** Picks an enemy that lives in Theme, weighted by Share. Only means just that one, whatever else lives there.
+			Already is how many of each there are on the floor.
 			Returns an index into Enemies. */
-		int PickEnemy(Biome Theme, Random& Rng, const std::string& Only = {}) const;
+		int PickEnemy(Biome Theme, Random& Rng, const std::string& Only, int Floor, const std::vector<int>& Already) const;
 		int FindEnemy(const std::string& Id) const;
 	};
 }

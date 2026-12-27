@@ -104,6 +104,10 @@ namespace collapse
 		float ShieldFor = 0.f;
 		float ShieldLeft = 0.f; // damage it will still take
 
+		float Size = 1.f;     // next to others of its kind
+		int Swag = -1;        // an item it has taken off you
+		float ClampFor = 0.f; // a hero with something on their boot
+
 		float StillFor = 0.f; // seconds since a hero last did anything
 		// For animation only: seconds since the last swing and the last hit taken.
 		float SinceSwing = 9.f;
@@ -117,6 +121,9 @@ namespace collapse
 		float Stir = 0.f;    // how nearly awake
 		bool Sprinting = false;
 	};
+
+	/** What something in the air looks like, if it is not what they usually throw. */
+	enum class ShotLook : uint8_t { Usual, Ticket, Snowball, Penguin };
 
 	struct Shot
 	{
@@ -137,6 +144,10 @@ namespace collapse
 		float Burn = 0.f;
 		// For what comes back to whoever threw it.
 		bool Comes = false;
+		ShotLook Look = ShotLook::Usual;
+		int Carries = -1;           // whoever it is that has been thrown
+		float CarriesHealth = 0.f;
+		int Fine = 0;               // gold it costs you
 		bool Back = false;       // on its way home
 		float Turning = 0.f;     // seconds since it turned round
 		std::vector<int> Struck; // who has had it already, this way
@@ -204,6 +215,8 @@ namespace collapse
 		Swung, Shot,   // an attack by a hero; Amount is the kind of weapon
 		Bought, TooDear,
 		DoorOpened,
+		Cried,  // Amount is the kind of monster
+		Burrowed, ChestOpened, Clanged, BellySlide, IcicleLanded, GoldBurnt, KettleBlew, RivalDug, SplitUp, Ticketed,
 		Caught, // what was thrown has come back
 		SkillLearnt, SkillGrew, Unleashed, // Amount is the skill
 		WentHome, // Amount is the id of whoever left
@@ -427,6 +440,13 @@ namespace collapse
 		std::vector<Event> TakeEvents();
 		/** Whether the weapon in your hand is not, because you have thrown it. */
 		bool Thrown() const;
+		Unit MakeHostile(UnitKind Kind, int Type, Vec Where);
+		void MakeOdd(Unit& U);
+		/** Whether there is anything of somebody to be seen, if the light is on them. */
+		bool OnShow(const Unit& U) const;
+		/** How much of your light has bats in front of it. */
+		float Gloom() const;
+		float GoldFireFor = 0.f; // seconds that your money will go on burning
 		/** Returns and clears the cells whose look changed since the last call. */
 		std::vector<int> TakeChangedCells();
 
@@ -476,7 +496,6 @@ namespace collapse
 		/** Empties the map of everything but the heroes and puts them at its start. */
 		void Arrive();
 		void OpenShop(Vec Table);
-		Unit MakeHostile(UnitKind Kind, int Type, Vec Where);
 		void Announce(const std::string& Text, float Seconds);
 		void Emit(EventKind Kind, Vec Pos, int Amount = 0);
 		/** Warnings, falling stones and the end of the floor. Was is how long there was left before this step. */
@@ -521,6 +540,38 @@ namespace collapse
 		bool RunMinion(Unit& U, float Dt);
 		void Shatter(Unit& U, bool Hits);
 		void RunPatches(float Dt);
+		// Oddities.cpp
+		float Quirk(const Unit& U, const char* Key) const;
+		Unit* Mark();
+		void Cry(const Unit& U);
+		void Fight(Unit& U, float Dt);
+		static Vec TurnTo(Vec From, Vec To, float Most);
+		bool RunOdd(Unit& U, float Dt);
+		void RunMole(Unit& U, Unit& Hero, float Dt);
+		void RunBats(Unit& U, Unit& Hero, float Dt);
+		bool RunMimic(Unit& U, Unit& Hero);
+		void OpenChest(Unit& U);
+		void Leave(Vec Where, int Item);
+		bool RunSnatcher(Unit& U, Unit& Hero, float Dt);
+		bool RunSnowman(Unit& U, Unit& Hero, float Dt);
+		bool RunPenguin(Unit& U, Unit& Hero, float Dt);
+		bool RunYeti(Unit& U, Unit& Hero, float Dt);
+		void RunIcicle(Unit& U, Unit& Hero, float Dt);
+		bool RunBurner(Unit& U, Unit& Hero, float Dt);
+		void BurnGold(float Dt);
+		bool RunKettle(Unit& U, Unit& Hero, float Dt);
+		bool RunPriest(Unit& U, Unit& Hero, float Dt);
+		void RunGhost(Unit& U, Unit& Hero, float Dt);
+		bool RunRival(Unit& U, float Dt);
+		bool OddTakes(Unit& U, float Amount);
+		void OddDeath(Unit& U);
+		int GoldFireBy = -1;
+		float GoldFireIn = 0.f;
+		float GoldFireShare = 0.f;
+		bool SaidBox = false; // once a run each
+		bool SaidFire = false;
+		bool SaidRival = false;
+		Vec BlowAt;           // where whatever is in the air hits somebody
 		// Rooms.cpp
 		/** Whether something you are buying slips through for nothing. */
 		bool Unscanned();

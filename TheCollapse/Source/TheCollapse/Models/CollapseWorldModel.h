@@ -71,7 +71,7 @@ private:
 		Stakes, Lava, ExitArch,
 		// From here on the copies are placed again every frame.
 		FirstMoving,
-		Arrow = FirstMoving, Returning, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip, Boulder,
+		Arrow = FirstMoving, Returning, Ticket, Snowball, ThrownBird, MoleHill, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip, Boulder,
 		// Pictures that shine. Each copy has its own colour.
 		FirstHaze,
 		Soft = FirstHaze, Smoke, Portal, Ring, Cobweb,
@@ -286,5 +286,6 @@ private:
 	bool bTorchPlaced = false;
 	float Flicker = 0.f;
 	float Clock = 0.f;
+	float Gloomy = 1.f; // what the bats leave of the torch
 	float SpinsAt = 0.f; // degrees a second, for what is thrown and comes back
 };

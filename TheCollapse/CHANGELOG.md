@@ -3,6 +3,12 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.035 - 27 December 2026
+
+- Sixteen new monsters, from floor 2 down. In the stone: a mole, bats, a goblin snatcher and a goblin doorman. In the ice: a snowman, penguins, a yeti and an icicle. In the lava: a slime, a city imp, a kettle and a vicar. Anywhere: chests, a traffic warden, a ghost and a rival miner.
+- None of them just walks up and hits you. Each has models, sounds and something for the narrator to say about it.
+- How many there are of each, where, and what each of them does is in Enemies.ini.
+
 ## v0.034 - 27 December 2026
 
 - Every house has an entrance: a path, two lanterns and a front door. The brick ones open when you walk into them, a pickaxe gets you through the door of one with runes, and the padlock is where it was. Once open, there is a doorway to walk through.

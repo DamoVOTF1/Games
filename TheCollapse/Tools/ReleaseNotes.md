@@ -13,6 +13,12 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.035 - 27 December 2026
+
+- Sixteen new monsters, from floor 2 down. In the stone: a mole, bats, a goblin snatcher and a goblin doorman. In the ice: a snowman, penguins, a yeti and an icicle. In the lava: a slime, a city imp, a kettle and a vicar. Anywhere: chests, a traffic warden, a ghost and a rival miner.
+- None of them just walks up and hits you. Each has models, sounds and something for the narrator to say about it.
+- How many there are of each, where, and what each of them does is in Enemies.ini.
+
 ## v0.034 - 27 December 2026
 
 - Every house has an entrance: a path, two lanterns and a front door. The brick ones open when you walk into them, a pickaxe gets you through the door of one with runes, and the padlock is where it was. Once open, there is a doorway to walk through.
@@ -96,18 +102,4 @@ From the playtest:
   smoking chimney. The roof comes off when you break in. Red brick is Strength, purple with marks is magic, and grey with iron is the
   padlock.
 - Gold for time left on the clock is 0.22 a second, down from 0.3.
-
-## v0.025 - 26 December 2026
-
-- Every boss is a different sort of fight now. They used to share most of it: walk up, hit, a red circle, a ring of shots.
-- The Stone Golem never moves. Rings of the floor go up one after another, and then the roof comes down.
-- The Broodmother keeps away from you, lays eggs that hatch, and covers the floor in webs.
-- The Frost Warden charges three times running, painting double yellow lines you had better not stop on, and then does the paperwork.
-- The Hollow Queen never comes near you. There are three of her, and only one is real.
-- The Magma Tyrant has two long arms of fire that go round him, faster for every blow he takes, and throws hot coals.
-- The Shade turns your torch down, comes up behind you, takes some of your gold and runs for it. Kill him and you get it back with interest.
-- The Undead King throws three things at a time from the sofa and feels better for sitting on it. Get him up, and he will want to sit
-  down again.
-- The game remembers which bosses you have met, and the ones you have not come first. The Undead King comes before all of them until
-  you have met him.
 

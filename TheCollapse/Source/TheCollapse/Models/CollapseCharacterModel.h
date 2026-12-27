@@ -48,6 +48,12 @@ private:
 	void BuildSimplePerson(const collapse::Tuning& Tune, float Wide);
 	void BuildBeast(const FString& Id);
 	void BuildWorm(const FString& Id);
+	/** What a puppet can be made of: see Parts in Models.ini. The rest of it is in CollapsePuppet.cpp. */
+	enum ELimb { BodyLimb, HeadLimb, ArmLeft, ArmRight, WingLeft, WingRight, LegLeft, LegRight, LidLimb, LimbCount };
+	void BuildPuppet(const collapse::Tuning& Tune, const FString& Id);
+	void Pose(int32 Limb, const FRotator& Turn, int32 One = 0);
+	void AnimatePuppet(const collapse::Unit& Unit, const collapse::Stats& Stats, float DeltaSeconds);
+	void DropPuppet();
 	void Play(EMotion Motion, bool bLoop, float Rate);
 	static bool IsWalking(EMotion Motion);
 	/** How fast the ground goes by under a walk or a run, in blocks a second for somebody one block tall. */
@@ -101,6 +107,20 @@ private:
 	/** Legs of a beast (upper half then lower half, four times), or segments of a worm. */
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> Joints;
+
+	/** The joints of a puppet, LimbCount for each one there is, and where each one is. */
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Limbs;
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Crowded;
+	UPROPERTY()
+	TObjectPtr<USceneComponent> HonestLid;
+	int32 LastStage = 0;
+	float StageFor = 0.f; // seconds it has been doing that
+	bool bPuppet = false;
+	bool bHonest = false;
+	bool bBoils = false;
+	bool bPuddle = false;
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Head;

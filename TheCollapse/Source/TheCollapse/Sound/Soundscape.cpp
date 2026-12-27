@@ -210,6 +210,17 @@ namespace collapse
 				break;
 			}
 			case EventKind::Caught: Here("BoomerangCatch"); break;
+			case EventKind::Cried: Here("Cry" + Sim.Cast.Enemies[E.Amount].Id); break;
+			case EventKind::Burrowed: Here("BreakDirt"); break;
+			case EventKind::ChestOpened: Here("ChestOpen"); break;
+			case EventKind::Clanged: Here("ShieldClang"); break;
+			case EventKind::BellySlide: Here("PenguinSlide"); break;
+			case EventKind::IcicleLanded: Here("IcicleLand"); break;
+			case EventKind::GoldBurnt: Here("GoldBurn"); break;
+			case EventKind::KettleBlew: Here("KettleBang"); break;
+			case EventKind::RivalDug: Here("RivalDig"); break;
+			case EventKind::SplitUp: Here("SlimeSplit"); break;
+			case EventKind::Ticketed: Here("TicketSlap"); break;
 			case EventKind::HeroHurt: Here("HeroHurt"); break;
 			case EventKind::HeroDown: Here("HeroDown"); break;
 			case EventKind::XpGained: Here("Kill"); break;

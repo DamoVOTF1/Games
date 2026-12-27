@@ -174,6 +174,10 @@ void ACollapseWorldModel::MakeLooks(const collapse::Tuning& Tune)
 	Shape(ExitArch, TEXT("Exit"));
 	Shape(Arrow, TEXT("Shot_Arrow"));
 	Shape(Returning, TEXT("Weapon_BoomerangOfUnresolvedIssues"));
+	Shape(Ticket, TEXT("Shot_Ticket"));
+	Shape(Snowball, TEXT("Shot_Snowball"));
+	Shape(ThrownBird, TEXT("Penguin_Body"));
+	Shape(MoleHill, TEXT("Mole_Hill"));
 	Shape(Orb, TEXT("Shot_Orb"));
 	Shape(Fire, TEXT("Shot_Cinder"));
 	for (int32 I = 0; I < Pairs; ++I)
@@ -291,7 +295,10 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	}
 
 	SculptLook(Tune, Arrow, ShotGlow);
-	SculptLook(Tune, Returning, ShotGlow);
+	for (const int32 Look : {Returning, Ticket, Snowball, ThrownBird, MoleHill})
+	{
+		SculptLook(Tune, Look, Tune.Number("Models", Shared, "ModelGlow"));
+	}
 	SpinsAt = 360.f * Tune.Number("Models", "Returning", "Turns");
 	SculptLook(Tune, Orb, ShotGlow, Pick(Shared, "Magic"));
 	SculptLook(Tune, Fire, ShotGlow);
@@ -1025,6 +1032,33 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 		case EventKind::CavedIn: BringDown(Sim); break;
 		case EventKind::Roused: Sparks(Event.Pos, 1.f, FLinearColor(1.f, 0.25f, 0.1f), 12, 0.8f); break;
 		case EventKind::Shrugged: Sparks(Event.Pos, 0.7f, FLinearColor(0.8f, 0.85f, 1.f), 8, 0.6f); break;
+		case EventKind::Cried:
+			if (Sim.Cast.Enemies[Event.Amount].Does == collapse::Manner::Burrows)
+			{
+				Burst(Event.Pos, 0.1f, Chip, 14, 0.8f);
+				Dust(Event.Pos, 5, 70.f);
+			}
+			break;
+		case EventKind::Burrowed:
+			Burst(Event.Pos, 0.1f, Chip, 10, 0.6f);
+			Dust(Event.Pos, 6, 80.f);
+			break;
+		case EventKind::ChestOpened: Sparks(Event.Pos, 0.5f, Shine, 20, 1.f); break;
+		case EventKind::Clanged:
+			Sparks(Event.Pos, 0.8f, FLinearColor(1.4f, 1.3f, 1.1f), 10, 1.f);
+			Flash(CollapseStyle::ToWorld(Event.Pos, 0.8f), FLinearColor(1.f, 0.95f, 0.85f), 2.f, 260.f, 0.12f);
+			break;
+		case EventKind::BellySlide: Dust(Event.Pos, 4, 50.f); break;
+		case EventKind::IcicleLanded: Sparks(Event.Pos, 0.2f, FLinearColor(0.6f, 0.9f, 1.4f), 20, 1.2f); break;
+		case EventKind::SplitUp: Sparks(Event.Pos, 0.4f, LavaColour, 18, 1.1f); break;
+		case EventKind::RivalDug: Burst(Event.Pos, 0.6f, Chip, 5, 0.7f); break;
+		case EventKind::GoldBurnt: Sparks(Event.Pos, 0.7f, LavaColour, 6, 0.7f); break;
+		case EventKind::KettleBlew:
+			for (int32 I = 0; I < 14; ++I)
+			{
+				Puff(CollapseStyle::ToWorld(Event.Pos, 0.5f), Scatter(170.f, 150.f), FLinearColor(0.42f, 0.42f, 0.45f), FMath::FRandRange(0.7f, 1.4f), 60.f, 60.f, 0.f, Smoke, true);
+			}
+			[[fallthrough]];
 		case EventKind::Exploded:
 			Sparks(Event.Pos, 0.5f, LavaColour, 26, 1.5f);
 			Flash(CollapseStyle::ToWorld(Event.Pos, 0.6f), LavaColour, 6.f, 800.f, 0.4f);
@@ -1136,7 +1170,8 @@ void ACollapseWorldModel::FollowTorch(const collapse::Tuning& Tune, const collap
 	// Somebody has their hand over it.
 	const bool bRobber = std::any_of(Sim.Units.begin(), Sim.Units.end(), [&Sim](const collapse::Unit& Unit) { return Unit.Kind == collapse::UnitKind::Boss && Unit.Awake && Unit.Alive && Sim.StatsOf(Unit).Style == collapse::BossStyle::Shade; });
 	Dimmed = FMath::FInterpTo(Dimmed, bRobber && Sim.CardFor <= 0.f ? Tune.Number("Bosses", "Boss.Shade", "Dark") : 1.f, DeltaSeconds, 2.f);
-	Torch->SetIntensity(Steady * Gutter * Smothered * Dimmed * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
+	Gloomy = FMath::FInterpTo(Gloomy, 1.f - 0.8f * Sim.Gloom(), DeltaSeconds, 5.f);
+	Torch->SetIntensity(Steady * Gutter * Smothered * Dimmed * Gloomy * (1.f + Flicker * Tune.Number("Models", Shared, "TorchFlicker")));
 	Torch->SetAttenuationRadius(Tune.Number("Models", Shared, "TorchReach") * CollapseStyle::Block * (bFlare ? 2.2f : 1.f));
 	TorchAt = CollapseStyle::ToWorld(Sim.Leader().Pos, Tune.Number("Models", Shared, "TorchHeight") * (bFlare ? 1.8f : 1.f));
 	collapse::Vec Around = Sim.Leader().Pos;
@@ -1181,7 +1216,7 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		// Eyes can be seen beyond the torchlight, but nothing shows in caves not yet reached,
 		// and a boss stays out of sight until its gate shuts.
 		const bool bLurking = Unit.Kind == collapse::UnitKind::Boss && !Unit.Awake;
-		const bool bShown = bHero || (Unit.MarkedFor > 0.f && !Unit.Hidden) || !(bLurking || Unit.Hidden || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen);
+		const bool bShown = bHero || (Unit.MarkedFor > 0.f && !Unit.Hidden) || !(bLurking || !Sim.OnShow(Unit) || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen);
 		TObjectPtr<ACollapseCharacterModel>* Known = Bodies.Find(Unit.Id);
 		if (!Known && !bShown)
 		{
@@ -1214,7 +1249,7 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		Body->Follow(Unit, Stats, JumpTime, DeltaSeconds * Pace);
 		Body->SetActorHiddenInGame(!bShown);
 		// Bigger if it is that sort of elite, and flatter, up and down with its breath, if it is asleep.
-		const float Size = Unit.Trait >= 0 ? Sim.Cast.Traits[Unit.Trait].Size : 1.f;
+		const float Size = Unit.Size * (Unit.Trait >= 0 ? Sim.Cast.Traits[Unit.Trait].Size : 1.f);
 		Body->SetActorScale3D(FVector(Size, Size, Unit.Dozing ? Size * (0.68f + 0.035f * FMath::Sin(Clock * 1.6f + static_cast<float>(Unit.Id))) : Size));
 	}
 	for (auto Entry = Bodies.CreateIterator(); Entry; ++Entry)
@@ -1635,6 +1670,20 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 	for (const collapse::Shot& Shot : Sim.Shots)
 	{
 		const bool bBig = Shot.Blast > 0.f;
+		if (Shot.Look != collapse::ShotLook::Usual)
+		{
+			// Something that has been thrown, turning over as it goes.
+			const float Way = FMath::RadiansToDegrees(FMath::Atan2(Shot.Vel.Y, Shot.Vel.X));
+			const bool bBird = Shot.Look == collapse::ShotLook::Penguin;
+			const FRotator Over = Shot.Look == collapse::ShotLook::Ticket ? FRotator(0.f, Way + Clock * 900.f, 12.f) : FRotator(Clock * -620.f, Way, 0.f);
+			const FVector Middle(0.f, 0.f, bBird ? -28.f : 0.f);
+			Looks[bBird ? ThrownBird : Shot.Look == collapse::ShotLook::Ticket ? Ticket : Snowball]->AddInstance(FTransform(Middle) * FTransform(Over, CollapseStyle::ToWorld(Shot.Pos, 0.65f)));
+			if (Shot.Look == collapse::ShotLook::Snowball)
+			{
+				Puff(CollapseStyle::ToWorld(Shot.Pos, 0.6f), Scatter(8.f, 6.f), FLinearColor(0.35f, 0.42f, 0.5f), 0.3f, 14.f, -10.f, 60.f, Soft);
+			}
+			continue;
+		}
 		const int32 Look = !Shot.FromHero ? EnemyShot : Shot.Comes ? Returning : !Shot.Magic ? Arrow : bBig ? Fire : Orb;
 		const FVector At = CollapseStyle::ToWorld(Shot.Pos, 0.5f);
 		const FRotator Way(0.f, FMath::RadiansToDegrees(FMath::Atan2(Shot.Vel.Y, Shot.Vel.X)), 0.f);
@@ -1676,6 +1725,30 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 			Puff(At, Scatter(18.f, 20.f), Tint * 1.4f, 0.4f, 20.f * Size, -20.f, 0.f, Soft);
 		}
 		Lamps.Add(FLamp{At, Tint, 1.f + 0.6f * Shot.Blast, 300.f + 90.f * Shot.Blast});
+	}
+	for (const collapse::Unit& Unit : Sim.Units)
+	{
+		const collapse::Manner Does = Unit.Kind == collapse::UnitKind::Enemy ? Sim.StatsOf(Unit).Does : collapse::Manner::Fights;
+		if (Does == collapse::Manner::Burrows && Unit.Hidden && Unit.Awake && Unit.Alive && !Sim.Map.SolidAt(Unit.Pos) && Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen)
+		{
+			// Something is coming along under the floor.
+			const float Shake = FMath::Sin(Clock * 31.f) * 2.f;
+			Looks[MoleHill]->AddInstance(FTransform(FRotator(Shake, Clock * 40.f, Shake), CollapseStyle::ToWorld(Unit.Pos), FVector(1.f, 1.f, 0.9f + 0.12f * FMath::Sin(Clock * 13.f))));
+			if (FMath::FRand() < DeltaSeconds * 9.f)
+			{
+				Burst(Unit.Pos, 0.05f, Chip, 1, 0.35f);
+			}
+		}
+		if (Does == collapse::Manner::Boils && Unit.Alive && Unit.Stage == 1 && FMath::FRand() < DeltaSeconds * 40.f)
+		{
+			const FVector Spout = CollapseStyle::ToWorld(Unit.Pos + Unit.Facing * 0.42f, 0.55f);
+			Puff(Spout, FVector(Unit.Facing.X * 90.f, Unit.Facing.Y * 90.f, 130.f), FLinearColor(0.5f, 0.5f, 0.54f), 0.6f, 16.f, 50.f, 0.f, Smoke, true);
+		}
+	}
+	if (Sim.GoldFireFor > 0.f && FMath::FRand() < DeltaSeconds * 40.f)
+	{
+		// In your pocket.
+		Puff(CollapseStyle::ToWorld(Sim.Leader().Pos, 0.5f) + Scatter(12.f, 8.f), FVector(0.f, 0.f, 90.f), FLinearColor(1.5f, 0.7f, 0.1f), 0.4f, 16.f, -20.f, 0.f, Soft);
 	}
 	for (const collapse::Strike& Strike : Sim.Strikes)
 	{
