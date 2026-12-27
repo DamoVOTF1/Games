@@ -22,7 +22,7 @@ namespace collapse
 			return S;
 		}
 
-		std::vector<std::string> Listed(const std::string& Text)
+		std::vector<std::string> NamesIn(const std::string& Text)
 		{
 			std::vector<std::string> All;
 			std::istringstream In(Text);
@@ -56,7 +56,7 @@ namespace collapse
 			S.Does = Does == "Flees" ? Manner::Flees : Does == "Follows" ? Manner::Follows : Does == "Sleeps" ? Manner::Sleeps : Manner::Fights;
 			if (Tune.Has("Enemies", Section, "Regrets"))
 			{
-				S.Regrets = Listed(Tune.Text("Enemies", Section, "Regrets"));
+				S.Regrets = NamesIn(Tune.Text("Enemies", Section, "Regrets"));
 				S.RegretChance = Tune.Number("Enemies", Section, "RegretChance");
 			}
 			R.Enemies.push_back(S);
@@ -86,7 +86,7 @@ namespace collapse
 			Room.About = Tune.Text("Rooms", Section, "About");
 			const std::string What = Tune.Text("Rooms", Section, "Gimmick");
 			Room.What = What == "Orphans" ? Gimmick::Orphans : What == "Union" ? Gimmick::Union : What == "Asleep" ? Gimmick::Asleep : Gimmick::Flock;
-			for (const std::string& Mob : Listed(Tune.Text("Rooms", Section, "Mobs")))
+			for (const std::string& Mob : NamesIn(Tune.Text("Rooms", Section, "Mobs")))
 			{
 				Room.Mobs.push_back(R.FindEnemy(Mob));
 			}

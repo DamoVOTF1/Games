@@ -13,6 +13,16 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.030 - 27 December 2026
+
+- Weapons no longer go through whoever is holding them. The arm moves out, and each weapon is held clear of the body, standing, running
+  and mid-swing.
+- Movement is smooth: one animation turns into the next instead of jumping to it, legs mix the directions you walk in, and they keep
+  walking while you swing or get hit.
+- Turning starts and stops softly, for you and for monsters.
+- Bows are held up to shoot.
+- The download is smaller: the raw voice recordings are only in the repository.
+
 ## v0.029 - 27 December 2026
 
 From the playtest:
@@ -110,27 +120,4 @@ From the playtest:
 ## v0.021 - 26 December 2026
 
 - Fixed: the build script stopped with "LNK1104 cannot open file ...latest.obj". It kept the address of the downloads page under a name that Microsoft's linker takes orders from
-
-## v0.020 - 26 December 2026
-
-From the first playtest:
-- No shop on floor 1. Shops are only between floors, and there is always a weapon on the table for anyone who has none
-- On floor 1, anyone who has not seen the arrow after a minute gets the narrator's opinion of them, and is shown the way
-- The fire feels good, and says so. Your health bar flashes while it heals you
-- Everybody watches the gate come up out of the ground when a boss fight starts
-- Ten things to say on waking up for him, ten for her, and five for the narrator
-- Health, mana and stamina are in the middle of the screen over the keys, with what is helping and hurting you above them
-- New pictures for the pickaxe and the fist, bigger and with some depth to them
-- Choosing a class gives you no weapon and no costume. You look the same, and it says what you are over your head
-- You start without a hat
-- 10% more health
-
-And since then:
-- Staffs take mana for each shot and bows take stamina. Without enough you hit people with them instead, by Strength
-- Mages know Spark from the moment they become one
-- The clock stops during a boss fight
-- Loose dirt takes half the hits. Sand takes a quarter, but each block you break makes you 10% slower, up to 50%, and it wears off by 5% for each clean tile you walk over
-- Every boss has their own things lying about. They turn up when the gate shuts, so they give nothing away before that
-- The build script does everything: it builds the game, copies it for Steam, zips it for friends and puts it on GitHub. It asks what it has to at the start
-- Fixed: seven kinds of monster and boss had been fighting empty-handed since v0.014
 
