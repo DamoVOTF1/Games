@@ -3,6 +3,11 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.031 - 27 December 2026
+
+- The build script compiles eight files at a time. One for every processor needed more memory than Windows had, which stopped v0.030 from
+  being built. The game is the same as v0.030.
+
 ## v0.030 - 27 December 2026
 
 - Weapons no longer go through whoever is holding them. The arm moves out, and each weapon is held clear of the body, standing, running
