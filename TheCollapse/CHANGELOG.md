@@ -3,6 +3,23 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.037 - 27 December 2026
+
+- Doors say what they are when you are near them: padlocked, sealed by magic, or open. They say what opens them, how many goes are left, and show how far you have got.
+- Nobody is turned into a Brawler any more. After fifteen kills with your bare hands it is there on the character screen: a fourth class if you have none, or a button by your unarmed skill to change over and get your points back. It asks twice.
+- Two new spells for bows: Fire Arrows set what they hit on fire for three seconds, and Frost Arrows slow it down. They last twelve seconds or more, and only one works at a time.
+- In the shops, and in your bag, an item now says what would change if you wore it in place of what you have on.
+- Your name is over your head, with your class under it.
+- Monsters attack 10% faster, and what they throw flies 10% faster.
+- Bows are more tiring: half as much stamina again for each shot, and it comes back more slowly for longer afterwards. Running and jumping are as they were.
+- Each point of Constitution or Intelligence takes 2 seconds off the wait for a potion, not 4.
+- The Scroll of Right, I'm Off is legendary, costs like it, and there is only one in a run.
+- The pickaxe sounds like it is hitting rock, not crystal, and so does the rock when it breaks.
+- E at a shopkeeper no longer also takes out whatever is on that key. Q and E never leave you with empty hands. When you pick up a better weapon and it goes into your hand, it says so. A bow or staff that has run out says TIRED or NO MANA on its picture.
+- More monsters for the ground there is on every floor. It used to thin out as the floors got bigger. Floor 1 still has 26; floor 5 has 63 where it had 41, and floor 10 has 130 where it had 66.
+- The narrator and your own remarks do not come round again for three runs, so the cup of tea is safe.
+- Tidied the writing: "Legendary Chest", names of monsters with capitals, "an Archer", "1 gem", full stops, and some stray commas.
+
 ## v0.036 - 27 December 2026
 
 - In the tutorial, the grey rock and the gold cannot be dug out before he gets to them, so nobody is left with nothing to dig.

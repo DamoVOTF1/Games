@@ -783,7 +783,7 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 	BusyFor -= DeltaSeconds;
 	// As tall as it is drawn: some elites are bigger than the rest of their kind.
 	const float Tall = Height * static_cast<float>(GetActorScale3D().X);
-	const float Lunge = FMath::Clamp(Unit.SinceSwing / 0.3f, 0.f, 1.f);
+	const float Lunge = FMath::Clamp(Unit.SinceSwing * Stats.Quick / 0.3f, 0.f, 1.f);
 	const float Swing = Lunge < 1.f ? FMath::Sin(Lunge * UE_PI) : 0.f;
 
 	if (Person)
@@ -796,7 +796,7 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 			bOtherSwing = !bOtherSwing;
 			const bool bSkill = Unit.SkillLook >= 0 && Unit.SinceDig > Unit.SinceSwing && SkillMotions.IsValidIndex(Unit.Skill);
 			const EMotion Which = bSkill ? static_cast<EMotion>(SkillMotions[Unit.Skill]) : bOtherSwing ? Attack : AttackTwo;
-			BusyFor = FMath::Clamp(Stats.Interval, bSkill ? 0.45f : 0.3f, 0.7f);
+			BusyFor = FMath::Clamp(Stats.Interval, bSkill ? 0.45f : 0.3f, 0.7f / Stats.Quick);
 			Play(Which, false, Motions[Which] ? FMath::Clamp(Motions[Which]->GetPlayLength() / BusyFor, 1.f, 3.f) : 1.f);
 		}
 		else if (Unit.JumpFor > 0.f && (LastJump <= 0.f || BusyFor <= 0.f))

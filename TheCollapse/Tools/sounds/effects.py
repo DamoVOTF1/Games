@@ -15,13 +15,37 @@ def pebble(seed):
     return ringing([(f, 1, 0.03), (f * 2.7, 0.5, 0.02)], 0.07, seed) + band(noise(0.07, seed), 400, 3000) * fall(0.07, 0.02)
 
 
+def rubble(seed):
+    """A lump of stone landing on others: a clack with no note in it."""
+    r = rng(seed)
+    f = r.uniform(350, 1100)
+    long = r.uniform(0.04, 0.09)
+    return band(noise(long, seed), f * 0.6, f * 2.2) * fall(long, long * 0.35, 0.001) * 1.6 + band(noise(long, seed + 1), 1800, 4200) * fall(long, 0.006) * 0.4
+
+
+def pick_on_rock(seed):
+    """A point going into stone: a dull crack, the weight behind it, and what comes loose. Nothing in it rings."""
+    r = rng(seed)
+    n = int(0.16 * SR)
+    weight = sine(np.geomspace(r.uniform(165, 205), 62, n)) * fall(0.16, 0.06, 0.001)
+    split = band(noise(0.14, seed + 1), 260, 1500) * fall(0.14, 0.035, 0.0005)
+    clack = band(noise(0.05, seed + 2), 900, 3400) * fall(0.05, 0.010, 0.0003)
+    stone = ringing([(r.uniform(300, 360), 1, 0.030), (r.uniform(470, 560), 0.8, 0.022), (r.uniform(760, 900), 0.5, 0.014)], 0.08, seed)
+    again = band(noise(0.06, seed + 5), 400, 2200) * fall(0.06, 0.014)
+    x = mix((weight, 1.0), (split, 2.4), (clack, 1.5), (stone, 0.45), (again, 0.7, r.uniform(0.022, 0.034)),
+            (scatter(rubble, 0.34, 9, seed + 3, 1.3), 0.55, 0.05), (scatter(grit, 0.3, 24, seed + 4, 1.4), 0.28, 0.03))
+    return even(level(trim(cave(x, 0.09, 0.8, 4200)), 0.85, 1.5), -20)
+
+
 def dig(seed, ice=False):
+    if not ice:
+        return pick_on_rock(seed)
     r = rng(seed)
     top = r.uniform(0.9, 1.12)
     metal = ringing([(f * top, a, d) for f, a, d in ((2140, 0.5, 0.09), (3310, 0.7, 0.07), (4870, 0.5, 0.05), (6920, 0.3, 0.035))], 0.3, seed)
     knock = mix((band(noise(0.25, seed + 1), 180, 900) * fall(0.25, 0.05), 2.2), (sine(np.linspace(210, 90, int(0.12 * SR))) * fall(0.12, 0.05), 0.9))
     crack = high(noise(0.05, seed + 2), 2500) * fall(0.05, 0.012)
-    x = mix((metal, 0.32), (knock, 1.0), (crack, 0.5), (scatter(pebble if not ice else shard, 0.22, 7, seed + 3), 0.30, 0.02))
+    x = mix((metal, 0.32), (knock, 1.0), (crack, 0.5), (scatter(shard, 0.22, 7, seed + 3), 0.30, 0.02))
     return even(level(trim(cave(x, 0.10, 0.9)), 0.8), -21.5)
 
 
@@ -33,7 +57,7 @@ def shard(seed):
 
 def crumble(seed, ice=False):
     x = mix((low(noise(0.7, seed), 900) * fall(0.7, 0.28), 1.6), (sine(np.linspace(120, 45, int(0.35 * SR))) * fall(0.35, 0.2), 0.9),
-            (scatter(shard if ice else pebble, 0.55, 42, seed + 1, 1.6), 0.5), (scatter(grit, 0.6, 60, seed + 2, 1.5), 0.45))
+            (scatter(shard if ice else rubble, 0.55, 42, seed + 1, 1.6), 0.5), (scatter(grit, 0.6, 60, seed + 2, 1.5), 0.45))
     return even(level(trim(cave(x, 0.16, 1.1)), 0.9, 1.6), -11.5)
 
 
@@ -201,6 +225,17 @@ def blink():
     inn = swept(noise(0.16, 240), np.geomspace(500, 6000, n), 1.5) * (t_(0.16) / 0.16) ** 2
     out = swept(noise(0.3, 241), np.geomspace(5000, 400, int(0.3 * SR)), 1.5) * fall(0.3, 0.14)
     return level(trim(cave(mix((inn, 0.9), (out, 0.9, 0.2), (bell(880, 0.5), 0.25, 0.2), (bell(1319, 0.5), 0.2, 0.22)), 0.35, 1.8, 7000)), 0.65)
+
+
+def fire_arrows():
+    long = 0.8
+    lit = swept(noise(long, 270), np.geomspace(500, 2600, int(long * SR)), 1.2) * swell(long, 0.12, 0.6)
+    return level(trim(cave(mix((lit, 0.9), (scatter(grit, 0.6, 22, 271), 0.3), (pluck(110, 0.6, 0.9, 0.985, 272), 0.5, 0.05)), 0.25, 1.4, 7000)), 0.65)
+
+
+def frost_arrows():
+    away = swept(noise(0.7, 273), np.geomspace(6500, 2200, int(0.7 * SR)), 2.0) * swell(0.7, 0.1, 0.5)
+    return level(trim(cave(mix((scatter(shard, 0.4, 20, 274, 1.2), 0.5), (away, 0.6), (bell(1760, 0.6), 0.2), (pluck(147, 0.6, 0.9, 0.985, 275), 0.5, 0.05)), 0.3, 1.6, 8000)), 0.6)
 
 
 def haste():
@@ -1551,7 +1586,7 @@ EFFECTS.update({
     "SkillLearnt": skill_learnt, "SkillGrew": skill_grew, "ItemDrop": item_drop, "ItemFound": item_found, "MapFound": map_found, "Buy": buy,
     "TooDear": too_dear, "GateSeal": gate_seal, "GateOpen": gate_open, "BossFell": boss_fell, "BossRose": boss_rose, "ChildFreed": child_freed,
     "GreaterHeal": greater_heal, "IceBolt": ice_bolt, "IceRain": ice_rain, "LightningHands": lightning_hands, "LightningStorm": lightning_storm,
-    "Blink": blink, "Haste": haste, "Shield": shield, "Blocked": blocked, "Invulnerability": invulnerability, "Leech": leech, "Tunnel": tunnel,
+    "FireArrows": fire_arrows, "FrostArrows": frost_arrows, "Blink": blink, "Haste": haste, "Shield": shield, "Blocked": blocked, "Invulnerability": invulnerability, "Leech": leech, "Tunnel": tunnel,
     "Detector": detector, "BulletTime": bullet_time, "WentHome": went_home, "BossCard": boss_card, "Tick": tick, "Pick": pick,
     "Till": lambda: till(112), "PutOn": put_on, "InBag": in_bag, "Mana": mana, "Scroll": scroll, "Book": book, "Saved": saved, "CaveIn": cave_in,
     # Muttered to nobody, from the floor of a cave; and somebody who has all the cave to himself.
@@ -1568,7 +1603,7 @@ EFFECTS.update({
         "IntelligenceHelp", "IntelligenceEnds", "AllDexterity", "DexterityPockets", "DexterityPull", "SpreadBuffet", "SpreadBrave",
         "MoleGlasses", "BatsBirthday", "MimicBox", "SnatcherRent", "DoormanList", "SnowmanNose", "PenguinMate", "YetiHat", "IcicleHang", "SlimeHalf",
         "MoneyburnerBroke", "KettleTea", "PriestFlock", "MeterAppeal", "GhostTwice", "RivalUnion", "JustABox", "RivalSeen", "GoldFire", "GotAway",
-        "TenPunched", "NowBrawler", "SpentIt", "UnarmedClass", "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
+        "TenPunched", "CouldBrawl", "NowBrawler", "SpentIt", "UnarmedClass", "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
     **{f"{name}_{k}": lambda make=make, s=s, k=k: make(s + 7 * k) for name, make, s in (("WetSlap", wet_slap, 400), ("PaperSlap", paper_slap, 430), ("Clonk", clonk, 460),

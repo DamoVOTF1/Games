@@ -129,6 +129,23 @@ namespace collapse
 		Emit(EventKind::Spoke, Leader().Pos);
 	}
 
+	bool Simulation::Stale(const std::string& Id) const
+	{
+		const auto Last = LastHeard.find(Id);
+		return Last != LastHeard.end() && Runs - Last->second < Tune.Whole("Gameplay", "Remarks", "SameAfter");
+	}
+
+	bool Simulation::SayOnce(const std::string& Id)
+	{
+		if (SayingFor > 0.f || Stale(Id))
+		{
+			return false;
+		}
+		LastHeard[Id] = Runs;
+		Say(Id);
+		return true;
+	}
+
 	void Simulation::HelpTheLost()
 	{
 		const auto Number = [this](const char* Key) { return Tune.Number("Gameplay", "Guide", Key); };
@@ -137,7 +154,7 @@ namespace collapse
 		{
 			Guided = true;
 			GuideFor = Number("SteadyFor");
-			Say("Lost");
+			SayOnce("Lost");
 		}
 	}
 
@@ -342,7 +359,7 @@ namespace collapse
 		RunTime = 0.f;
 		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
 		Judged.clear();
-		SaidBox = SaidFire = SaidRival = false;
+		++Runs;
 		Verdict.clear();
 		std::istringstream Names(Tune.Text("Items", "Shop", "Keeper"));
 		for (std::string Name; std::getline(Names, Name, ',');)
@@ -478,7 +495,7 @@ namespace collapse
 		OpenShop(Middle + Up * 3.4f);
 		Map.StandDoor();
 		State = Phase::Rest;
-		Announce("Floor " + std::to_string(Plan.Number) + " cleared. " + std::to_string(static_cast<int>(TimeLeft)) + " seconds left: +" + std::to_string(TimeBonus) + " gold", 5.f);
+		Announce("Floor " + std::to_string(Plan.Number) + " cleared. " + std::to_string(static_cast<int>(TimeLeft)) + (static_cast<int>(TimeLeft) == 1 ? " second" : " seconds") + " left: +" + std::to_string(TimeBonus) + " gold", 5.f);
 		Think();
 	}
 
@@ -723,7 +740,7 @@ namespace collapse
 	void Simulation::HoldWeapon(int Slot)
 	{
 		HeroSheet& Hero = Sheets[Leader().Type];
-		if (Slot >= 0 && Slot < QuickSlots && Slot != Hero.Held && (Hero.Weapons[Slot] >= 0 || (Hero.LikesFists(Rules) && !Hero.Taken(Slot))))
+		if (Slot >= 0 && Slot < QuickSlots && Slot != Hero.Held && (Hero.Weapons[Slot] >= 0 || (Slot < WeaponsFirst && Hero.LikesFists(Rules) && !Hero.Taken(Slot))))
 		{
 			Hero.Held = Slot;
 			RefreshHero(Units[Controlled]);
@@ -1070,22 +1087,53 @@ namespace collapse
 		}
 		if (Hero.Punched == Rules.Skills.BareBrawler && Rules.Brawler >= 0)
 		{
-			Join(Rules.Brawler);
-			for (int I = 0; I < AttributeCount; ++I)
-			{
-				Hero.Points[I] -= Hero.Spent[I];
-				Hero.Unspent += Hero.Spent[I];
-				Hero.Spent[I] = SpentNow[I] = 0;
-			}
-			Announce("You are now a " + Rules.Classes[Rules.Brawler].Label + ". Your points are yours to spend again", 5.f);
+			// It is there if they want it. Nobody has to.
 			Emit(EventKind::SkillGrew, Units[Controlled].Pos, 0);
-			Verdict = Tune.Text("Skills", "Unarmed", "SayBrawler");
+			Announce("There is another class for you now, on the character screen", 5.f);
+			Verdict = Tune.Text("Skills", "Unarmed", "SayOffer");
 		}
 		RefreshHero(Units[Controlled]);
 	}
 
+	bool Simulation::CanBrawl() const
+	{
+		return Rules.Brawler >= 0 && Sheet().Class != Rules.Brawler && Sheet().Punched >= Rules.Skills.BareBrawler;
+	}
+
+	/** Out with whatever you were, and all the points you have spent are yours again. */
+	bool Simulation::TurnBrawler()
+	{
+		if (!CanBrawl())
+		{
+			return false;
+		}
+		Unit& U = Units[Controlled];
+		HeroSheet& Hero = Sheets[U.Type];
+		Join(Rules.Brawler);
+		for (int I = 0; I < AttributeCount; ++I)
+		{
+			Hero.Points[I] -= Hero.Spent[I];
+			Hero.Unspent += Hero.Spent[I];
+			Hero.Spent[I] = SpentNow[I] = 0;
+		}
+		// With empty hands, if there is anywhere to put what was in them.
+		for (int I = 0; I < WeaponsFirst && Hero.Weapons[Hero.Held] >= 0; ++I)
+		{
+			Hero.Held = Hero.Taken(I) ? Hero.Held : I;
+		}
+		RefreshHero(U);
+		U.Health = std::min(U.Health, U.MaxHealth);
+		Announce("You are now " + WithA(Rules.Classes[Rules.Brawler].Label) + ". Your points are yours to spend again.", 5.f);
+		Verdict = Tune.Text("Skills", "Unarmed", "SayBrawler");
+		return true;
+	}
+
 	bool Simulation::ChooseClass(int Class)
 	{
+		if (Class == Rules.Brawler && CanBrawl())
+		{
+			return TurnBrawler();
+		}
 		if (!CanChooseClass() || Class <= 0 || Class >= static_cast<int>(Rules.Classes.size()) || Rules.Classes[Class].Secret)
 		{
 			return false;
@@ -1114,7 +1162,7 @@ namespace collapse
 		const float Before = U.MaxHealth;
 		RefreshHero(U);
 		U.Health += U.MaxHealth - Before;
-		Announce("You are now a " + Rules.Classes[Class].Label, 3.f);
+		Announce("You are now " + WithA(Rules.Classes[Class].Label), 3.f);
 		return true;
 	}
 
@@ -1227,6 +1275,7 @@ namespace collapse
 			U.FrozenFor -= Pace;
 			U.MarkedFor -= Pace;
 			U.HasteFor -= Pace;
+			U.ArrowsFor -= Pace;
 			U.WasntIn -= Pace;
 			U.RushFor -= Pace;
 			U.Rush = U.RushFor > 0.f ? U.Rush : 0.f;
@@ -1262,6 +1311,10 @@ namespace collapse
 				const float Due = std::min(U.Owed, U.OwedEach * Pace);
 				U.Owed -= Due;
 				Hurt(U, Due, true);
+			}
+			if (U.Kind != UnitKind::Hero && U.Alive && U.BurnFor > 0.f)
+			{
+				Smoulder(U, Pace);
 			}
 			if (U.Kind == UnitKind::Hero && U.Alive && U.BurnFor > 0.f)
 			{
@@ -1319,7 +1372,7 @@ namespace collapse
 				{
 					Warmed = true;
 					WarmFor = Tune.Number("Gameplay", "Rest", "FireFlash");
-					Say(Rules.Starts[Sheet().Start].Warms);
+					SayOnce(Rules.Starts[Sheet().Start].Warms);
 				}
 				WarmFor = U.Health < U.MaxHealth ? std::max(WarmFor, 0.3f) : WarmFor;
 				U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Tune.Number("Gameplay", "Rest", "FireHeal") * Dt);

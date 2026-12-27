@@ -58,7 +58,8 @@ void ACollapseCharacterModel::AnimatePuppet(const collapse::Unit& Unit, const co
 	using collapse::Manner;
 	StageFor = Unit.Stage == LastStage ? StageFor + DeltaSeconds : 0.f;
 	LastStage = Unit.Stage;
-	const float Swing = Unit.SinceSwing < 0.35f ? FMath::Sin(UE_PI * Unit.SinceSwing / 0.35f) : 0.f;
+	const float Swung = Unit.SinceSwing * Stats.Quick / 0.35f;
+	const float Swing = Swung < 1.f ? FMath::Sin(UE_PI * Swung) : 0.f;
 	const float Beat = FMath::Clamp(LegSpeed / 1.2f, 0.f, 1.f);
 	Stride += DeltaSeconds * (4.f + 7.f * Beat) * Beat;
 	const float Step = FMath::Sin(Stride);

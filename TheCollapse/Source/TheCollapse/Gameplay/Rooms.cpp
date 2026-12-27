@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace collapse
 {
@@ -309,16 +310,14 @@ namespace collapse
 		{
 			Emit(EventKind::PoorThing, U.Pos, U.Type);
 		}
-		if (S.Regrets.empty() || RegretIn > 0.f || SayingFor > 0.f || !Crumbs.Chance(S.RegretChance))
+		std::vector<std::string> Fresh;
+		std::copy_if(S.Regrets.begin(), S.Regrets.end(), std::back_inserter(Fresh), [this](const std::string& Words) { return !Stale(Words); });
+		if (Fresh.empty() || RegretIn > 0.f || SayingFor > 0.f || !Crumbs.Chance(S.RegretChance))
 		{
 			return;
 		}
-		// Not the same one twice running.
-		const int Count = static_cast<int>(S.Regrets.size());
-		int Which = Crumbs.Int(0, Count - 1);
-		Which = S.Regrets[Which] == SayingId ? (Which + 1) % Count : Which;
 		RegretIn = Tune.Number("Rooms", "Rooms", "RegretEvery");
-		Say(S.Regrets[Which]);
+		SayOnce(Fresh[Crumbs.Int(0, static_cast<int>(Fresh.size()) - 1)]);
 	}
 
 	std::string Simulation::Guilt() const

@@ -45,7 +45,7 @@ namespace collapse
 			{
 				Stubborn = 0;
 				StubbornIn = Tune.Number("Gameplay", "Obsidian", "Every");
-				Say("Stubborn");
+				SayOnce("Stubborn");
 			}
 			return;
 		}
@@ -130,7 +130,7 @@ namespace collapse
 
 	void Simulation::Fire(const Unit& U, Vec Direction, float Speed)
 	{
-		Speed *= Tune.Number("Gameplay", "Pace", "Shots");
+		Speed *= Tune.Number("Gameplay", "Pace", "Shots") * (U.Kind == UnitKind::Hero ? 1.f : Tune.Number("Gameplay", "Pace", "MonsterShots"));
 		const Stats& S = StatsOf(U);
 		Shot B;
 		B.Id = NextId++;
@@ -141,6 +141,7 @@ namespace collapse
 		B.FromHero = U.Kind == UnitKind::Hero;
 		B.Magic = B.FromHero && Sheets[U.Type].HeldKind(Rules) == WeaponKind::Staff;
 		B.Mild = B.Magic && Rules.Gear.Items[Sheets[U.Type].InHand(Rules).Item].Rank == Tier::Common;
+		B.Coated = B.FromHero && Sheets[U.Type].HeldKind(Rules) == WeaponKind::Bow && U.ArrowsFor > 0.f ? U.Arrows : -1;
 		B.Life = (std::max(S.Range, 6.f) + 1.5f) / Speed;
 		B.Chill = S.Chill;
 		B.Burn = S.Burn;
@@ -487,6 +488,11 @@ namespace collapse
 			break;
 		case SpellKind::Safe: U.SafeFor = Power; break;
 		case SpellKind::Haste: U.HasteFor = Power; break;
+		case SpellKind::Arrows:
+			// One or the other. They do not get on.
+			U.Arrows = Spell;
+			U.ArrowsFor = Power;
+			break;
 		case SpellKind::Slow: SlowFor = Power; break;
 		case SpellKind::Light:
 			FlareFor = Power;
@@ -796,7 +802,7 @@ namespace collapse
 							Purse.Gold -= Paid;
 							U.ClampFor = std::max(U.ClampFor, B.CarriesHealth);
 							Emit(EventKind::Ticketed, U.Pos, Paid);
-							Announce("You have been clamped. That is " + std::to_string(Paid) + " gold", 3.f);
+							Announce("You have been clamped. That is " + std::to_string(Paid) + " gold.", 3.f);
 						}
 						if (B.Blast <= 0.f)
 						{
@@ -808,6 +814,10 @@ namespace collapse
 							}
 							Hurt(U, Damage);
 							Afflict(U, B.Chill, B.Burn, Damage);
+							if (B.Coated >= 0)
+							{
+								Coat(U, Rules.Spells[B.Coated], Damage);
+							}
 							if (Own)
 							{
 								AlsoOnHit(U, Damage, true);
@@ -963,6 +973,34 @@ namespace collapse
 			}
 		}
 		Slams.erase(std::remove_if(Slams.begin(), Slams.end(), [](const Slam& S) { return S.LandsIn <= 0.f; }), Slams.end());
+	}
+
+	/** What an arrow with something on it leaves behind. */
+	void Simulation::Coat(Unit& U, const SpellDef& With, float Damage)
+	{
+		U.ChillFor = std::max(U.ChillFor, With.Chill);
+		// It is no use setting fire to something that is on fire for a living.
+		if (With.Burn > 0.f && U.Alive && StatsOf(U).Burn <= 0.f && StatsOf(U).Style != BossStyle::Furnace)
+		{
+			U.BurnHurts = U.BurnFor > 0.f ? std::max(U.BurnHurts, Damage * With.Scorch) : Damage * With.Scorch;
+			U.BurnIn = U.BurnFor > 0.f ? U.BurnIn : Tune.Number("Spells", "Effects", "BurnEvery");
+			U.BurnFor = std::max(U.BurnFor, With.Burn);
+		}
+	}
+
+	/** A monster on fire. It hurts now and then, not all the time, so that you can see how much. */
+	void Simulation::Smoulder(Unit& U, float Dt)
+	{
+		U.BurnIn -= Dt;
+		if (U.BurnIn > 0.f)
+		{
+			return;
+		}
+		const float Every = Tune.Number("Spells", "Effects", "BurnEvery");
+		U.BurnIn += Every;
+		Hitting = Blow::Fire;
+		Hurt(U, U.BurnHurts * Every);
+		Hitting = Blow::Hand;
 	}
 
 	void Simulation::Afflict(Unit& U, float Chill, float Burn, float Damage)
@@ -1296,10 +1334,10 @@ namespace collapse
 			Purse.Gold += Paid;
 			Purse.GoldEarned += Paid;
 			Emit(EventKind::GoldFound, U.Pos, Paid);
-			Announce((Potion ? "You cannot carry another " : "Another ") + Gift.Label + ". You sell it for " + std::to_string(Paid) + " gold.", 3.f);
+			Announce(Potion ? "You cannot carry another " + Gift.Label + ". You sell it for " + std::to_string(Paid) + " gold." : "You already have " + Gift.Label + ". You sell the spare for " + std::to_string(Paid) + " gold.", 3.f);
 			return;
 		}
-		if (!Gift.Scroll && !Potion)
+		if ((!Gift.Scroll || Gift.Once) && !Potion)
 		{
 			Hero.Found.push_back(Item);
 		}

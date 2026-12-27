@@ -11,6 +11,7 @@
 #include "Economy/Economy.h"
 #include "MapDesign/FloorMap.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -93,6 +94,9 @@ namespace collapse
 		float FrozenFor = 0.f; // not moving at all
 		float MarkedFor = 0.f; // the player can see it wherever it is
 		float HasteFor = 0.f;
+		float ArrowsFor = 0.f; // something has been done to their arrows, and which spell did it
+		int Arrows = -1;
+		float BurnIn = 0.f;    // a monster on fire: until it next hurts
 		float SafeFor = 0.f;
 		float Owed = 0.f;     // damage put off until later, and how fast it comes
 		float OwedEach = 0.f;
@@ -138,6 +142,7 @@ namespace collapse
 		int Skill = -1;     // which skill a kill counts towards
 		int SkillLook = -1; // as in Unit
 		int Spell = -1;     // the spell it came from, if it did
+		int Coated = -1;    // or the one that has been put on it
 		bool Mild = false;  // from something common: see CommonMost in Spells.ini
 		Vec From;
 		float Chill = 0.f;  // what a monster's leaves you with
@@ -237,7 +242,7 @@ namespace collapse
 	};
 
 	/** What somebody was hurt with. */
-	enum class Blow : uint8_t { Hand, Arrow, Magic, Thrown };
+	enum class Blow : uint8_t { Hand, Arrow, Magic, Thrown, Fire };
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
 	struct Event
@@ -330,6 +335,9 @@ namespace collapse
 		bool CanChooseClass() const;
 		/** Class is an index into HeroRules::Classes; 0 is not a choice. */
 		bool ChooseClass(int Class);
+		/** For those who have killed enough with their hands, whatever class they are in already. */
+		bool CanBrawl() const;
+		bool TurnBrawler();
 		// Read by the view. Only the simulation changes these.
 		Phase State = Phase::Title;
 		Roster Cast;
@@ -452,6 +460,11 @@ namespace collapse
 
 
 		void Say(const std::string& Id);
+		/** Says it if nobody else is talking and it has not been heard for a few runs. */
+		bool SayOnce(const std::string& Id);
+		bool Stale(const std::string& Id) const;
+		std::map<std::string, int> LastHeard; // which run each remark was last made in
+		int Runs = 0;
 		void Hurt(Unit& U, float Amount, bool Exact = false);
 		/** Wakes up whoever is asleep nearby, if there is enough of it. */
 		void Noise(float Loud);
@@ -568,9 +581,6 @@ namespace collapse
 		int GoldFireBy = -1;
 		float GoldFireIn = 0.f;
 		float GoldFireShare = 0.f;
-		bool SaidBox = false; // once a run each
-		bool SaidFire = false;
-		bool SaidRival = false;
 		Vec BlowAt;           // where whatever is in the air hits somebody
 		// Rooms.cpp
 		/** Whether something you are buying slips through for nothing. */
@@ -622,6 +632,8 @@ namespace collapse
 		void TurnRound(Shot& B);
 		void LandSlams(float Dt);
 		/** Leaves somebody cold or on fire. Damage is what the blow did. */
+		void Coat(Unit& U, const SpellDef& With, float Damage);
+		void Smoulder(Unit& U, float Dt);
 		void Afflict(Unit& U, float Chill, float Burn, float Damage);
 		/** Exact = no armour or other rules between the amount and the health lost. */
 		void KillHostile(Unit& U);

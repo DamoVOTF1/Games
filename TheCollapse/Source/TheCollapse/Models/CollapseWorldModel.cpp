@@ -1701,6 +1701,21 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 		}
 		const bool bSkill = Shot.SkillLook >= 0 && SkillColours.IsValidIndex(Shot.Skill);
 		const bool bPlain = Look == Arrow || Look == Returning;
+		if (SpellColours.IsValidIndex(Shot.Coated))
+		{
+			// On fire, or cold enough to smoke.
+			const bool bHot = Sim.Rules.Spells[Shot.Coated].Burn > 0.f;
+			const FLinearColor Coat = SpellColours[Shot.Coated];
+			DrawHaze(Soft, At, FacingCamera, bHot ? 85.f : 70.f, Coat);
+			for (float Due = DeltaSeconds * 70.f; Due > 0.f; Due -= 1.f)
+			{
+				if (FMath::FRand() < Due)
+				{
+					Puff(At + Scatter(6.f, 6.f), Scatter(14.f, 10.f) + FVector(0.f, 0.f, bHot ? 45.f : -20.f), Coat * FMath::FRandRange(0.9f, 1.6f), bHot ? 0.35f : 0.55f, bHot ? 26.f : 14.f, bHot ? -40.f : -8.f, 0.f, Soft);
+				}
+			}
+			Lamps.Add(FLamp{At, Coat, bHot ? 1.6f : 0.9f, 320.f});
+		}
 		if (bPlain && !bBig && !bSkill)
 		{
 			continue;
@@ -1830,6 +1845,24 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 			DrawHaze(Ring, At + FVector(0.f, 0.f, 75.f), FacingCamera, 185.f * Beat, Colour * 0.8f);
 			DrawHaze(Soft, At + FVector(0.f, 0.f, 75.f), FacingCamera, 200.f, Colour * 0.22f);
 			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 80.f), Colour, 1.2f, 340.f});
+		}
+		if (Unit.Alive && Unit.BurnFor > 0.f && Unit.Kind != collapse::UnitKind::Hero && !Unit.Hidden)
+		{
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 45.f), FacingCamera, 120.f, FLinearColor(0.6f, 0.2f, 0.04f));
+			for (float Due = DeltaSeconds * 40.f; Due > 0.f; Due -= 1.f)
+			{
+				if (FMath::FRand() < Due)
+				{
+					Puff(At + FVector(FMath::FRandRange(-22.f, 22.f), FMath::FRandRange(-22.f, 22.f), FMath::FRandRange(10.f, 70.f)), FVector(0.f, 0.f, FMath::FRandRange(70.f, 140.f)),
+						FLinearColor(1.f, 0.36f, 0.07f) * FMath::FRandRange(0.8f, 1.5f), FMath::FRandRange(0.25f, 0.45f), FMath::FRandRange(18.f, 34.f), -50.f, 0.f, Soft);
+				}
+			}
+			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 60.f), FLinearColor(1.f, 0.45f, 0.14f), 1.4f, 380.f});
+		}
+		if (Unit.Alive && Unit.ArrowsFor > 0.f && SpellColours.IsValidIndex(Unit.Arrows) && FMath::FRand() < DeltaSeconds * 25.f)
+		{
+			// At the bow, for as long as it lasts.
+			Puff(CollapseStyle::ToWorld(Unit.Pos + Unit.Facing * 0.35f, 0.75f) + Scatter(10.f, 14.f), FVector(0.f, 0.f, 35.f), SpellColours[Unit.Arrows], 0.4f, 16.f, -20.f, 0.f, Soft);
 		}
 		if (Unit.HasteFor > 0.f && FMath::FRand() < DeltaSeconds * 30.f)
 		{

@@ -76,6 +76,7 @@ namespace collapse
 		int Weapon = -1; // index into GearRules::Weapons, or -1
 		int Spell = -1;  // index into HeroRules::Spells for a book or a scroll, or -1
 		bool Scroll = false; // casts it once rather than teaching it
+		bool Once = false;   // there is only one of it in a run
 	};
 
 	/** Everything in Weapons.ini and Items.ini. */
