@@ -139,7 +139,26 @@ namespace collapse
 		B.Life = (std::max(S.Range, 6.f) + 1.5f) / Speed;
 		B.Chill = S.Chill;
 		B.Burn = S.Burn;
+		if (B.FromHero && Sheets[U.Type].InHand(Rules).Returns)
+		{
+			B.Comes = true;
+			B.Life = S.Range / Speed;
+		}
 		Shots.push_back(B);
+	}
+
+	bool Simulation::Thrown() const
+	{
+		return Sheet().InHand(Rules).Returns && std::any_of(Shots.begin(), Shots.end(), [](const Shot& B) { return B.Comes; });
+	}
+
+	/** Far enough. Everybody it has been past gets another go. */
+	void Simulation::TurnRound(Shot& B)
+	{
+		B.Back = true;
+		B.Turning = 0.f;
+		B.Life = 6.f; // it will be home long before that
+		B.Struck.clear();
 	}
 
 	int Simulation::SkillNow(const Unit& U, Vec Move, float Still) const
@@ -194,7 +213,7 @@ namespace collapse
 			}
 			Conjure(U, Nasty[Rng.Int(0, static_cast<int>(Nasty.size()) - 1)], U.Pos + U.Facing * 4.f);
 		}
-		if (Attack(U, U.Facing, Skill) && Sheet.Weapons[Sheet.Held] < 0)
+		if (Attack(U, U.Facing, Skill) && Sheet.Weapons[Sheet.Held] < 0 && Sheet.Punched < Rules.Skills.BareShows)
 		{
 			Announce(Tune.Text("Gameplay", "Punch", "Say"), Tune.Number("Gameplay", "Punch", "SayFor"));
 		}
@@ -327,6 +346,8 @@ namespace collapse
 		const float Reach = S.Range * (1.f + Rules.Skills.ReachPerLook * static_cast<float>(Rules.Skills.Look(Level)));
 		const int Before = Using;
 		Using = Skill;
+		const bool ByHero = U.Kind == UnitKind::Hero;
+		Bare = ByHero && !With && Sheets[U.Type].Weapons[Sheets[U.Type].Held] < 0;
 		if (Level >= Rules.Skills.Ultimate && Sheets[U.Type].UltimateIn <= 0.f)
 		{
 			Unleash(U, Skill, Direction, Damage);
@@ -338,10 +359,10 @@ namespace collapse
 			Shots.back().Skill = Skill;
 			Shots.back().SkillLook = Level > 0 ? Rules.Skills.Look(Level) : -1;
 			Using = Before;
+			Bare = false;
 			return true;
 		}
 		bool Hit = false;
-		const bool ByHero = U.Kind == UnitKind::Hero;
 		for (size_t I = 0; I < Units.size(); ++I)
 		{
 			Unit& Other = Units[I];
@@ -372,6 +393,7 @@ namespace collapse
 			}
 		}
 		Using = Before;
+		Bare = false;
 		if (Hit && ByHero && !With && Sheets[U.Type].Can(ItemSkill::SuctionCup) && ++Swings % static_cast<int>(SkillNumber(ItemSkill::SuctionCup, "Every")) == 0)
 		{
 			const float Wide = SkillNumber(ItemSkill::SuctionCup, "Reach");
@@ -685,15 +707,44 @@ namespace collapse
 		{
 			const float Dt = B.FromHero ? RealDt : RealDt * WorldSpeed();
 			Using = B.Skill;
-			Hitting = B.Magic ? Blow::Magic : Blow::Arrow;
+			Hitting = B.Comes ? Blow::Thrown : B.Magic ? Blow::Magic : Blow::Arrow;
 			Mild = B.Mild && B.SkillLook < 0; // a skill that has been learnt can do what it likes
+			float Pace = 1.f;
+			if (B.Comes)
+			{
+				// Slows down as it turns, and then makes for wherever you have got to, over the top of whatever is in the way.
+				const Unit& Home = Units[Controlled];
+				B.Turning += Dt;
+				Pace = std::max(0.25f, std::min(1.f, (B.Back ? B.Turning : B.Life) / Tune.Number("Weapons", "Returning", "Slows")));
+				if (B.Back)
+				{
+					const Vec Off = Home.Pos - B.Pos;
+					if (!Home.Alive || Off.Length() < StatsOf(Home).Radius + B.Vel.Length() * Dt)
+					{
+						B.Life = 0.f;
+						Emit(EventKind::Caught, Home.Pos);
+						continue;
+					}
+					B.Vel = Off.Unit() * B.Vel.Length();
+				}
+			}
 			const int Hops = std::max(1, static_cast<int>(std::ceil(B.Vel.Length() * Dt / 0.2f)));
 			for (int Hop = 0; Hop < Hops && B.Life > 0.f; ++Hop)
 			{
 				const Vec Before = B.Pos;
-				B.Pos = B.Pos + B.Vel * (Dt / static_cast<float>(Hops));
+				B.Pos = B.Pos + B.Vel * (Pace * Dt / static_cast<float>(Hops));
 				if (Map.SolidAt(B.Pos))
 				{
+					if (B.Back)
+					{
+						continue;
+					}
+					if (B.Comes)
+					{
+						B.Pos = Before;
+						TurnRound(B);
+						break;
+					}
 					if (B.Magic && B.FromHero && B.Blast <= 0.f)
 					{
 						Dispel(Map.CenterOf(Map.IndexAt(B.Pos)), 0.1f, B.Spell >= 0 ? Tune.Number("Rooms", "Rooms", "SpellTimes") : 1.f);
@@ -704,8 +755,16 @@ namespace collapse
 				}
 				for (Unit& U : Units)
 				{
-					if (U.Alive && !U.Hidden && U.Pose != Posture::Down && U.Kind != UnitKind::Friend && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + 0.15f)
+					if (U.Alive && !U.Hidden && U.Pose != Posture::Down && U.Kind != UnitKind::Friend && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < StatsOf(U).Radius + (B.Comes ? 0.3f : 0.15f))
 					{
+						if (B.Comes)
+						{
+							if (std::find(B.Struck.begin(), B.Struck.end(), U.Id) != B.Struck.end())
+							{
+								continue;
+							}
+							B.Struck.push_back(U.Id);
+						}
 						if (B.Spell >= 0)
 						{
 							const SpellDef& S = Rules.Spells[B.Spell];
@@ -721,16 +780,21 @@ namespace collapse
 						if (B.Blast <= 0.f)
 						{
 							const bool Own = B.FromHero && B.Spell < 0;
+							float Damage = B.Damage;
 							if (Own && Sheet().Can(ItemSkill::GrowFonder))
 							{
-								B.Damage *= 1.f + std::min(SkillNumber(ItemSkill::GrowFonder, "Most"), SkillNumber(ItemSkill::GrowFonder, "PerBlock") * (B.Pos - B.From).Length());
+								Damage *= 1.f + std::min(SkillNumber(ItemSkill::GrowFonder, "Most"), SkillNumber(ItemSkill::GrowFonder, "PerBlock") * (B.Pos - B.From).Length());
 							}
-							Hurt(U, B.Damage);
-							Afflict(U, B.Chill, B.Burn, B.Damage);
+							Hurt(U, Damage);
+							Afflict(U, B.Chill, B.Burn, Damage);
 							if (Own)
 							{
-								AlsoOnHit(U, B.Damage, true);
+								AlsoOnHit(U, Damage, true);
 							}
+						}
+						if (B.Comes)
+						{
+							continue; // on to the next one
 						}
 						B.Life = 0.f;
 						break;
@@ -738,6 +802,10 @@ namespace collapse
 				}
 			}
 			B.Life -= Dt;
+			if (B.Comes && !B.Back && B.Life <= 0.f)
+			{
+				TurnRound(B);
+			}
 			if (B.Life <= 0.f && B.Blast > 0.f)
 			{
 				Explode(B);
@@ -808,7 +876,7 @@ namespace collapse
 		HeroSheet& Hero = Sheets[U.Type];
 		const bool Health = Sort == ItemSlot::HealthPotion;
 		const float Missing = Health ? 1.f - U.Health / U.MaxHealth : 1.f - Hero.Mana / std::max(1.f, Hero.MaxMana);
-		const int Potion = Hero.NextPotion(Rules, Sort, Missing);
+		const int Potion = Hero.NextPotion(Rules, Sort, Health ? std::max(0.01f, Missing - U.Mending / U.MaxHealth) : Missing);
 		if (Potion < 0 || Missing <= 0.f || Hero.PotionReady(Health ? 0 : 1) < 0)
 		{
 			return;
@@ -818,7 +886,10 @@ namespace collapse
 		const float Share = Rules.Gear.Items[Potion].Gives;
 		if (Health)
 		{
-			U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Share);
+			const float Later = U.MaxHealth * Share * (1.f - Rules.Gear.AtOnce);
+			U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Share * Rules.Gear.AtOnce);
+			U.Mending += Later;
+			U.MendsAt += Later / Rules.Gear.RestOver;
 			Emit(EventKind::Healed, U.Pos, static_cast<int>(U.MaxHealth * Share));
 			Mended(U);
 		}
@@ -1031,11 +1102,12 @@ namespace collapse
 			Changed.insert(Changed.end(), Room.GateCells.begin(), Room.GateCells.end());
 			ThinkIn = 0.f;
 			Slams.clear();
-			Patches.clear();
+			Patches.erase(std::remove_if(Patches.begin(), Patches.end(), [](const Patch& P) { return P.Kind != PatchKind::Web; }), Patches.end()); // nobody is going to clean up after her
 			if (U.Stolen > 0)
 			{
-				// With interest.
-				const int Back = static_cast<int>(std::lround(static_cast<float>(U.Stolen) * Own(U, "Interest")));
+				// What he has not spent yet.
+				const int Back = static_cast<int>(std::lround(static_cast<float>(U.Stolen) * Own(U, "GivesBack")));
+				Verdict = Tune.Text("Gameplay", "Points", "SpentIt");
 				Purse.Gold += Back;
 				Emit(EventKind::GoldFound, U.Pos + Vec{-0.6f, 0.6f}, Back);
 			}
@@ -1059,6 +1131,10 @@ namespace collapse
 		if (Using >= 0 && Counts)
 		{
 			Practise(Using, IsBoss ? Rules.Skills.BossWorth : 1);
+		}
+		if (Bare && Counts && !InLesson())
+		{
+			CountPunched();
 		}
 		Unit& Killer = Units[Controlled];
 		if (Killer.Alive && Counts && Sheet().Can(ItemSkill::RushHour))
@@ -1204,6 +1280,11 @@ namespace collapse
 			// Swap to it straight away if it is the better one.
 			Hero.Held = Hero.Beats(Rules, LastSlot, Hero.Held) ? LastSlot : Hero.Held;
 			LastSlot = LastSlot < 0 ? InBag : LastSlot;
+		}
+		else if (Gift.Spell >= 0 && !Gift.Scroll)
+		{
+			Hero.Bag.push_back(Item); // it has to be read first
+			LastSlot = InBag;
 		}
 		else if (Gift.Spell >= 0)
 		{

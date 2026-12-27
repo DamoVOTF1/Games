@@ -452,13 +452,10 @@ def house_wall(kind, k):
     m = {"Brick": brick_wall, "Rune": rune_wall, "Iron": iron_wall}[kind](min(k, 2) + 1)
     out = {"Brick": 60.2, "Rune": 60.4, "Iron": 59.6}[kind]
     for side in range(6):
-        if k == 3 and kind == "Brick":
-            # It has been bricked up, and not very well.
+        if k == 3 and side > 0 and kind != "Iron":
+            continue  # only the one, and it faces +X
+        elif k == 3 and kind == "Brick":
             front_door(m, side, out, Finish("2F6A4A", 0.6, second="1A4430", amount=0), PAINT, WARM)
-            for z in range(4):
-                for x in range(2 + z % 2):
-                    a = -17 + (x - 0.5 * (z % 2)) * 18
-                    m.slab(SIDES[side], *clipped(*clipped([V(a, 6 + z * 11), V(a + 17, 6 + z * 11), V(a + 17, 16 + z * 11), V(a, 16 + z * 11)], [1.2] * 4, (1, 0), 17.5, 1.2), (-1, 0), 17.5, 1.2), out + 3, out + 6.5 + m.rng.uniform(-0.8, 0.8), BRICKPALE if (x + z) % 3 == 0 else BRICK, m.rng.uniform(0, 1))
         elif k == 3 and kind == "Rune":
             front_door(m, side, out, Finish("4A3A8A", 0.5, second="2C2258", amount=0), PALESTONE, ARCANE)
             m.mark((SIDES[side][0] + V(0, 0, 40), *SIDES[side][1:]), GLYPHS[0], out + 4.8, VIOLET, 1.5)
@@ -553,6 +550,84 @@ def roof(kind):
     return Mesh.join(parts)
 
 
+def upright(x, y, half, low, high, m, finish, turned=0.0, edge=1.2, taper=0.0):
+    """A square post standing on the floor."""
+    for k in range(4):
+        a = np.radians(turned + 90 * k)
+        n, u = V(np.cos(a), np.sin(a), 0), V(-np.sin(a), np.cos(a), 0)
+        m.slab((V(x, y, 0), u, V(0, 0, 1), n), [V(-half, low), V(half, low), V(half - taper, high), V(-half + taper, high)], [edge] * 4, half - 2, half, finish, m.rng.uniform(0, 1))
+    m.slab((V(x, y, 0), V(np.cos(np.radians(turned)), np.sin(np.radians(turned)), 0), V(-np.sin(np.radians(turned)), np.cos(np.radians(turned)), 0), V(0, 0, 1)), [V(-half + taper, -half + taper), V(half - taper, -half + taper), V(half - taper, half - taper), V(-half + taper, half - taper)], [edge] * 4, high - 2, high, finish, 0.2)
+
+
+LOOKS = {  # frame, door, whatever is on it, light
+    "Brick": (PAINT, Finish("2F6A4A", 0.6, second="1A4430", amount=0), BRASS, WARM),
+    "Rune": (PALESTONE, Finish("4A3A8A", 0.5, second="2C2258", amount=0), ARCANE, ARCANE),
+    "Iron": (DARKSTONE, OAK, BAND, WARM)}
+
+
+def doorway(kind):
+    """What is left once the door is open: a frame to walk through, and the door, standing in. The front is +X."""
+    m = Masonry(31)
+    frame, wood, metal, _ = LOOKS[kind]
+    for y in (-37, 37):
+        upright(46, y, 6.5, 0, 97, m, frame)
+    m.slab((V(46, 0, 0), V(0, 1, 0), V(0, 0, 1), V(1, 0, 0)), [V(-47, 95), V(47, 95), V(47, 106), V(-47, 106)], [1.6] * 4, -7, 8, frame, 0.2)
+    m.slab((V(46, 0, 0), V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0)), [V(-47, 95), V(47, 95), V(47, 106), V(-47, 106)], [1.6] * 4, -8, 7, frame, 0.2)
+    m.slab((V(46, 0, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)), [V(-8, -48), V(9, -48), V(9, 48), V(-8, 48)], [1.6] * 4, 104, 108, frame, 0.4)
+    m.slab((V(46, 0, 0), V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)), [V(-31, -7), V(31, -7), V(31, 8), V(-31, 8)], [0.5] * 4, -96, -95, frame, 0.8)
+    # Hung on the left and swung right back.
+    a = np.radians(172)
+    way = V(np.cos(a), -np.sin(a), 0)
+    out = V(-way[1], way[0], 0)
+    hinge = V(41, -31, 0)
+    for n in (out, -out):
+        face = (hinge, way if n is out else -way, V(0, 0, 1), n)
+        s = 1 if n is out else -1
+        put = lambda x0, x1, z0, z1: [V(p, z) for p, z in ((min(s * x0, s * x1), z0), (max(s * x0, s * x1), z0), (max(s * x0, s * x1), z1), (min(s * x0, s * x1), z1))]
+        m.slab(face, put(1, 60, 2, 93), [1.0] * 4, 0, 2.4, wood)
+        for x0, x1 in ((7, 28), (33, 54)):
+            for z0, z1 in ((9, 38), (45, 64)):
+                m.slab(face, put(x0, x1, z0, z1), [1.2] * 4, 2.2, 3.6, wood, 0.5)
+        m.slab(face, put(10, 51, 71, 86), [0.6] * 4, 2.2, 3.0, metal if metal.glow else frame)
+        if kind == "Iron":
+            for z in (16, 60):
+                m.slab(face, put(0, 56, z, z + 8), [1.0] * 4, 2.2, 4.4, BAND, 0.3)
+        m.round(face, (s * 52, 42), 3.0, 2.2, 8.0, metal, 6)
+    m.slab((hinge, way, out, V(0, 0, 1)), [V(1, -2.4), V(60, -2.4), V(60, 2.4), V(1, 2.4)], [0.3] * 4, 91, 93.4, wood, 0.3)
+    m.slab((hinge + way * 60, out, V(0, 0, 1), way), [V(-2.4, 2), V(2.4, 2), V(2.4, 93), V(-2.4, 93)], [0.3] * 4, -0.5, 0.3, wood, 0.3)
+    return m.mesh().shade(0, rays=64)
+
+
+def porch(kind):
+    """Outside the front door: a few flagstones, a mat, and a lantern on each side, so that nobody walks past. The front is +X."""
+    m = Masonry(47)
+    rng = m.rng
+    frame, _, metal, light = LOOKS[kind]
+    floor = lambda x, y, a: (V(x, y, 0), V(np.cos(a), np.sin(a), 0), V(-np.sin(a), np.cos(a), 0), V(0, 0, 1))
+    stone = PALESTONE if kind == "Rune" else DARKSTONE
+    m.slab(floor(68, 0, 0), [V(-11, -33), V(11, -33), V(11, 33), V(-11, 33)], [2.0] * 4, -4, 7, stone, 0.3)
+    for row, (x, wide) in enumerate(((92, 38), (116, 34), (140, 28), (163, 22))):
+        for y0, y1 in ((-wide, rng.uniform(-6, 8)), (None, wide)):
+            y0 = last + 2 if y0 is None else y0
+            last = y1
+            d = lambda: rng.uniform(-2.0, 2.0)
+            m.slab(floor(x, 0, rng.uniform(-0.05, 0.05)), [V(-10.5 + d(), y0 + d()), V(10.5 + d(), y0 + d()), V(10.5 + d(), y1 + d()), V(-10.5 + d(), y1 + d())], [1.6] * 4, -4, 2.8 + rng.uniform(-0.6, 0.6), stone, rng.uniform(0, 1))
+    mat = Finish({"Brick": "9A5A2A", "Rune": "7A6AC0", "Iron": "6A6A6A"}[kind], 0.95, second="4A2A14", amount=0)
+    m.slab(floor(92, 0, 0), [V(-12, -24), V(12, -24), V(12, 24), V(-12, 24)], [0.6] * 4, 2, 5.6, mat, 0.1)
+    for y in (-15, -5, 5, 15):
+        m.slab(floor(92, 0, 0), [V(-8, y - 2.2), V(8, y - 2.2), V(8, y + 2.2), V(-8, y + 2.2)], [0.4] * 4, 5.4, 6.0, mat, 0.9)
+    for y in (-50, 50):
+        upright(84, y, 7, -2, 6, m, stone)
+        upright(84, y, 3.2, 4, 58, m, metal if kind == "Iron" else OAK)
+        upright(84, y, 7.5, 57, 61, m, BAND, edge=0.8)
+        upright(84, y, 5.6, 60, 76, m, light, edge=0.2)
+        for dx in (-6, 6):
+            for dy in (-6, 6):
+                upright(84 + dx, y + dy, 1.1, 60, 77, m, BAND, edge=0.2)
+        upright(84, y, 9.0, 76, 84, m, BAND, edge=0.6, taper=6.5)
+    return m.mesh().shade(0, rays=64)
+
+
 WALLS = 3
 
 
@@ -562,5 +637,7 @@ def build_all(go=lambda name, mesh: mesh.save(name)):
             go(f"Block_{kind}_{k}", house_wall(kind, k).mesh().shade(0, rays=96))
         if kind != "Iron":
             go(f"Block_{kind}Front", house_wall(kind, 3).mesh().shade(0, rays=96))
+        go(f"Doorway_{kind}", doorway(kind))
+        go(f"Porch_{kind}", porch(kind))
         go(f"Roof_{kind}", roof(kind))
     go("Block_Door", door())

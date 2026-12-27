@@ -20,6 +20,12 @@ namespace collapse
 		R.UltimateEvery = Tune.Number(Area, "Levels", "UltimateEvery");
 		R.HoldTime = Tune.Number(Area, "Levels", "HoldTime");
 		R.StandTime = Tune.Number(Area, "Levels", "StandTime");
+		R.BareShows = Tune.Whole(Area, "Unarmed", "Shows");
+		R.BareBrawler = Tune.Whole(Area, "Unarmed", "Brawler");
+		R.BarePerLevel = Tune.Number(Area, "Unarmed", "PerLevel");
+		R.BareLabel = Tune.Text(Area, "Unarmed", "Label");
+		R.BareAbout = Tune.Text(Area, "Unarmed", "About");
+		R.BrawlerAbout = Tune.Text(Area, "Unarmed", "BrawlerAbout");
 		for (const std::string& Section : Tune.Sections(Area, "Skill."))
 		{
 			SkillDef S;

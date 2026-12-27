@@ -63,7 +63,7 @@ To build without uploading, run `Tools\PackageWindows.bat local`.
 | Tab or I | Everything about you: stats and skills on the left, you in the middle, your bag on the right, weapons and spells below |
 | Mouse wheel | Zoom |
 | P | Pause |
-| Escape | Pause, or go back a page in the menus |
+| Escape | The menu, wherever you are, or back a page in it |
 | F5 | Reload all tuning files and go back to the start screen |
 
 You can change the keys, screen, graphics and more in the options.
@@ -80,11 +80,11 @@ You can change the keys, screen, graphics and more in the options.
 - You wear one thing each on your head, chest, hands, arms, legs, feet and neck, and two rings. You can have a weapon on any of six
   keys, and only the one in your hand gives its stats. Better things go on by themselves, and once you have a class you only swap to a weapon that is for it and does more damage a second; the rest goes in your bag, to swap or sell. What you wear shows,
   all but the rings.
-- Nobody knows a spell to begin with, and none are shown. A book teaches you one for good. A scroll casts one once, for no mana,
+- Nobody knows a spell to begin with, and none are shown. A book teaches you one for good, once you have clicked it in your bag, and only if you have the Intelligence for it. A scroll casts one once, for no mana,
   whoever you are. There are 19 spells in the same five tiers, and four scrolls that take you somewhere else.
 - Strength digs faster and hits harder up close, and at 10 each swing reaches the tile behind as well. It also heals you: 0.1 health
   a second to begin with and more with each point above 3, but not for 5 seconds after something hurts you. Constitution is health and how
-  soon you can drink another health potion. At 10 you can drink two of each sort one after the other, and at 20 three, each with a wait of its own. Intelligence is mana, spells, staves and mana potions. Dexterity is bows, sprinting,
+  soon you can drink another health potion, half of which works at once and the rest over 5 seconds. At 10 you can drink two of each sort one after the other, and at 20 three, each with a wait of its own. Intelligence is mana, spells, staves and mana potions. Dexterity is bows, sprinting,
   how many jumps your stamina is good for, and what you get for things you sell: 10% of what they are worth, up to 50% at 10.
 - Killing things gives XP, at least 500 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
   level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage. It says so over your head,
@@ -102,15 +102,15 @@ You can change the keys, screen, graphics and more in the options.
   in ten has its exit inside a boss's cave.
 - The ground shakes with a minute left, with 30 seconds and with 15, and does not stop for the last five. Then the roof comes in.
 - Frost monsters slow you down and lava ones set you on fire. What is helping and hurting you shows at the top left.
-- The small map has you in the middle and opens out as you explore.
+- The small map has you in the middle and opens out as you explore. With the map of the whole floor, the arrow is blue and never goes away.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
-  The price is on each, and he will sell the last seven back to you for what he paid.
+  The price is on each. He has one to three of each potion, and will sell the last seven things back to you for what he paid, but the next one has never heard of them.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Somebody has built houses down here too, one to three on a floor, with a light in the window and smoke coming out of the chimney, and
-  you can hear who is at home. A red brick house comes down with Strength, a purple one with marks on it with magic, and a grey one with
-  iron round it has a front door with a padlock, which goes by Dexterity: swing at it
-  with the left mouse button. From the inside, a pickaxe gets you out of any of them. There are sheep, puppies, goblins or bears in
+  you can hear who is at home. Each has a front door with a path up to it and a lantern on both sides. Walk into the door of a red brick house and it opens. A purple one with
+  marks on it takes a spell or a staff, or a good few swings of the pickaxe, and a grey one with iron round it has a padlock, which goes by Dexterity: swing at it
+  with the left mouse button. The walls are harder: Strength for brick, magic for runes, and nothing for iron. From the inside, a pickaxe gets you out of any of them. There are sheep, puppies, goblins or bears in
   there, each lot with its own ideas, and one in charge with something the matter with it. You get a lot of XP, and the narrator's
   opinion of you. The name of the room comes up for a moment when you walk in. The clock goes on, but nothing hurts you until it has gone.
 - Some caves have a boss in them. Nothing tells you which until you are in one. A blue light shuts behind you as you walk in, and the fight

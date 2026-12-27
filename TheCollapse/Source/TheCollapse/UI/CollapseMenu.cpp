@@ -88,10 +88,10 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 		Add(EMenuDoes::Back, TEXT("Back"));
 		break;
 	case EMenuPage::Paused:
-		Add(EMenuDoes::Resume, TEXT("Carry on"));
+		Add(EMenuDoes::Resume, Sim.Walking() ? TEXT("Carry on") : TEXT("Back"));
 		Add(EMenuDoes::Help, TEXT("How to play"));
 		Add(EMenuDoes::Options, TEXT("Options"));
-		Add(EMenuDoes::LeaveRun, Sim.InLesson() ? TEXT("Leave the tutorial") : TEXT("Give up this run"));
+		Add(EMenuDoes::LeaveRun, !Sim.Walking() ? TEXT("Back to the start screen") : Sim.InLesson() ? TEXT("Leave the tutorial") : TEXT("Give up this run"));
 		Add(EMenuDoes::QuitGame, TEXT("Quit the game"));
 		break;
 	case EMenuPage::Options:

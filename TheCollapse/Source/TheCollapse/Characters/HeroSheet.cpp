@@ -67,6 +67,9 @@ namespace collapse
 			C.Kind = WeaponKindNamed(Tune.Text("Classes", Section, "Kind"));
 			C.Mastery = Tune.Number("Classes", Section, "Mastery");
 			C.SpellPower = Tune.Number("Classes", Section, "SpellPower");
+			C.Secret = Tune.Whole("Classes", Section, "Secret") != 0;
+			C.Fists = Tune.Number("Classes", Section, "Fists");
+			R.Brawler = C.Id == Tune.Text("Skills", "Unarmed", "Class") ? static_cast<int>(R.Classes.size()) : R.Brawler;
 			for (int I = 0; I < AttributeCount; ++I)
 			{
 				C.Bonus[I] = Tune.Whole("Classes", Section, AttributeName(I));
@@ -183,6 +186,12 @@ namespace collapse
 	float HeroSheet::WeaponDamage(const HeroRules& Rules, int Weapon) const
 	{
 		const WeaponDef& W = Rules.Gear.Weapons[Weapon];
+		if (Weapon == Rules.Gear.Fists)
+		{
+			const float PerPoint = Rules.Classes[Class].Fists;
+			const int Levels = std::max(0, Punched - Rules.Skills.BareShows + 1);
+			return PerPoint > 0.f ? PerPoint * static_cast<float>(Get(Attribute::Strength)) : W.Damage + Rules.Skills.BarePerLevel * static_cast<float>(Levels);
+		}
 		if (W.Kind == WeaponKind::Tool)
 		{
 			return W.Damage;
@@ -200,7 +209,7 @@ namespace collapse
 
 	bool HeroSheet::Beats(const HeroRules& Rules, int New, int Old) const
 	{
-		if (New < 0 || New == Old || Weapons[New] < 0)
+		if (New < 0 || New == Old || Weapons[New] < 0 || (Weapons[Old] < 0 && LikesFists(Rules)))
 		{
 			return false;
 		}
@@ -213,7 +222,7 @@ namespace collapse
 		const ItemDef& What = Rules.Gear.Items[Item];
 		if (What.Spell >= 0)
 		{
-			return !What.Scroll && Known[What.Spell]; // there is always a use for another scroll
+			return !What.Scroll && (Known[What.Spell] || std::find(Bag.begin(), Bag.end(), Item) != Bag.end()); // there is always a use for another scroll
 		}
 		return (What.Weapon >= 0 && std::find(Weapons, Weapons + QuickSlots, What.Weapon) != Weapons + QuickSlots) ||
 			std::find(Worn, Worn + WornPlaces, Item) != Worn + WornPlaces || std::find(Bag.begin(), Bag.end(), Item) != Bag.end();
@@ -246,6 +255,7 @@ namespace collapse
 
 	int HeroSheet::TakeWeapon(const HeroRules& Rules, int Weapon)
 	{
+		const bool Keep = Weapons[Held] < 0 && LikesFists(Rules);
 		int Slot = -1;
 		for (int I = 0; I < QuickSlots; ++I)
 		{
@@ -253,7 +263,7 @@ namespace collapse
 			{
 				return I;
 			}
-			Slot = I < WeaponsFirst && !Taken(I) && (Slot < 0 || Worth(Rules, I) < Worth(Rules, Slot)) ? I : Slot;
+			Slot = I < WeaponsFirst && !Taken(I) && !(Keep && I == Held) && (Slot < 0 || Worth(Rules, I) < Worth(Rules, Slot)) ? I : Slot;
 		}
 		if (Slot < 0)
 		{
@@ -335,6 +345,12 @@ namespace collapse
 		{
 			Bag.insert(Bag.begin() + BagIndex, Old);
 		}
+	}
+
+	bool HeroSheet::CanLearn(const HeroRules& Rules, int Item) const
+	{
+		const ItemDef& What = Rules.Gear.Items[Item];
+		return What.Spell >= 0 && !What.Scroll && Get(Attribute::Intelligence) >= Rules.Spells[What.Spell].Intelligence;
 	}
 
 	int HeroSheet::NextPotion(const HeroRules& Rules, ItemSlot Sort, float Missing) const

@@ -335,8 +335,6 @@ namespace collapse
 					Map.Cells = Before;
 					continue;
 				}
-				Room.Face = Room.Door;
-				Room.Door = Room.Way == WayIn::Lock ? Room.Door : -1;
 				Map.Chambers.push_back(Room);
 			}
 		}

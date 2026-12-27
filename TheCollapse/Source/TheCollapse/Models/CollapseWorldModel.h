@@ -43,7 +43,8 @@ private:
 	static constexpr int32 Relics = 3; // sorts of thing each boss leaves about
 	static constexpr int32 Rooms = 4;  // boss rooms on a floor that can have their own, and as many of the walled ones
 	static constexpr int32 Bricks = 3; // of each of the three kinds of wall
-	static constexpr int32 Lumps = 3; // of dirt, and as many of sand
+	static constexpr int32 PlainLumps = 4; // of dirt, and as many of sand
+	static constexpr int32 Lumps = PlainLumps + 3; // the last three have something in them that somebody lost
 	static constexpr int32 PropKinds = 6;
 	static constexpr int32 Pairs = 2;
 
@@ -64,14 +65,16 @@ private:
 		Relic = SoilFloor + 2,
 		Brick = Relic + Relics * Rooms * 2,
 		FrontDoor = Brick + Bricks * 3, // one for each kind of wall
-		Unseen = FrontDoor + 3,
+		Doorway = FrontDoor + 3,        // and once it is open
+		Porch = Doorway + 3,            // what is outside it
+		Unseen = Porch + 3,
 		Stakes, Lava, ExitArch,
 		// From here on the copies are placed again every frame.
 		FirstMoving,
-		Arrow = FirstMoving, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip, Boulder,
+		Arrow = FirstMoving, Returning, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip, Boulder,
 		// Pictures that shine. Each copy has its own colour.
 		FirstHaze,
-		Soft = FirstHaze, Smoke, Portal, Ring,
+		Soft = FirstHaze, Smoke, Portal, Ring, Cobweb,
 		LookCount
 	};
 
@@ -283,4 +286,5 @@ private:
 	bool bTorchPlaced = false;
 	float Flicker = 0.f;
 	float Clock = 0.f;
+	float SpinsAt = 0.f; // degrees a second, for what is thrown and comes back
 };

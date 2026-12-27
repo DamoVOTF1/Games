@@ -96,6 +96,8 @@ namespace collapse
 		float SafeFor = 0.f;
 		float Owed = 0.f;     // damage put off until later, and how fast it comes
 		float OwedEach = 0.f;
+		float Mending = 0.f;  // health still to come from potions, and how much of it a second
+		float MendsAt = 0.f;
 		float RushFor = 0.f;  // hurrying after a kill, and by what share
 		float Rush = 0.f;
 		float WasntIn = 0.f;  // until it can have been somebody else again
@@ -133,6 +135,11 @@ namespace collapse
 		Vec From;
 		float Chill = 0.f;  // what a monster's leaves you with
 		float Burn = 0.f;
+		// For what comes back to whoever threw it.
+		bool Comes = false;
+		bool Back = false;       // on its way home
+		float Turning = 0.f;     // seconds since it turned round
+		std::vector<int> Struck; // who has had it already, this way
 	};
 
 	/** Part of a spell, on its way down. */
@@ -196,6 +203,8 @@ namespace collapse
 		BossFell, BossRose, ChildFreed,
 		Swung, Shot,   // an attack by a hero; Amount is the kind of weapon
 		Bought, TooDear,
+		DoorOpened,
+		Caught, // what was thrown has come back
 		SkillLearnt, SkillGrew, Unleashed, // Amount is the skill
 		WentHome, // Amount is the id of whoever left
 		Knocked, // Amount is how far it reaches
@@ -215,7 +224,7 @@ namespace collapse
 	};
 
 	/** What somebody was hurt with. */
-	enum class Blow : uint8_t { Hand, Arrow, Magic };
+	enum class Blow : uint8_t { Hand, Arrow, Magic, Thrown };
 
 	/** Something that just happened, for floating numbers, sound and camera shake. */
 	struct Event
@@ -268,6 +277,7 @@ namespace collapse
 		bool CanBuyWare(int Which) const;
 		bool BuyWare(int Which);
 		/** Buys an item the shopkeeper always has, an index into GearRules::Items. */
+		int KeeperLeft(int Item) const; // how many of it he still has
 		bool CanBuyFromKeeper(int Item) const;
 		bool BuyFromKeeper(int Item);
 		/** What something costs the player, after any discount. */
@@ -284,6 +294,8 @@ namespace collapse
 		/** Gets something back that you sold him, for what he gave you for it. It goes in the bag. */
 		bool CanBuyBack(int Which) const { return Which >= 0 && Which < static_cast<int>(Sold.size()) && Purse.Gold >= Sold[Which].Gold; }
 		bool BuyBack(int Which);
+		/** Learns the spell from a book in the bag, and that is the end of the book. Not if it is beyond you. */
+		bool ReadBook(int Which);
 		void EquipFromBag(int Which);
 		/** Takes the weapon in this slot in hand. */
 		void HoldWeapon(int Slot);
@@ -322,8 +334,9 @@ namespace collapse
 		std::vector<Loot> Drops;
 		std::vector<Ware> Wares;
 		std::vector<int> KeeperHas; // indexes into GearRules::Items
+		std::vector<int> Stock;     // and how many there are of each
 		struct Sale { int Item = -1; int Gold = 0; };
-		std::vector<Sale> Sold;     // what you have sold him this run, the latest first
+		std::vector<Sale> Sold;     // what you have sold this one, the latest first
 		bool HasShop = false; // somewhere on this map
 		Vec ShopAt;
 		int MapNumber = 0;    // goes up whenever the player is somewhere new
@@ -412,6 +425,8 @@ namespace collapse
 
 		/** Returns and clears what happened since the last call. */
 		std::vector<Event> TakeEvents();
+		/** Whether the weapon in your hand is not, because you have thrown it. */
+		bool Thrown() const;
 		/** Returns and clears the cells whose look changed since the last call. */
 		std::vector<int> TakeChangedCells();
 
@@ -511,6 +526,9 @@ namespace collapse
 		bool Unscanned();
 		void HitWall(Unit& U, int CellIndex);
 		void Breach(int CellIndex);
+		/** Opens a front door that is not locked, if somebody is walking into it. */
+		void PushDoor(const Unit& U, Vec Move, float Dt);
+		float DoorFor = 0.f; // seconds of that
 		/** Magic at P, on any runes within Reach of it. */
 		void Dispel(Vec P, float Reach, float Times);
 		void FillRooms();
@@ -550,6 +568,7 @@ namespace collapse
 		void LandStrikes(float Dt);
 		void Explode(const Shot& B);
 		void MoveShots(float RealDt);
+		void TurnRound(Shot& B);
 		void LandSlams(float Dt);
 		/** Leaves somebody cold or on fire. Damage is what the blow did. */
 		void Afflict(Unit& U, float Chill, float Burn, float Damage);
@@ -560,8 +579,10 @@ namespace collapse
 		void GainXp(int Amount);
 		void NextLesson();
 		void JudgePoints();
-		int Spent[AttributeCount] = {};    // points put into each stat this run, and since there were last none left
-		int SpentNow[AttributeCount] = {};
+		void CountPunched();
+		void Join(int Class);
+		bool Bare = false; // whether what is going on is somebody being hit with a hand
+		int SpentNow[AttributeCount] = {}; // points put into each stat since there were last none left
 		std::vector<std::string> Judged;   // what has been said about it
 		std::string Verdict;               // and what is about to be
 		void RunLesson(float Dt, const PlayerInput& Input, Vec Was);

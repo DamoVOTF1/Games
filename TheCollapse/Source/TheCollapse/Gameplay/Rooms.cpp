@@ -14,8 +14,10 @@ namespace collapse
 		const Chamber& Room = Map.Chambers[C.Chamber];
 		// From the inside anything will do, so that nobody is stuck in there.
 		const bool Inside = Map.ChamberAt(U.Pos) == C.Chamber;
+		const bool Door = CellIndex == Room.Door;
 		const float Force = Inside || Room.Way == WayIn::Strength ? Sheets[U.Type].Digging
-			: Room.Way == WayIn::Lock && CellIndex == Room.Door ? static_cast<float>(Sheets[U.Type].Get(Attribute::Dexterity)) : 0.f;
+			: Door && Room.Way == WayIn::Lock ? static_cast<float>(Sheets[U.Type].Get(Attribute::Dexterity))
+			: Door ? Sheets[U.Type].Digging * Tune.Number("Rooms", "Rooms", "RuneDoor") : 0.f;
 		if (Force <= 0.f && WrongWayIn <= 0.f)
 		{
 			WrongWayIn = Tune.Number("Rooms", "Rooms", "SayEvery");
@@ -36,7 +38,7 @@ namespace collapse
 		C.Kind = Tile::Floor;
 		C.Dug = true;
 		C.Health = 0.f;
-		Emit(EventKind::BlockBroken, Map.CenterOf(CellIndex));
+		Emit(CellIndex == Map.Chambers[C.Chamber].Door ? EventKind::DoorOpened : EventKind::BlockBroken, Map.CenterOf(CellIndex));
 		Changed.push_back(CellIndex);
 		if (!Map.Chambers[C.Chamber].Open)
 		{
@@ -51,6 +53,29 @@ namespace collapse
 			}
 		}
 		ThinkIn = 0.f;
+	}
+
+	void Simulation::PushDoor(const Unit& U, Vec Move, float Dt)
+	{
+		for (const Chamber& Room : Map.Chambers)
+		{
+			if (Room.Way != WayIn::Strength || Map.Cells[Room.Door].Kind != Tile::Brick)
+			{
+				continue;
+			}
+			const Vec Off = Map.CenterOf(Room.Door) - U.Pos;
+			if (Move.Length() > 0.1f && Off.Length() < StatsOf(U).Radius + Hex::Width * 0.5f + 0.25f && Off.Unit().Dot(Move.Unit()) > 0.6f)
+			{
+				DoorFor += Dt;
+				if (DoorFor >= Tune.Number("Rooms", "Rooms", "Push"))
+				{
+					DoorFor = 0.f;
+					Breach(Room.Door);
+				}
+				return;
+			}
+		}
+		DoorFor = 0.f;
 	}
 
 	void Simulation::Dispel(Vec P, float Reach, float Times)

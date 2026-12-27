@@ -252,6 +252,10 @@ namespace collapse
 		{
 			return 0.f;
 		}
+		if (HasMap)
+		{
+			return 1.f; // it is on the map, so there is nothing to wonder about
+		}
 		float On, Every;
 		ArrowPace(Tune, Distance, On, Every);
 		const float Fade = Tune.Number("Gameplay", "Compass", "Fade");
@@ -332,12 +336,10 @@ namespace collapse
 		Hero.Health = Hero.MaxHealth;
 		Units.push_back(Hero);
 		KeeperHas.clear();
-		Sold.clear();
 		Lesson = -1;
 		LessonOver = false;
 		BossesBeaten = 0;
 		RunTime = 0.f;
-		std::fill(std::begin(Spent), std::end(Spent), 0);
 		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
 		Judged.clear();
 		Verdict.clear();
@@ -408,6 +410,7 @@ namespace collapse
 		FoundLockedExit = false;
 		HasMap = false;
 		HasShop = false;
+		Sold.clear(); // whatever the last one bought, he has kept
 		FlareFor = 0.f;
 		LastItemFor = 0.f;
 		LastSkillFor = 0.f;
@@ -474,6 +477,11 @@ namespace collapse
 		const Vec Front{-0.707f, -0.707f}; // towards the camera
 		const Vec Along{-0.707f, 0.707f};
 		HasShop = true;
+		Stock.assign(KeeperHas.size(), 0);
+		for (int& Many : Stock)
+		{
+			Many = Rng.Int(Tune.Whole("Items", "Shop", "KeeperLeast"), Tune.Whole("Items", "Shop", "KeeperMost"));
+		}
 		ShopAt = Table + Along * 2.1f;
 		Map.Posts.push_back({Furniture::Table, Table, Front, 0.42f});
 		for (const float Side : {-1.1f, -0.55f, 0.55f, 1.1f})
@@ -606,11 +614,17 @@ namespace collapse
 		U.Health = U.MaxHealth * Share;
 	}
 
+	int Simulation::KeeperLeft(int Item) const
+	{
+		const size_t At = static_cast<size_t>(std::find(KeeperHas.begin(), KeeperHas.end(), Item) - KeeperHas.begin());
+		return At < Stock.size() ? Stock[At] : 0;
+	}
+
 	bool Simulation::CanBuyFromKeeper(int Item) const
 	{
 		const ItemSlot Sort = Rules.Gear.Items[Item].Slot;
 		const bool Potion = Sort == ItemSlot::HealthPotion || Sort == ItemSlot::ManaPotion;
-		return Purse.Gold >= Cost(Rules.Gear.GoldPrice(Item)) && Purse.Gems >= Rules.Gear.GemsPrice(Item) &&
+		return KeeperLeft(Item) > 0 && Purse.Gold >= Cost(Rules.Gear.GoldPrice(Item)) && Purse.Gems >= Rules.Gear.GemsPrice(Item) &&
 			(!Potion || Sheet().PotionCount(Rules, Sort) < Tune.Whole("Items", "Potions", "Most"));
 	}
 
@@ -626,6 +640,7 @@ namespace collapse
 			Purse.Gold -= Cost(Rules.Gear.GoldPrice(Item));
 			Purse.Gems -= Rules.Gear.GemsPrice(Item);
 		}
+		--Stock[static_cast<size_t>(std::find(KeeperHas.begin(), KeeperHas.end(), Item) - KeeperHas.begin())];
 		Emit(EventKind::Bought, Leader().Pos, Item);
 		GiveItem(Units[Controlled], Item);
 		LastItemFor = 0.f; // no need to say what it was
@@ -664,8 +679,27 @@ namespace collapse
 		return true;
 	}
 
+	bool Simulation::ReadBook(int Which)
+	{
+		HeroSheet& Hero = Sheets[Leader().Type];
+		if (Which < 0 || Which >= static_cast<int>(Hero.Bag.size()) || !Hero.CanLearn(Rules, Hero.Bag[Which]))
+		{
+			return false;
+		}
+		const int Spell = Rules.Gear.Items[Hero.Bag[Which]].Spell;
+		Hero.Bag.erase(Hero.Bag.begin() + Which);
+		Hero.TakeSpell(Rules, Spell, false);
+		RefreshHero(Units[Controlled]);
+		return true;
+	}
+
 	void Simulation::EquipFromBag(int Which)
 	{
+		if (Which >= 0 && Which < static_cast<int>(Sheet().Bag.size()) && Rules.Gear.Items[Sheet().Bag[Which]].Spell >= 0)
+		{
+			ReadBook(Which);
+			return;
+		}
 		Unit& U = Units[Controlled];
 		const float Share = U.Health / U.MaxHealth; // changing clothes is no cure
 		Sheets[U.Type].Equip(Rules, Which);
@@ -676,7 +710,7 @@ namespace collapse
 	void Simulation::HoldWeapon(int Slot)
 	{
 		HeroSheet& Hero = Sheets[Leader().Type];
-		if (Slot >= 0 && Slot < QuickSlots && Hero.Weapons[Slot] >= 0 && Slot != Hero.Held)
+		if (Slot >= 0 && Slot < QuickSlots && Slot != Hero.Held && (Hero.Weapons[Slot] >= 0 || (Hero.LikesFists(Rules) && !Hero.Taken(Slot))))
 		{
 			Hero.Held = Slot;
 			RefreshHero(Units[Controlled]);
@@ -939,7 +973,7 @@ namespace collapse
 		}
 		--Sheet.Unspent;
 		++Sheet.Points[static_cast<int>(Which)];
-		++Spent[static_cast<int>(Which)];
+		++Sheet.Spent[static_cast<int>(Which)];
 		++SpentNow[static_cast<int>(Which)];
 		if (Sheet.Unspent == 0)
 		{
@@ -969,12 +1003,12 @@ namespace collapse
 		int Most = 0;
 		for (int I = 0; I < AttributeCount; ++I)
 		{
-			All += Spent[I];
+			All += Sheet().Spent[I];
 			Now += SpentNow[I];
 			Most = SpentNow[I] > SpentNow[Most] ? I : Most;
 		}
 		const std::string Stat = AttributeName(Most);
-		const bool OneWay = Spent[Most] == All && All >= Tune.Whole("Gameplay", "Points", "AllFrom");
+		const bool OneWay = Sheet().Spent[Most] == All && All >= Tune.Whole("Gameplay", "Points", "AllFrom");
 		const bool Mostly = SpentNow[Most] == Now && Now > 1;
 		std::vector<std::string> Lines = OneWay ? Names("All" + Stat) : std::vector<std::string>{};
 		const auto SaidIt = [this](const std::string& Which) { return std::find(Judged.begin(), Judged.end(), Which) != Judged.end(); };
@@ -999,19 +1033,53 @@ namespace collapse
 		return Sheet().Class == 0 && Sheet().Level >= Tune.Whole("Characters", "Levelling", "ClassLevel");
 	}
 
+	/** Out of the class you were in, if any, and into this one. */
+	void Simulation::Join(int Class)
+	{
+		HeroSheet& Hero = Sheets[Leader().Type];
+		for (int I = 0; I < AttributeCount; ++I)
+		{
+			Hero.Points[I] += Rules.Classes[Class].Bonus[I] - Rules.Classes[Hero.Class].Bonus[I];
+		}
+		Hero.Class = Class;
+	}
+
+	/** One more killed with a hand. Enough of them and it becomes what you do. */
+	void Simulation::CountPunched()
+	{
+		HeroSheet& Hero = Sheets[Leader().Type];
+		++Hero.Punched;
+		if (Hero.Punched == Rules.Skills.BareShows)
+		{
+			Emit(EventKind::SkillLearnt, Units[Controlled].Pos, 0);
+			Announce(Rules.Skills.BareLabel + ", level " + std::to_string(Hero.Punched), 4.f);
+			Verdict = Tune.Text("Skills", "Unarmed", "SayShows");
+		}
+		if (Hero.Punched == Rules.Skills.BareBrawler && Rules.Brawler >= 0)
+		{
+			Join(Rules.Brawler);
+			for (int I = 0; I < AttributeCount; ++I)
+			{
+				Hero.Points[I] -= Hero.Spent[I];
+				Hero.Unspent += Hero.Spent[I];
+				Hero.Spent[I] = SpentNow[I] = 0;
+			}
+			Announce("You are now a " + Rules.Classes[Rules.Brawler].Label + ". Your points are yours to spend again", 5.f);
+			Emit(EventKind::SkillGrew, Units[Controlled].Pos, 0);
+			Verdict = Tune.Text("Skills", "Unarmed", "SayBrawler");
+		}
+		RefreshHero(Units[Controlled]);
+	}
+
 	bool Simulation::ChooseClass(int Class)
 	{
-		if (!CanChooseClass() || Class <= 0 || Class >= static_cast<int>(Rules.Classes.size()))
+		if (!CanChooseClass() || Class <= 0 || Class >= static_cast<int>(Rules.Classes.size()) || Rules.Classes[Class].Secret)
 		{
 			return false;
 		}
 		Unit& U = Units[Controlled];
 		HeroSheet& Sheet = Sheets[U.Type];
-		Sheet.Class = Class;
-		for (int I = 0; I < AttributeCount; ++I)
-		{
-			Sheet.Points[I] += Rules.Classes[Class].Bonus[I];
-		}
+		Join(Class);
 		if (Rules.Classes[Class].Weapon >= 0)
 		{
 			const int Given = Rules.Classes[Class].Weapon;
@@ -1268,6 +1336,14 @@ namespace collapse
 		HeroSheet& Sheet = Sheets[U.Type];
 		Sheet.HealthIn -= Dt;
 		Sheet.ManaIn -= Dt;
+		if (U.Mending > 0.f)
+		{
+			// The rest of a potion, whoever is hitting you.
+			const float Now = std::min(U.Mending, U.MendsAt * Dt);
+			U.Health = std::max(U.Health, std::min(U.MaxHealth, U.Health + Now));
+			U.Mending -= Now;
+			U.MendsAt = U.Mending > 0.f ? U.MendsAt : 0.f;
+		}
 		if (Sheet.HealthIn <= 0.f)
 		{
 			U.Health = std::max(U.Health, std::min(U.MaxHealth, U.Health + Sheet.HealthBack * Dt));
@@ -1323,6 +1399,7 @@ namespace collapse
 			Sheet.Winded = Sheet.Winded && Sheet.SprintLeft < Sheet.MaxSprint * 0.25f;
 		}
 		Drive(U, Move, Dt);
+		PushDoor(U, Move, Dt);
 		if (const int Here = Map.IndexAt(U.Pos); Here != U.WalkedOn)
 		{
 			// Sand comes out of your boots a little at a time, on anything that is not more sand.
@@ -1347,11 +1424,12 @@ namespace collapse
 		const bool LetGo = U.Holding && !Input.Attack && U.HeldFor >= Rules.Skills.HoldTime;
 		U.HeldFor = Input.Attack ? U.HeldFor + Dt : 0.f;
 		U.Holding = Input.Attack;
-		if (LetGo)
+		const bool Gone = Thrown();
+		if (LetGo && !Gone)
 		{
 			Swing(U, Rules.Skills.Find(SkillWhen::Held));
 		}
-		else if (U.AttackIn <= 0.f && U.Wants)
+		else if (U.AttackIn <= 0.f && U.Wants && !Gone)
 		{
 			Swing(U, SkillNow(U, Move, Still));
 		}

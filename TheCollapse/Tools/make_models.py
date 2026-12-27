@@ -17,6 +17,7 @@ import icons
 import monsters
 import outfits
 import relics
+import soil
 import stuff
 import things
 import walls
@@ -48,6 +49,8 @@ def make(job):
         den.SCENERY[name]().save(name)
     elif kind == "world":
         world.build_all()
+    elif kind == "soil":
+        soil.build_all()
     elif kind == "walls":
         walls.build_all()
     elif kind == "relics":
@@ -62,7 +65,7 @@ def make(job):
 if __name__ == "__main__":
     jobs = [("weapon", n) for n in weapons.WEAPONS] + [("thing", n) for n in things.THINGS] + [("stuff", n) for n in [*stuff.WEAPONS_FOUND, *stuff.STUFF]] + [("beast", n) for n in beasts.BEASTS]
     jobs += [("scenery", n) for n in den.SCENERY]
-    jobs += [("person", n) for n in list(outfits.HEROES) + list(monsters.MONSTERS)] + [("world", "World"), ("walls", "Walls"), ("relics", "Relics"), ("rooms", "Rooms"), ("icons", "Icons")]
+    jobs += [("person", n) for n in list(outfits.HEROES) + list(monsters.MONSTERS)] + [("world", "World"), ("soil", "Soil"), ("walls", "Walls"), ("relics", "Relics"), ("rooms", "Rooms"), ("icons", "Icons")]
     jobs += [("worn", n) for n in worn.NAMES] + [("bare", n) for n in outfits.HEROES]
     if len(sys.argv) > 1:
         jobs = [j for j in jobs if j[1].startswith(sys.argv[1])]

@@ -348,6 +348,10 @@ void ACollapseGameMode::ClickThing(int32 Id)
 		{
 			Sim->SellFromBag(Which);
 		}
+		else if (Sim->Rules.Gear.Items[Sim->Sheet().Bag[Which]].Spell >= 0)
+		{
+			Speaker->Click(Sim->ReadBook(Which) ? "Book" : "TooDear");
+		}
 		else
 		{
 			Sim->EquipFromBag(Which);
@@ -464,13 +468,16 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	}
 	else if (Player->Pressed(*Tune, "Quit") || (bWasPlaying && Player->Pressed(*Tune, "Pause")))
 	{
-		if (bCharacterOpen || bMapOpen || bTradeOpen)
+		// Whatever else is open makes way for the menu.
+		const bool bSheet = IsSheetOpen();
+		bCharacterOpen = bMapOpen = bTradeOpen = false;
+		Menu.Reset(EMenuPage::Paused);
+		Speaker->Click("Pick");
+		if (bWasPlaying && bSheet)
 		{
-			bCharacterOpen = bMapOpen = bTradeOpen = false;
-		}
-		else if (bWasPlaying)
-		{
-			Menu.Reset(EMenuPage::Paused);
+			// Back from the portrait to the cave.
+			World3D->Follow(*Tune, *Sim, {}, {}, -1, DeltaSeconds);
+			Camera->Follow(*Tune, *Sim, Sim->Leader().Pos, {}, DeltaSeconds);
 		}
 	}
 	else

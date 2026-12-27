@@ -623,6 +623,40 @@ def twang(seed, windows=False):
     return even(trim(mix((high(band_, 170), 0.4), (snap, 0.7), (away, 0.6, 0.01), *tinkle)), -14)
 
 
+def boomerang_throw(seed):
+    """A grunt of wood leaving the hand, and the first two turns of it."""
+    long = 0.42
+    away = swept(noise(long, seed), np.geomspace(500, 1900, int(long * SR)), 2.4) * (0.35 + 0.65 * np.abs(np.sin(2 * np.pi * 4.2 * t_(long)))) * swell(long, 0.05, 0.25)
+    creak = ringing([(310, 1, 0.03), (790, 0.4, 0.015)], 0.08, seed)
+    return even(trim(cave(mix((away, 1.0), (creak, 0.35)), 0.12, 1.0)), -15)
+
+
+def boomerang_whirl(seed):
+    """One turn of it going past: a soft wup, lower than any arrow."""
+    r = rng(seed)
+    long = 0.13
+    top = r.uniform(620, 760)
+    air = swept(noise(long, seed), np.concatenate([np.geomspace(260, top, int(long * SR) // 2), np.geomspace(top, 300, int(long * SR) - int(long * SR) // 2)]), 3.0) * swell(long, 0.05, 0.07)
+    hum = sine(np.geomspace(170, 120, int(long * SR))) * swell(long, 0.05, 0.07)
+    return even(trim(cave(mix((air, 1.0), (hum, 0.5)), 0.08, 0.7)), -22)
+
+
+def boomerang_hit(seed):
+    """Hollow, and rather pleased with itself."""
+    f = rng(seed).uniform(520, 600)
+    tock = ringing([(f, 1, 0.06), (f * 2.62, 0.7, 0.035), (f * 4.9, 0.3, 0.015)], 0.2, seed)
+    thud = sine(np.geomspace(190, 80, int(0.12 * SR))) * fall(0.12, 0.04)
+    return even(trim(cave(mix((tock, 1.0), (thud, 0.9), (band(noise(0.03, seed), 800, 5000) * fall(0.03, 0.008), 0.5)), 0.12, 0.9)), -13)
+
+
+def boomerang_catch():
+    """Slap, into the palm."""
+    slap = band(noise(0.06, 5), 700, 4200) * fall(0.06, 0.012)
+    palm = sine(np.geomspace(240, 130, int(0.09 * SR))) * fall(0.09, 0.03)
+    wood = ringing([(430, 1, 0.025), (1120, 0.4, 0.012)], 0.09, 6)
+    return even(trim(cave(mix((slap, 0.9), (palm, 0.8), (wood, 0.6, 0.008)), 0.08, 0.7)), -16)
+
+
 def till(seed):
     """The beep of a till that is about to ask for help."""
     beep = (sine(1174.7, 0.09) + 0.3 * sine(3524, 0.09)) * swell(0.09, 0.004, 0.02)
@@ -925,6 +959,16 @@ def lock_pick(seed):
                               (pin(r.uniform(1650, 2050), seed + 3), 0.8, click), (ringing([(440, 1, 0.03), (930, 0.6, 0.02)], 0.07, seed), 0.35, click)), 0.07, 0.6)), -20)
 
 
+def door_open():
+    """A front door: the latch, a long complaint from the hinge, and a bump against the wall."""
+    n = int(0.7 * SR)
+    t = t_(0.7)
+    f = 330 * (1 + 0.55 * t / 0.7 + 0.05 * np.sin(2 * np.pi * 3.1 * t))
+    stick = 0.35 + 0.65 * np.clip(low(np.sign(np.sin(2 * np.pi * np.cumsum(np.linspace(19, 46, n)) / SR)), 300), 0, 1)
+    groan = sum(np.sin(2 * np.pi * np.cumsum(f * k) / SR + k) / k for k in range(1, 7)) * stick * swell(0.7, 0.12, 0.25)
+    return even(trim(cave(mix((ringing([(1250, 1, 0.03), (2600, 0.5, 0.02)], 0.08, 641), 0.45), (band(groan, 280, 3200), 0.35, 0.06), (blow(642, 0.12, 110), 0.9, 0.62)), 0.18, 1.4)), -15)
+
+
 def lock_open():
     """The padlock gives. Then the bolt, which nobody has oiled."""
     n = int(0.55 * SR)
@@ -1162,12 +1206,14 @@ EFFECTS.update({
         "TutorSpell", "TutorDrink", "TutorWarm", "TutorWear", "TutorSpend", "TutorGrub", "TutorSkills", "TutorBoss", "TutorDoor",
         "AllStrength", "StrengthThinking", "StrengthWall", "AllConstitution", "ConstitutionPlans", "ConstitutionDodge", "AllIntelligence",
         "IntelligenceHelp", "IntelligenceEnds", "AllDexterity", "DexterityPockets", "DexterityPull", "SpreadBuffet", "SpreadBrave",
-        "UnarmedClass", "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
+        "TenPunched", "NowBrawler", "SpentIt", "UnarmedClass", "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
     **{f"{name}_{k}": lambda make=make, s=s, k=k: make(s + 7 * k) for name, make, s in (("WetSlap", wet_slap, 400), ("PaperSlap", paper_slap, 430), ("Clonk", clonk, 460),
         ("Racket", racket, 490), ("Plunge", plunge, 520), ("Squirt", squirt, 550), ("BubblePop", bubble_pop, 580)) for k in range(2)},
-    "Hatch": hatch, "MirrorBreak": mirror_break, "Robbed": robbed, "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
+    **{f"BoomerangThrow_{k}": lambda k=k: boomerang_throw(900 + 10 * k) for k in range(2)}, **{f"BoomerangWhirl_{k}": lambda k=k: boomerang_whirl(930 + 10 * k) for k in range(3)},
+    **{f"BoomerangHit_{k}": lambda k=k: boomerang_hit(960 + 10 * k) for k in range(2)}, "BoomerangCatch": boomerang_catch,
+    "DoorOpen": door_open, "Hatch": hatch, "MirrorBreak": mirror_break, "Robbed": robbed, "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
     **{name: lambda name=name: voice(name, 0.5, 3.2, 1.05, 0.5, -14) for name in (
         "Narrator", "NarratorFiver", "NarratorLast", "NarratorPickaxe", "NarratorQuietly")}})
 # Rooms, and who lives in them.

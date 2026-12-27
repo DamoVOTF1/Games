@@ -208,12 +208,14 @@ struct Bot
 		using namespace collapse;
 		S.ChooseClass(WantedClass);
 		const Attribute Main = WantedClass == 1 ? Attribute::Strength : WantedClass == 2 ? Attribute::Dexterity : Attribute::Intelligence;
+		for (int I = static_cast<int>(S.Sheet().Bag.size()) - 1; I >= 0; --I) S.ReadBook(I);
 		while (S.Sheet().Unspent > 0) S.SpendPoint(S.Sheet().Unspent % 2 ? Main : Attribute::Constitution);
 	}
 
 	static void Spend(collapse::Simulation& S)
 	{
 		using namespace collapse;
+		for (int I = static_cast<int>(S.Sheet().Bag.size()) - 1; I >= 0; --I) S.ReadBook(I);
 		// Sells what it is not using, then buys whatever is on the table that beats what it has, weapons first, then potions.
 		while (!S.Sheet().Bag.empty()) S.SellFromBag(0);
 		const int Count = static_cast<int>(S.Wares.size());

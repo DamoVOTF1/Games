@@ -66,10 +66,13 @@ namespace collapse
 			W.Projectile = Tune.Number("Weapons", Section, "Projectile");
 			W.Blast = Tune.Number("Weapons", Section, "Blast");
 			W.Cost = W.Projectile > 0.f ? Tune.Number("Weapons", Section, "Cost") : 0.f;
+			W.Returns = Tune.Has("Weapons", Section, "Returns") && Tune.Whole("Weapons", Section, "Returns") != 0;
 			R.Weapons.push_back(W);
 		}
 		R.Pickaxe = R.FindWeapon("Pickaxe");
 		R.Fists = R.FindWeapon("Fists");
+		R.AtOnce = Tune.Number("Items", "Potions", "AtOnce");
+		R.RestOver = Tune.Number("Items", "Potions", "RestOver");
 		R.ClassWeapon = Tune.Number("Items", "Drops", "ClassWeapon");
 		R.Book = Tune.Number("Items", "Drops", "Book");
 		R.Scroll = Tune.Number("Items", "Drops", "Scroll");

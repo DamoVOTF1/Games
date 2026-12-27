@@ -154,6 +154,9 @@ private:
 		FLinearColor Tint;
 	};
 	/** Everything there is to say about an item. */
+	/** What sort of weapon something is, to go under its name. Nothing if it is not one. */
+	static FString WeaponSort(const collapse::Simulation& Sim, const collapse::ItemDef& Item);
+	void DrawSkillNote(const std::string& Title, const TArray<FItemLine>& Lines, const FLinearColor& Tint, float Left);
 	TArray<FItemLine> ItemLines(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const;
 	/** Its picture, tier, name, everything it does, and one more line. Returns how tall that was. Sells
 	    is what it would fetch in a shop, or -1 to leave that out. */

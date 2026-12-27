@@ -30,6 +30,8 @@ public:
 	bool HasChanged(uint32 Clothing);
 	/** Puts something else in its hands: the name of a weapon, or None. */
 	void Hold(const FString& Weapon, bool bLeftHand);
+	/** Not while it is in the air. */
+	void ShowHeld(bool bShown);
 	/** Moves and animates the body to match the simulation. */
 	void Follow(const collapse::Unit& Unit, const collapse::Stats& Stats, float JumpTime, float DeltaSeconds);
 	/** How fast its animations go, next to the usual. */

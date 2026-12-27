@@ -442,6 +442,14 @@ void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& 
 	}
 }
 
+void ACollapseCharacterModel::ShowHeld(bool bShown)
+{
+	if (InHand && InHand->IsVisible() != bShown)
+	{
+		InHand->SetVisibility(bShown);
+	}
+}
+
 void ACollapseCharacterModel::Hold(const FString& Weapon, bool bLeftHand)
 {
 	if (Weapon == Holding)
