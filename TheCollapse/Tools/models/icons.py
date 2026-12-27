@@ -356,7 +356,39 @@ def boots():
     return s
 
 
-OTHERS = {"Winded": puffed, "Sandy": boots}
+def door(what):
+    """Over a front door: a padlock, a seal that glows, or a door standing open."""
+    s = Sculpt()
+    if what == "locked":
+        steel, brass = Finish("B8C4D0", 0.3, 0.8), Finish("E8A828", 0.35, 0.7, glow=0.15, second="B87818", grain=6)
+        s.add(both(ring((0, 0, 6), 11, 3.0, axis=1), lambda p: -p[:, 2] + 5), steel)
+        for x in (-11, 11):
+            s.add(rod((x, 0, 6), (x, 0, -2), 3.0), steel)
+        s.add(box((0, 0, -10), (17, 6, 12), soft=3), brass)
+        s.add(ball((0, 6, -7), (4, 2, 4)), Finish("20140A", 1.0, amount=0))
+        s.add(rod((0, 6.4, -8), (0, 6.4, -16), 1.8, 2.8), Finish("20140A", 1.0, amount=0))
+    elif what == "sealed":
+        s.add(ring((0, 0, 0), 21, 2.2, axis=1), shine("5A8CFF", 0.9))
+        s.add(ring((0, 0, 0), 16, 0.8, axis=1), shine("B8D0FF", 0.8))
+        # A star with four points, and four small ones between them.
+        for a, l, w in [(k * 90, 12.5, 3.6) for k in range(4)] + [(45 + k * 90, 8.0, 2.0) for k in range(4)]:
+            c, d = np.cos(np.radians(a)), np.sin(np.radians(a))
+            s.add(rod((0, 0, 0), (l * c, 0, l * d), w, 0.4), shine("DCE8FF", 1.0))
+        for a in range(0, 360, 60):
+            c, d = np.cos(np.radians(a)), np.sin(np.radians(a))
+            s.add(ball((21 * c, 1, 21 * d), 2.8), shine("DCE8FF", 1.0))
+    else:
+        wood, frame = Finish("8A5A30", 0.7, second="5E3A1C", grain=8), Finish("A8A098", 0.9, second="78706A", grain=9)
+        for x in (-15, 15):
+            s.add(box((x, 0, -1), (3, 4, 20), soft=1), frame)
+        s.add(box((0, 0, 20), (18, 4, 3), soft=1), frame)
+        s.add(box((-1, -3, -2), (11, 1, 17)), shine("70E890", 0.55))
+        s.add(moved(box((0, 0, 0), (8, 1.6, 17), turn((0, 0, 1), 48), soft=0.6), (-6, 9, -2)), wood)
+        s.add(ball((-1, 14, -2), 1.8), Finish("E8B040", 0.3, 0.8))
+    return s
+
+
+OTHERS = {"Winded": puffed, "Sandy": boots, "DoorLocked": lambda: door("locked"), "DoorSealed": lambda: door("sealed"), "DoorOpen": lambda: door("open")}
 
 # How far round to look at the weapons that are flat the other way.
 TURNS = {"FryingPanOfBreakfast": 66, "TennisRacketOfShoutingAtTheUmpire": 66, "SpadeOfCallingItASpade": 66, "GardenGnomeOfBluntOpinions": 14,

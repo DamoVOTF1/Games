@@ -74,6 +74,7 @@ const TCHAR* FCollapseOptions::Label(EOption Which)
 	case EOption::Shake: return TEXT("Screen shake");
 	case EOption::Mist: return TEXT("Mist in the torchlight");
 	case EOption::Lights: return TEXT("Small lights");
+	case EOption::Share: return TEXT("Put my runs on the shared leaderboard");
 	default: return TEXT("");
 	}
 }
@@ -97,6 +98,7 @@ void FCollapseOptions::Load()
 	GConfig->GetFloat(Section, TEXT("Shake"), Shake, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Mist"), bMist, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Lights"), Lights, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("Shares"), bShares, GGameUserSettingsIni);
 	Brightness = FMath::Clamp(Brightness, 0.5f, 2.5f);
 	Sounds = FMath::Clamp(Sounds, 0.f, 1.f);
 	Music = FMath::Clamp(Music, 0.f, 1.f);
@@ -180,6 +182,7 @@ void FCollapseOptions::Save() const
 	GConfig->SetFloat(Section, TEXT("Shake"), Shake, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Mist"), bMist, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Lights"), Lights, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("Shares"), bShares, GGameUserSettingsIni);
 	GConfig->EmptySection(KeySection, GGameUserSettingsIni);
 	for (const TPair<FString, FString>& Entry : Keys)
 	{
@@ -280,6 +283,7 @@ FString FCollapseOptions::Value(EOption Which) const
 	case EOption::Shake: return Percent(Shake);
 	case EOption::Mist: return OnOff(bMist);
 	case EOption::Lights: return Amounts[Lights];
+	case EOption::Share: return OnOff(bShares);
 	default: return FString();
 	}
 }
@@ -315,6 +319,7 @@ void FCollapseOptions::Change(EOption Which, int32 Step)
 	}
 	case EOption::Mist: bMist = !bMist; return;
 	case EOption::Lights: Lights = Round(Lights + Step, 3); return;
+	case EOption::Share: bShares = !bShares; return;
 	default: SetShare(Which, Share(Which) + 0.05f * static_cast<float>(Step)); return;
 	}
 	ApplyScreen();
@@ -361,8 +366,8 @@ bool FCollapseOptions::SetKey(const collapse::Tuning& Tune, int32 Action, const 
 		CollapseStyle::Text(Tune, "Controls", "Keys", Other.Name).ParseIntoArray(Theirs, TEXT(","));
 		// Shopping can share a key with a slot.
 		const auto Either = [Mine, &Other](const char* Name) { return FCStringAnsi::Strcmp(Mine, Name) == 0 || FCStringAnsi::Strcmp(Other.Name, Name) == 0; };
-		const bool bShares = Either("Use") && (Either("SlotFive") || Either("SlotSix"));
-		if (Other.Name != Mine && !bShares && Theirs.Contains(Wanted))
+		const bool bTogether = Either("Use") && (Either("SlotFive") || Either("SlotSix"));
+		if (Other.Name != Mine && !bTogether && Theirs.Contains(Wanted))
 		{
 			Swap(Other.Name, Before);
 		}

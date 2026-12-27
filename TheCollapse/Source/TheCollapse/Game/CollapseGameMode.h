@@ -6,6 +6,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Gameplay/Simulation.h"
 #include "Options/CollapseOptions.h"
+#include "Online/CollapseBoard.h"
 #include "UI/CollapseMenu.h"
 #include "CollapseGameMode.generated.h"
 
@@ -44,8 +45,13 @@ public:
 	/** Talking business with a shopkeeper. */
 	bool IsTradeOpen() const { return bTradeOpen; }
 	/** The best runs so far, and where the last one came in, from 0, or -1. */
-	const std::vector<collapse::RunScore>& GetBest() const { return Best; }
-	int32 GetPlace() const { return Place; }
+	/** Everybody's best runs if there is word of them, and otherwise the ones on this PC. */
+	const std::vector<collapse::RunScore>& GetBest() const { return Board.How() == EBoard::Here ? Board.Best() : Best; }
+	int32 GetPlace() const { return !IsShared() ? Place : bRanked ? Board.Place() : -1; }
+	bool IsShared() const { return Board.How() == EBoard::Here; }
+	/** Whether the run that has just ended was put where everybody can see it. */
+	bool IsRanked() const { return bRanked; }
+	FString GetBoardNote() const { return Board.Note(); }
 	/** Seconds since the floor or the start screen came up. */
 	float SinceShown() const { return Shown; }
 
@@ -64,6 +70,8 @@ private:
 	void KeepScore(const std::string& Ending);
 	std::vector<collapse::RunScore> Best;
 	int32 Place = -1;
+	FCollapseBoard Board;
+	bool bRanked = false; // the run that has just ended was sent
 	bool bKept = true;
 
 	/** Each of these is one kind of screen. Hot is what the mouse was clicked on, or -1. */

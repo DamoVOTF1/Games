@@ -163,6 +163,10 @@ private:
 	void DrawSkillNote(const std::string& Title, const TArray<FItemLine>& Lines, const FLinearColor& Tint, float Left);
 	/** What would change if you had this on in place of what you have now. Nothing for what you cannot wear, or are wearing. */
 	TArray<FItemLine> Changes(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const;
+	/** What is better and worse about Then than Now. bAll puts in the small things as well. */
+	void Differences(const collapse::HeroSheet& Now, const collapse::HeroSheet& Then, bool bAll, TArray<FItemLine>& Lines) const;
+	/** What a stat is for and what one more point in it would do, while the mouse is on it. */
+	void DrawStatNote(const collapse::Simulation& Sim, float X, float Y, float W);
 	TArray<FItemLine> ItemLines(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const;
 	/** Its picture, tier, name, everything it does, and one more line. Returns how tall that was. Sells
 	    is what it would fetch in a shop, or -1 to leave that out. */

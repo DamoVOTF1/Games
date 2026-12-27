@@ -534,6 +534,55 @@ FString ACollapseHUD::Beyond(const collapse::Simulation& Sim, int32 Item) const
 	return FString::Printf(TEXT("Beyond you. It takes %d Intelligence, and you have %d."), Sim.Rules.Spells[Book.Spell].Intelligence, Sim.Sheet().Get(collapse::Attribute::Intelligence));
 }
 
+void ACollapseHUD::Differences(const collapse::HeroSheet& Now, const collapse::HeroSheet& Then, bool bAll, TArray<FItemLine>& Lines) const
+{
+	// Finer than usual, because one point of something does not always come to much.
+	const auto Fine = [](float Value) { return FMath::Abs(Value) >= 10.f ? Neat(Value) : FString::Printf(TEXT("%.2f"), Value).Replace(TEXT(".00"), TEXT("")); };
+	const auto Change = [&](float Was, float Is, const TCHAR* What, bool bLess = false)
+	{
+		if (bAll ? Fine(Was) != Fine(Is) : Neat(Was) != Neat(Is))
+		{
+			const auto Say = [&](float Value) { return bAll ? Fine(Value) : Neat(Value); };
+			Lines.Add({FString::Printf(TEXT("%s%s %s (%s to %s)"), Is > Was ? TEXT("+") : TEXT("-"), *Say(FMath::Abs(Is - Was)), What, *Say(Was), *Say(Is)), (Is > Was) != bLess ? Colour("Heal") : Colour("Health")});
+		}
+	};
+	Change(Now.Now.Damage / FMath::Max(0.05f, Now.Now.Interval), Then.Now.Damage / FMath::Max(0.05f, Then.Now.Interval), TEXT("damage a second"));
+	Change(Now.Now.Health, Then.Now.Health, TEXT("health"));
+	Change(Now.MaxMana, Then.MaxMana, TEXT("mana"));
+	if (bAll)
+	{
+		Change(Now.Digging, Then.Digging, TEXT("digging"));
+		Change(Now.HealthBack, Then.HealthBack, TEXT("health back a second"));
+		Change(Now.ManaBack, Then.ManaBack, TEXT("mana back a second"));
+		Change(Now.PotionWait[0], Then.PotionWait[0], TEXT("seconds between health potions"), true);
+		Change(Now.PotionWait[1], Then.PotionWait[1], TEXT("seconds between mana potions"), true);
+		Change(static_cast<float>(Now.PotionCharges), static_cast<float>(Then.PotionCharges), TEXT("potions in a row"));
+		Change(Now.MaxSprint, Then.MaxSprint, TEXT("seconds of running"));
+		Change(Now.JumpCost, Then.JumpCost, TEXT("stamina for a jump"), true);
+	}
+}
+
+void ACollapseHUD::DrawStatNote(const collapse::Simulation& Sim, float X, float Y, float W)
+{
+	for (int32 Stat = 0; Stat < collapse::AttributeCount && !Sim.CanChooseClass(); ++Stat)
+	{
+		if (!IsUnderCursor(X, Y + 56.f + 78.f * static_cast<float>(Stat), W, 70.f))
+		{
+			continue;
+		}
+		const char* const Name = collapse::AttributeName(Stat);
+		TArray<FItemLine> Lines;
+		Lines.Add({CollapseStyle::Text(*Tune, "UI", "StatAbout", Name), Colour("Text")});
+		Lines.Add({TEXT("One more point:"), Colour("Title")});
+		const collapse::HeroSheet& Now = Sim.Sheet();
+		collapse::HeroSheet Then = Now;
+		++Then.Points[Stat];
+		Then.Refresh(*Tune, Sim.Rules);
+		Differences(Now, Then, true, Lines);
+		DrawSkillNote(Name, Lines, Colour("Gold"), X + W + 24.f);
+	}
+}
+
 TArray<ACollapseHUD::FItemLine> ACollapseHUD::Changes(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const
 {
 	TArray<FItemLine> Lines;
@@ -551,16 +600,7 @@ TArray<ACollapseHUD::FItemLine> ACollapseHUD::Changes(const collapse::Simulation
 	const FLinearColor Better = Colour("Heal");
 	const FLinearColor Worse = Colour("Health");
 	Lines.Add({Old >= 0 ? TEXT("Compared with ") + CollapseStyle::ToFString(Gear.Items[Old].Label) + TEXT(":") : Item.Weapon >= 0 ? FString(TEXT("Compared with your bare hands:")) : FString(TEXT("You have nothing on there. This would give you:")), Colour("Title")});
-	const auto Change = [&](float Was, float Is, const TCHAR* What)
-	{
-		if (Neat(Was) != Neat(Is))
-		{
-			Lines.Add({FString::Printf(TEXT("%s%s %s (%s to %s)"), Is > Was ? TEXT("+") : TEXT("-"), *Neat(FMath::Abs(Is - Was)), What, *Neat(Was), *Neat(Is)), Is > Was ? Better : Worse});
-		}
-	};
-	Change(Now.Now.Damage / FMath::Max(0.05f, Now.Now.Interval), Then.Now.Damage / FMath::Max(0.05f, Then.Now.Interval), TEXT("damage a second"));
-	Change(Now.Now.Health, Then.Now.Health, TEXT("health"));
-	Change(Now.MaxMana, Then.MaxMana, TEXT("mana"));
+	Differences(Now, Then, false, Lines);
 	for (const bool bUp : {true, false})
 	{
 		// All that goes up on one line, and all that goes down on another.
@@ -682,13 +722,15 @@ void ACollapseHUD::DrawPoints(const collapse::Simulation& Sim, float X, float Y,
 	{
 		const float Top = Y + 56.f + 78.f * static_cast<float>(Stat);
 		const float Tall = 70.f;
-		const bool bOver = bCan && IsUnderCursor(X, Top, W, Tall);
+		// In the tutorial there is only one of them to click at a time.
+		const bool bThis = bCan && (!Sim.InLesson() || collapse::Simulation::StatOf(Sim.Lessons[Sim.Lesson].Goal) == Stat);
+		const bool bOver = bThis && IsUnderCursor(X, Top, W, Tall);
 		Box(X + 36.f, Top + 3.f, W - 36.f, Tall - 6.f, bOver ? FLinearColor(1.f, 0.75f, 0.35f, 0.18f) : FLinearColor(1.f, 1.f, 1.f, 0.035f));
 		Box(X + 36.f, Top + Tall - 4.f, W - 36.f, 1.f, Colour("Bronze") * FLinearColor(1.f, 1.f, 1.f, 0.5f));
 		Sign("Medal", X, Top, Tall, Tall);
 		Sign(collapse::AttributeName(Stat), X + 16.f, Top + 16.f, Tall - 32.f, Tall - 32.f);
 		const float Right = bCan ? X + W - 62.f : X + W - 14.f;
-		if (bCan)
+		if (bThis)
 		{
 			Hot(HotStat + Stat, X, Top, W, Tall);
 			const float Grow = bOver ? 4.f : 2.f * Beat;
@@ -1050,6 +1092,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 	Next(bShop ? FString::Printf(TEXT("Done (%s)"), *KeyName("Use")) : FString::Printf(TEXT("Carry on (%s)"), *KeyName("Character")), High - 44.f);
 	if (!bShop)
 	{
+		DrawStatNote(Sim, Left + 24.f, Top + 146.f, W - 48.f);
 		if (!Sim.CanChooseClass())
 		{
 			DrawSkills(Sim, Left + 24.f, Top + 604.f, W - 48.f);
@@ -1776,7 +1819,8 @@ void ACollapseHUD::DrawDoors(const collapse::Simulation& Sim)
 	{
 		const collapse::Cell& Door = Sim.Map.Cells[Room.Door];
 		const collapse::Vec At = Sim.Map.CenterOf(Room.Door);
-		if (Door.Kind != collapse::Tile::Brick || !Door.Seen || (At - Sim.Leader().Pos).Length() > Layout("DoorReach") || (Sim.Leader().Pos - At).Dot(Room.Front) < 0.f)
+		const float Far = (At - Sim.Leader().Pos).Length();
+		if (Door.Kind != collapse::Tile::Brick || !Door.Seen || Far > Layout("DoorSign") || (Sim.Leader().Pos - At).Dot(Room.Front) < 0.f)
 		{
 			continue;
 		}
@@ -1787,43 +1831,56 @@ void ACollapseHUD::DrawDoors(const collapse::Simulation& Sim)
 		}
 		const auto Goes = [&Door](float Each) { return FMath::CeilToInt32(Door.Health / FMath::Max(0.01f, Each)); };
 		const FString Key = KeyName("Dig");
+		const TCHAR* Picture = TEXT("DoorOpen");
 		FString Title;
 		FString How;
 		FLinearColor Tint = Colour("Gold");
 		float Whole = 0.f;
 		if (Room.Way == collapse::WayIn::Strength)
 		{
-			Title = TEXT("Open");
-			How = TEXT("Walk into the door");
+			Title = TEXT("Not locked");
+			How = TEXT("Walk into the door to push it open");
 			Tint = Colour("Heal");
 		}
 		else if (Room.Way == collapse::WayIn::Lock)
 		{
 			const int32 Left = Goes(static_cast<float>(Sheet.Get(collapse::Attribute::Dexterity)));
+			Picture = TEXT("DoorLocked");
 			Title = TEXT("Padlocked");
-			How = FString::Printf(TEXT("%s to pick it: %d more %s. Dexterity is quicker."), *Key, Left, Left == 1 ? TEXT("go") : TEXT("goes"));
+			How = FString::Printf(TEXT("Hit the door to pick the lock (%s): %d more %s. More Dexterity, fewer goes."), *Key, Left, Left == 1 ? TEXT("go") : TEXT("goes"));
 			Whole = Tune->Number("Rooms", "Rooms", "LockHealth");
 		}
 		else
 		{
 			const int32 Left = Goes(Sheet.Digging * Tune->Number("Rooms", "Rooms", "RuneDoor"));
+			Picture = TEXT("DoorSealed");
 			Title = TEXT("Sealed by magic");
-			How = FString::Printf(TEXT("A spell or a staff opens it, or %d more %s of the pickaxe (%s)"), Left, Left == 1 ? TEXT("swing") : TEXT("swings"), *Key);
+			How = FString::Printf(TEXT("Shoot it with a spell or a staff, or hit it with the pickaxe: %d more %s (%s)"), Left, Left == 1 ? TEXT("swing") : TEXT("swings"), *Key);
 			Tint = Colour("Mana");
 			Whole = Tune->Number("Rooms", "Rooms", "RuneHealth");
 		}
 		const float X = static_cast<float>(Spot.X) / U;
 		const float Y = static_cast<float>(Spot.Y) / U;
-		const float Broad = FMath::Max(WidthOf(Title, "Medium"), WidthOf(How, "Small")) + 40.f;
+		if (Far > Layout("DoorReach"))
+		{
+			// From further off, only what sort of door it is.
+			const float Bob = 4.f * Pulse();
+			Shine(TEXT("Soft"), X, Y - 60.f - Bob, 150.f, 150.f, Tint * 0.35f);
+			Icon(Picture, X - 34.f, Y - 94.f - Bob, 68.f);
+			Write(Title, X, Y - 26.f - Bob, "Small", Tint, EAlign::Centre);
+			continue;
+		}
+		const float Broad = FMath::Max(WidthOf(Title, "Medium"), WidthOf(How, "Small")) + 128.f;
 		const bool bStarted = Whole > 0.f && Door.Health < Whole - 0.01f;
+		const float Words = X + 40.f;
 		Panel(X - Broad * 0.5f, Y - 78.f, Broad, bStarted ? 86.f : 74.f, Tint);
-		Write(Title, X, Y - 74.f, "Medium", Tint, EAlign::Centre);
-		Write(How, X, Y - 40.f, "Small", Colour("Text"), EAlign::Centre);
+		Icon(Picture, X - Broad * 0.5f + 10.f, Y - 77.f, 72.f);
+		Write(Title, Words, Y - 74.f, "Medium", Tint, EAlign::Centre);
+		Write(How, Words, Y - 40.f, "Small", Colour("Text"), EAlign::Centre);
 		if (bStarted)
 		{
 			Bar(X - Broad * 0.5f + 20.f, Y - 8.f, Broad - 40.f, 6.f, 1.f - Door.Health / Whole, Tint);
 		}
-		return;
 	}
 }
 
@@ -2258,7 +2315,8 @@ void ACollapseHUD::DrawPage(const FCollapseMenu& Menu, const TArray<FMenuRow>& R
 	if (Menu.Page == EMenuPage::Scores)
 	{
 		const ACollapseGameMode* const Mode = GetWorld()->GetAuthGameMode<ACollapseGameMode>();
-		DrawScores(Mode->GetBest(), -1, 190.f, FCollapseOptions::MostScores);
+		Write(Mode->GetBoardNote(), Middle, 158.f, "Small", Colour("Dim"), EAlign::Centre);
+		DrawScores(Mode->GetBest(), -1, 196.f, FCollapseOptions::MostScores);
 		Choice(Rows[0].Label, Middle, High - 96.f, 260.f, "Medium", true, 0);
 		return;
 	}
@@ -2324,7 +2382,7 @@ void ACollapseHUD::DrawHelp()
 		{Key("Use"), TEXT("In a shop, buy what you are standing at, or talk to buy and sell")},
 		{TEXT("1 to 4, ") + Key("SlotFive") + TEXT(" ") + Key("SlotSix"), TEXT("Take that weapon in your hand, cast that spell or drink that potion")},
 		{TEXT("7 to 0"), TEXT("Cast a spell. Books teach you them, and a scroll casts one once.")},
-		{Key("Sprint"), TEXT("Sprint, for as long as your Dexterity allows")},
+		{Key("Sprint"), TEXT("Run while you walk, or dig faster while you dig, for as long as your stamina lasts")},
 		{Key("Jump"), TEXT("Jump over lava, and out of the way. It takes stamina.")},
 		{Key("Potion") + TEXT(" ") + Key("ManaPotion"), TEXT("Drink a potion of health, or of mana")},
 		{Key("Character"), TEXT("Everything of yours: stats, what you wear, your bag and your slots")},
@@ -2462,7 +2520,12 @@ void ACollapseHUD::DrawEnd(const collapse::Simulation& Sim, const std::vector<co
 		Write(Thing.Value, X + (Step - 16.f) * 0.5f, 330.f, "Small", Colour("Dim"), EAlign::Centre);
 		X += Step;
 	}
-	Write(Place == 0 ? FString(TEXT("The best run yet")) : Place > 0 ? FString::Printf(TEXT("Number %d on the leaderboard"), Place + 1) : FString(TEXT("Not one for the leaderboard")), Middle, 388.f, "Heading", Place >= 0 ? Colour("Title") : Colour("Dim"), EAlign::Centre);
+	const ACollapseGameMode* const Mode = GetWorld()->GetAuthGameMode<ACollapseGameMode>();
+	const bool bShared = Mode->IsShared();
+	const FString Standing = bShared && !Mode->IsRanked() ? FString(TEXT("You are keeping your runs to yourself"))
+		: Place < 0 ? FString(TEXT("Not one for the leaderboard")) : Place == 0 ? FString(bShared ? TEXT("Nobody anywhere has done better") : TEXT("The best run yet"))
+		: FString::Printf(TEXT("%s number %d on the leaderboard"), bShared ? TEXT("Your best is") : TEXT("That is"), Place + 1);
+	Write(Standing, Middle, 388.f, "Heading", Place >= 0 ? Colour("Title") : Colour("Dim"), EAlign::Centre);
 	DrawScores(Best, Place, 440.f, 7);
 	Next(FString::Printf(TEXT("Back to the start screen (%s)"), *KeyName("Confirm")), High - 62.f);
 }

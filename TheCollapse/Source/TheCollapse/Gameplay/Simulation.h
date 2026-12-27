@@ -124,6 +124,7 @@ namespace collapse
 		bool Dozing = false; // asleep
 		float Stir = 0.f;    // how nearly awake
 		bool Sprinting = false;
+		bool Hurrying = false; // putting their back into the digging
 	};
 
 	/** What something in the air looks like, if it is not what they usually throw. */
@@ -331,6 +332,8 @@ namespace collapse
 		bool MoveThing(ThingAt From, ThingAt To);
 
 		/** Puts one unspent point into a stat. */
+		/** The stat with this name, or -1. A lesson about one takes a point in that and nothing else. */
+		static int StatOf(const std::string& Goal);
 		bool SpendPoint(Attribute Which);
 		bool CanChooseClass() const;
 		/** Class is an index into HeroRules::Classes; 0 is not a choice. */

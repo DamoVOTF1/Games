@@ -187,7 +187,7 @@ struct Bot
 			if ((Me.Pos - L.Pos).Length() < L.Radius && L.LandsIn < 0.3f) In.Jump = true;
 		}
 		// Runs when there is breath to spare and no fight on.
-		In.Sprint = !Foe && !In.Dig && S.Sheet().SprintLeft > S.Sheet().MaxSprint * 0.3f;
+		In.Sprint = !Foe && S.Sheet().SprintLeft > S.Sheet().MaxSprint * 0.3f;
 		// Uses whichever weapon does the most damage a second.
 		float Most = 0.f;
 		for (int Slot = 0; Slot < QuickSlots; ++Slot)
