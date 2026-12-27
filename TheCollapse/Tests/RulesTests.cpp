@@ -3126,6 +3126,38 @@ static void TestLesson(const Tuning& T)
 		for (; Took < 60.f && Quick.Lesson == 0; Took += Dt) { Quick.LessonDone = 99.f; Quick.Step(Dt, {}); }
 		EXPECT("no step goes by before you have read it", Talks > 3.f && Took >= Talks + T.Number("Tutorial", "Room", "Pause") - 0.1f);
 	}
+	{
+		// Somebody who digs at everything from the first minute finds it all still there when they need it.
+		Simulation Keen(T);
+		Keen.StartLesson(5, 0);
+		const auto Count = [&](Tile Kind) { return std::count_if(Keen.Map.Cells.begin(), Keen.Map.Cells.end(), [&](const Cell& C) { return C.Kind == Kind; }); };
+		const auto Hack = [&](Tile Kind)
+		{
+			const auto Had = Count(Kind);
+			for (int I = 0; I < Keen.Map.Count(); ++I)
+			{
+				if (Keen.Map.Cells[I].Kind != Kind || Keen.Map.Cells[I].Arena >= 0) continue;
+				for (int Side = 0; Side < 6; ++Side)
+				{
+					const int Next = Keen.Map.Neighbour(I, Side);
+					if (Next < 0 || Keen.Map.Solid(Next)) continue;
+					Keen.Units[0].Pos = Keen.Map.CenterOf(Next);
+					PlayerInput In;
+					In.Aim = Keen.Map.CenterOf(I);
+					In.Dig = true;
+					for (int Step = 0; Step < 60 * 4; ++Step) Keen.Step(Dt, In);
+					return static_cast<int>(Had - Count(Kind));
+				}
+			}
+			return -1;
+		};
+		const auto SkipTo_ = [&](const char* Goal) { PlayerInput Skip; Skip.Skip = true; while (Keen.InLesson() && Keen.Lessons[Keen.Lesson].Goal != Goal) Keen.Step(Dt, Skip); };
+		EXPECT("no digging before the lesson about it", Hack(Tile::Rock) == 0 && Hack(Tile::Gold) == 0);
+		SkipTo_("Dig");
+		EXPECT("then rock, but not the gold", Hack(Tile::Rock) > 0 && Hack(Tile::Gold) == 0);
+		SkipTo_("Gold");
+		EXPECT("and then the gold", Hack(Tile::Gold) > 0);
+	}
 	std::string Stuck;
 	for (int Step = 0; Step < Steps && S.InLesson() && !S.LessonOver; ++Step)
 	{

@@ -32,6 +32,11 @@ namespace collapse
 			HitWall(U, CellIndex);
 			return;
 		}
+		if (KeptForLater(C.Kind))
+		{
+			Emit(EventKind::BlockHit, P);
+			return;
+		}
 		if (!Map.Diggable(CellIndex))
 		{
 			// Too hard to dig, but it rings like any other block, so it gives nothing away.
