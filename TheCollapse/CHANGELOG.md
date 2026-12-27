@@ -3,6 +3,13 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.033 - 27 December 2026
+
+- In the tutorial, what the narrator said stays on the screen until the next step, and there is a pause before that comes.
+- The narrator has opinions about where you put your points, now and then, and about choosing a class with nothing in your hands.
+- Mana comes back at half speed in a fight, instead of not at all.
+- Stamina is slow to come back until a second and a half after a shot from a bow.
+
 ## v0.032 - 27 December 2026
 
 - The music is half as loud. The slider in the options still goes from nothing to full, and full is what is quieter.

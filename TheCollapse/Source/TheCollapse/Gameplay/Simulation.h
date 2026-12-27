@@ -336,6 +336,7 @@ namespace collapse
 		std::vector<LessonStep> Lessons;
 		int Lesson = -1;           // which of them the pupil is on, or -1 when this is not a lesson
 		float LessonDone = 0.f;    // how much of its Many
+		float LessonRest = 0.f;    // seconds since it was all done and said
 		bool LessonOver = false;   // out of the door
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
@@ -558,6 +559,11 @@ namespace collapse
 		Blow Hitting = Blow::Hand; // what anyone hurt just now is being hurt with
 		void GainXp(int Amount);
 		void NextLesson();
+		void JudgePoints();
+		int Spent[AttributeCount] = {};    // points put into each stat this run, and since there were last none left
+		int SpentNow[AttributeCount] = {};
+		std::vector<std::string> Judged;   // what has been said about it
+		std::string Verdict;               // and what is about to be
 		void RunLesson(float Dt, const PlayerInput& Input, Vec Was);
 		Vec GaryAt;
 		bool WasInAir = false;

@@ -111,7 +111,8 @@ namespace collapse
 		float Mana = 0.f;
 		float SprintLeft = 0.f;
 		float HealthIn = 0.f; // seconds until health starts to come back again
-		float ManaIn = 0.f;   // and mana
+		float ManaIn = 0.f;   // and until mana does so at full speed
+		float BreathIn = 0.f; // and stamina, after shooting a bow
 		bool Winded = false; // sprinted to nothing; has to get some back first
 		bool Empty = false;  // too little mana or stamina to shoot what is in hand, so it is something to hit with
 		float UltimateIn = 0.f; // seconds until the next one

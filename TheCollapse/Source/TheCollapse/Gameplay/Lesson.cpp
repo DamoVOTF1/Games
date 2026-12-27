@@ -52,7 +52,7 @@ namespace collapse
 	void Simulation::NextLesson()
 	{
 		++Lesson;
-		LessonDone = 0.f;
+		LessonDone = LessonRest = 0.f;
 		if (!InLesson())
 		{
 			LessonOver = true;
@@ -170,10 +170,11 @@ namespace collapse
 				Other.Health = Other.MaxHealth;
 			}
 		}
-		// He gets to finish his sentence, unless somebody is in a hurry.
+		// He gets to finish his sentence, and you to read it, unless somebody is in a hurry.
 		const bool Done = LessonDone >= Lessons[Lesson].Many - 0.001f;
 		LessonDone = std::min(LessonDone, Lessons[Lesson].Many);
-		if (Goal != "Leave" && ((Done && SayingFor <= 0.4f) || Input.Skip))
+		LessonRest = Done && SayingFor <= 0.f ? LessonRest + Dt : 0.f;
+		if (Goal != "Leave" && (LessonRest >= Tune.Number("Tutorial", "Room", "Pause") || Input.Skip))
 		{
 			NextLesson();
 		}

@@ -169,6 +169,10 @@ namespace collapse
 			{
 				Sheet.ManaIn = Tune.Number("Characters", "Intelligence", "ManaBackAfter");
 			}
+			else
+			{
+				Sheet.BreathIn = Tune.Number("Characters", "Dexterity", "AfterShot");
+			}
 		}
 		else if (Sheet.Empty && EmptyIn <= 0.f)
 		{
@@ -946,6 +950,7 @@ namespace collapse
 			Emit(U.Kind == UnitKind::Hero ? EventKind::HeroHurt : EventKind::EnemyHurt, U.Pos, std::max(1, static_cast<int>(std::lround(Amount))));
 			Events.back().Damage = Amount;
 			Events.back().With = Hitting;
+			Sheets[Leader().Type].ManaIn = Tune.Number("Characters", "Intelligence", "ManaBackAfter"); // whoever hit whom, it is a fight
 		}
 		if (U.Kind == UnitKind::Hero && U.Health < U.MaxHealth * 0.99f && Sheets[U.Type].Can(ItemSkill::AssistanceRequired) && AssistIn <= 0.f &&
 			U.Health < U.MaxHealth * SkillNumber(ItemSkill::AssistanceRequired, "Below"))

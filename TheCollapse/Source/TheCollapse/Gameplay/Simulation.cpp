@@ -98,6 +98,11 @@ namespace collapse
 	{
 		const auto Number = [this](const char* Key) { return Tune.Number("Gameplay", "Intro", Key); };
 		SayingFor -= Dt;
+		if (!Verdict.empty() && SayingFor <= 0.f && Line > 1)
+		{
+			Say(Verdict);
+			Verdict.clear();
+		}
 		if (Line > 1)
 		{
 			return;
@@ -332,6 +337,10 @@ namespace collapse
 		LessonOver = false;
 		BossesBeaten = 0;
 		RunTime = 0.f;
+		std::fill(std::begin(Spent), std::end(Spent), 0);
+		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
+		Judged.clear();
+		Verdict.clear();
 		std::istringstream Names(Tune.Text("Items", "Shop", "Keeper"));
 		for (std::string Name; std::getline(Names, Name, ',');)
 		{
@@ -930,10 +939,59 @@ namespace collapse
 		}
 		--Sheet.Unspent;
 		++Sheet.Points[static_cast<int>(Which)];
+		++Spent[static_cast<int>(Which)];
+		++SpentNow[static_cast<int>(Which)];
+		if (Sheet.Unspent == 0)
+		{
+			JudgePoints();
+		}
 		const float Before = U.MaxHealth;
 		RefreshHero(U);
 		U.Health += U.MaxHealth - Before;
 		return true;
+	}
+
+	/** Finds something for the narrator to say about how the points went. He says it once the game goes on. */
+	void Simulation::JudgePoints()
+	{
+		const auto Names = [this](const std::string& Key)
+		{
+			std::vector<std::string> Out;
+			std::istringstream In(Tune.Text("Gameplay", "Points", Key));
+			for (std::string Name; std::getline(In, Name, ',');)
+			{
+				Out.push_back(Name);
+			}
+			return Out;
+		};
+		int All = 0;
+		int Now = 0;
+		int Most = 0;
+		for (int I = 0; I < AttributeCount; ++I)
+		{
+			All += Spent[I];
+			Now += SpentNow[I];
+			Most = SpentNow[I] > SpentNow[Most] ? I : Most;
+		}
+		const std::string Stat = AttributeName(Most);
+		const bool OneWay = Spent[Most] == All && All >= Tune.Whole("Gameplay", "Points", "AllFrom");
+		const bool Mostly = SpentNow[Most] == Now && Now > 1;
+		std::vector<std::string> Lines = OneWay ? Names("All" + Stat) : std::vector<std::string>{};
+		const auto Heard = [this](const std::string& Line) { return std::find(Judged.begin(), Judged.end(), Line) != Judged.end(); };
+		Lines.erase(std::remove_if(Lines.begin(), Lines.end(), Heard), Lines.end());
+		const bool Sure = !Lines.empty();
+		if (!Sure)
+		{
+			Lines = Mostly ? Names(Stat) : Now > 1 ? Names("Spread") : std::vector<std::string>{};
+			Lines.erase(std::remove_if(Lines.begin(), Lines.end(), Heard), Lines.end());
+		}
+		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
+		if (InLesson() || Lines.empty() || (!Sure && !Crumbs.Chance(Tune.Number("Gameplay", "Points", "Chance"))))
+		{
+			return;
+		}
+		Verdict = Lines[Crumbs.Int(0, static_cast<int>(Lines.size()) - 1)];
+		Judged.push_back(Verdict);
 	}
 
 	bool Simulation::CanChooseClass() const
@@ -963,6 +1021,10 @@ namespace collapse
 		if (Rules.Classes[Class].Spell >= 0)
 		{
 			Sheet.TakeSpell(Rules, Rules.Classes[Class].Spell, false);
+		}
+		if (std::all_of(std::begin(Sheet.Weapons), std::end(Sheet.Weapons), [](int Weapon) { return Weapon < 0; }) && !InLesson())
+		{
+			Verdict = Tune.Text("Gameplay", "Points", "UnarmedClass");
 		}
 		if (Rules.Classes[Class].Gift >= 0)
 		{
@@ -1210,10 +1272,8 @@ namespace collapse
 		{
 			U.Health = std::max(U.Health, std::min(U.MaxHealth, U.Health + Sheet.HealthBack * Dt));
 		}
-		if (Sheet.ManaIn <= 0.f)
-		{
-			Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
-		}
+		Sheet.BreathIn -= Dt;
+		Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt * (Sheet.ManaIn > 0.f ? Tune.Number("Characters", "Intelligence", "ManaInFight") : 1.f));
 		Sheet.UltimateIn -= Dt;
 		for (auto& Sort : Sheet.PotionIn)
 		{
@@ -1258,7 +1318,7 @@ namespace collapse
 		}
 		else
 		{
-			Sheet.SprintLeft = std::min(Sheet.MaxSprint, Sheet.SprintLeft + Dt * Sheet.SprintBack);
+			Sheet.SprintLeft = std::min(Sheet.MaxSprint, Sheet.SprintLeft + Dt * Sheet.SprintBack * (Sheet.BreathIn > 0.f ? Tune.Number("Characters", "Dexterity", "AfterShotShare") : 1.f));
 			// Out of breath: a quarter has to come back before you can run again.
 			Sheet.Winded = Sheet.Winded && Sheet.SprintLeft < Sheet.MaxSprint * 0.25f;
 		}
