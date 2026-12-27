@@ -8,6 +8,11 @@ cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^ProjectVersion=//p' TheCollapse/Config/DefaultGame.ini | tr -d '\r')
 NAME="TheCollapse-v$VERSION"
 grep -q "^## v$VERSION " TheCollapse/CHANGELOG.md || { echo "CHANGELOG.md says nothing about v$VERSION"; exit 1; }
+# Names that clash with inherited ones do not build with Microsoft's compiler. Needs the stand-in headers in /tmp/uht.
+if [ -f /tmp/uht/ship.rsp ]; then
+  CLASH=$(cd TheCollapse/Source/TheCollapse && python3 ../../../.claude/hides.py ship $(find . -name '*.cpp' | sed 's|^\./||') | grep -v "looked at" || true)
+  [ -z "$CLASH" ] || { echo "Not released. $CLASH"; exit 1; }
+fi
 # What the release on GitHub says, once the game has been built: what is new, and how to play it.
 # The last ten versions are in there, because nobody builds every one.
 { echo "## How to play"; sed -n '/^To play:/,$p' TheCollapse/Tools/ForFriends.txt | tail -n +2 | tr -d '\r'

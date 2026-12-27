@@ -977,13 +977,13 @@ namespace collapse
 		const bool OneWay = Spent[Most] == All && All >= Tune.Whole("Gameplay", "Points", "AllFrom");
 		const bool Mostly = SpentNow[Most] == Now && Now > 1;
 		std::vector<std::string> Lines = OneWay ? Names("All" + Stat) : std::vector<std::string>{};
-		const auto Heard = [this](const std::string& Line) { return std::find(Judged.begin(), Judged.end(), Line) != Judged.end(); };
-		Lines.erase(std::remove_if(Lines.begin(), Lines.end(), Heard), Lines.end());
+		const auto SaidIt = [this](const std::string& Which) { return std::find(Judged.begin(), Judged.end(), Which) != Judged.end(); };
+		Lines.erase(std::remove_if(Lines.begin(), Lines.end(), SaidIt), Lines.end());
 		const bool Sure = !Lines.empty();
 		if (!Sure)
 		{
 			Lines = Mostly ? Names(Stat) : Now > 1 ? Names("Spread") : std::vector<std::string>{};
-			Lines.erase(std::remove_if(Lines.begin(), Lines.end(), Heard), Lines.end());
+			Lines.erase(std::remove_if(Lines.begin(), Lines.end(), SaidIt), Lines.end());
 		}
 		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
 		if (InLesson() || Lines.empty() || (!Sure && !Crumbs.Chance(Tune.Number("Gameplay", "Points", "Chance"))))
