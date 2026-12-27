@@ -997,7 +997,7 @@ namespace collapse
 	{
 		Unit& U = Units[Controlled];
 		HeroSheet& Sheet = Sheets[U.Type];
-		if (Sheet.Unspent <= 0)
+		if (Sheet.Unspent <= 0 || (InLesson() && StatOf(Lessons[Lesson].Goal) != static_cast<int>(Which)))
 		{
 			return false;
 		}
@@ -1005,7 +1005,7 @@ namespace collapse
 		++Sheet.Points[static_cast<int>(Which)];
 		++Sheet.Spent[static_cast<int>(Which)];
 		++SpentNow[static_cast<int>(Which)];
-		if (Sheet.Unspent == 0)
+		if (Sheet.Unspent == 0 && !InLesson())
 		{
 			JudgePoints();
 		}
@@ -1454,13 +1454,14 @@ namespace collapse
 		const float Still = U.StillFor;
 		U.StillFor = Busy ? 0.f : U.StillFor + Dt;
 		U.Sprinting = Input.Sprint && Moving && !Sheet.Winded && Sheet.SprintLeft > 0.f;
+		U.Hurrying = Input.Sprint && Input.Dig && !Sheet.Winded && Sheet.SprintLeft > 0.f;
 		if (U.Sprinting)
 		{
 			Sheet.SprintLeft -= Dt;
 			Noise(Tune.Number("Rooms", "Rooms", "SprintNoise") * Dt);
 			Sheet.Winded = Sheet.SprintLeft <= 0.f;
 		}
-		else
+		else if (!U.Hurrying)
 		{
 			Sheet.SprintLeft = std::min(Sheet.MaxSprint, Sheet.SprintLeft + Dt * Sheet.SprintBack * (Sheet.BreathIn > 0.f ? Tune.Number("Characters", "Dexterity", "AfterShotShare") : 1.f));
 			// Out of breath: a quarter has to come back before you can run again.

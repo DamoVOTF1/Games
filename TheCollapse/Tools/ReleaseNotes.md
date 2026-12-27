@@ -13,6 +13,15 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.038 - 27 December 2026
+
+- Hold the key for running while you dig, and you dig nearly twice as fast until your stamina runs out.
+- Everybody has half the stamina they had. A shot from a bow takes what it took before v0.037, so it is a bow that tires you sooner, but not by both at once.
+- Front doors have a light on them and a sign over them that you can see from further off: a padlock, a seal, or an open door. Up close it says what to do about it, with which key, and how many goes it will take.
+- The tutorial has you open the character screen and put a point in each stat, one at a time, and says what each of them is for. Then it tells you about classes.
+- Point at a stat on the character screen, at any time, to see what it does and what exactly one more point would change.
+- The game can use a leaderboard that everybody shares. It is not switched on yet: until it is, you see the runs on your own PC, and your best one is kept to be sent. There is an option to keep your runs to yourself.
+
 ## v0.037 - 27 December 2026
 
 - Doors say what they are when you are near them: padlocked, sealed by magic, or open. They say what opens them, how many goes are left, and show how far you have got.
@@ -101,9 +110,4 @@ From the playtest:
 - Monsters have 50% more health. Bosses do not.
 - Movement is smooth on fast monitors: everything is drawn on its way from one step of the game to the next.
 - A gold block is worth 11 instead of 12, because you now get to more of them.
-
-## v0.028 - 26 December 2026
-
-- Fixes the build. Two names in the code clashed with names Unreal uses, which stopped v0.024 to v0.027 from being built.
-- `Tools/UpdateAndBuild.bat`: one double-click fetches the newest version, builds it and puts the playable game on the Releases page.
 

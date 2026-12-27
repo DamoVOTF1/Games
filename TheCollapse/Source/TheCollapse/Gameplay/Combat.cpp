@@ -257,6 +257,13 @@ namespace collapse
 		{
 			// Digging keeps the pickaxe's own pace: Attacks is only for hitting monsters.
 			U.AttackIn = Pickaxe.Interval * Tune.Number("Gameplay", "Pace", "Attacks");
+			if (U.Hurrying)
+			{
+				HeroSheet& Digger = Sheets[U.Type];
+				U.AttackIn *= Tune.Number("Gameplay", "Digging", "HurryTimes");
+				Digger.SprintLeft = std::max(0.f, Digger.SprintLeft - Tune.Number("Gameplay", "Digging", "HurryCost"));
+				Digger.Winded = Digger.SprintLeft <= 0.f;
+			}
 			const Vec Here = Map.CenterOf(Block);
 			Dig(U, Block);
 			if (Sheets[U.Type].Get(Attribute::Strength) >= Tune.Whole("Gameplay", "Digging", "TwoTilesAt"))

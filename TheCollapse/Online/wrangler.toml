@@ -1,0 +1,8 @@
+name = "the-collapse-leaderboard"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "the-collapse"
+database_id = "put the database's id here"

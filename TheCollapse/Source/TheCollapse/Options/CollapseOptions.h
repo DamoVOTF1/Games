@@ -7,7 +7,7 @@
 #include "InputCoreTypes.h"
 #include "Rules/Tuning.h"
 
-enum class EOption : uint8 { Quality, Window, Resolution, VSync, FrameLimit, Brightness, Sounds, Music, TextSize, Shake, Mist, Lights, Count };
+enum class EOption : uint8 { Quality, Window, Resolution, VSync, FrameLimit, Brightness, Sounds, Music, TextSize, Shake, Mist, Lights, Share, Count };
 
 /** Something a key can do: its name in Controls.ini and what to call it. */
 struct FCollapseAction
@@ -49,6 +49,8 @@ public:
 	/** Gives an action a new key. Whatever had that key before gets this action's old one. False if the key cannot be used. */
 	bool SetKey(const collapse::Tuning& Tune, int32 Action, const FKey& Key);
 	void ResetKeys() { Keys.Empty(); }
+	/** Whether their runs go on the leaderboard that everybody sees, with their name. */
+	bool SharesRuns() const { return bShares; }
 
 private:
 	void ApplyScreen() const;
@@ -66,5 +68,6 @@ private:
 	float Shake = 1.f;
 	bool bMist = true;
 	int32 Lights = 1;
+	bool bShares = true;
 	TMap<FString, FString> Keys; // only the ones that were changed
 };

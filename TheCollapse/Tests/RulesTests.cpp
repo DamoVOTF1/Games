@@ -3004,6 +3004,48 @@ static void TestReading(const Tuning& T)
 	EXPECT("once is enough", Hero.Bag.empty() && S.Purse.Gold > Gold);
 }
 
+/** Digging with your back into it. */
+static void TestHurry(const Tuning& T)
+{
+	const auto Swings = [&](bool Hurry, bool Rest)
+	{
+		Simulation S(T);
+		S.StartRun(3, 0);
+		S.Units.resize(1);
+		int Hits = 0;
+		float Least = 99.f;
+		int Rock = -1;
+		for (int I = 0; I < S.Map.Count() && Rock < 0; ++I)
+		{
+			for (int Side = 0; Side < 6 && S.Map.Cells[I].Kind == Tile::Rock; ++Side)
+			{
+				const int Next = S.Map.Neighbour(I, Side);
+				if (Next >= 0 && S.Map.Cells[Next].Kind == Tile::Floor) { Rock = I; S.Units[0].Pos = S.Map.CenterOf(Next); break; }
+			}
+		}
+		const Vec Here = S.Leader().Pos;
+		for (int I = 0; I < 60 * 6; ++I)
+		{
+			PlayerInput In;
+			In.Aim = S.Map.CenterOf(Rock);
+			In.Dig = true;
+			In.Sprint = Hurry;
+			S.Map.Cells[Rock].Health = 50.f; // so that there is always something to dig
+			S.Units[0].Pos = Here;
+			if (Rest) S.Sheets[0].SprintLeft = S.Sheet().MaxSprint;
+			S.TimeLeft = 100.f;
+			S.Step(Dt, In);
+			for (const Event& E : S.TakeEvents()) Hits += E.Kind == EventKind::BlockHit;
+			Least = std::min(Least, S.Sheet().SprintLeft);
+		}
+		return std::make_pair(Hits, Least);
+	};
+	const auto Plain = Swings(false, false), Fresh = Swings(true, true), Spent = Swings(true, false);
+	EXPECT("a hurry is nearly twice as fast", static_cast<float>(Fresh.first) > 1.6f * static_cast<float>(Plain.first));
+	EXPECT("until you are out of breath", Spent.second <= 0.01f && Spent.first > Plain.first && Spent.first < Fresh.first);
+	EXPECT("and digging at your ease costs nothing", Plain.second > 0.5f);
+}
+
 /** Bare hands: nothing for nine, something at ten, and at fifteen it is a job. And the Shade, who stays for a fight. */
 static void TestBrawler(const Tuning& T)
 {
@@ -3248,7 +3290,7 @@ static void TestLesson(const Tuning& T)
 			else if (Now.Goal == "Cast") { Go(Gary, 2.2f); S.ReadBook(0); for (int I = 0; I < SpellKeys; ++I) if (S.Sheet().Spells[I] >= 0) In.Spell = I; }
 			else if (Now.Goal == "Drink") { Go(Home, 0.3f); In.Potion = true; }
 			else if (Now.Goal == "Warm") { Go(S.Map.Posts[0].Pos, 1.2f); }
-			else if (Now.Goal == "Spend") { while (S.SpendPoint(Attribute::Strength)) {} }
+			else if (const int Stat = Simulation::StatOf(Now.Goal); Stat >= 0) { EXPECT("nowhere else", !S.SpendPoint(static_cast<Attribute>((Stat + 1) % AttributeCount))); S.SpendPoint(static_cast<Attribute>(Stat)); }
 			else if (Now.Goal == "Kill") { for (const Unit& U : S.Units) if (U.Kind == UnitKind::Enemy && (U.Pos - Gary).Length() > 0.1f) { Go(U.Pos, 0.8f); In.Attack = Swing < 0.1f; } }
 			else if (Now.Goal == "Leave") { const Vec Front = S.Map.Exit - FloorMap::Inwards * 1.3f; const bool There = std::abs((Me - S.Map.Exit).Dot(Vec{-0.707f, 0.707f})) < 0.2f && (Me - S.Map.Exit).Length() < 1.6f; Go(There ? S.Map.Exit + FloorMap::Inwards : Front, 0.02f); }
 			S.Step(Dt, In);
@@ -3710,7 +3752,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

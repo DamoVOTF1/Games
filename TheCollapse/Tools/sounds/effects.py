@@ -1598,7 +1598,7 @@ EFFECTS.update({
     # The one in charge, when he has had to watch what you did.
     **{name: lambda name=name: voice(name, 0.4, 2.8, 1.05, 0.5, -14) for name in (
         "TutorWalk", "TutorBack", "TutorRun", "TutorJump", "TutorDig", "TutorStone", "TutorGold", "TutorGary", "TutorPunch", "TutorMelee", "TutorBow", "TutorStaff",
-        "TutorSpell", "TutorDrink", "TutorWarm", "TutorWear", "TutorSpend", "TutorGrub", "TutorSkills", "TutorBoss", "TutorDoor",
+        "TutorSpell", "TutorDrink", "TutorWarm", "TutorWear", "TutorSpend", "TutorConstitution", "TutorIntelligence", "TutorDexterity", "TutorClass", "TutorGrub", "TutorSkills", "TutorBoss", "TutorDoor",
         "AllStrength", "StrengthThinking", "StrengthWall", "AllConstitution", "ConstitutionPlans", "ConstitutionDodge", "AllIntelligence",
         "IntelligenceHelp", "IntelligenceEnds", "AllDexterity", "DexterityPockets", "DexterityPull", "SpreadBuffet", "SpreadBrave",
         "MoleGlasses", "BatsBirthday", "MimicBox", "SnatcherRent", "DoormanList", "SnowmanNose", "PenguinMate", "YetiHat", "IcicleHang", "SlimeHalf",

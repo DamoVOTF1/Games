@@ -42,7 +42,7 @@ void ACollapseGameMode::LoadTuning()
 	Stage.Reset();
 	Files = MakeUnique<collapse::Tuning>();
 	std::vector<std::string> Areas = collapse::Tuning::RuleAreas();
-	Areas.insert(Areas.end(), {"UI", "Camera", "Controls", "Models", "Sounds"});
+	Areas.insert(Areas.end(), {"UI", "Camera", "Controls", "Models", "Sounds", "Online"});
 	for (const std::string& Area : Areas)
 	{
 		const FString Path = FPaths::ProjectContentDir() / TEXT("Tuning") / CollapseStyle::ToFString(Area) + TEXT(".ini");
@@ -57,6 +57,7 @@ void ACollapseGameMode::LoadTuning()
 	Tune = MakeUnique<collapse::Tuning>();
 	ApplyOptions();
 	Speaker->Setup(*Tune);
+	Board.Setup(*Tune, Options.SharesRuns());
 	Sim = MakeUnique<collapse::Simulation>(*Tune);
 	Sim->PlayerName = std::string(TCHAR_TO_UTF8(*CollapsePlayerName::OnSteam()));
 	ShowStage();
@@ -111,7 +112,7 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		Sim->KnownBosses = FCollapseOptions::BossesMet();
 		Sim->StartRun(static_cast<uint32>(FDateTime::Now().GetTicks()), Row.Which);
 		ShowNewFloor();
-		bKept = false;
+		bKept = bRanked = false;
 		Place = -1;
 		break;
 	case EMenuDoes::Lesson:
@@ -121,6 +122,8 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		break;
 	case EMenuDoes::Scores:
 		Place = -1;
+		bRanked = false;
+		Board.Ask();
 		Best = FCollapseOptions::BestRuns();
 		Menu.Open(EMenuPage::Scores);
 		break;
@@ -167,7 +170,10 @@ void ACollapseGameMode::KeepScore(const std::string& Ending)
 	}
 	bKept = true;
 	const std::string Today(TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%d.%m.%Y"))));
-	Place = FCollapseOptions::KeepRun(collapse::RunScore::Of(*Sim, Ending, Today));
+	const collapse::RunScore Run = collapse::RunScore::Of(*Sim, Ending, Today);
+	Place = FCollapseOptions::KeepRun(Run);
+	bRanked = Options.SharesRuns();
+	Board.Send(Run, bRanked);
 	Best = FCollapseOptions::BestRuns();
 }
 

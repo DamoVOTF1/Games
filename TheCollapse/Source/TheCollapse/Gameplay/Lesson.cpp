@@ -49,6 +49,18 @@ namespace collapse
 		NextLesson();
 	}
 
+	int Simulation::StatOf(const std::string& Goal)
+	{
+		for (int I = 0; I < AttributeCount; ++I)
+		{
+			if (Goal == AttributeName(I))
+			{
+				return I;
+			}
+		}
+		return -1;
+	}
+
 	void Simulation::NextLesson()
 	{
 		++Lesson;
@@ -98,9 +110,14 @@ namespace collapse
 			U.Health = std::min(U.Health, U.MaxHealth * 0.6f);
 			Warmed = false;
 		}
-		else if (Now.Goal == "Spend")
+		else if (StatOf(Now.Goal) >= 0)
 		{
-			GainXp(std::max(1, XpToLevel() - Pupil.Xp));
+			// Up a level for the first of them, and a point each.
+			if (Pupil.Level == 1)
+			{
+				GainXp(std::max(1, XpToLevel() - Pupil.Xp));
+			}
+			Pupil.Unspent = 1;
 		}
 		else if (Now.Goal == "Kill")
 		{
@@ -145,7 +162,7 @@ namespace collapse
 		{
 			LessonDone = std::any_of(std::begin(Pupil.Worn), std::end(Pupil.Worn), [](int Item) { return Item >= 0; }) ? 1.f : 0.f;
 		}
-		else if (Goal == "Spend")
+		else if (StatOf(Goal) >= 0)
 		{
 			LessonDone = Pupil.Unspent <= 0 ? 1.f : 0.f;
 		}

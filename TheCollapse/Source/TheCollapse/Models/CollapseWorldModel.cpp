@@ -1765,6 +1765,25 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 		// In your pocket.
 		Puff(CollapseStyle::ToWorld(Sim.Leader().Pos, 0.5f) + Scatter(12.f, 8.f), FVector(0.f, 0.f, 90.f), FLinearColor(1.5f, 0.7f, 0.1f), 0.4f, 16.f, -20.f, 0.f, Soft);
 	}
+	for (const collapse::Chamber& Room : Sim.Map.Chambers)
+	{
+		// A light on every front door that is still shut, in the colour of what it takes to open it.
+		const collapse::Cell& Door = Sim.Map.Cells[Room.Door];
+		if (Door.Kind != collapse::Tile::Brick || !Door.Seen)
+		{
+			continue;
+		}
+		const bool bMagic = Room.Way == collapse::WayIn::Magic;
+		const FLinearColor Shade = bMagic ? FLinearColor(0.16f, 0.42f, 1.3f) : Room.Way == collapse::WayIn::Lock ? FLinearColor(1.2f, 0.66f, 0.12f) : FLinearColor(0.25f, 1.05f, 0.4f);
+		const FVector At = CollapseStyle::ToWorld(Sim.Map.CenterOf(Room.Door) + Room.Front * 0.62f, 0.95f);
+		const float Beat = 1.f + 0.18f * FMath::Sin(Clock * (bMagic ? 3.2f : 2.f));
+		DrawHaze(Soft, At, FacingCamera, 130.f * Beat, Shade * 0.5f);
+		Lamps.Add(FLamp{At, Shade, 1.3f * Beat, 360.f});
+		if (bMagic && FMath::FRand() < DeltaSeconds * 14.f)
+		{
+			Puff(At + Scatter(34.f, 50.f), FVector(0.f, 0.f, 40.f), Shade, 0.8f, 10.f, -6.f, 0.f, Soft);
+		}
+	}
 	for (const collapse::Strike& Strike : Sim.Strikes)
 	{
 		const collapse::SpellDef& Spell = Sim.Rules.Spells[Strike.Spell];
