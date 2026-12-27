@@ -33,6 +33,7 @@ namespace collapse
 		int Bonus[AttributeCount] = {};
 		int Weapon = -1;     // one you are given, an index into GearRules::Weapons, or -1
 		int Spell = -1;      // one you are taught, an index into HeroRules::Spells, or -1
+		int Gift = -1;       // something to go with it, an index into GearRules::Items, or -1
 		WeaponKind Kind = WeaponKind::Tool;
 		float Mastery = 0.f; // extra damage with that kind of weapon
 		float SpellPower = 1.f;
@@ -115,7 +116,8 @@ namespace collapse
 		bool Empty = false;  // too little mana or stamina to shoot what is in hand, so it is something to hit with
 		float UltimateIn = 0.f; // seconds until the next one
 		std::vector<float> SpellIn; // seconds until each spell is ready
-		float PotionIn[2] = {};     // and until the next potion, of health and of mana
+		static constexpr int MostCharges = 3;
+		float PotionIn[2][MostCharges] = {}; // and until each charge is ready for another potion, of health and of mana
 
 		// Worked out from the above by Refresh.
 		Stats Now;
@@ -128,7 +130,8 @@ namespace collapse
 		float MaxSprint = 0.f;
 		float SprintBack = 0.f; // seconds of it back for each second without
 		float JumpCost = 0.f;   // and seconds of it that a jump takes
-		float PotionWait[2] = {}; // seconds between potions, of health and of mana
+		float PotionWait[2] = {}; // seconds before a charge is ready again, of health and of mana
+		int PotionCharges = 1;    // how many of each you can drink one after the other
 
 		/** Points in a stat, including those from items. */
 		int Get(Attribute Which) const { return Points[static_cast<int>(Which)] + Extra[static_cast<int>(Which)]; }
@@ -155,6 +158,9 @@ namespace collapse
 		int FreeSpellKey() const;
 		/** Damage a second with what is in a slot, or -1 if it is empty. */
 		float Worth(const HeroRules& Rules, int Slot) const;
+		/** True if the weapon in New is one to swap to by yourself from the one in Old: more damage a second, and of the sort your
+		    class is for, once you have one. Anything is better than your fists. */
+		bool Beats(const HeroRules& Rules, int New, int Old) const;
 		/** True if this exact item is carried now. */
 		bool Has(const HeroRules& Rules, int Item) const;
 		/** Puts a weapon in a free slot, or in place of the weakest one if it is better, which goes in the bag. Returns the
@@ -167,6 +173,8 @@ namespace collapse
 		/** The potion to drink next: the smallest that makes up for Missing, a share, or else the biggest. -1 if there are none. */
 		int NextPotion(const HeroRules& Rules, ItemSlot Sort, float Missing) const;
 		int PotionCount(const HeroRules& Rules, ItemSlot Sort) const;
+		/** A charge that is ready, for health (0) or mana (1), or -1 if you have to wait. */
+		int PotionReady(int Sort) const;
 		/** Learns a spell, or takes a scroll of it. Returns the slot it is in, or -1 if better ones fill them all. */
 		int TakeSpell(const HeroRules& Rules, int Spell, bool Scroll);
 		/** Reads a scroll. The spell leaves its slot if that was all there was of it. */

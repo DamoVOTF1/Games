@@ -46,6 +46,7 @@ FString FCollapseMenu::Title() const
 	switch (Page)
 	{
 	case EMenuPage::Heroes: return TEXT("Who goes down?");
+	case EMenuPage::Scores: return TEXT("Leaderboard");
 	case EMenuPage::Help: return TEXT("How to play");
 	case EMenuPage::Options: return TEXT("Options");
 	case EMenuPage::Controls: return TEXT("Controls");
@@ -69,6 +70,8 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 	{
 	case EMenuPage::Main:
 		Add(EMenuDoes::Heroes, TEXT("Descend"));
+		Add(EMenuDoes::Lesson, TEXT("Tutorial"));
+		Add(EMenuDoes::Scores, TEXT("Leaderboard"));
 		Add(EMenuDoes::Help, TEXT("How to play"));
 		Add(EMenuDoes::Options, TEXT("Options"));
 		Add(EMenuDoes::QuitGame, TEXT("Quit"));
@@ -80,6 +83,7 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 		}
 		Add(EMenuDoes::Back, TEXT("Back"));
 		break;
+	case EMenuPage::Scores:
 	case EMenuPage::Help:
 		Add(EMenuDoes::Back, TEXT("Back"));
 		break;
@@ -87,7 +91,7 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 		Add(EMenuDoes::Resume, TEXT("Carry on"));
 		Add(EMenuDoes::Help, TEXT("How to play"));
 		Add(EMenuDoes::Options, TEXT("Options"));
-		Add(EMenuDoes::LeaveRun, TEXT("Give up this run"));
+		Add(EMenuDoes::LeaveRun, Sim.InLesson() ? TEXT("Leave the tutorial") : TEXT("Give up this run"));
 		Add(EMenuDoes::QuitGame, TEXT("Quit the game"));
 		break;
 	case EMenuPage::Options:

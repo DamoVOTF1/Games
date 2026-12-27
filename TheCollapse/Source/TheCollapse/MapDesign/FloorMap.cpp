@@ -493,7 +493,7 @@ namespace collapse
 		case Tile::Brick:
 			return true;
 		case Tile::Gate:
-			return Arenas[C.Arena].State == ArenaState::Sealed;
+			return Arenas[C.Arena].State == ArenaState::Sealed || Arenas[C.Arena].State == ArenaState::Closing;
 		default:
 			return false;
 		}
@@ -675,7 +675,7 @@ namespace collapse
 		return Out;
 	}
 
-	int FloorMap::Bury(int Room, int Count, float Tough, Random& Rng)
+	int FloorMap::Bury(int Room, int Count, int Loose, float Tough, Random& Rng)
 	{
 		std::vector<int> Walls;
 		for (int I = 0; I < this->Count(); ++I)
@@ -688,12 +688,13 @@ namespace collapse
 		std::vector<int> Chosen;
 		for (const int Wall : Walls)
 		{
-			if (static_cast<int>(Chosen.size()) >= Count)
+			const bool Home = static_cast<int>(Chosen.size()) < Count;
+			if (!Home && static_cast<int>(Chosen.size()) >= Loose)
 			{
 				break;
 			}
 			// Digging this out must not open a way out of the room, so whatever is behind it becomes solid too.
-			bool Fits = std::none_of(Chosen.begin(), Chosen.end(), [&](int Other) { return (CenterOf(Other) - CenterOf(Wall)).Length() < 3.5f; });
+			bool Fits = std::none_of(Chosen.begin(), Chosen.end(), [&](int Other) { return Other == Wall || (Home && (CenterOf(Other) - CenterOf(Wall)).Length() < 3.5f); });
 			std::vector<int> Behind;
 			for (int Side = 0; Side < 6 && Fits; ++Side)
 			{
@@ -721,11 +722,13 @@ namespace collapse
 				Cells = Before;
 				continue;
 			}
-			Cells[Wall].Buried = true;
+			Cells[Wall].Kind = Tile::Rock;
+			Cells[Wall].Made = Soil::Firm;
+			Cells[Wall].Buried = Home;
 			Cells[Wall].Health = Tough;
 			Chosen.push_back(Wall);
 		}
-		return static_cast<int>(Chosen.size());
+		return std::min(Count, static_cast<int>(Chosen.size()));
 	}
 
 	bool FloorMap::FindShop(float Near, float Far, Vec& Center, Random& Rng)
@@ -771,6 +774,38 @@ namespace collapse
 		Map.Start = Map.CenterOf(Map.IndexAt(Center - Right * 4.6f));
 		Map.Exit = Map.CenterOf(Map.IndexAt(Center + Right * 4.8f));
 		Map.Cells[Map.IndexAt(Map.Exit)].Kind = Tile::Exit;
+		return Map;
+	}
+
+	FloorMap FloorMap::Training(const Tuning& Tune, Vec& Center)
+	{
+		FloorMap Map = Rest(Center);
+		const Vec Up{0.707f, 0.707f};
+		const Vec Right{-0.707f, 0.707f};
+		const float Tough = Tune.Number("MapDesign", BiomeName(Biome::Stone), "BlockHealth");
+		for (int I = 0; I < Map.Count(); ++I)
+		{
+			Cell& C = Map.Cells[I];
+			const Vec Off = Map.CenterOf(I) - Center;
+			C.Seen = Off.Length() < 11.f;
+			const float High = Off.Dot(Up);
+			const float Across = Off.Dot(Right);
+			if (C.Kind != Tile::Bedrock || Off.Length() > 8.4f || High < 1.f)
+			{
+				continue;
+			}
+			// Along the back, where they can be seen: plain rock, then gold, and then what cannot be dug.
+			if (Across < 0.6f)
+			{
+				C.Kind = Tile::Rock;
+				C.Health = Tough;
+			}
+			else if (Across < 2.8f)
+			{
+				C.Kind = Tile::Gold;
+				C.Health = Tough * Tune.Number("MapDesign", "Ore", "Toughness");
+			}
+		}
 		return Map;
 	}
 

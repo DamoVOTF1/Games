@@ -60,6 +60,7 @@ namespace collapse
 			C.Label = Tune.Text("Classes", Section, "Label");
 			C.About = Tune.Text("Classes", Section, "About");
 			C.Weapon = R.Gear.FindWeapon(Tune.Text("Classes", Section, "Weapon"));
+			C.Gift = R.Gear.FindItem(Tune.Text("Classes", Section, "Gift"));
 			const std::vector<std::string> Spells = Tune.Sections("Spells", "Spell.");
 			const auto Taught = std::find(Spells.begin(), Spells.end(), "Spell." + Tune.Text("Classes", Section, "Teaches"));
 			C.Spell = Taught == Spells.end() ? -1 : static_cast<int>(Taught - Spells.begin());
@@ -168,6 +169,8 @@ namespace collapse
 				Tune.Number("Items", "Potions", "Wait") - static_cast<float>(Get(Stomach[I])) * Tune.Number("Items", "Potions", "LessPerPoint"));
 			PotionWait[I] *= Can(ItemSkill::GetWellSoon) ? 1.f - Tune.Number("ItemSkills", "ItemSkill.GetWellSoon", "Share") : 1.f;
 		}
+		const int Guts = Get(Attribute::Constitution);
+		PotionCharges = 1 + (Guts >= Tune.Whole("Items", "Potions", "SecondAt") ? 1 : 0) + (Guts >= Tune.Whole("Items", "Potions", "ThirdAt") ? 1 : 0);
 		JumpCost = std::max(Tune.Number(Area, "Dexterity", "JumpCostLeast"),
 			Tune.Number(Area, "Dexterity", "JumpCost") - Dexterity * Tune.Number(Area, "Dexterity", "JumpCostLessPerPoint"));
 		Skills.resize(Rules.Skills.All.size());
@@ -193,6 +196,16 @@ namespace collapse
 	float HeroSheet::Worth(const HeroRules& Rules, int Slot) const
 	{
 		return Weapons[Slot] < 0 ? -1.f : WeaponDamage(Rules, Weapons[Slot]) / Rules.Gear.Weapons[Weapons[Slot]].Interval;
+	}
+
+	bool HeroSheet::Beats(const HeroRules& Rules, int New, int Old) const
+	{
+		if (New < 0 || New == Old || Weapons[New] < 0)
+		{
+			return false;
+		}
+		const bool Suits = Class <= 0 || Rules.Gear.Weapons[Weapons[New]].Kind == Rules.Classes[Class].Kind;
+		return Weapons[Old] < 0 || (Suits && Worth(Rules, New) > Worth(Rules, Old));
 	}
 
 	bool HeroSheet::Has(const HeroRules& Rules, int Item) const
@@ -255,7 +268,9 @@ namespace collapse
 		}
 		HeroSheet Before = *this;
 		Before.Weapons[Slot] = Old;
-		const bool Better = Worth(Rules, Slot) > Before.Worth(Rules, Slot);
+		// What is in your hand only makes way for something your class would sooner have.
+		const bool Suits = Slot != Held || Class <= 0 || Rules.Gear.Weapons[Weapon].Kind == Rules.Classes[Class].Kind;
+		const bool Better = Suits && Worth(Rules, Slot) > Before.Worth(Rules, Slot);
 		Weapons[Slot] = Better ? Weapon : Old;
 		Bag.push_back(Rules.Gear.Weapons[Better ? Old : Weapon].Item);
 		return Better ? Slot : -1;
@@ -338,6 +353,18 @@ namespace collapse
 			Best = Best < 0 || (Enough ? This.Gives < Had && This.Gives >= Missing - 0.02f : This.Gives > Had) ? I : Best;
 		}
 		return Best;
+	}
+
+	int HeroSheet::PotionReady(int Sort) const
+	{
+		for (int I = 0; I < PotionCharges; ++I)
+		{
+			if (PotionIn[Sort][I] <= 0.f)
+			{
+				return I;
+			}
+		}
+		return -1;
 	}
 
 	int HeroSheet::PotionCount(const HeroRules& Rules, ItemSlot Sort) const

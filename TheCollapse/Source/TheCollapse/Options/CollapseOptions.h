@@ -2,6 +2,7 @@
 // Most of them work by overriding numbers from the tuning files, so everything else just reads the tuning.
 #pragma once
 
+#include "Gameplay/Scores.h"
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
 #include "Rules/Tuning.h"
@@ -29,6 +30,11 @@ public:
 	static std::vector<std::string> BossesMet();
 	/** Adds one, and starts again once there are HowMany. */
 	static void MeetBoss(const std::string& Id, int32 HowMany);
+	/** The best runs on this PC, best first, and how many of them are kept. */
+	static constexpr int32 MostScores = 10;
+	static std::vector<collapse::RunScore> BestRuns();
+	/** Puts a run among them. Returns its place, from 0, or -1 if it is not one of the best. */
+	static int32 KeepRun(const collapse::RunScore& Run);
 	/** Lays the settings over the tuning files. */
 	void ApplyTo(collapse::Tuning& Tune) const;
 

@@ -6,10 +6,10 @@
 #include "Gameplay/Simulation.h"
 #include "Options/CollapseOptions.h"
 
-enum class EMenuPage : uint8 { None, Main, Heroes, Help, Options, Controls, Paused };
+enum class EMenuPage : uint8 { None, Main, Heroes, Scores, Help, Options, Controls, Paused };
 
 /** What happens when a row is chosen. */
-enum class EMenuDoes : uint8 { Nothing, Start, Heroes, Help, Options, Controls, Setting, Rebind, ResetKeys, Resume, LeaveRun, QuitGame, Back };
+enum class EMenuDoes : uint8 { Nothing, Start, Heroes, Lesson, Scores, Help, Options, Controls, Setting, Rebind, ResetKeys, Resume, LeaveRun, QuitGame, Back };
 
 struct FMenuRow
 {

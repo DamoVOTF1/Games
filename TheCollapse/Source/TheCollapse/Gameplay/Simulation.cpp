@@ -151,6 +151,16 @@ namespace collapse
 		{
 			Announce(Tune.Text("Gameplay", "Exit", "WrongWay"), 4.f);
 		}
+		if (InLesson())
+		{
+			LessonOver = Way > 0 && ExitOpen();
+			if (Way > 0 && !LessonOver)
+			{
+				Announce(Tune.Text("Gameplay", "Exit", "NotYet"), 4.f);
+				Units[Controlled].Pos = Was;
+			}
+			return;
+		}
 		if (State == Phase::Rest)
 		{
 			if (Way > 0)
@@ -172,6 +182,10 @@ namespace collapse
 
 	bool Simulation::ExitOpen() const
 	{
+		if (InLesson())
+		{
+			return Lessons[Lesson].Goal == "Leave";
+		}
 		if (const int Room = Map.Cells[Map.IndexAt(Map.Exit)].Arena; Room >= 0 && Map.Arenas[Room].State != ArenaState::Cleared)
 		{
 			return false;
@@ -241,6 +255,7 @@ namespace collapse
 
 	std::vector<Event> Simulation::TakeEvents()
 	{
+		Heard = 0;
 		std::vector<Event> Out;
 		Out.swap(Events);
 		return Out;
@@ -312,6 +327,11 @@ namespace collapse
 		Hero.Health = Hero.MaxHealth;
 		Units.push_back(Hero);
 		KeeperHas.clear();
+		Sold.clear();
+		Lesson = -1;
+		LessonOver = false;
+		BossesBeaten = 0;
+		RunTime = 0.f;
 		std::istringstream Names(Tune.Text("Items", "Shop", "Keeper"));
 		for (std::string Name; std::getline(Names, Name, ',');)
 		{
@@ -322,7 +342,7 @@ namespace collapse
 		}
 		if (const int Item = Rules.Gear.FindItem(Tune.Text("Items", "Potions", "StartWith")); Item >= 0)
 		{
-			Sheets[0].Potions[Item] = 1;
+			Sheets[0].Potions[Item] = Tune.Whole("Items", "Potions", "StartWithMany");
 		}
 		EnterFloor(1);
 	}
@@ -362,7 +382,7 @@ namespace collapse
 			Boss.Arena = I;
 			if (StatsOf(Boss).Style == BossStyle::Couch)
 			{
-				Map.Bury(I, 3, 1.f, Rng); // behind loose stones, which anybody can shift in one go
+				Map.Bury(I, static_cast<int>(Own(Boss, "Children")), static_cast<int>(Own(Boss, "LooseWalls")), Tune.Number("MapDesign", BiomeName(Plan.Theme), "BlockHealth"), Rng);
 				FurnishDen(Map.Arenas[I].Center);
 			}
 			Units.push_back(Boss);
@@ -610,9 +630,29 @@ namespace collapse
 		{
 			return;
 		}
-		Purse.Gold += SellPrice(Bag[Which]);
+		const int Paid = SellPrice(Bag[Which]);
+		Purse.Gold += Paid;
 		Emit(EventKind::Bought, Leader().Pos, Bag[Which]);
+		Sold.insert(Sold.begin(), {Bag[Which], Paid});
+		if (static_cast<int>(Sold.size()) > Tune.Whole("Items", "Shop", "BuyBack"))
+		{
+			Sold.pop_back();
+		}
 		Bag.erase(Bag.begin() + Which);
+	}
+
+	bool Simulation::BuyBack(int Which)
+	{
+		if (!CanBuyBack(Which))
+		{
+			Emit(EventKind::TooDear, Leader().Pos);
+			return false;
+		}
+		Purse.Gold -= Sold[Which].Gold;
+		Emit(EventKind::Bought, Leader().Pos, Sold[Which].Item);
+		Sheets[Leader().Type].Bag.push_back(Sold[Which].Item);
+		Sold.erase(Sold.begin() + Which);
+		return true;
 	}
 
 	void Simulation::EquipFromBag(int Which)
@@ -863,7 +903,7 @@ namespace collapse
 		U.Pos = Where;
 		U.Power = Plan.EnemyPower;
 		const Stats& S = StatsOf(U);
-		U.Health = U.MaxHealth = std::ceil(S.Health * Plan.EnemyPower);
+		U.Health = U.MaxHealth = std::ceil(S.Health * Plan.EnemyPower * (Kind == UnitKind::Enemy ? Tune.Number("Gameplay", "Mobs", "HealthTimes") : 1.f));
 		U.Lives = S.Lives;
 		return U;
 	}
@@ -918,11 +958,15 @@ namespace collapse
 		{
 			const int Given = Rules.Classes[Class].Weapon;
 			const int Slot = Sheet.Has(Rules, Rules.Gear.Weapons[Given].Item) ? -1 : Sheet.TakeWeapon(Rules, Given);
-			Sheet.Held = Slot >= 0 && Sheet.Worth(Rules, Slot) > Sheet.Worth(Rules, Sheet.Held) ? Slot : Sheet.Held;
+			Sheet.Held = Sheet.Beats(Rules, Slot, Sheet.Held) ? Slot : Sheet.Held;
 		}
 		if (Rules.Classes[Class].Spell >= 0)
 		{
 			Sheet.TakeSpell(Rules, Rules.Classes[Class].Spell, false);
+		}
+		if (Rules.Classes[Class].Gift >= 0)
+		{
+			GiveItem(U, Rules.Classes[Class].Gift);
 		}
 		const float Before = U.MaxHealth;
 		RefreshHero(U);
@@ -969,6 +1013,7 @@ namespace collapse
 			CardFor = Input.Skip ? 0.f : CardFor - Dt;
 			return;
 		}
+		RunTime += Dt;
 		const bool Resting = State == Phase::Rest;
 		const float TimeWas = TimeLeft;
 		const Vec PlaceWas = Leader().Pos;
@@ -1115,6 +1160,10 @@ namespace collapse
 		Units.insert(Units.end(), Arrivals.begin(), Arrivals.end());
 		Arrivals.clear();
 
+		if (InLesson())
+		{
+			RunLesson(Dt, Input, PlaceWas);
+		}
 		if (Resting)
 		{
 			// The fire does you good.
@@ -1166,8 +1215,13 @@ namespace collapse
 			Sheet.Mana = std::min(Sheet.MaxMana, Sheet.Mana + Sheet.ManaBack * Dt);
 		}
 		Sheet.UltimateIn -= Dt;
-		Sheet.PotionIn[0] -= Dt;
-		Sheet.PotionIn[1] -= Dt;
+		for (auto& Sort : Sheet.PotionIn)
+		{
+			for (float& Wait : Sort)
+			{
+				Wait -= Dt;
+			}
+		}
 		for (float& Wait : Sheet.SpellIn)
 		{
 			Wait -= Dt;

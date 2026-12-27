@@ -127,6 +127,36 @@ std::vector<std::string> FCollapseOptions::BossesMet()
 	return Met;
 }
 
+std::vector<collapse::RunScore> FCollapseOptions::BestRuns()
+{
+	TArray<FString> Lines;
+	GConfig->GetArray(TEXT("TheCollapse.Best"), TEXT("Run"), Lines, GGameUserSettingsIni);
+	std::vector<collapse::RunScore> Best;
+	for (const FString& Line : Lines)
+	{
+		collapse::RunScore Run;
+		if (collapse::RunScore::FromLine(TCHAR_TO_UTF8(*Line), Run))
+		{
+			collapse::AddScore(Best, Run, MostScores);
+		}
+	}
+	return Best;
+}
+
+int32 FCollapseOptions::KeepRun(const collapse::RunScore& Run)
+{
+	std::vector<collapse::RunScore> Best = BestRuns();
+	const int32 Place = collapse::AddScore(Best, Run, MostScores);
+	TArray<FString> Lines;
+	for (const collapse::RunScore& Kept : Best)
+	{
+		Lines.Add(CollapseStyle::ToFString(Kept.ToLine()));
+	}
+	GConfig->SetArray(TEXT("TheCollapse.Best"), TEXT("Run"), Lines, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+	return Place;
+}
+
 void FCollapseOptions::MeetBoss(const std::string& Id, int32 HowMany)
 {
 	TArray<FString> Names;

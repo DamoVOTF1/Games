@@ -36,15 +36,7 @@ namespace collapse
 		{
 			// Too hard to dig, but it rings like any other block, so it gives nothing away.
 			Emit(EventKind::BlockHit, P);
-			if (C.Buried && Map.Arenas[C.Arena].State == ArenaState::Sealed)
-			{
-				C.Health -= Sheets[U.Type].Digging;
-				if (C.Health <= 0.f)
-				{
-					FreeChild(CellIndex);
-				}
-			}
-			else if (++Stubborn >= Tune.Whole("Gameplay", "Obsidian", "After") && StubbornIn <= 0.f && SayingFor <= 0.f)
+			if (++Stubborn >= Tune.Whole("Gameplay", "Obsidian", "After") && StubbornIn <= 0.f && SayingFor <= 0.f)
 			{
 				Stubborn = 0;
 				StubbornIn = Tune.Number("Gameplay", "Obsidian", "Every");
@@ -55,11 +47,21 @@ namespace collapse
 		Stubborn = 0;
 		const bool Clean = Sheets[U.Type].Can(ItemSkill::KeepDigging) && Rng.Unit() < SkillNumber(ItemSkill::KeepDigging, "Chance");
 		C.Health -= Clean ? C.Health : Sheets[U.Type].Digging;
+		if (C.Buried && C.Health <= 0.f && Map.Arenas[C.Arena].State != ArenaState::Cleared)
+		{
+			if (Map.Arenas[C.Arena].State == ArenaState::Sealed)
+			{
+				FreeChild(CellIndex);
+				return;
+			}
+			C.Health = 0.01f; // nobody comes out before the gate is shut
+		}
 		if (C.Health > 0.f)
 		{
 			Emit(EventKind::BlockHit, P);
 			return;
 		}
+		C.Buried = false;
 		if (C.Kind == Tile::Gold)
 		{
 			Emit(EventKind::GoldFound, P, Purse.EarnGold(Tune, "GoldPerBlock", Plan.Number, GoldTimes()));
@@ -217,6 +219,8 @@ namespace collapse
 		}
 		if (Block >= 0)
 		{
+			// Digging keeps the pickaxe's own pace: Attacks is only for hitting monsters.
+			U.AttackIn = Pickaxe.Interval * Tune.Number("Gameplay", "Pace", "Attacks");
 			const Vec Here = Map.CenterOf(Block);
 			Dig(U, Block);
 			if (Sheets[U.Type].Get(Attribute::Strength) >= Tune.Whole("Gameplay", "Digging", "TwoTilesAt"))
@@ -801,11 +805,11 @@ namespace collapse
 		const bool Health = Sort == ItemSlot::HealthPotion;
 		const float Missing = Health ? 1.f - U.Health / U.MaxHealth : 1.f - Hero.Mana / std::max(1.f, Hero.MaxMana);
 		const int Potion = Hero.NextPotion(Rules, Sort, Missing);
-		if (Potion < 0 || Missing <= 0.f || Hero.PotionIn[Health ? 0 : 1] > 0.f)
+		if (Potion < 0 || Missing <= 0.f || Hero.PotionReady(Health ? 0 : 1) < 0)
 		{
 			return;
 		}
-		Hero.PotionIn[Health ? 0 : 1] = Hero.PotionWait[Health ? 0 : 1];
+		Hero.PotionIn[Health ? 0 : 1][Hero.PotionReady(Health ? 0 : 1)] = Hero.PotionWait[Health ? 0 : 1];
 		--Hero.Potions[Potion];
 		const float Share = Rules.Gear.Items[Potion].Gives;
 		if (Health)
@@ -824,7 +828,13 @@ namespace collapse
 	bool Simulation::ShutIn() const
 	{
 		const int Room = Map.ArenaAt(Leader().Pos);
-		return Room >= 0 && Map.Arenas[Room].State == ArenaState::Sealed;
+		return Room >= 0 && (Map.Arenas[Room].State == ArenaState::Sealed || Map.Arenas[Room].State == ArenaState::Closing);
+	}
+
+	float Simulation::FightIn() const
+	{
+		const int Room = Map.ArenaAt(Leader().Pos);
+		return Walking() && Room >= 0 && Map.Arenas[Room].State == ArenaState::Closing ? std::max(0.f, Map.Arenas[Room].SealIn) : 0.f;
 	}
 
 	void Simulation::LandSlams(float Dt)
@@ -943,6 +953,10 @@ namespace collapse
 			AssistIn = SkillNumber(ItemSkill::AssistanceRequired, "Wait");
 			FreezeAround(U.Pos, SkillNumber(ItemSkill::AssistanceRequired, "Reach"), SkillNumber(ItemSkill::AssistanceRequired, "Time"));
 		}
+		if (InLesson() && (U.Kind == UnitKind::Hero || StatsOf(U).Id == "Gary"))
+		{
+			U.Health = std::max(1.f, U.Health); // the paperwork would be dreadful
+		}
 		if (U.Health > 0.f)
 		{
 			return;
@@ -1003,6 +1017,7 @@ namespace collapse
 		}
 		if (IsBoss)
 		{
+			++BossesBeaten;
 			Emit(EventKind::GemFound, U.Pos + Vec{0.6f, 0.6f}, Purse.EarnGems(Tune, "BossGems"));
 			const bool Left = StatsOf(U).Style == BossStyle::Couch && U.Stage == 2;
 			Announce(StatsOf(U).Label + (Left ? " has got up off the sofa and gone home with his kids" : " has fallen"), Left ? 6.f : 4.f);
@@ -1164,7 +1179,7 @@ namespace collapse
 			Purse.Gold += Paid;
 			Purse.GoldEarned += Paid;
 			Emit(EventKind::GoldFound, U.Pos, Paid);
-			Announce((Potion ? "You cannot carry another " : "Another ") + Gift.Label + ". You sell it.", 3.f);
+			Announce((Potion ? "You cannot carry another " : "Another ") + Gift.Label + ". You sell it for " + std::to_string(Paid) + " gold.", 3.f);
 			return;
 		}
 		if (!Gift.Scroll && !Potion)
@@ -1182,7 +1197,7 @@ namespace collapse
 		{
 			LastSlot = Hero.TakeWeapon(Rules, Gift.Weapon);
 			// Swap to it straight away if it is the better one.
-			Hero.Held = LastSlot >= 0 && Hero.Worth(Rules, LastSlot) > Hero.Worth(Rules, Hero.Held) ? LastSlot : Hero.Held;
+			Hero.Held = Hero.Beats(Rules, LastSlot, Hero.Held) ? LastSlot : Hero.Held;
 			LastSlot = LastSlot < 0 ? InBag : LastSlot;
 		}
 		else if (Gift.Spell >= 0)

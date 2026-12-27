@@ -160,7 +160,7 @@ namespace collapse
 					Here("DigDirt");
 					break;
 				}
-				Here(Kind == Tile::Bedrock || (Kind == Tile::Floor && Any(EventKind::ChildFreed)) ? "Obsidian" : Ice ? "DigIce" : "Dig");
+				Here(Kind == Tile::Bedrock ? "Obsidian" : Ice ? "DigIce" : "Dig");
 				break;
 			}
 			case EventKind::BlockBroken:
@@ -262,6 +262,7 @@ namespace collapse
 			case EventKind::MapFound: Here("MapFound"); break;
 			case EventKind::Bought: Here("Buy"); break;
 			case EventKind::TooDear: Here("TooDear"); break;
+			case EventKind::RoomShut: Play("RoomShut", Out); break;
 			case EventKind::GateSealed: Play("GateSeal", Out); break;
 			case EventKind::GateOpened: Play("GateOpen", Out); break;
 			case EventKind::SlamLanded: Here("Slam"); break;
@@ -311,6 +312,12 @@ namespace collapse
 				Fire = Thing.Kind == Furniture::Fire ? Near : Fire;
 				Telly = Telly || (Thing.Kind == Furniture::Telly && Fight);
 			}
+			const int Count = static_cast<int>(std::ceil(Sim->FightIn()));
+			if (Count > 0 && Count != CountWas)
+			{
+				Play("Count", Out);
+			}
+			CountWas = Count;
 			if (Sim->CardFor > 0.f && CardWas != Sim->CardBoss)
 			{
 				Play("BossCard", Out);

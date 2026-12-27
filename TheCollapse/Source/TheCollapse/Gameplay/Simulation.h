@@ -192,7 +192,7 @@ namespace collapse
 	enum class EventKind : uint8_t
 	{
 		EnemyHurt, HeroHurt, HeroDown, Healed, Refilled, SpellCast, Exploded, BlockHit, BlockBroken,
-		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, GateSealed, GateOpened, SlamLanded,
+		GoldFound, GemFound, XpGained, LevelUp, ItemDropped, ItemFound, MapFound, RoomShut, GateSealed, GateOpened, SlamLanded,
 		BossFell, BossRose, ChildFreed,
 		Swung, Shot,   // an attack by a hero; Amount is the kind of weapon
 		Bought, TooDear,
@@ -245,6 +245,19 @@ namespace collapse
 		void StartRun(uint32_t Seed, int Start);
 		void Step(float Dt, const PlayerInput& Input);
 		void NextFloor();
+		/** The training room instead of a run. See Lesson.cpp. */
+		void StartLesson(uint32_t Seed, int Start);
+		/** What a pupil has to do next, and how far they have got with it. */
+		struct LessonStep
+		{
+			std::string Id;
+			std::string Goal;
+			std::string Say;
+			std::string Task;
+			std::string Gives;
+			float Many = 1.f;
+		};
+		bool InLesson() const { return Lesson >= 0 && Lesson < static_cast<int>(Lessons.size()); }
 
 		/** True while there is something to walk around in. */
 		bool Walking() const { return State == Phase::Playing || State == Phase::Rest; }
@@ -268,6 +281,9 @@ namespace collapse
 		void GiveItem(Unit& U, int Item);
 		/** Index into HeroSheet::Bag, for both of these. */
 		void SellFromBag(int Which);
+		/** Gets something back that you sold him, for what he gave you for it. It goes in the bag. */
+		bool CanBuyBack(int Which) const { return Which >= 0 && Which < static_cast<int>(Sold.size()) && Purse.Gold >= Sold[Which].Gold; }
+		bool BuyBack(int Which);
 		void EquipFromBag(int Which);
 		/** Takes the weapon in this slot in hand. */
 		void HoldWeapon(int Slot);
@@ -306,12 +322,21 @@ namespace collapse
 		std::vector<Loot> Drops;
 		std::vector<Ware> Wares;
 		std::vector<int> KeeperHas; // indexes into GearRules::Items
+		struct Sale { int Item = -1; int Gold = 0; };
+		std::vector<Sale> Sold;     // what you have sold him this run, the latest first
 		bool HasShop = false; // somewhere on this map
 		Vec ShopAt;
 		int MapNumber = 0;    // goes up whenever the player is somewhere new
 		int Controlled = 0; // which unit the player is steering
 		int FloorCount = 0;
 		int Kills = 0;
+		int BossesBeaten = 0;
+		float RunTime = 0.f; // seconds of play since the start of the run
+
+		std::vector<LessonStep> Lessons;
+		int Lesson = -1;           // which of them the pupil is on, or -1 when this is not a lesson
+		float LessonDone = 0.f;    // how much of its Many
+		bool LessonOver = false;   // out of the door
 		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
 		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
@@ -363,6 +388,8 @@ namespace collapse
 		float Tremor() const;
 		/** True while a gate is shut behind the player. */
 		bool ShutIn() const;
+		/** Seconds until the fight with whoever you have just been shut in with, or 0. */
+		float FightIn() const;
 		/** The one in charge of a chamber, if it is still alive. */
 		const Unit* EliteOf(int Room) const;
 		/** What to call somebody, with whatever is the matter with them. */
@@ -530,6 +557,11 @@ namespace collapse
 		void KillHero(Unit& U);
 		Blow Hitting = Blow::Hand; // what anyone hurt just now is being hurt with
 		void GainXp(int Amount);
+		void NextLesson();
+		void RunLesson(float Dt, const PlayerInput& Input, Vec Was);
+		Vec GaryAt;
+		bool WasInAir = false;
+		size_t Heard = 0; // how many of the Events a lesson has already counted
 		void FreeChild(int CellIndex);
 		void DropLoot(const Unit& From);
 		void PickUpLoot(float Dt);
@@ -542,6 +574,8 @@ namespace collapse
 		void RunEnemy(Unit& U, float Dt);
 		void RunFriend(Unit& U, float Dt);
 		void RunGates(float Dt);
+		/** Sees to it that nobody is standing where the way out of a boss room was. */
+		void ClearGate(int Room);
 
 		// Bosses.cpp
 		void RunBoss(Unit& U, float Dt);

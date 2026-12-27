@@ -46,9 +46,14 @@ private:
 	void BuildBeast(const FString& Id);
 	void BuildWorm(const FString& Id);
 	void Play(EMotion Motion, bool bLoop, float Rate);
+	static bool IsWalking(EMotion Motion);
+	/** How fast the ground goes by under a walk or a run, in blocks a second for somebody one block tall. */
+	float GroundSpeed(EMotion Motion) const;
+	/** Works out how fast its legs should be carrying it. */
+	void FindLegSpeed(const collapse::Unit& Unit, bool bSnap, float DeltaSeconds);
 	/** Sits it down, lays it out or stands it up. True while that is all it is doing. */
 	bool Settle(const collapse::Unit& Unit);
-	void Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float Speed, float DeltaSeconds);
+	void Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float DeltaSeconds);
 
 	/** Turns and falls over; the actor itself only moves. */
 	UPROPERTY()
@@ -102,9 +107,27 @@ private:
 	uint32 LastClothing = 0;
 	bool bDressed = false;
 	EMotion Playing = MotionCount;
-	float StrideSpeed = 3.f;
+	float StrideSpeed = 3.3f;
 	float WalkSpeed = 1.5f;
-	float WalkBelow = 2.2f;
+	float WalkBelow = 1.8f;
+	float WalkMargin = 0.1f;
+	float SlowestPlay = 0.35f;
+	float FastestPlay = 1.8f;
+	float StandBelow = 0.15f;
+	float LegCatchUp = 15.f;
+	float LegSwing = 34.f;
+	float KneeFold = 46.f;
+	float FullSwing = 1.5f;
+	float MostStrides = 3.4f;
+	float LeastPlanted = 0.2f;
+	float BoundHeight = 0.5f;
+	float FullRipple = 0.5f;
+	collapse::Vec LastPos;
+	float LegSpeed = 0.f; // blocks per second
+	float Meant = 0.f;    // how far it was trying to go lately, and how far it got
+	float Covered = 0.f;
+	int32 Going = 0;      // forward, back, left or right
+	bool bWalks = true;   // and not running
 	float Glow = 1.f;
 	float Height = 1.f;
 	float Stride = 0.f;

@@ -13,7 +13,7 @@ fight and explore your way to the exit gate before the floor caves in. Built for
 
 If the build fails, build from Visual Studio or Xcode instead to see the errors.
 
-**Status:** built and played in Unreal 5.9 up to v0.018. Later versions are checked against the Unreal 5.9 headers before release.
+**Status:** built in Unreal 5.9 up to v0.028. Later versions are checked against the Unreal 5.9 headers before release.
 
 The people in the game are clothes and armour hung on the animated bodies that come with Unreal. The build script copies them from your own
 install, so they are not in this repository. Playing from the editor without running the script first shows simple shapes.
@@ -68,6 +68,9 @@ To build without uploading, run `Tools\PackageWindows.bat local`.
 
 You can change the keys, screen, graphics and more in the options.
 
+- New here? The tutorial on the start screen goes through everything in a room with no clock, where nobody can die. It does not tell you
+  about the bosses, or how to learn skills.
+- The leaderboard keeps the ten best runs on your PC: whoever got out, then how far down, bosses, and gold. Giving up counts.
 - You are called by your Steam name. You start as a man (Strength 3, Constitution 3, Intelligence 2, Dexterity 2) or a woman
   (2, 3, 3, 3), alone, with nothing but a pickaxe. It is ethereal: it takes up no slot, and does 0.5 damage to monsters. With no
   weapon in your hand, you punch for 1. Two boxes at the bottom of the screen show what each mouse button does.
@@ -75,17 +78,17 @@ You can change the keys, screen, graphics and more in the options.
   58 uncommon, 36 rare, 18 unique and 8 legendary. Common ones (white) have no stat points, uncommon (green) have 1, rare (blue) 2, unique (purple) 4 and a skill, and legendary (orange) 8 and two skills. The skills work by
   themselves.
 - You wear one thing each on your head, chest, hands, arms, legs, feet and neck, and two rings. You can have a weapon on any of six
-  keys, and only the one in your hand gives its stats. Better things go on by themselves; the rest goes in your bag, to swap or sell. What you wear shows,
+  keys, and only the one in your hand gives its stats. Better things go on by themselves, and once you have a class you only swap to a weapon that is for it and does more damage a second; the rest goes in your bag, to swap or sell. What you wear shows,
   all but the rings.
 - Nobody knows a spell to begin with, and none are shown. A book teaches you one for good. A scroll casts one once, for no mana,
   whoever you are. There are 19 spells in the same five tiers, and four scrolls that take you somewhere else.
 - Strength digs faster and hits harder up close, and at 10 each swing reaches the tile behind as well. It also heals you: 0.1 health
   a second to begin with and more with each point above 3, but not for 5 seconds after something hurts you. Constitution is health and how
-  soon you can drink another health potion. Intelligence is mana, spells, staves and mana potions. Dexterity is bows, sprinting,
+  soon you can drink another health potion. At 10 you can drink two of each sort one after the other, and at 20 three, each with a wait of its own. Intelligence is mana, spells, staves and mana potions. Dexterity is bows, sprinting,
   how many jumps your stamina is good for, and what you get for things you sell: 10% of what they are worth, up to 50% at 10.
 - Killing things gives XP, at least 500 on floor 1 and 1000 for a boss, and each block you dig gives 1. Level 2 takes 1000 XP and each
   level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage. It says so over your head,
-  and a mage knows Spark from then on. Nobody is given a weapon.
+  and a mage knows Spark from then on. Everybody starts with two potions of health. A miner gets another, and a mage one of mana. Nobody is given a weapon.
 - A bow takes stamina for each shot and a staff takes mana. Without enough, you hit people with it instead, and that goes by
   Strength. Mana comes back by itself, but not for 3 seconds after a spell or a shot from a staff.
 - With 3 Strength a stone tile takes 3 hits to break. Each point more takes one hit off. Ice and lava rock are harder.
@@ -102,6 +105,7 @@ You can change the keys, screen, graphics and more in the options.
 - The small map has you in the middle and opens out as you explore.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
+  The price is on each, and he will sell the last seven back to you for what he paid.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Somebody has built houses down here too, one to three on a floor, with a light in the window and smoke coming out of the chimney, and
   you can hear who is at home. A red brick house comes down with Strength, a purple one with marks on it with magic, and a grey one with
@@ -109,8 +113,8 @@ You can change the keys, screen, graphics and more in the options.
   with the left mouse button. From the inside, a pickaxe gets you out of any of them. There are sheep, puppies, goblins or bears in
   there, each lot with its own ideas, and one in charge with something the matter with it. You get a lot of XP, and the narrator's
   opinion of you. The name of the room comes up for a moment when you walk in. The clock goes on, but nothing hurts you until it has gone.
-- Some caves have a boss in them. Nothing tells you which. Five seconds after you walk in, you are sealed inside until it
-  dies, and the clock stops meanwhile. There are seven bosses, in a new order
+- Some caves have a boss in them. Nothing tells you which until you are in one. A blue light shuts behind you as you walk in, and the fight
+  starts ten seconds later. There is no way out until it dies, and the clock stops meanwhile. There are seven bosses, in a new order
   every run, and no two of them are the same sort of fight, and you never meet the same one twice in a run. The ones you have never met come first, and the game
   remembers that between runs. Floors 1, 2 and 10 always have one, and
   the rest are spread over the floors between. Each drops an item and a map of the floor.
@@ -170,5 +174,5 @@ computer voices, recorded by `Tools/make_voices.py`.
 
 ## Not in yet
 
-Online co-op, saving, gamepad support. When there is co-op: as soon as a boss's gate
+Online co-op, saving, gamepad support, a leaderboard that your friends are on too. When there is co-op: as soon as a boss's gate
 shuts, everybody who is not inside has to watch the fight, and their map shows where that boss is. The clock is stopped for all of them.

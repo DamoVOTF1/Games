@@ -50,6 +50,14 @@ namespace collapse
 
 	void Simulation::RunEnemy(Unit& U, float Dt)
 	{
+		if (StatsOf(U).Id == "Gary")
+		{
+			// He is paid to stand there, or he would be if he were paid.
+			U.Pos = GaryAt;
+			U.Vel = Vec{};
+			U.Facing = (Leader().Pos - U.Pos).Unit();
+			return;
+		}
 		if (RunMinion(U, Dt) || RunHatchling(U, Dt) || RunRoomer(U, Dt))
 		{
 			return;
@@ -133,6 +141,29 @@ namespace collapse
 		Drive(U, Offset.Length() > Near ? Way : Vec{}, Dt);
 	}
 
+	void Simulation::ClearGate(int Room)
+	{
+		const Vec Middle = Map.Arenas[Room].Center;
+		for (int H = 0; H < Heroes; ++H)
+		{
+			Unit& U = Units[H];
+			Vec Away;
+			for (int Nudge = 0; Nudge < 100 && Map.ArenaAt(U.Pos) == Room && Map.Overlap(U.Pos, StatsOf(U).Radius, Away) > 0.01f; ++Nudge)
+			{
+				U.Pos = U.Pos + (Middle - U.Pos).Unit() * 0.1f;
+			}
+		}
+		for (Unit& U : Units)
+		{
+			if (U.Kind == UnitKind::Enemy && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Gate)
+			{
+				U.Pos = U.Pos + (U.Pos - Middle).Unit() * 1.5f;
+			}
+		}
+		Changed.insert(Changed.end(), Map.Arenas[Room].GateCells.begin(), Map.Arenas[Room].GateCells.end());
+		ThinkIn = 0.f;
+	}
+
 	void Simulation::RunGates(float Dt)
 	{
 		const int Room = Map.ArenaAt(Leader().Pos);
@@ -144,10 +175,13 @@ namespace collapse
 			{
 				A.State = ArenaState::Closing;
 				A.SealIn = Tune.Number("Gameplay", "Boss", "SealTime");
+				ClearGate(I);
+				Emit(EventKind::RoomShut, Leader().Pos);
 			}
 			else if (A.State == ArenaState::Closing && !PlayerInside)
 			{
-				A.State = ArenaState::Open; // stepped back out in time
+				A.State = ArenaState::Open; // gone, by some way that is not the door
+				ClearGate(I);
 			}
 			else if (A.State == ArenaState::Closing)
 			{
@@ -175,15 +209,7 @@ namespace collapse
 						Changed.push_back(Cell);
 					}
 				}
-				for (int H = 0; H < Heroes; ++H)
-				{
-					Unit& U = Units[H];
-					Vec Away;
-					for (int Nudge = 0; Nudge < 100 && Map.Overlap(U.Pos, StatsOf(U).Radius, Away) > 0.01f; ++Nudge)
-					{
-						U.Pos = U.Pos + (A.Center - U.Pos).Unit() * 0.1f;
-					}
-				}
+				ClearGate(I);
 				for (Unit& U : Units)
 				{
 					if (U.Kind == UnitKind::Boss && U.Arena == I)
@@ -205,13 +231,7 @@ namespace collapse
 						GateFor = Tune.Number("Gameplay", "Boss", "GateTime");
 						BannerFor = 0.f;
 					}
-					else if (U.Kind == UnitKind::Enemy && Map.Cells[Map.IndexAt(U.Pos)].Kind == Tile::Gate)
-					{
-						U.Pos = U.Pos + (U.Pos - A.Center).Unit() * 1.5f;
-					}
 				}
-				Changed.insert(Changed.end(), A.GateCells.begin(), A.GateCells.end());
-				ThinkIn = 0.f;
 				Emit(EventKind::GateSealed, A.Center);
 			}
 		}
