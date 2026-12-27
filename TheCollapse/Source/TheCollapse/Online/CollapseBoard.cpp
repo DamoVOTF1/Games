@@ -192,7 +192,7 @@ FString FCollapseBoard::Note() const
 	switch (News->How)
 	{
 	case EBoard::Asking: return TEXT("Asking how everybody else is doing...");
-	case EBoard::Here: return TEXT("Everybody who plays, and the best run of each");
+	case EBoard::Here: return TEXT("The best run of everybody who shares theirs, under their name. The options say whether you do");
 	case EBoard::Silent: return TEXT("The shared leaderboard did not answer. These are the runs on this PC");
 	default: return TEXT("The runs on this PC");
 	}

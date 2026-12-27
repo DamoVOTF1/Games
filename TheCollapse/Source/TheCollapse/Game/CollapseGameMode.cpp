@@ -129,6 +129,7 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		break;
 	case EMenuDoes::Heroes: Menu.Open(EMenuPage::Heroes); break;
 	case EMenuDoes::Help: Menu.Open(EMenuPage::Help); break;
+	case EMenuDoes::Credits: Menu.Open(EMenuPage::Credits); break;
 	case EMenuDoes::Options: Menu.Open(EMenuPage::Options); break;
 	case EMenuDoes::Controls: Menu.Open(EMenuPage::Controls); break;
 	case EMenuDoes::Setting:
