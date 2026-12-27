@@ -202,6 +202,12 @@ void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse
 	{
 		BuildWorm(Id);
 	}
+	else if (Body == TEXT("Puppet"))
+	{
+		BuildPuppet(Tune, Id);
+		bBoils = Stats.Does == collapse::Manner::Boils;
+		bPuddle = Stats.Does == collapse::Manner::Splits;
+	}
 	else if (Body == TEXT("Lump"))
 	{
 		// Just sits there.
@@ -662,6 +668,10 @@ void ACollapseCharacterModel::Die()
 		}
 		Play(Death, false, 1.4f);
 	}
+	else if (bPuppet)
+	{
+		DropPuppet();
+	}
 	else
 	{
 		Figure->SetRelativeRotation(FRotator(0.f, Heading, 85.f));
@@ -841,6 +851,11 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 		return;
 	}
 
+	if (bPuppet)
+	{
+		AnimatePuppet(Unit, Stats, DeltaSeconds);
+		return;
+	}
 	if (bLump)
 	{
 		// It rocks harder and harder until whatever is in there gets out.

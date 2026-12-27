@@ -1146,6 +1146,366 @@ def shrug():
     return even(trim(cave(mix((tink, 0.6), (low(noise(0.06, 641), 600) * fall(0.06, 0.03, 0.004), 0.6), (sine(880, 0.09) * fall(0.09, 0.05), 0.18, 0.09)), 0.1, 0.8)), -21)
 
 
+# ---- Sixteen more of them ------------------------------------------------------------------------
+
+def finish(x, loud, wet=0.15, seconds=1.1, dark=3500, long=1.7, drive=1.0):
+    """Puts it in the cave, and does not let the cave go on about it."""
+    x = trim(cave(x, wet, seconds, dark) if wet else x)[:int(long * SR)]
+    k = min(int(0.2 * SR), len(x) // 3)
+    x[-k:] *= (np.linspace(1, 0, k) ** 1.5)[:, None] if x.ndim == 2 else np.linspace(1, 0, k) ** 1.5
+    return even(trim(level(x, 0.95, drive), 0.003), loud)
+
+
+def laugh(notes, shape, gap, long, seed, breath=0.4, bright=1.4, q=5):
+    """Huh huh huh. notes are the pitches, shape the vowel, and the last one is let go of."""
+    out = []
+    for k, note in enumerate(notes):
+        last = k == len(notes) - 1
+        d = long * (1.5 if last else 1)
+        f = note * curve(d, (0, 1.05), (0.3, 1.02), (1, 0.8 if last else 0.9))
+        x = mouth(cords(f, breath, seed + k, 0.03), ((0,) + tuple(0.8 * v for v in shape), (0.3,) + shape, (1,) + tuple(0.85 * v for v in shape)), q, bright)
+        puff = band(noise(0.05, seed + 40 + k), 700, 2600) * swell(0.05, 0.02, 0.025)
+        out += [(puff, 0.25, gap * k), (x * curve(d, (0, 0), (0.15, 1), (0.5, 0.75), (1, 0)), (1 - 0.07 * k), gap * k + 0.025)]
+    return mix(*out)
+
+
+def lid(seed, long, f0, f1):
+    """The hinge of a chest: it sticks and slips, and goes up as it opens. The one with teeth has the same hinge."""
+    n = int(long * SR)
+    f = np.geomspace(f0, f1, n) * (1 + 0.03 * np.sin(2 * np.pi * 4 * t_(long)))
+    slip = 0.3 + 0.7 * np.clip(low(np.sign(np.sin(2 * np.pi * np.cumsum(np.linspace(24, 52, n)) / SR)), 260), 0, 1)
+    groan = sum(np.sin(2 * np.pi * np.cumsum(f * k) / SR + k) / k for k in range(1, 7)) * slip * swell(long, long * 0.2, long * 0.3)
+    return band(groan, 200, 2800) + 0.25 * band(noise(long, seed), 500, 2400) * slip * swell(long, long * 0.2, long * 0.3)
+
+
+def teeth(seed, count=9):
+    """A lot of them, meeting."""
+    return scatter(lambda k: ringing([(rng(k).uniform(1100, 1900), 1, 0.02), (rng(k).uniform(2300, 3300), 0.5, 0.012)], 0.05, k), 0.022, count, seed, 1.5, 0.3)
+
+
+def mole_cry(seed):
+    r = rng(seed)
+    clod = mix((sine(np.geomspace(r.uniform(130, 150), 48, int(0.2 * SR))) * fall(0.2, 0.11, 0.004), 1.0), (low(noise(0.3, seed), 700) * fall(0.3, 0.11), 1.5),
+               (scatter(grit, 0.42, 60, seed + 1, 1.6), 0.6), (scatter(pebble, 0.4, 7, seed + 2, 1.4), 0.2, 0.04))
+    wheeze = swept(noise(0.13, seed + 3), np.linspace(900, 1700, int(0.13 * SR)), 3) * swell(0.13, 0.08, 0.03)
+    note = (349.2, 293.7)[seed % 2]
+    hup = mouth(cords(note * curve(0.15, (0, 0.8), (0.5, 1.05), (1, 1.18)), 0.7, seed + 4, 0.04), ((0, 600, 1300, 2700), (1, 800, 1350, 2900)), 5, 1.4) * curve(0.15, (0, 0), (0.2, 1), (0.8, 0.9), (1, 0))
+    lips = low(noise(0.03, seed + 5), 1100) * fall(0.03, 0.012)
+    return finish(mix((clod, 1.0), (wheeze, 1.6, 0.27), (hup, 0.75, 0.38), (lips, 0.7, 0.545)), -15.5, 0.12, 1.0)
+
+
+def bats_cry(seed):
+    """Leather first, squeaks a good way behind it: there will be a lot of these."""
+    r = rng(seed)
+    out, at = [], 0.0
+    for k in range(9):
+        d = r.uniform(0.045, 0.065)
+        flap = swept(noise(d, seed + k), np.geomspace(r.uniform(900, 1300), 330, int(d * SR)), 1.3) * swell(d, 0.012, 0.03)
+        out += [(flap, r.uniform(0.6, 1) * (1 - 0.05 * k), at), (sine(np.geomspace(170, 95, int(0.04 * SR))) * fall(0.04, 0.02, 0.004), 0.35 * r.uniform(0.5, 1), at)]
+        at += r.uniform(0.038, 0.062)
+    for k in range(3):
+        f = r.choice([1760.0, 2093.0, 2349.0]) * curve(0.05, (0, 0.85), (0.3, 1.05), (1, 0.8))
+        out.append(((sine(f) + 0.2 * sine(2 * f)) * swell(0.05, 0.012, 0.03), 0.10, r.uniform(0.03, 0.42)))
+    return finish(mix(*out), -19.5, 0.16, 1.0, 3000, 0.9)
+
+
+def mimic_cry():
+    open_ = lid(1101, 0.26, 293.7, 587.3)
+    bang = mix((blow(1102, 0.12, 150), 1.0), (ringing([(330, 1, 0.05), (790, 0.5, 0.03)], 0.12, 1103), 0.5))
+    n = int(0.17 * SR)
+    drool = swept(noise(0.17, 1104), np.geomspace(500, 2100, n), 3.5) * swell(0.17, 0.1, 0.03)
+    snap = mix((teeth(1105, 14), 1.0), (blow(1106, 0.1, 210), 0.9), (swept(noise(0.16, 1107), np.geomspace(1900, 300, int(0.16 * SR)), 3) * fall(0.16, 0.06, 0.004), 1.4, 0.008))
+    lick = swept(noise(0.2, 1108), 700 + 700 * np.sin(np.pi * t_(0.2) / 0.2) ** 2, 4) * swell(0.2, 0.06, 0.1)
+    return finish(mix((open_, 0.55), (bang, 0.8, 0.22), (drool, 1.2, 0.29), (snap, 1.5, 0.46), (lick, 0.8, 0.60)), -13.5, 0.15, 1.1)
+
+
+def chest_open():
+    latch = ringing([(1174.7, 1, 0.03), (2600, 0.5, 0.02)], 0.08, 1111)
+    glint = [(box(f, 0.7), a, at) for f, a, at in ((1174.7, 0.16, 0.62), (1760, 0.13, 0.70), (2349, 0.07, 0.79))]
+    return finish(mix((latch, 0.35), (lid(1112, 0.55, 220, 392), 0.42, 0.05), (blow(1113, 0.13, 120), 0.8, 0.57), (ringing([(262, 1, 0.06), (620, 0.4, 0.03)], 0.12, 1114), 0.4, 0.57),
+                      (coins(1115, 6, 0.3), 0.13, 0.62), *glint), -16, 0.2, 1.4, 5000)
+
+
+def snatcher_cry(seed):
+    r = rng(seed)
+    notes = ((440, 392, 440, 392, 349.2), (392, 440, 392, 349.2))[seed % 2]
+    snigger = laugh(notes, (420, 2100, 3000), 0.085, 0.058, seed, 0.5, 1.5, 6)
+    d = 0.32
+    hump = np.sin(np.pi * t_(d) / d)
+    sack = swept(noise(d, seed + 9), 350 + 1500 * hump * r.uniform(0.9, 1.1), 1.3) * hump ** 2
+    at = 0.085 * len(notes) + 0.03
+    return finish(mix((snigger, 1.0), (sack, 0.7, at), (cloth(seed + 10, 0.3, 300, 2200), 0.6, at + 0.05), (low(noise(0.12, seed + 11), 420) * fall(0.12, 0.06, 0.01), 1.0, at + 0.27)), -16, 0.16, 1.1)
+
+
+def doorman_cry():
+    """Winded, then a refusal, then the feet go wider apart."""
+    a, b = 0.24, 0.42
+    oof = mouth(cords(98 * curve(a, (0, 1.2), (0.3, 1.05), (1, 0.8)), 0.5, 1121, 0.05), ((0, 620, 950, 2300), (0.5, 420, 800, 2200), (1, 300, 700, 2100)), 3.5, 1.4) * curve(a, (0, 0), (0.08, 1), (0.5, 0.7), (1, 0))
+    air = band(noise(0.12, 1122), 700, 3000) * swell(0.12, 0.03, 0.08)
+    nuh = mouth(cords(87.3 * curve(b, (0, 0.95), (0.25, 1.12), (0.6, 1), (1, 0.8)), 0.25, 1123, 0.04), ((0, 260, 1000, 2100), (0.25, 280, 1000, 2100), (0.45, 540, 900, 2300), (1, 380, 760, 2200)), 3.5, 1.4) * curve(b, (0, 0), (0.12, 0.5), (0.4, 1), (0.7, 0.7), (1, 0))
+    boot = lambda s: mix((sine(np.geomspace(92, 46, int(0.14 * SR))) * fall(0.14, 0.08, 0.004), 1.0), (low(noise(0.1, s), 900) * fall(0.1, 0.03), 1.1), (scatter(grit, 0.12, 9, s + 1, 1.4), 0.4, 0.015))
+    leather = band(cords(np.linspace(150, 210, int(0.16 * SR)), 0.6, 1126, 0.3), 500, 2200) * swell(0.16, 0.05, 0.08)
+    return finish(mix((oof, 1.0), (air, 0.35, 0.17), (nuh, 1.0, 0.34), (boot(1124), 0.95, 0.80), (leather, 0.25, 0.88), (boot(1130), 0.8, 1.02)), -14.5, 0.14, 1.1, 3000, 1.6, 1.4)
+
+
+def shield_clang(seed):
+    """Bonk. It flexes, it goes back to how it was, and that is all."""
+    r = rng(seed)
+    d = 0.4
+    t = t_(d)
+    f = 174.6 * r.uniform(0.985, 1.015)
+    flex = 1 + 0.05 * np.exp(-t * 14) * np.cos(2 * np.pi * 17 * t)
+    sheet = sum(sine(f * m * flex) * a * np.exp(-t * 4 / w) for m, a, w in ((1, 0.4, 0.13), (2.52, 1, 0.12), (4.04, 0.9, 0.08), (6.7, 0.45, 0.045))) * np.minimum(1, (d - t) / 0.02)
+    clack = band(noise(0.03, seed), 900, 4500) * fall(0.03, 0.007)
+    handle = ringing([(880, 1, 0.03), (1530, 0.5, 0.02)], 0.06, seed + 1)
+    return finish(mix((sheet, 0.8), (clack, 0.8), (low(noise(0.08, seed + 2), 700) * fall(0.08, 0.03), 0.6), (handle, 0.22, r.uniform(0.07, 0.09)), (handle, 0.12, r.uniform(0.13, 0.15))), -14.5, 0.08, 0.7, 3000)
+
+
+def snow_step(seed):
+    """One foot, slowly. No cave round it, because it is not across the cave: it is just there."""
+    r = rng(seed)
+    d = r.uniform(0.40, 0.50)
+    t = t_(d) / d
+    press = np.interp(t, [0, 0.12, 0.6, 0.9, 1], [0, 0.5, 1, 0.55, 0])
+    # Snow gives a grain at a time, and all the grains squeak at nearly the same pitch.
+    def grain(k):
+        z = rng(k)
+        g = 293.7 * z.choice([1.0, 1.19, 1.5, 2.0]) * z.uniform(0.96, 1.04)
+        return (sine(np.geomspace(g, g * 1.25, int(0.022 * SR))) + 0.7 * band(noise(0.022, k), 600, 2600)) * fall(0.022, 0.012, 0.002)
+    out = np.zeros(int((d + 0.05) * SR))
+    at = 0.0
+    while at < d - 0.03:
+        g = grain(int(r.integers(1 << 30)))
+        i = int(at * SR)
+        out[i:i + len(g)] += g * press[i] * r.uniform(0.35, 1)
+        at += r.uniform(0.007, 0.019)
+    pack_ = band(noise(d, seed + 1), 350, 1500) * press
+    foot = low(noise(d, seed + 2), 170) * press * 2.5
+    settle = scatter(lambda k: band(noise(0.01, k), 1500, 4500) * fall(0.01, 0.004), 0.16, 7, seed + 3, 1.2)
+    return finish(mix((out, 1.0), (pack_, 0.45), (foot, 0.8), (settle, 0.2, d)), -23, 0)
+
+
+def penguin_cry(seed):
+    """It was here first."""
+    r = rng(seed)
+    d = (0.36, 0.28, 0.44)[seed % 3]
+    top = (587.3, 698.5, 523.3)[seed % 3]
+    rattle = 0.6 + 0.4 * np.sin(2 * np.pi * np.cumsum(curve(d, (0, 44), (1, 30))) / SR)
+    f = top * curve(d, (0, 0.6), (0.22, 1.0), (0.4, 1.06), (0.75, 0.9), (1, 0.62))
+    x = mouth(cords(f, 0.3, seed, 0.07), ((0, 450, 1000, 2200), (0.25, 950, 1700, 2900), (0.7, 850, 1500, 2800), (1, 500, 1000, 2300)), 4, 1.5) * rattle * curve(d, (0, 0), (0.12, 0.9), (0.4, 1), (0.8, 0.6), (1, 0))
+    b = 0.10
+    wa = mouth(cords(top * 0.62 * curve(b, (0, 0.9), (1, 1.1)), 0.3, seed + 1, 0.05), ((0, 350, 800, 2200), (1, 700, 1300, 2500)), 4, 1.3) * swell(b, 0.03, 0.03)
+    return finish(mix((wa, 0.7), (x, 1.0, 0.09 + r.uniform(0, 0.03))), -16, 0.16, 1.1, 4000)
+
+
+def penguin_slide():
+    d = 1.0
+    t = t_(d) / d
+    going = np.interp(t, [0, 0.06, 0.5, 1], [0, 1, 0.75, 0])
+    bumps = 0.75 + 0.25 * low(noise(d, 1141), 26) / 0.04
+    ice = swept(noise(d, 1142), np.geomspace(3000, 900, int(d * SR)), 1.1) * going * np.clip(bumps, 0.3, 1.5)
+    belly = band(noise(d, 1143), 110, 380) * going * 1.6
+    squeak = sine(880 * curve(d, (0, 1.3), (1, 0.7)) * (1 + 0.04 * np.sin(2 * np.pi * 13 * t_(d)))) * going * np.clip(low(noise(d, 1144), 9) * 20, 0, 1)
+    return finish(mix((blow(1145, 0.1, 150), 0.7), (ice, 1.0), (belly, 0.9), (squeak, 0.05)), -18, 0.14, 1.1, 4500, 1.25)
+
+
+def yeti_cry(seed):
+    """He is so pleased to see you. That is the trouble."""
+    r = rng(seed)
+    d = r.uniform(1.0, 1.1)
+    f = r.uniform(108, 112) * curve(d, (0, 0.72), (0.18, 1.0), (0.45, 1.34), (0.62, 1.3), (1, 0.8)) * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * t_(d)))
+    x = cords(f, 0.35, seed, 0.05) + 0.6 * cords(f * 0.5, 0, seed + 1, 0.06)
+    x = mouth(x, ((0, 300, 700, 2100), (0.2, 400, 800, 2200), (0.45, 760, 1200, 2500), (0.7, 700, 1150, 2500), (1, 340, 720, 2100)), 3, 1.5) * curve(d, (0, 0), (0.1, 0.5), (0.35, 1), (0.7, 0.9), (1, 0))
+    x = x + low(noise(d, seed + 2), 180, 3) * 1.4 * curve(d, (0, 0), (0.35, 1), (1, 0))
+    huh = laugh((146.8, 130.8) if seed % 2 else (130.8, 146.8, 110), (600, 1000, 2400), 0.17, 0.10, seed + 5, 0.4, 1.3, 3)
+    return finish(mix((x, 1.0), (huh, 0.9, d - 0.02)), -12.5, 0.24, 1.6, 3000, 1.78, 1.8)
+
+
+def ice_crack(seed, big=1.0):
+    """Ice carries the high part of a crack ahead of the low part, so it goes pyew."""
+    r = rng(seed)
+    d = 0.09 * big
+    chirp = sine(np.geomspace(r.uniform(2300, 3000), r.uniform(420, 620), int(d * SR))) * fall(d, d * 0.6)
+    return mix((chirp, 0.45), (band(noise(0.02, seed), 1200, 5500) * fall(0.02, 0.006), 1.0), (band(noise(0.05, seed + 1), 350, 1500) * fall(0.05, 0.02), 2.2))
+
+
+def icicle_cry():
+    """Each crack comes sooner after the last, and the last is the one to move for."""
+    out = []
+    for k, at in enumerate((0.0, 0.19, 0.33, 0.43, 0.50, 0.55, 0.59)):
+        out.append((ice_crack(1160 + 2 * k, 0.8 + 0.08 * k), 0.55 + 0.45 * (k / 6) ** 1.3, at))
+    d = 0.6
+    strain = swept(noise(d, 1180), np.geomspace(500, 1500, int(d * SR)), 7) * np.linspace(0, 1, int(d * SR)) ** 1.5 * np.minimum(1, (d - t_(d)) / 0.02)
+    return finish(mix(*out, (strain, 1.2), (scatter(shard, 0.6, 12, 1181, 0.6), 0.04)), -15.5, 0.14, 0.7, 6000, 0.85)
+
+
+def icicle_land():
+    thud = sine(np.geomspace(190, 58, int(0.2 * SR))) * fall(0.2, 0.1)
+    rings = [(glass(f, 1.2, 1190 + k, 2.6), a, 0.004 * k) for k, (f, a) in enumerate(((1174.7, 0.30), (1760, 0.16), (587.3, 0.20)))]
+    return finish(mix((thud, 0.9), (ice_crack(1193, 1.2), 0.9), (scatter(shard, 0.5, 26, 1194, 2.2), 0.24), *rings), -13.5, 0.22, 1.4, 7000, 1.5)
+
+
+def blop(seed, f0, f1, d):
+    """A bubble with something in it."""
+    n = int(d * SR)
+    f = np.interp(np.arange(n), [0, n * 0.35, n], [f0 * 1.25, f0, f1])
+    body = (sine(f) + 0.35 * sine(2 * f)) * curve(d, (0, 0), (0.08, 0.9), (0.6, 1), (0.92, 0.5), (1, 0))
+    wet = swept(noise(d, seed), np.clip(f * 4.2, 300, 2400), 5) * curve(d, (0, 1), (0.5, 0.5), (1, 0))
+    return mix((body, 1.0), (wet, 0.9), (low(noise(0.05, seed + 1), 900) * fall(0.05, 0.02), 0.7))
+
+
+def slime_cry(seed):
+    r = rng(seed)
+    after = blop(seed + 5, r.uniform(190, 230), r.uniform(480, 560), 0.09)
+    return finish(mix((blop(seed, r.uniform(125, 140), r.uniform(370, 420), r.uniform(0.24, 0.28)), 1.0), (after, 0.4, 0.33)), -15.5, 0.12, 0.9, 3000)
+
+
+def slime_split():
+    d = 0.42
+    n = int(d * SR)
+    pull = np.linspace(0, 1, n)
+    sticky = 0.3 + 0.7 * np.clip(low(np.sign(np.sin(2 * np.pi * np.cumsum(np.geomspace(70, 22, n)) / SR)), 350), 0, 1)
+    tear = swept(noise(d, 1201), np.geomspace(380, 1900, n), 2.5) * sticky * pull ** 0.7 * np.minimum(1, (d - t_(d)) / 0.015)
+    moan = sine(np.geomspace(98, 220, n)) * sticky * swell(d, 0.2, 0.03)
+    drops = scatter(lambda k: sine(np.geomspace(rng(k).uniform(350, 700), rng(k).uniform(900, 1500), 882)) * swell(0.02, 0.004, 0.012), 0.4, 7, 1202, 1.0)
+    return finish(mix((tear, 4.0), (moan, 0.5), (squelch(1203).mean(1), 0.35, d - 0.02), (blop(1204, 130.8, 392, 0.24), 0.9, d), (blop(1206, 174.6, 523.3, 0.2), 0.8, d + 0.21), (drops, 0.12, d + 0.1)), -13.5, 0.14, 1.0, 3500, 1.5, 1.3)
+
+
+def moneyburner_cry():
+    d = 0.2
+    strike = band(noise(d, 1211), 1800, 6500) * (0.4 + 0.6 * np.clip(low(noise(d, 1212), 90) * 8, 0, 1)) * swell(d, 0.09, 0.03)
+    flame = 0.42
+    catch = swept(noise(flame, 1213), np.interp(t_(flame) / flame, [0, 0.12, 1], [900, 3000, 500]), 0.9, "low") * fall(flame, 0.26, 0.025)
+    heh = laugh((220, 261.6, 233.1, 220, 174.6), (640, 1450, 2600), 0.13, 0.085, 1214, 0.35, 1.5, 5)
+    return finish(mix((strike, 0.9), (catch, 1.0, 0.18), (scatter(grit, 0.3, 9, 1220), 0.25, 0.22), (heh, 0.9, 0.56)), -16, 0.15, 1.1)
+
+
+def gold_burn():
+    """It will be heard over and over, so it comes in and goes out gently and there is no one crack to recognise."""
+    d = 0.8
+    lick = band(noise(d, 1231), 180, 900) * (0.7 + 0.3 * np.clip(low(noise(d, 1232), 12) * 20, -1, 1))
+    curl = band(noise(d, 1233), 1500, 5000) * np.clip(low(np.abs(noise(d, 1234)), 30) * 2 - 0.6, 0, 1)
+    pops = scatter(lambda k: band(noise(0.014, k), 1200, 6000) * fall(0.014, rng(k).uniform(0.003, 0.007)), d - 0.05, 48, 1235, 1.0, 0.0)[:int(d * SR)]
+    return finish(mix((lick, 1.0), (curl, 0.35), (pops, 0.55)) * swell(d, 0.10, 0.22), -20, 0.06, 0.5, 5000, 0.9)
+
+
+KETTLE = 1.5
+
+
+def kettle_cry():
+    """Louder and higher all the way, and it stops on the very moment."""
+    n = int(KETTLE * SR)
+    t = t_(KETTLE) / KETTLE
+    rumble = band(noise(KETTLE, 1241), 120, 650) * np.interp(t, [0, 0.05, 0.6, 1], [0, 0.42, 0.8, 0.9])
+    r = rng(1242)
+    bubbles = np.zeros(n + SR)
+    at = 0.03
+    while at < KETTLE - 0.06:
+        f = r.uniform(240, 420) * (1 + 0.8 * at / KETTLE)
+        d = r.uniform(0.02, 0.035)
+        z = sine(np.geomspace(f, f * 1.7, int(d * SR))) * swell(d, 0.005, 0.012)
+        i = int(at * SR)
+        bubbles[i:i + len(z)] += z * (0.35 + 0.65 * at / KETTLE)
+        at += r.uniform(0.6, 1.4) * np.interp(at, [0, KETTLE], [0.09, 0.02])
+    f = np.interp(t, [0, 0.25, 0.6, 1], [440, 587.3, 1174.7, 2349.3])
+    thin = sine(f * (1 + 0.006 * np.sin(2 * np.pi * 6 * t_(KETTLE)))) + 0.18 * sine(2 * f)
+    steam = swept(noise(KETTLE, 1243), f * 1.02, 9) * 1.3
+    whistle = (thin * 0.6 + steam) * np.interp(t, [0, 0.2, 0.42, 1], [0, 0.08, 0.38, 1.1])
+    rattle = scatter(lambda k: ringing([(1180, 1, 0.02), (2210, 0.5, 0.015)], 0.04, k), KETTLE - 0.06, 34, 1244, 0.45, 0.0)[:n]
+    x = mix((rumble, 0.75), (bubbles[:n], 0.3), (whistle, 0.55), (rattle * t, 0.10)) * np.minimum(1, (KETTLE - t_(KETTLE)) / 0.012)
+    return even(cave(x, 0.08, 0.5, 5000)[:n] * np.minimum(1, (KETTLE - t_(KETTLE)) / 0.012)[:, None], -14.5)
+
+
+def kettle_bang():
+    """The kettle, then a wait, then the lid. It goes round and round for a bit."""
+    d = 0.8
+    n = int(d * SR)
+    body = swept(noise(d, 1251), np.geomspace(4200, 140, n), 0.8, "low") * fall(d, 0.4)
+    boom = sine(np.geomspace(125, 34, n)) * fall(d, 0.42)
+    tin = ringing([(293.7, 1, 0.22), (698.5, 0.8, 0.18), (1330, 0.6, 0.12), (2170, 0.4, 0.07)], 0.4, 1252)
+    tap = lambda s: ringing([(880, 1, 0.13), (1397, 0.8, 0.11), (2460, 0.5, 0.07), (3710, 0.25, 0.04)], 0.22, s, 0.01)
+    lid_, at, gap = [(tap(1253), 0.55, 0.72)], 0.90, 0.13
+    for k in range(9):
+        lid_.append((tap(1254 + k), 0.36 * 0.86 ** k, at))
+        at += gap
+        gap *= 0.76
+    return finish(mix((body, 1.5), (boom, 1.2), (tin, 0.35, 0.01), (steam_out(), 0.35, 0.05), *lid_), -11.5, 0.18, 1.3, 4500, 1.75, 1.8)
+
+
+def steam_out():
+    return high(noise(0.7, 1270), 1800) * fall(0.7, 0.4, 0.03)
+
+
+def priest_cry():
+    """All on one note, as fast as he can decently go, with his chin on his chest. Then it works, which surprises him."""
+    said = (((400, 850), 146.8, 0.13), ((520, 1500), 146.8, 0.09), ((350, 1900), 146.8, 0.09), ((560, 950), 146.8, 0.12), ((420, 1300), 146.8, 0.09), ((330, 800), 130.8, 0.10), ((480, 900), 146.8, 0.26))
+    out, at = [], 0.0
+    for k, ((a, b), note, d) in enumerate(said):
+        f = note * curve(d, (0, 0.98), (0.4, 1.0), (1, 0.97))
+        for who, apart in enumerate((1.0, 0.994)):
+            x = mouth(cords(f * apart, 0.2, 1281 + 2 * k + who, 0.02), ((0, 260, 1000, 2200), (0.35, a, b, 2400), (0.75, a, b, 2400), (1, 280, 1000, 2200)), 4.5, 0.9)
+            out.append((x * curve(d, (0, 0.25), (0.3, 1), (0.75, 0.8), (1, 0.0 if k == 6 else 0.25)), 0.5, at))
+        at += d
+    warm = [(bell(f, 0.95, 0.012), a, at - 0.10 + 0.05 * k) for k, (f, a) in enumerate(((293.7, 0.22), (440, 0.18), (587.3, 0.20), (698.5, 0.13)))]
+    return finish(mix(*out, *warm), -16, 0.26, 1.5, 3000, 1.78)
+
+
+def meter_cry():
+    """Peep, and then PEEP."""
+    def peep(d, seed):
+        t = t_(d)
+        pea = np.cumsum(29 + 5 * np.clip(low(noise(d, seed), 12) * 20, -1, 1)) / SR
+        wob = np.sin(2 * np.pi * pea)
+        f = 2067 * curve(d, (0, 0.92), (0.08, 1), (0.9, 1), (1, 0.93)) * (1 + 0.022 * wob)
+        x = (sine(f) + 0.6 * sine(f * 1.122) + 0.12 * sine(2 * f)) * (0.62 + 0.38 * wob)
+        return (x + 0.5 * swept(noise(d, seed + 1), f, 3)) * swell(d, 0.018, 0.04)
+    return finish(mix((peep(0.13, 1301), 0.8), (peep(0.42, 1303), 1.0, 0.20)), -17.5, 0.2, 1.3, 3000, 1.2)
+
+
+def ticket_slap(seed):
+    """Paper, on glass, with a rubber blade let go on top of it."""
+    r = rng(seed)
+    flutter = scatter(lambda k: band(noise(0.018, k), 1500, 5500) * swell(0.018, 0.004, 0.01), 0.07, 6, seed, 1.0, 0.1)
+    slap = mix((band(noise(0.06, seed + 1), 900, 5500) * fall(0.06, 0.013), 1.2), (sine(np.geomspace(230, 120, int(0.08 * SR))) * fall(0.08, 0.035), 0.8))
+    pane = ringing([(349.2 * r.uniform(0.98, 1.02), 1, 0.09), (930, 0.5, 0.05), (1720, 0.25, 0.03)], 0.18, seed + 2)
+    blade = mix((band(noise(0.03, seed + 3), 500, 2600) * fall(0.03, 0.009), 0.9), (pane, 0.35))
+    return finish(mix((flutter, 0.5), (slap, 1.0, 0.075), (pane, 0.5, 0.076), (blade, 0.65, 0.075 + r.uniform(0.13, 0.16))), -15.5, 0.12, 0.9, 4500)
+
+
+def ghost_cry(seed):
+    """Woooo. Ooo? Oh... hm."""
+    r = rng(seed)
+    d = 0.95
+    shake = np.sin(2 * np.pi * 5.6 * t_(d)) * curve(d, (0, 0), (0.3, 1), (0.8, 0.5), (1, 0))
+    f = (293.7, 261.6)[seed % 2] * curve(d, (0, 0.75), (0.45, 1.19), (0.75, 1.12), (1, 0.84)) * (1 + 0.022 * shake)
+    woo = mouth(cords(f, 0.35, seed, 0.02), ((0, 300, 700, 2200), (0.5, 380, 780, 2300), (1, 420, 900, 2400)), 5, 0.6) + 0.35 * sine(f)
+    out = [(woo * curve(d, (0, 0), (0.35, 1), (0.75, 0.8), (1, 0)), 1.0, 0.0), (swept(noise(d, seed + 1), f * 3, 4) * swell(d, 0.4, 0.4), 0.35, 0.0)]
+    # Pockets. Other pocket.
+    ask = ((0.17, 0.92, 1.15, (560, 950, 2500), 1.0), (0.26, 0.86, 1.36, (300, 1000, 2200), 1.17)) if seed % 2 else ((0.24, 1.12, 0.84, (560, 950, 2500), 1.0), (0.2, 0.84, 1.19, (300, 1000, 2200), 1.27))
+    for k, (long, a, b, shape, at) in enumerate(ask):
+        g = 293.7 * curve(long, (0, a), (0.4, (a + b) / 2), (1, b))
+        x = mouth(cords(g, 0.25, seed + 5 + k, 0.02), ((0,) + tuple(0.85 * v for v in shape), (0.3,) + shape, (1,) + shape), 5, 1.3) + 0.15 * sine(g)
+        out.append((x * swell(long, 0.04, 0.09), 0.85, at))
+    pat = [(low(noise(0.06, seed + 9 + k), 600) * fall(0.06, 0.03, 0.006), 0.7, at) for k, at in enumerate((1.08 + r.uniform(0, 0.02), 1.42))]
+    return finish(mix(*out, *pat), -20, 0.32, 1.6, 2600, 1.78)
+
+
+def rival_cry(seed):
+    """Through the nose, and in no hurry."""
+    notes = ((174.6, 164.8, 146.8), (146.8, 174.6, 164.8, 146.8))[seed % 2]
+    hum = laugh(notes, (300, 1050, 2300), 0.185, 0.115, seed, 0.25, 0.9, 4)
+    sniff = band(noise(0.14, seed + 60), 1100, 3400) * swell(0.14, 0.09, 0.03)
+    return finish(mix((hum, 1.0), (sniff, 0.22, 0.185 * len(notes) + 0.12)), -16.5, 0.14, 1.0, 3000)
+
+
+def rival_dig(seed):
+    """Somebody else's pickaxe, round a corner. Nothing in it is as low or as bright as yours."""
+    near = dig(seed).mean(1)
+    fast = np.interp(np.arange(0, len(near) - 1, 1.12), np.arange(len(near)), near)
+    x = low(high(fast, 260), 2300)
+    return finish(mix((x, 1.0), (x, 0.3, 0.11)), -23.5, 0.55, 1.5, 2200, 1.0)
+
+
 EFFECTS = {}
 for _k in range(4):
     EFFECTS["Dig_%d" % _k] = lambda k=_k: dig(10 + k)
@@ -1206,6 +1566,8 @@ EFFECTS.update({
         "TutorSpell", "TutorDrink", "TutorWarm", "TutorWear", "TutorSpend", "TutorGrub", "TutorSkills", "TutorBoss", "TutorDoor",
         "AllStrength", "StrengthThinking", "StrengthWall", "AllConstitution", "ConstitutionPlans", "ConstitutionDodge", "AllIntelligence",
         "IntelligenceHelp", "IntelligenceEnds", "AllDexterity", "DexterityPockets", "DexterityPull", "SpreadBuffet", "SpreadBrave",
+        "MoleGlasses", "BatsBirthday", "MimicBox", "SnatcherRent", "DoormanList", "SnowmanNose", "PenguinMate", "YetiHat", "IcicleHang", "SlimeHalf",
+        "MoneyburnerBroke", "KettleTea", "PriestFlock", "MeterAppeal", "GhostTwice", "RivalUnion", "JustABox", "RivalSeen", "GoldFire", "GotAway",
         "TenPunched", "NowBrawler", "SpentIt", "UnarmedClass", "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
@@ -1235,4 +1597,13 @@ EFFECTS.update({
         (("b", OH, 233, 0.12), ("k", AH, 294, 0.30)))[k]) for k in range(3)},
     **{f"Snore_{k}": lambda k=k: snore(1000 + 10 * k) for k in range(3)},
     "RuneBreak": rune_break, "LockOpen": lock_open, "RoomIntro": room_intro, "Shrug": shrug})
+# Sixteen more to meet, and what they do to you.
+EFFECTS.update({
+    **{f"{name}_{k}": lambda make=make, s=s, k=k: make(s + 11 * k) for name, make, s, takes in (
+        ("CryMole", mole_cry, 1300, 2), ("CryBats", bats_cry, 1330, 3), ("CrySnatcher", snatcher_cry, 1370, 2), ("ShieldClang", shield_clang, 1400, 3),
+        ("CrySnowman", snow_step, 1440, 3), ("CryPenguin", penguin_cry, 1480, 3), ("CryYeti", yeti_cry, 1520, 2), ("CrySlime", slime_cry, 1550, 2),
+        ("TicketSlap", ticket_slap, 1580, 2), ("CryGhost", ghost_cry, 1610, 2), ("CryRival", rival_cry, 1640, 2), ("RivalDig", rival_dig, 1680, 2)) for k in range(takes)},
+    "CryMimic": mimic_cry, "ChestOpen": chest_open, "CryDoorman": doorman_cry, "PenguinSlide": penguin_slide, "CryIcicle": icicle_cry, "IcicleLand": icicle_land,
+    "SlimeSplit": slime_split, "CryMoneyburner": moneyburner_cry, "GoldBurn": gold_burn, "CryKettle": kettle_cry, "KettleBang": kettle_bang,
+    "CryPriest": priest_cry, "CryMeter": meter_cry})
 LOOPS = {"SpitRoastLoop": (spit_roast_loop, SR), "BurningLoop": (burning_loop, SR), "CaveLoop": (cave_loop, 32000), "FireLoop": (fire_loop, SR), "TellyLoop": (telly_loop, 16000), "RumbleLoop": (rumble_loop, 16000)}

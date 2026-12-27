@@ -64,56 +64,26 @@ namespace collapse
 		}
 		const Stats& S = StatsOf(U);
 		const int Steps = ToHeroes[Map.IndexAt(U.Pos)];
-		if (!U.Awake)
+		const bool Sees = S.Does == Manner::Burrows || S.Does == Manner::Drops || S.Does == Manner::Pretends; // to that themselves
+		if (!U.Awake && !Sees)
 		{
 			const float Notices = S.Aggro * (Sheet().Can(ItemSkill::SlipsOut) ? SkillNumber(ItemSkill::SlipsOut, "Share") : 1.f);
 			U.Awake = Steps >= 0 && static_cast<float>(Steps) * Hex::Width <= Notices;
 			return;
 		}
-		if (U.BiteIn > 0.f)
+		if (!RunOdd(U, Dt))
 		{
-			// Stays where it is, facing the way it was, so there is time to get out of the way or hit it first.
-			U.BiteIn -= Dt;
-			Drive(U, {}, Dt);
-			if (U.BiteIn <= 0.f)
-			{
-				Attack(U, U.Facing);
-			}
-			return;
+			Fight(U, Dt);
 		}
-		Vec Move;
-		const Unit* Foe = NearestFoe(U, std::max(S.Range, 2.f));
-		if (Foe)
-		{
-			const Vec Offset = Foe->Pos - U.Pos;
-			const float Gap = Offset.Length() - StatsOf(*Foe).Radius;
-			U.Facing = Offset.Unit();
-			if (Gap <= S.Range * (S.Windup > 0.f ? 0.8f : 1.f) && U.AttackIn <= 0.f)
-			{
-				if (S.Windup > 0.f)
-				{
-					U.BiteIn = S.Windup;
-					Emit(EventKind::Snarled, U.Pos, U.Type);
-					return;
-				}
-				Attack(U, U.Facing);
-			}
-			if (Gap > S.Range * (S.Windup > 0.f ? 0.6f : 0.8f))
-			{
-				Move = U.Facing;
-			}
-		}
-		else if (static_cast<float>(Steps) * Hex::Width <= S.Aggro * 2.5f)
-		{
-			Move = Follow(U, ToHeroes);
-			U.Facing = Move.Length() > 0.f ? Move : U.Facing;
-		}
-		Drive(U, Move, Dt);
 	}
 
 	/** The king's children look for each other, then go to him. */
 	void Simulation::RunFriend(Unit& U, float Dt)
 	{
+		if (StatsOf(U).Does == Manner::Pretends)
+		{
+			return; // a box
+		}
 		if (U.Arena < 0)
 		{
 			// The shopkeeper stays put and keeps an eye on you.

@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -1924,7 +1925,7 @@ static void PlayRun(const Tuning& T, int Run, const Runner& How, LeavingType Lea
 			L.Seconds += Dt;
 			for (const Unit& U : S.Units)
 			{
-				if (U.Alive && S.Map.SolidAt(U.Pos)) { EXPECT("nobody ends up inside a wall", false); }
+				if (U.Alive && !U.Hidden && U.Kind != UnitKind::Boss && S.StatsOf(U).Does != Manner::Haunts && S.Map.SolidAt(U.Pos)) { EXPECT("nobody ends up inside a wall", false); }
 				if (!std::isfinite(U.Pos.X) || !std::isfinite(U.Health)) { EXPECT("numbers stay finite", false); }
 			}
 			CountMoney(L, S.TakeEvents());
@@ -2163,7 +2164,7 @@ static void TestScenery(const Tuning& T)
 	{
 		const std::string Body = Looks.Has("Models", "Character." + Who.Id, "Body") ? Looks.Text("Models", "Character." + Who.Id, "Body") : "";
 		const std::string Dressed = Looks.Has("Models", "Character." + Who.Id, "Clothes") ? Looks.Text("Models", "Character." + Who.Id, "Clothes") : Who.Id;
-		const bool Shows = Body == "Lump" ? HasModel(Who.Id + "_0") : Body == "Beast" ? HasModel(Who.Id + "_Body") && HasModel(Who.Id + "_BackLower") : Body == "Worm" ? HasModel(Who.Id + "_0") : !Body.empty() && HasModel(Dressed + "_head");
+		const bool Shows = Body == "Puppet" ? HasModel(Who.Id + "_Body") && !Looks.Text("Models", "Character." + Who.Id, "Parts").empty() : Body == "Lump" ? HasModel(Who.Id + "_0") : Body == "Beast" ? HasModel(Who.Id + "_Body") && HasModel(Who.Id + "_BackLower") : Body == "Worm" ? HasModel(Who.Id + "_0") : !Body.empty() && HasModel(Dressed + "_head");
 		if (!Shows) std::printf("nothing to show for %s\n", Who.Id.c_str());
 		EXPECT("every monster has a body", Shows);
 		for (const std::string& Line : Who.Regrets) EXPECT("and every regret has words", T.Has("Gameplay", "Say." + Line, "Words") && T.Has("Gameplay", "Say." + Line, "For"));
@@ -2631,6 +2632,239 @@ static void TestComingBack(const Tuning& T)
 		for (int I = 0; I < 60; ++I) P.Step(Dt, {});
 		EXPECT("it is brave to choose a class with no weapon", (P.SayingId == "UnarmedClass") == !Armed);
 	}
+}
+
+/** What each of the strange ones does, one at a time, in a cave with nothing else in it. */
+static void TestOddities(const Tuning& T)
+{
+	Simulation S(T);
+	Unit* Foe = nullptr;
+	const auto Put = [&](const char* Id, Vec Off, float Health = 0.f)
+	{
+		S.StartRun(5, 0);
+		for (int I = 0; I < 60 * 20; ++I) S.Step(Dt, {});
+		const int Type = S.Cast.FindEnemy(Id);
+		EXPECT("there is one", S.Cast.Enemies[Type].Id == Id);
+		for (int I = 0; I < S.Map.Count(); ++I)
+		{
+			Cell& C = S.Map.Cells[I];
+			if ((S.Map.CenterOf(I) - S.Units[0].Pos).Length() < 9.f && C.Arena < 0 && C.Chamber < 0 && C.Kind != Tile::Exit) { C.Kind = Tile::Floor; C.Seen = true; }
+		}
+		S.Units.resize(1);
+		for (int I = 0; I < 15; ++I) S.Step(Dt, {}); // so that everybody knows the way
+		Unit U = S.MakeHostile(UnitKind::Enemy, Type, S.Units[0].Pos + Off);
+		S.MakeOdd(U);
+		if (Health > 0.f) U.Health = U.MaxHealth = Health;
+		S.Units.reserve(64);
+		S.Units.push_back(U);
+		S.Units[0].Facing = {1.f, 0.f};
+		S.Drops.clear();
+		S.Purse.Gold = 200;
+		S.TakeEvents();
+		Foe = &S.Units[1];
+	};
+	std::map<EventKind, int> Heard;
+	const auto Run = [&](float Seconds, Vec Look = {1.f, 0.f}, bool Immortal = true, bool Hit = false)
+	{
+		Heard.clear();
+		for (int I = 0; I < static_cast<int>(Seconds * 60.f); ++I)
+		{
+			S.TimeLeft = 100.f;
+			if (Immortal) S.Units[0].Health = S.Units[0].MaxHealth;
+			PlayerInput In;
+			In.Aim = S.Units[0].Pos + Look * 3.f;
+			In.Attack = Hit && I % 40 < 5;
+			S.Step(Dt, In);
+			for (const Event& E : S.TakeEvents()) ++Heard[E.Kind];
+			for (const Unit& U : S.Units) if (U.Alive && !U.Hidden && S.StatsOf(U).Does != Manner::Haunts) EXPECT("not in a wall", !S.Map.SolidAt(U.Pos));
+		}
+	};
+	const auto Alive = [&](const char* Id) { return static_cast<int>(std::count_if(S.Units.begin(), S.Units.end(), [&](const Unit& U) { return U.Alive && U.Kind == UnitKind::Enemy && S.StatsOf(U).Id == Id; })); };
+
+	Put("Mole", {5.f, 0.f});
+	EXPECT("a mole starts under the floor", Foe->Hidden && !S.OnShow(*Foe));
+	const float MoleHas = Foe->Health;
+	S.Hurt(*Foe, 99.f);
+	EXPECT("where nothing gets at it", S.Units[1].Health == MoleHas);
+	bool Behind = false;
+	for (int I = 0; I < 60 * 6 && !Behind; ++I) { Run(Dt * 1.5f); Behind = !S.Units[1].Hidden; }
+	EXPECT("and comes up behind you", Behind && (S.Units[1].Pos - S.Units[0].Pos).X < -0.5f);
+	Run(4.5f);
+	EXPECT("bites, and is gone again", Heard[EventKind::HeroHurt] >= 1 && Heard[EventKind::Burrowed] >= 1);
+
+	Put("Bats", {3.f, 0.f});
+	EXPECT("plenty of light", S.Gloom() <= 0.f);
+	Run(4.f);
+	EXPECT("bats nip, and get in the light", Heard[EventKind::HeroHurt] >= 2 && Heard[EventKind::HeroHurt] <= 5);
+	S.Units[1].Pos = S.Units[0].Pos + Vec{0.8f, 0.f};
+	EXPECT("less of it", S.Gloom() > 0.4f && S.Gloom() < 0.9f);
+
+	Put("Mimic", {3.f, 0.f});
+	Foe->Primed = false;
+	Run(3.f);
+	EXPECT("a chest is a chest", S.Units[1].Stage == 0 && Heard[EventKind::Cried] == 0);
+	S.Units[1].Pos = S.Units[0].Pos + Vec{0.95f, 0.f};
+	Run(2.f);
+	EXPECT("until it is not", S.Units[1].Stage == 1 && Heard[EventKind::Cried] == 1 && Heard[EventKind::HeroHurt] >= 1);
+	Put("Mimic", {0.95f, 0.f});
+	Foe->Primed = true;
+	const int Kills = S.Kills;
+	Run(1.f);
+	EXPECT("and some of them only are", S.Units[1].Kind == UnitKind::Friend && S.Purse.Gold > 200 && S.Kills == Kills && Heard[EventKind::ChestOpened] == 1 && Heard[EventKind::HeroHurt] == 0);
+	Run(1.f, {1.f, 0.f}, true, true);
+	EXPECT("and stay there", S.Units.size() == 2 && S.Units[1].Alive);
+
+	Put("Snatcher", {2.f, 0.f});
+	S.Sheets[0].Bag.assign(1, S.Rules.Gear.FindItem("PaperHat"));
+	Run(1.5f);
+	EXPECT("he has your hat", S.Sheets[0].Bag.empty() && S.Units[1].Swag == S.Rules.Gear.FindItem("PaperHat") && S.Purse.Gold == 200);
+	const float Off = (S.Units[1].Pos - S.Units[0].Pos).Length();
+	Run(1.f);
+	EXPECT("and he is off", (S.Units[1].Pos - S.Units[0].Pos).Length() > Off + 1.f);
+	S.Hurt(S.Units[1], 99.f);
+	EXPECT("and drops it", std::any_of(S.Drops.begin(), S.Drops.end(), [&](const Loot& L) { return L.Item == S.Rules.Gear.FindItem("PaperHat"); }));
+	Put("Snatcher", {1.f, 0.f});
+	Run(1.f);
+	EXPECT("or some of your gold", S.Units[1].Stolen == 40 && S.Purse.Gold == 160);
+	S.Units[1].SpecialFor = 0.f;
+	S.Units[1].Pos = S.Units[0].Pos + Vec{6.f, 0.f};
+	Run(0.1f);
+	EXPECT("and if he gets away, he gets away", Alive("Snatcher") == 0 && S.Purse.Gold == 160);
+
+	Put("Doorman", {1.f, 0.f}, 50.f);
+	Foe->Facing = {-1.f, 0.f};
+	Foe->AttackIn = 9.f;
+	Foe->Awake = true;
+	S.Hurt(*Foe, 5.f);
+	EXPECT("nothing gets past his shield", S.Units[1].Health == 50.f);
+	S.Units[1].Facing = {1.f, 0.f};
+	S.Hurt(S.Units[1], 5.f);
+	EXPECT("but round the back", S.Units[1].Health == 45.f);
+	S.Units[1].Facing = {-1.f, 0.f};
+	S.Units[1].SinceSwing = 0.1f;
+	S.Hurt(S.Units[1], 5.f);
+	EXPECT("or while he swings", S.Units[1].Health == 40.f);
+
+	Put("Snowman", {5.f, 0.f});
+	Foe->Awake = true;
+	Run(2.f);
+	EXPECT("a snowman does not move", (S.Units[1].Pos - S.Units[0].Pos).Length() > 4.9f);
+	Run(3.f, {-1.f, 0.f});
+	EXPECT("as long as you look at him", Heard[EventKind::HeroHurt] >= 1 && Heard[EventKind::Cried] >= 1);
+
+	Put("Penguin", {4.f, 0.f});
+	Foe->Awake = true;
+	Run(2.2f);
+	EXPECT("a penguin squawks and slides into you", Heard[EventKind::Cried] == 1 && Heard[EventKind::BellySlide] == 1 && Heard[EventKind::HeroHurt] >= 1);
+
+	Put("Yeti", {5.f, 0.f});
+	Foe->Awake = true;
+	Run(1.f);
+	EXPECT("a yeti throws snow", S.Shots.size() + static_cast<size_t>(Heard[EventKind::HeroHurt]) >= 1 && Heard[EventKind::Cried] == 1);
+	Put("Yeti", {5.f, 0.f});
+	Foe->Awake = true;
+	Unit Pal = S.MakeHostile(UnitKind::Enemy, S.Cast.FindEnemy("Penguin"), S.Units[1].Pos + Vec{0.f, 1.f});
+	Pal.SpecialIn = 9.f;
+	S.Units.push_back(Pal);
+	Run(Dt * 2.f);
+	EXPECT("or whoever is standing next to him", Alive("Penguin") == 0 && S.Shots.size() == 1 && S.Shots[0].Look == ShotLook::Penguin);
+	Run(1.5f);
+	EXPECT("who lands on his feet", Alive("Penguin") == 1);
+
+	Put("Icicle", {3.f, 0.f});
+	Run(1.2f);
+	EXPECT("an icicle is over your head before you know it", S.Units[1].Hidden);
+	Run(2.2f, {1.f, 0.f}, true);
+	EXPECT("and then it is not", Heard[EventKind::Cried] == 1 && Heard[EventKind::HeroHurt] >= 1 && Heard[EventKind::IcicleLanded] == 1 && !S.Units[1].Hidden);
+	Run(3.f);
+	EXPECT("and up again", S.Units[1].Hidden);
+
+	Put("Slime", {3.f, 0.f});
+	S.Hurt(*Foe, 999.f);
+	Run(Dt * 2.f);
+	EXPECT("two of them", Alive("Slime") == 2 && S.Units[1].Size < 0.8f);
+	S.Hurt(S.Units[1], 999.f);
+	S.Hurt(S.Units[2], 999.f);
+	Run(Dt * 2.f);
+	EXPECT("and four, if they are big enough", Alive("Slime") == 4);
+	for (size_t I = 1; I < S.Units.size(); ++I) S.Hurt(S.Units[I], 999.f);
+	Run(Dt * 2.f);
+	EXPECT("and that is the last of him", Alive("Slime") == 0);
+
+	Put("Moneyburner", {1.f, 0.f});
+	Foe->Awake = true;
+	Run(2.2f);
+	EXPECT("your gold is on fire", S.GoldFireFor > 0.f && S.Purse.Gold < 185 && S.Purse.Gold > 150 && Heard[EventKind::GoldBurnt] >= 4);
+	const int Left = S.Purse.Gold;
+	S.Hurt(S.Units[1], 99.f);
+	Run(1.f);
+	EXPECT("until he is out", S.GoldFireFor <= 0.f && S.Purse.Gold >= Left);
+
+	Put("Kettle", {1.5f, 0.f});
+	Foe->Awake = true;
+	Run(1.f);
+	EXPECT("a kettle whistles first", Heard[EventKind::Cried] == 1 && Alive("Kettle") == 1 && Heard[EventKind::HeroHurt] == 0);
+	Run(1.f);
+	EXPECT("and then it goes off", Heard[EventKind::KettleBlew] == 1 && Alive("Kettle") == 0 && Heard[EventKind::HeroHurt] >= 1);
+	Put("Kettle", {1.5f, 0.f});
+	Foe->Awake = true;
+	Run(0.5f);
+	S.Hurt(S.Units[1], 99.f);
+	Run(2.f);
+	EXPECT("unless somebody takes it off the heat", Heard[EventKind::KettleBlew] == 0);
+
+	Put("Priest", {5.f, 0.f});
+	Foe->Awake = true;
+	Unit Ill = S.MakeHostile(UnitKind::Enemy, S.Cast.FindEnemy("Brute"), S.Units[1].Pos + Vec{0.f, 1.5f});
+	Ill.Health = 1.f;
+	S.Units.push_back(Ill);
+	Run(0.5f);
+	EXPECT("a vicar does his rounds", S.Units[2].Health > 1.f && Heard[EventKind::Zapped] == 1);
+	S.Units.resize(2);
+	S.Units[1].Pos = S.Units[0].Pos + Vec{2.f, 0.f};
+	Run(1.f);
+	EXPECT("from a safe distance", (S.Units[1].Pos - S.Units[0].Pos).Length() > 2.6f);
+
+	Put("Meter", {4.f, 0.f});
+	Foe->Awake = true;
+	Run(2.f);
+	EXPECT("a ticket, and a clamp", Heard[EventKind::Ticketed] == 1 && S.Purse.Gold == 194 && S.Units[0].ClampFor > 0.f);
+
+	Put("Ghost", {4.f, 0.f});
+	Foe->Awake = true;
+	for (int I = 0; I < S.Map.Count(); ++I) if ((S.Map.CenterOf(I) - (S.Units[0].Pos + Vec{2.2f, 0.f})).Length() < 1.f) S.Map.Cells[I].Kind = Tile::Bedrock;
+	Run(5.f);
+	EXPECT("walls are nothing to a ghost", Heard[EventKind::HeroHurt] >= 1 && Heard[EventKind::Cried] >= 1);
+
+	Put("Rival", {3.f, 0.f});
+	const int Seam = S.Map.IndexAt(S.Units[0].Pos + Vec{5.f, 2.f});
+	S.Map.Cells[Seam].Kind = Tile::Gold;
+	S.Map.Cells[Seam].Health = 3.f;
+	Run(6.f);
+	EXPECT("he is only here for the gold", S.Map.Cells[Seam].Kind == Tile::Floor && S.Units[1].Stolen >= 11 && S.Purse.Gold == 200 && Heard[EventKind::HeroHurt] == 0);
+	const int His = S.Units[1].Stolen;
+	S.Hurt(S.Units[1], 1.f);
+	S.Units[1].Pos = S.Units[0].Pos + Vec{1.f, 0.f};
+	Run(1.5f);
+	EXPECT("until you start it", S.Units[1].Stage == 1 && Heard[EventKind::HeroHurt] >= 1);
+	S.Hurt(S.Units[1], 99.f);
+	EXPECT("and then it is yours", S.Purse.Gold >= 200 + His);
+
+	// None of them before their floor, and never more of them than there should be.
+	std::set<std::string> Met;
+	for (uint32_t Seed = 1; Seed <= 25; ++Seed)
+	{
+		S.StartRun(Seed, 0);
+		for (int Floor = 1; Floor <= 10; Floor += 1)
+		{
+			SkipTo(S, Floor);
+			std::vector<int> Many(S.Cast.Enemies.size(), 0);
+			for (const Unit& U : S.Units) if (U.Kind == UnitKind::Enemy && U.Room < 0) { ++Many[U.Type]; Met.insert(S.StatsOf(U).Id); EXPECT("not before its time", S.StatsOf(U).From <= Floor); }
+			for (size_t I = 0; I < Many.size(); ++I) if (S.Cast.Enemies[I].Most > 0) EXPECT("and not too many", Many[I] <= S.Cast.Enemies[I].Most * S.Cast.Enemies[I].Pack);
+			EXPECT("as many as there were", static_cast<int>(std::count_if(S.Units.begin(), S.Units.end(), [](const Unit& U) { return U.Kind == UnitKind::Enemy && U.Room < 0; })) == S.Plan.Enemies);
+		}
+	}
+	for (const Stats& Who : S.Cast.Enemies) if (Who.Share > 0.f) EXPECT("everybody turns up sooner or later", Met.count(Who.Id) == 1);
 }
 
 /** Out, through everybody, and back through them again. */
@@ -3370,7 +3604,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

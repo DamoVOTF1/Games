@@ -53,7 +53,16 @@ namespace collapse
 			S.Windup = Tune.Has("Enemies", Section, "Windup") ? Tune.Number("Enemies", Section, "Windup") : 0.f;
 			S.Burn = Tune.Has("Enemies", Section, "Burn") ? Tune.Number("Enemies", Section, "Burn") : 0.f;
 			const std::string Does = Tune.Has("Enemies", Section, "Manner") ? Tune.Text("Enemies", Section, "Manner") : "";
-			S.Does = Does == "Flees" ? Manner::Flees : Does == "Follows" ? Manner::Follows : Does == "Sleeps" ? Manner::Sleeps : Manner::Fights;
+			const char* const Manners[] = {"Fights", "Flees", "Follows", "Sleeps", "Burrows", "Swarms", "Pretends", "Steals", "Guards", "Stares", "Slides", "Throws", "Drops", "Splits", "Burns", "Boils", "Heals", "Fines", "Haunts", "Digs"};
+			for (int I = 0; I <= static_cast<int>(Manner::Digs); ++I)
+			{
+				S.Does = Does == Manners[I] ? static_cast<Manner>(I) : S.Does;
+			}
+			const auto Whole = [&](const char* Key, int Without) { return Tune.Has("Enemies", Section, Key) ? Tune.Whole("Enemies", Section, Key) : Without; };
+			S.Anywhere = Tune.Text("Enemies", Section, "Biome") == "Any";
+			S.From = Whole("From", 1);
+			S.Most = Whole("Most", 0);
+			S.Pack = Whole("Pack", 1);
 			if (Tune.Has("Enemies", Section, "Regrets"))
 			{
 				S.Regrets = NamesIn(Tune.Text("Enemies", Section, "Regrets"));
@@ -114,27 +123,33 @@ namespace collapse
 		return R;
 	}
 
-	int Roster::PickEnemy(Biome Theme, Random& Rng, const std::string& Only) const
+	int Roster::PickEnemy(Biome Theme, Random& Rng, const std::string& Only, int Floor, const std::vector<int>& Already) const
 	{
 		if (!Only.empty())
 		{
 			return FindEnemy(Only);
 		}
-		float Total = 0.f;
-		for (const Stats& S : Enemies)
+		const auto Chance = [&](int Which)
 		{
-			Total += S.Home == Theme ? S.Share : 0.f;
+			const Stats& S = Enemies[Which];
+			const bool Room = S.Most <= 0 || Which >= static_cast<int>(Already.size()) || Already[Which] < S.Most;
+			return (S.Home == Theme || S.Anywhere) && Floor >= S.From && Room ? S.Share : 0.f;
+		};
+		float Total = 0.f;
+		for (int I = 0; I < static_cast<int>(Enemies.size()); ++I)
+		{
+			Total += Chance(I);
 		}
 		float Roll = Rng.Unit() * Total;
 		int Last = 0;
 		for (int I = 0; I < static_cast<int>(Enemies.size()); ++I)
 		{
-			if (Enemies[I].Home != Theme || Enemies[I].Share <= 0.f)
+			if (Chance(I) <= 0.f)
 			{
 				continue;
 			}
 			Last = I;
-			Roll -= Enemies[I].Share;
+			Roll -= Chance(I);
 			if (Roll < 0.f)
 			{
 				break;

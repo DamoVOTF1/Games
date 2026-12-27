@@ -12,7 +12,9 @@ from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "models"))
 import beasts
 import camp  # adds to den
+import critters
 import den
+import folk  # adds to monsters
 import icons
 import monsters
 import outfits
@@ -37,6 +39,8 @@ def make(job):
     elif kind == "beast":
         for part, (mesh, _) in beasts.build(name).items():
             mesh.save(name + "_" + part)
+    elif kind == "critter":
+        critters.make(name)
     elif kind == "person":
         sex, sculpt = {**outfits.HEROES, **monsters.MONSTERS}[name][:2]
         for bone, mesh in sculpt(sex).build(1.5 if name == "Golem" else 1.0).items():
@@ -64,6 +68,7 @@ def make(job):
 
 if __name__ == "__main__":
     jobs = [("weapon", n) for n in weapons.WEAPONS] + [("thing", n) for n in things.THINGS] + [("stuff", n) for n in [*stuff.WEAPONS_FOUND, *stuff.STUFF]] + [("beast", n) for n in beasts.BEASTS]
+    jobs += [("critter", n) for n in critters.NAMES]
     jobs += [("scenery", n) for n in den.SCENERY]
     jobs += [("person", n) for n in list(outfits.HEROES) + list(monsters.MONSTERS)] + [("world", "World"), ("soil", "Soil"), ("walls", "Walls"), ("relics", "Relics"), ("rooms", "Rooms"), ("icons", "Icons")]
     jobs += [("worn", n) for n in worn.NAMES] + [("bare", n) for n in outfits.HEROES]

@@ -1581,6 +1581,14 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	{
 		All.Add({TEXT("IceBolt"), TEXT("Freezing"), FString::Printf(TEXT("You move %.0f%% slower, and should have worn a coat"), Number("Spells", "Effects", "ChillSlowHero") * 100.f), Seconds(Hero.ChillFor), false});
 	}
+	if (Hero.ClampFor > 0.f)
+	{
+		All.Add({TEXT("TrafficCone"), TEXT("Clamped"), FString::Printf(TEXT("You move %.0f%% slower. You were on a double yellow"), (1.f - Number("Gameplay", "Hazards", "ClampSpeed")) * 100.f), Seconds(Hero.ClampFor), false});
+	}
+	if (Sim.GoldFireFor > 0.f)
+	{
+		All.Add({TEXT("Fireball"), TEXT("Your gold is on fire"), TEXT("Whoever lit it knows how it goes out"), Seconds(Sim.GoldFireFor), false});
+	}
 	if (Hero.Sandy > 0.001f)
 	{
 		All.Add({TEXT("Sandy"), TEXT("Sand in your boots"), FString::Printf(TEXT("You move %.0f%% slower. Walk it off somewhere less beachy"), Hero.Sandy * 100.f), FString::Printf(TEXT("-%.0f%%"), Hero.Sandy * 100.f), false});
@@ -1935,6 +1943,8 @@ void ACollapseHUD::AddEvents(const std::vector<collapse::Event>& Events)
 		case EventKind::HeroHurt: Number.Text = FString::Printf(TEXT("-%d"), Event.Amount); Number.Colour = Colour("Warning"); break;
 		case EventKind::Saved:
 		case EventKind::Healed: Number.Text = FString::Printf(TEXT("+%d"), Event.Amount); Number.Colour = Colour("Heal"); break;
+		case EventKind::GoldBurnt:
+		case EventKind::Ticketed:
 		case EventKind::Robbed: Number.Text = FString::Printf(TEXT("-%d gold"), Event.Amount); Number.Colour = Colour("Warning"); break;
 		case EventKind::GoldFound: Number.Text = FString::Printf(TEXT("+%d gold"), Event.Amount); Number.Colour = Colour("Gold"); break;
 		case EventKind::GemFound: Number.Text = FString::Printf(TEXT("+%d gem"), Event.Amount); Number.Colour = Colour("Gems"); break;

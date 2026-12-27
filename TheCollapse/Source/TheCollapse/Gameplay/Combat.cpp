@@ -139,6 +139,13 @@ namespace collapse
 		B.Life = (std::max(S.Range, 6.f) + 1.5f) / Speed;
 		B.Chill = S.Chill;
 		B.Burn = S.Burn;
+		if (U.Kind == UnitKind::Enemy && S.Does == Manner::Fines)
+		{
+			B.Look = ShotLook::Ticket;
+			B.Fine = static_cast<int>(Quirk(U, "Fine"));
+			B.CarriesHealth = Quirk(U, "Clamps");
+			Cry(U);
+		}
 		if (B.FromHero && Sheets[U.Type].InHand(Rules).Returns)
 		{
 			B.Comes = true;
@@ -777,6 +784,15 @@ namespace collapse
 								Mended(Hero);
 							}
 						}
+						BlowAt = B.Pos - B.Vel.Unit() * 0.4f;
+						if (B.Fine > 0 && U.Kind == UnitKind::Hero && U.SafeFor <= 0.f)
+						{
+							const int Paid = std::min(Purse.Gold, B.Fine);
+							Purse.Gold -= Paid;
+							U.ClampFor = std::max(U.ClampFor, B.CarriesHealth);
+							Emit(EventKind::Ticketed, U.Pos, Paid);
+							Announce("You have been clamped. That is " + std::to_string(Paid) + " gold", 3.f);
+						}
 						if (B.Blast <= 0.f)
 						{
 							const bool Own = B.FromHero && B.Spell < 0;
@@ -805,6 +821,16 @@ namespace collapse
 			if (B.Comes && !B.Back && B.Life <= 0.f)
 			{
 				TurnRound(B);
+			}
+			if (B.Life <= 0.f && B.Carries >= 0)
+			{
+				// Lands on his feet, more or less.
+				Unit Thrown_ = MakeHostile(UnitKind::Enemy, B.Carries, B.Pos);
+				Slide(Thrown_, B.Vel.Unit() * -0.2f);
+				Thrown_.Health = B.CarriesHealth;
+				Thrown_.Awake = true;
+				Thrown_.StunFor = 1.f;
+				Arrivals.push_back(Thrown_);
 			}
 			if (B.Life <= 0.f && B.Blast > 0.f)
 			{
@@ -959,6 +985,10 @@ namespace collapse
 		{
 			return;
 		}
+		if (U.Kind == UnitKind::Enemy && U.Arena < 0 && U.Room < 0 && !OddTakes(U, Amount))
+		{
+			return;
+		}
 		if (U.Kind != UnitKind::Hero && !Exact && Sheet().Can(ItemSkill::FeelTheBenefit) && FloorTime < SkillNumber(ItemSkill::FeelTheBenefit, "Time"))
 		{
 			Amount *= 1.f + SkillNumber(ItemSkill::FeelTheBenefit, "Damage");
@@ -1083,6 +1113,7 @@ namespace collapse
 		{
 			Shatter(U, true);
 		}
+		OddDeath(U);
 		Regret(U);
 		const bool IsBoss = U.Kind == UnitKind::Boss;
 		const bool Counts = IsBoss || U.Arena < 0; // whatever a boss calls in is worth nothing
@@ -1125,7 +1156,7 @@ namespace collapse
 				}
 			}
 		}
-		const int Earned = !Counts ? 0 : static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * (1.f + (Sheet().Can(ItemSkill::DoublePoints) ? SkillNumber(ItemSkill::DoublePoints, "Xp") : 0.f))));
+		const int Earned = !Counts ? 0 : static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * U.Size * (1.f + (Sheet().Can(ItemSkill::DoublePoints) ? SkillNumber(ItemSkill::DoublePoints, "Xp") : 0.f))));
 		Emit(EventKind::XpGained, U.Pos, Earned);
 		GainXp(Earned);
 		if (Using >= 0 && Counts)

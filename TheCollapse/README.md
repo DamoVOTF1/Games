@@ -101,6 +101,7 @@ You can change the keys, screen, graphics and more in the options.
 - To leave a floor, walk through the arch from the south. There is a little more gold and a gem or two round it. From floor 2, one floor
   in ten has its exit inside a boss's cave.
 - The ground shakes with a minute left, with 30 seconds and with 15, and does not stop for the last five. Then the roof comes in.
+- Floor 1 is all grubs. From floor 2 there are 22 kinds of monster, each with ideas of its own, and some of them only live among the ice or the lava.
 - Frost monsters slow you down and lava ones set you on fire. What is helping and hurting you shows at the top left.
 - The small map has you in the middle and opens out as you explore. With the map of the whole floor, the arrow is blue and never goes away.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
@@ -139,7 +140,7 @@ Numbers, colours and names are in `Content/Tuning`, one file per area. Edit, sav
 | Items and their tiers | `Items.ini` | `Characters/Gear.cpp` |
 | What unique and legendary items do | `ItemSkills.ini` | `Gameplay/Combat.cpp` |
 | Spells | `Spells.ini` | `Gameplay/Combat.cpp` |
-| Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp` |
+| Enemies | `Enemies.ini` | `Characters/`, `Gameplay/Behaviour.cpp`, `Gameplay/Oddities.cpp` |
 | Skills learnt by fighting | `Skills.ini` | `Characters/Skills` |
 | Bosses | `Bosses.ini` | `Gameplay/Bosses.cpp` |
 | Walled rooms, who is in them and what is odd about them | `Rooms.ini` | `Gameplay/Rooms.cpp` |

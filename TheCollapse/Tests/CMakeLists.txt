@@ -26,6 +26,7 @@ add_executable(collapse_tests
   ${GAME}/Gameplay/Behaviour.cpp
   ${GAME}/Gameplay/Bosses.cpp
   ${GAME}/Gameplay/Rooms.cpp
+  ${GAME}/Gameplay/Oddities.cpp
   ${GAME}/Gameplay/Stage.cpp
   ${GAME}/Gameplay/Lesson.cpp
   ${GAME}/Gameplay/Scores.cpp)

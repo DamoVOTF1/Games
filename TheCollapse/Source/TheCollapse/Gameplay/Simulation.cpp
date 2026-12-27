@@ -342,6 +342,7 @@ namespace collapse
 		RunTime = 0.f;
 		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
 		Judged.clear();
+		SaidBox = SaidFire = SaidRival = false;
 		Verdict.clear();
 		std::istringstream Names(Tune.Text("Items", "Shop", "Keeper"));
 		for (std::string Name; std::getline(Names, Name, ',');)
@@ -381,9 +382,20 @@ namespace collapse
 			OpenShop(Table);
 		}
 
-		for (const Vec& Spot : Map.EnemySpawns)
+		// Some come several at once, and take the places of as many others.
+		std::vector<int> Already(Cast.Enemies.size(), 0);
+		for (size_t Spot = 0; Spot < Map.EnemySpawns.size();)
 		{
-			Units.push_back(MakeHostile(UnitKind::Enemy, Cast.PickEnemy(Plan.Theme, Rng, Plan.Mobs), Spot));
+			const int Type = Cast.PickEnemy(Plan.Theme, Rng, Plan.Mobs, Plan.Number, Already);
+			++Already[Type];
+			const Vec Where = Map.EnemySpawns[Spot];
+			for (int I = 0; I < std::max(1, Cast.Enemies[Type].Pack) && Spot < Map.EnemySpawns.size(); ++I, ++Spot)
+			{
+				Unit One = MakeHostile(UnitKind::Enemy, Type, Where);
+				Slide(One, Hex::SideNormal(I) * (I > 0 ? 0.8f : 0.f));
+				MakeOdd(One);
+				Units.push_back(One);
+			}
 		}
 		// Any boss can turn up anywhere, but never two of the same on one floor.
 		std::vector<int> Here;
@@ -409,6 +421,7 @@ namespace collapse
 		++MapNumber;
 		FoundLockedExit = false;
 		HasMap = false;
+		GoldFireFor = 0.f;
 		HasShop = false;
 		Sold.clear(); // whatever the last one bought, he has kept
 		FlareFor = 0.f;
@@ -441,7 +454,7 @@ namespace collapse
 			U.Alive = true;
 			U.Vel = Vec{};
 			U.AttackIn = U.JumpFor = U.HeldFor = 0.f;
-			U.ChillFor = U.BurnFor = U.Sandy = U.Owed = U.Rush = 0.f;
+			U.ChillFor = U.BurnFor = U.ClampFor = U.Sandy = U.Owed = U.Rush = 0.f;
 			U.Holding = U.Wants = false;
 			U.Pos = Map.Start;
 			HeroSheet& Sheet = Sheets[U.Type];
@@ -1209,6 +1222,7 @@ namespace collapse
 			U.SinceDig += Pace;
 			U.SinceHurt += Pace;
 			U.ChillFor -= Pace;
+			U.ClampFor -= Pace;
 			U.BurnFor -= Pace;
 			U.FrozenFor -= Pace;
 			U.MarkedFor -= Pace;
@@ -1277,6 +1291,7 @@ namespace collapse
 		MoveShots(Dt);
 		LandSlams(World);
 		RunPatches(World);
+		BurnGold(World);
 		LandStrikes(Dt);
 		PickUpLoot(Dt);
 		if (!Walking())
@@ -1570,6 +1585,7 @@ namespace collapse
 				Speed *= 1.f - Tune.Number("Spells", "Effects", U.Kind == UnitKind::Boss ? "ChillSlowBoss" : U.Kind == UnitKind::Hero ? "ChillSlowHero" : "ChillSlow");
 			}
 			Speed *= 1.f - U.Sandy;
+			Speed *= U.ClampFor > 0.f ? Tune.Number("Gameplay", "Hazards", "ClampSpeed") : 1.f;
 			if (U.Kind == UnitKind::Hero && std::any_of(Patches.begin(), Patches.end(), [&U](const Patch& P) { return P.Kind == PatchKind::Web && P.Wait <= 0.f && (P.Pos - U.Pos).Length() < P.Radius; }))
 			{
 				Speed *= Tune.Number("Gameplay", "Hazards", "WebSpeed");
