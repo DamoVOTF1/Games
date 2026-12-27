@@ -1731,7 +1731,7 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	}
 	if (Sim.SlowFor > 0.f)
 	{
-		All.Add({TEXT("BulletTime"), TEXT("Bullet time"), FString::Printf(TEXT("Everything but you goes at %.0f%% speed"), Number("Spells", "Effects", "SlowSpeed") * 100.f), Seconds(Sim.SlowFor), true});
+		All.Add({TEXT("BulletTime"), TEXT("Slow motion"), FString::Printf(TEXT("Everything but you goes at %.0f%% speed"), Number("Spells", "Effects", "SlowSpeed") * 100.f), Seconds(Sim.SlowFor), true});
 	}
 	if (Sim.FlareFor > 0.f)
 	{
@@ -2265,7 +2265,7 @@ void ACollapseHUD::DrawStartScreen(const FCollapseMenu& Menu, const TArray<FMenu
 	Write(TEXT("Find the way out before the floor caves in"), Middle, 216.f, "Medium", Colour("Dim"), EAlign::Centre);
 	for (int32 I = 0; I < Rows.Num(); ++I)
 	{
-		Choice(Rows[I].Label, Middle, High - 420.f + 62.f * static_cast<float>(I), 420.f, "Menu", I == Menu.Selected, I);
+		Choice(Rows[I].Label, Middle, High - 472.f + 62.f * static_cast<float>(I), 420.f, "Menu", I == Menu.Selected, I);
 	}
 	FString Version;
 	GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni);
@@ -2317,6 +2317,24 @@ void ACollapseHUD::DrawPage(const FCollapseMenu& Menu, const TArray<FMenuRow>& R
 		const ACollapseGameMode* const Mode = GetWorld()->GetAuthGameMode<ACollapseGameMode>();
 		Write(Mode->GetBoardNote(), Middle, 158.f, "Small", Colour("Dim"), EAlign::Centre);
 		DrawScores(Mode->GetBest(), -1, 196.f, FCollapseOptions::MostScores);
+		Choice(Rows[0].Label, Middle, High - 96.f, 260.f, "Medium", true, 0);
+		return;
+	}
+	if (Menu.Page == EMenuPage::Credits)
+	{
+		// What the licences of what is in here ask for, and what anybody might like to know.
+		float Y = 190.f;
+		for (const std::string& Which : Tune->Sections("UI", "Credit."))
+		{
+			Section(CollapseStyle::Text(*Tune, "UI", Which.c_str(), "Title"), Middle - 620.f, Y, 1240.f);
+			Y += 58.f;
+			for (const FString& Line : Wrap(CollapseStyle::Text(*Tune, "UI", Which.c_str(), "Words"), 1240.f, "Small"))
+			{
+				Write(Line, Middle, Y, "Small", Colour("Text"), EAlign::Centre);
+				Y += 29.f;
+			}
+			Y += 24.f;
+		}
 		Choice(Rows[0].Label, Middle, High - 96.f, 260.f, "Medium", true, 0);
 		return;
 	}

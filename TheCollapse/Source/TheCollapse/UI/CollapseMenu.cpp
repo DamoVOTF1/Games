@@ -51,6 +51,7 @@ FString FCollapseMenu::Title() const
 	case EMenuPage::Options: return TEXT("Options");
 	case EMenuPage::Controls: return TEXT("Controls");
 	case EMenuPage::Paused: return TEXT("Paused");
+	case EMenuPage::Credits: return TEXT("Credits");
 	default: return FString();
 	}
 }
@@ -74,6 +75,7 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 		Add(EMenuDoes::Scores, TEXT("Leaderboard"));
 		Add(EMenuDoes::Help, TEXT("How to play"));
 		Add(EMenuDoes::Options, TEXT("Options"));
+		Add(EMenuDoes::Credits, TEXT("Credits"));
 		Add(EMenuDoes::QuitGame, TEXT("Quit"));
 		break;
 	case EMenuPage::Heroes:
@@ -85,6 +87,7 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 		break;
 	case EMenuPage::Scores:
 	case EMenuPage::Help:
+	case EMenuPage::Credits:
 		Add(EMenuDoes::Back, TEXT("Back"));
 		break;
 	case EMenuPage::Paused:

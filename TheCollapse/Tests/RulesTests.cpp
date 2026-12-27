@@ -12,7 +12,6 @@
 //   collapse_tests listen a.wav records what a player would hear: a bot digging and fighting, a boss, and a rest
 #include "Bot.h"
 #include "Gameplay/Scores.h"
-#include "Characters/SteamName.h"
 #include "Gameplay/Stage.h"
 #include "Sound/Soundscape.h"
 
@@ -437,11 +436,6 @@ static void TestShopsAndRest(const Tuning& T)
 
 static void TestPlayerName(const Tuning& T)
 {
-	const std::string File = "\"users\"\n{\n\t\"76561197960265729\"\n\t{\n\t\t\"AccountName\"\t\t\"secretlogin\"\n\t\t\"PersonaName\"\t\t\"One \\\"Ace\\\" {x}\"\n\t\t\"MostRecent\"\t\t\"0\"\n\t}\n"
-		"\t\"76561197960265730\"\n\t{\n\t\t\"AccountName\"\t\t\"otherlogin\"\n\t\t\"PersonaName\"\t\t\"D\xc3\xa1mo\"\n\t\t\"mostrecent\"\t\t\"1\"\n\t}\n}\n";
-	EXPECT("finds the player by number", SteamNameIn(File, "76561197960265729") == "One \"Ace\" {x}");
-	EXPECT("or whoever was last on Steam", SteamNameIn(File, "") == "D\xc3\xa1mo" && SteamNameIn(File, "5") == "D\xc3\xa1mo");
-	EXPECT("and gives nothing rather than nonsense", SteamNameIn("", "").empty() && SteamNameIn("\"users\" { \"1\" { \"AccountName\" \"a\" } }", "1").empty() && SteamNameIn("}}}\"", "").empty());
 	Simulation S(T);
 	S.StartRun(1, 1);
 	EXPECT("without Steam the heroes have names of their own", S.HeroName() == S.Rules.Starts[1].Name);

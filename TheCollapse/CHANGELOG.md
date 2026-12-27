@@ -3,6 +3,13 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.039 - 27 December 2026
+
+- The game no longer opens any of Steam's own files to find out your name. It only reads the name that Steam last gave to a game.
+- There is a page of credits on the start screen: the engine, the lettering, the voices, and that it was made with the help of AI.
+- Bullet Time is now called Slow Motion, and says nothing about any films.
+- The leaderboard says whose runs are on it and where to change whether yours are.
+
 ## v0.038 - 27 December 2026
 
 - Hold the key for running while you dig, and you dig nearly twice as fast until your stamina runs out.
