@@ -8,6 +8,7 @@
 #include "CollapseCharacterModel.generated.h"
 
 class UAnimSequenceBase;
+class UCollapseAnimation;
 class UMaterialInstanceDynamic;
 class USceneComponent;
 class USkeletalMeshComponent;
@@ -51,6 +52,8 @@ private:
 	float GroundSpeed(EMotion Motion) const;
 	/** Works out how fast its legs should be carrying it. */
 	void FindLegSpeed(const collapse::Unit& Unit, bool bSnap, float DeltaSeconds);
+	/** Turns what it holds, and the arm that holds it, clear of the body. */
+	void Handle(float DeltaSeconds);
 	/** Sits it down, lays it out or stands it up. True while that is all it is doing. */
 	bool Settle(const collapse::Unit& Unit);
 	void Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float DeltaSeconds);
@@ -64,6 +67,31 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UAnimSequenceBase>> Motions;
+
+	/** Turns each animation into the next. Without it they are played one at a time. */
+	UPROPERTY()
+	TObjectPtr<UCollapseAnimation> Mixer;
+
+	/** How something is held: see [Held] in Models.ini. */
+	struct FHeld
+	{
+		float Carry[6] = {};
+		float Swing[6] = {};
+		float Arm[2] = {};
+		float Lift[2] = {};
+		bool bCarry = false;
+		bool bSwing = false;
+		bool bArm = false;
+		bool bLift = false;
+	};
+	TMap<FString, FHeld> Holds; // by weapon, or kind of weapon
+	TMap<FString, FString> Kinds;
+	FHeld Hands;
+	FName Grip;
+	float HoldEase = 0.12f;
+	float Using = 0.f; // how far it has got from carrying it to swinging it
+	bool bGrips = false;
+	bool bLeft = false;
 
 	/** How each skill is swung, once it has been learnt. In the order of Skills.ini. */
 	TArray<int32> SkillMotions;
@@ -128,10 +156,22 @@ private:
 	float Covered = 0.f;
 	int32 Going = 0;      // forward, back, left or right
 	bool bWalks = true;   // and not running
+	bool bStands = true;
 	float Glow = 1.f;
 	float Height = 1.f;
 	float Stride = 0.f;
 	float Heading = 0.f;
+	float LastWanted = 0.f;
+	float HeadingOff = 0.f; // how far it still has to turn, and how fast it does
+	float HeadingPace = 0.f;
+	float HeroTurn = 0.12f;
+	float MonsterTurn = 0.16f;
+	float LastLean = 0.f;
+	float LeanOff = 0.f;
+	float LeanPace = 0.f;
+	float LeanTime = 0.1f;
+	float Clock = 0.f;
+	FVector LastGoal = FVector::ZeroVector;
 	float Flash = 0.f;
 	float BusyFor = 0.f; // an attack or flinch still showing
 	float LastSwing = 9.f;

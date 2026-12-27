@@ -3,6 +3,16 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.030 - 27 December 2026
+
+- Weapons no longer go through whoever is holding them. The arm moves out, and each weapon is held clear of the body, standing, running
+  and mid-swing.
+- Movement is smooth: one animation turns into the next instead of jumping to it, legs mix the directions you walk in, and they keep
+  walking while you swing or get hit.
+- Turning starts and stops softly, for you and for monsters.
+- Bows are held up to shoot.
+- The download is smaller: the raw voice recordings are only in the repository.
+
 ## v0.029 - 27 December 2026
 
 From the playtest:
