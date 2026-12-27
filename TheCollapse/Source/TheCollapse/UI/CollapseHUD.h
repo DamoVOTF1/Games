@@ -30,6 +30,7 @@ public:
 	static constexpr int32 HotNext = 200;
 	static constexpr int32 HotStat = 300;
 	static constexpr int32 HotPortrait = 350;
+	static constexpr int32 HotBrawl = 360;
 	// From here on, things that can be picked up and dropped somewhere else.
 	static constexpr int32 HotWeapon = 400;
 	static constexpr int32 HotWorn = 500;
@@ -81,6 +82,8 @@ private:
 	/** A skill just learnt, or gone up. */
 	/** Prices over a shop table, and what you are standing at. */
 	void DrawWares(const collapse::Simulation& Sim);
+	/** Over a front door that you are standing at: whether it is locked, and what would open it. */
+	void DrawDoors(const collapse::Simulation& Sim);
 	void DrawSkill(const collapse::Simulation& Sim);
 	/** The skills learnt so far, down the side of the character screen. */
 	void DrawSkills(const collapse::Simulation& Sim, float X, float Y, float W);
@@ -112,7 +115,8 @@ private:
 	/** What something fetches, in the corner of its square. */
 	void PriceTag(int32 Gold, float X, float Y, float Size);
 	/** What something would take the place of. */
-	FString InsteadOf(const collapse::Simulation& Sim, int32 Item) const;
+	/** Why you cannot read a book, if you cannot. */
+	FString Beyond(const collapse::Simulation& Sim, int32 Item) const;
 	void DrawEnd(const collapse::Simulation& Sim, const std::vector<collapse::RunScore>& Best, int32 Place);
 
 	/** Positions and sizes below are for a screen this many units high; U turns them into pixels. */
@@ -157,6 +161,8 @@ private:
 	/** What sort of weapon something is, to go under its name. Nothing if it is not one. */
 	static FString WeaponSort(const collapse::Simulation& Sim, const collapse::ItemDef& Item);
 	void DrawSkillNote(const std::string& Title, const TArray<FItemLine>& Lines, const FLinearColor& Tint, float Left);
+	/** What would change if you had this on in place of what you have now. Nothing for what you cannot wear, or are wearing. */
+	TArray<FItemLine> Changes(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const;
 	TArray<FItemLine> ItemLines(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const;
 	/** Its picture, tier, name, everything it does, and one more line. Returns how tall that was. Sells
 	    is what it would fetch in a shop, or -1 to leave that out. */

@@ -14,7 +14,7 @@ namespace collapse
 
 	SpellKind SpellKindNamed(const std::string& Name)
 	{
-		static const char* const Names[] = {"Bolt", "Burst", "Chain", "Rain", "Storm", "Heal", "Shield", "Safe", "Haste", "Blink", "Tunnel", "Slow", "Light", "Find", "Hop", "Anywhere", "Start", "Leave"};
+		static const char* const Names[] = {"Bolt", "Burst", "Chain", "Rain", "Storm", "Heal", "Shield", "Safe", "Haste", "Blink", "Tunnel", "Slow", "Light", "Find", "Arrows", "Hop", "Anywhere", "Start", "Leave"};
 		return static_cast<SpellKind>(std::find(std::begin(Names), std::end(Names) - 1, Name) - std::begin(Names));
 	}
 
@@ -100,6 +100,8 @@ namespace collapse
 			S.Span = Extra("Span", 0.f);
 			S.Chill = Extra("Chill", 0.f);
 			S.Drain = Extra("Drain", 0.f);
+			S.Burn = Extra("Burn", 0.f);
+			S.Scorch = Extra("Scorch", 0.f);
 			R.Spells.push_back(S);
 		}
 		return R;
@@ -181,6 +183,17 @@ namespace collapse
 		Known.resize(Rules.Spells.size(), false);
 		Scrolls.resize(Rules.Spells.size(), 0);
 		Potions.resize(Rules.Gear.Items.size(), 0);
+	}
+
+	HeroSheet HeroSheet::Wearing(const Tuning& Tune, const HeroRules& Rules, int Item, int& Old) const
+	{
+		HeroSheet Then = *this;
+		Then.Empty = false;
+		Then.Bag.assign(1, Item);
+		Then.Equip(Rules, 0);
+		Then.Refresh(Tune, Rules);
+		Old = Then.Bag.empty() ? -1 : Then.Bag[0];
+		return Then;
 	}
 
 	float HeroSheet::WeaponDamage(const HeroRules& Rules, int Weapon) const

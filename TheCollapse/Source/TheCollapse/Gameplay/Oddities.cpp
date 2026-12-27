@@ -252,11 +252,7 @@ namespace collapse
 		{
 			Leave(U.Pos + (Leader().Pos - U.Pos).Unit() * 0.5f, Rules.Gear.RollDrop(static_cast<float>(Plan.Number), Sheet().Found, Rules.Classes[Sheet().Class].Kind, Rng));
 		}
-		if (!SaidBox && SayingFor <= 0.f)
-		{
-			SaidBox = true;
-			Say("JustABox");
-		}
+		SayOnce("JustABox");
 	}
 
 	void Simulation::Leave(Vec Where, int Item)
@@ -284,7 +280,7 @@ namespace collapse
 					const int Which = Rng.Int(0, static_cast<int>(Theirs.Bag.size()) - 1);
 					U.Swag = Theirs.Bag[Which];
 					Theirs.Bag.erase(Theirs.Bag.begin() + Which);
-					Announce("He has got your " + Rules.Gear.Items[U.Swag].Label, 3.f);
+					Announce("He has taken " + Rules.Gear.Items[U.Swag].Label, 3.f);
 				}
 				else
 				{
@@ -318,10 +314,7 @@ namespace collapse
 			// Down some hole that only he knows.
 			U.Alive = false;
 			Emit(EventKind::Burrowed, U.Pos);
-			if (SayingFor <= 0.f)
-			{
-				Say("GotAway");
-			}
+			SayOnce("GotAway");
 		}
 		return true;
 	}
@@ -505,11 +498,7 @@ namespace collapse
 			GoldFireIn = 0.f;
 			Cry(U);
 			Announce("Your gold is on fire", 3.f);
-			if (SayingFor <= 0.f && !SaidFire)
-			{
-				SaidFire = true;
-				Say("GoldFire");
-			}
+			SayOnce("GoldFire");
 			return true;
 		}
 		return false;
@@ -639,10 +628,8 @@ namespace collapse
 			return false; // you started it
 		}
 		const Vec Me = U.Pos;
-		if ((Leader().Pos - Me).Length() < 5.f && Map.ClearLine(Me, Leader().Pos) && !SaidRival && SayingFor <= 0.f)
+		if ((Leader().Pos - Me).Length() < 5.f && Map.ClearLine(Me, Leader().Pos) && SayOnce("RivalSeen"))
 		{
-			SaidRival = true;
-			Say("RivalSeen");
 			Cry(U);
 		}
 		const auto Wants = [this](int I) { const Cell& C = Map.Cells[I]; return C.Kind == Tile::Gold && C.Arena < 0 && C.Chamber < 0; };
@@ -719,7 +706,7 @@ namespace collapse
 			OpenChest(U);
 			return U.Kind == UnitKind::Enemy;
 		}
-		if (S.Does == Manner::Guards && Amount >= 0.2f)
+		if (S.Does == Manner::Guards && Amount >= 0.2f && Hitting != Blow::Fire)
 		{
 			const Vec From = ((Hitting == Blow::Hand ? Leader().Pos : BlowAt) - U.Pos).Unit();
 			// His guard is down while he swings.

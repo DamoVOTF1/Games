@@ -41,7 +41,7 @@ namespace collapse
 		float Fists = 0.f;   // damage of bare hands for each point of Strength, or 0 for the usual
 	};
 
-	enum class SpellKind : uint8_t { Bolt, Burst, Chain, Rain, Storm, Heal, Shield, Safe, Haste, Blink, Tunnel, Slow, Light, Find, Hop, Anywhere, Start, Leave };
+	enum class SpellKind : uint8_t { Bolt, Burst, Chain, Rain, Storm, Heal, Shield, Safe, Haste, Blink, Tunnel, Slow, Light, Find, Arrows, Hop, Anywhere, Start, Leave };
 	SpellKind SpellKindNamed(const std::string& Name);
 
 	struct SpellDef
@@ -65,6 +65,8 @@ namespace collapse
 		float Span = 0.f;
 		float Chill = 0.f;
 		float Drain = 0.f;
+		float Burn = 0.f;  // seconds, and the share of the damage that whatever is on fire takes each second
+		float Scorch = 0.f;
 	};
 
 	/** Everything a hero can be, from Characters.ini, Classes.ini, Spells.ini, Weapons.ini and Items.ini. */
@@ -198,6 +200,8 @@ namespace collapse
 		/** Works out the numbers above, from everything else. */
 		void Refresh(const Tuning& Tune, const HeroRules& Rules);
 		int XpToLevel(const Tuning& Tune) const;
+		/** You, if you changed into something else. Old is what would come off, an index into GearRules::Items, or -1. */
+		HeroSheet Wearing(const Tuning& Tune, const HeroRules& Rules, int Item, int& Old) const;
 		float SpellPower(const HeroRules& Rules, const SpellDef& Spell) const;
 	};
 }

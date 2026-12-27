@@ -301,11 +301,20 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 		if (Player.Pressed(*Tune, "Character") || (bCharacterOpen && Hot == ACollapseHUD::HotNext))
 		{
 			bCharacterOpen = !bCharacterOpen;
-			bMapOpen = false;
+			bMapOpen = bAsking = false;
 			Speaker->Click("Pick");
 		}
 		else if (bCharacterOpen)
 		{
+			if (Hot == ACollapseHUD::HotBrawl && Sim->CanBrawl())
+			{
+				// It is for good, so it takes two.
+				const bool bDone = bAsking && Sim->TurnBrawler();
+				Speaker->Click(bDone ? "LevelUp" : "Pick");
+				bAsking = !bDone;
+				break;
+			}
+			bAsking = bAsking && Hot < 0;
 			// Classes come first; after that the numbers are the four stats.
 			const int32 Pick = Picked(ACollapseHUD::HotStat, 20);
 			if (Pick >= 0 && Sim->CanChooseClass())
@@ -617,7 +626,7 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
 	bWaitingSkip |= Sim->InLesson() && Player.Pressed(*Tune, "Confirm");
-	if (Player.Pressed(*Tune, "Use") && Sim->WareAt() >= 0)
+	if (Player.Pressed(*Tune, "Use") && (Sim->WareAt() >= 0 || Sim->AtKeeper()))
 	{
 		Input.Weapon = Input.Spell = -1; // the same key, but there is shopping to do
 	}

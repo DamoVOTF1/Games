@@ -33,6 +33,13 @@ namespace collapse
 			return All;
 		}
 
+		void Hurry(const Tuning& Tune, Stats& S)
+		{
+			S.Quick = Tune.Number("Gameplay", "Pace", "MonsterAttacks");
+			S.Windup /= S.Quick;
+			S.Interval /= S.Quick;
+		}
+
 		void ReadHostile(const Tuning& Tune, const char* Area, const std::string& Section, Stats& S)
 		{
 			S.Aggro = Tune.Number(Area, Section, "Aggro");
@@ -51,6 +58,7 @@ namespace collapse
 			S.Share = Tune.Number("Enemies", Section, "Share");
 			S.Chill = Tune.Has("Enemies", Section, "Chill") ? Tune.Number("Enemies", Section, "Chill") : 0.f;
 			S.Windup = Tune.Has("Enemies", Section, "Windup") ? Tune.Number("Enemies", Section, "Windup") : 0.f;
+			Hurry(Tune, S);
 			S.Burn = Tune.Has("Enemies", Section, "Burn") ? Tune.Number("Enemies", Section, "Burn") : 0.f;
 			const std::string Does = Tune.Has("Enemies", Section, "Manner") ? Tune.Text("Enemies", Section, "Manner") : "";
 			const char* const Manners[] = {"Fights", "Flees", "Follows", "Sleeps", "Burrows", "Swarms", "Pretends", "Steals", "Guards", "Stares", "Slides", "Throws", "Drops", "Splits", "Burns", "Boils", "Heals", "Fines", "Haunts", "Digs"};
@@ -81,6 +89,7 @@ namespace collapse
 			S.About = Tune.Text(Area, Section, "About");
 			S.Lives = Tune.Whole(Area, Section, "Lives");
 			S.Windup = Tune.Has(Area, Section, "Windup") ? Tune.Number(Area, Section, "Windup") : 0.f;
+			Hurry(Tune, S);
 			S.Guard = Tune.Number(Area, Section, "Guard");
 			S.Weakness = Tune.Number(Area, Section, "Weakness");
 			S.EnrageAt = Tune.Number(Area, Section, "EnrageAt");

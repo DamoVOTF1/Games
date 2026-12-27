@@ -65,7 +65,7 @@ namespace collapse
 			W.Interval = Tune.Number("Weapons", Section, "Interval") / Tune.Number("Gameplay", "Pace", "Attacks");
 			W.Projectile = Tune.Number("Weapons", Section, "Projectile");
 			W.Blast = Tune.Number("Weapons", Section, "Blast");
-			W.Cost = W.Projectile > 0.f ? Tune.Number("Weapons", Section, "Cost") : 0.f;
+			W.Cost = W.Projectile > 0.f ? Tune.Number("Weapons", Section, "Cost") * (W.Kind == WeaponKind::Bow ? Tune.Number("Characters", "Dexterity", "ShotCost") : 1.f) : 0.f;
 			W.Returns = Tune.Has("Weapons", Section, "Returns") && Tune.Whole("Weapons", Section, "Returns") != 0;
 			R.Weapons.push_back(W);
 		}
@@ -106,7 +106,8 @@ namespace collapse
 				Item.Slot = ItemSlot::Magic;
 				Item.About = Tune.Text("Spells", Spells[Item.Spell], "About");
 				const int Rank = static_cast<int>(TierNamed(Tune.Text("Spells", Spells[Item.Spell], "Tier")));
-				Item.Rank = static_cast<Tier>(Item.Scroll ? std::max(0, Rank - 1) : Rank);
+				Item.Rank = Tune.Has("Items", Section, "Tier") ? TierNamed(Tune.Text("Items", Section, "Tier")) : static_cast<Tier>(Item.Scroll ? std::max(0, Rank - 1) : Rank);
+				Item.Once = Tune.Has("Items", Section, "Once") && Tune.Whole("Items", Section, "Once") != 0;
 			}
 			else
 			{
@@ -215,8 +216,13 @@ namespace collapse
 		{
 			if (static_cast<int>(Items[I].Rank) == Rank)
 			{
+				const bool Had = std::find(Found.begin(), Found.end(), I) != Found.end();
+				if (Had && Items[I].Once)
+				{
+					continue; // there was only ever the one
+				}
 				Any.push_back(I);
-				if (std::find(Found.begin(), Found.end(), I) == Found.end())
+				if (!Had)
 				{
 					Fresh.push_back(I);
 				}

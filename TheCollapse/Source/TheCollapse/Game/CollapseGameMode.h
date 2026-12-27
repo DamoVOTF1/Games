@@ -39,6 +39,8 @@ public:
 	bool IsMapOpen() const { return bMapOpen; }
 	/** How far the roof has got on its way down, from just over 0 to 1. 0 when it is not coming down. */
 	float IsFalling() const;
+	/** Whether they have pressed the button for a new class once already, and are being asked if they mean it. */
+	bool IsAsking() const { return bAsking; }
 	/** Talking business with a shopkeeper. */
 	bool IsTradeOpen() const { return bTradeOpen; }
 	/** The best runs so far, and where the last one came in, from 0, or -1. */
@@ -69,6 +71,7 @@ private:
 	void Choose(const FMenuRow& Row, int32 Step);
 	void RunScreens(const ACollapsePlayerController& Player, int32 Hot);
 	/** Clicking on things and dragging them about, while the sheet is open. */
+	bool bAsking = false;
 	void RunSheet(const ACollapsePlayerController& Player, const ACollapseHUD& Display);
 	void ClickThing(int32 Id);
 	void Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds);

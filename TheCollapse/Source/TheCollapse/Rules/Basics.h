@@ -1,6 +1,7 @@
 // Small building blocks shared by all the rules code. No Unreal types in here.
 #pragma once
 
+#include <string>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -45,4 +46,10 @@ namespace collapse
 	};
 
 	enum class Biome : uint8_t { Stone, Ice, Lava };
+
+	/** "a Miner", but "an Archer". */
+	inline std::string WithA(const std::string& Word)
+	{
+		return (!Word.empty() && std::string("AEIOUaeiou").find(Word[0]) != std::string::npos ? "an " : "a ") + Word;
+	}
 }

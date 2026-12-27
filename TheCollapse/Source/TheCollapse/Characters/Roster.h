@@ -75,6 +75,7 @@ namespace collapse
 		float Chill = 0.f; // seconds of each that whoever it hits is left with
 		float Burn = 0.f;
 		float Windup = 0.f; // seconds of showing its teeth before a bite
+		float Quick = 1.f;  // how fast it goes through an attack, which Windup and Interval already allow for
 
 		Manner Does = Manner::Fights;
 		std::vector<std::string> Regrets; // what the narrator might say when you have killed one

@@ -53,7 +53,8 @@ LINES = {
     "GrubMum": ("Its mum is going to ask where it is.", NARRATOR, 0.80),
     "MobQuiet": ("It never, even, learnt to swim.", NARRATOR, 0.80),
     "TenPunched": ("That's ten of them. With your bare hands. Is everything all right, at home?", NARRATOR, 0.88),
-    "NowBrawler": ("Fifteen. With your hands. Right. You're a brawler now. Your mother will be thrilled.", NARRATOR, 0.88),
+    "CouldBrawl": ("Fifteen. With your bare hands. You could do that for a living, you know.", NARRATOR, 0.88),
+    "NowBrawler": ("Right. You're a brawler now. Your mother will be thrilled.", NARRATOR, 0.88),
     "SpentIt": ("You get some of it back. The clock was stopped, and he still found time to spend the rest. Impressive, really.", NARRATOR, 0.90),
     "UnarmedClass": ("Picking a class, before you have a weapon. That's brave.", NARRATOR, 0.90),
     # The strange ones.

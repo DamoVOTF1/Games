@@ -199,6 +199,10 @@ namespace collapse
 			case EventKind::Shot: Here(OfWeapon(Weapon, false, E.Amount == static_cast<int>(WeaponKind::Staff) ? "Staff" : "Bow")); break;
 			case EventKind::EnemyHurt:
 			{
+				if (E.With == Blow::Fire)
+				{
+					break; // it crackles enough already
+				}
 				if (E.With != Blow::Hand)
 				{
 					Here(E.With == Blow::Thrown ? OfWeapon(Weapon, true, "ArrowHit") : E.With == Blow::Arrow ? "ArrowHit" : "MagicHit");

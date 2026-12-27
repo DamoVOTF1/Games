@@ -191,6 +191,40 @@ def blink():
     return s
 
 
+def arrow(head, glow, seed):
+    """One arrow, going up to the right, with something on the end of it."""
+    s = Sculpt()
+    s.add(rod((-20, 0, -20), (9, 0, 9), 1.7), Finish("9A6A3C", 0.7, second="6A4424", grain=8))
+    for d in (-1, 1):
+        for k in range(3):
+            x = -20 + 3.6 * k
+            s.add(rod((x, d * 0.6, x), (x - 6 * (d > 0) - 1.5, d, x - 6 * (d < 0) - 1.5), 1.7, 1.1), Finish("E8E4DC" if k != 1 else glow, 0.8, glow=0.1), 0.4)
+    head(s)
+    return s
+
+
+def fire_arrows():
+    def head(s):
+        s.add(crystal((8, 0, 8), (1, 0, 1), 17, 4.6), shine("FFF0B0"))
+        # Blown back along the shaft, and upwards.
+        for k, (x, z, w) in enumerate(((-17, 13, 5), (-9, 23, 5.5), (-14, 3, 4), (3, 27, 5), (-2, -8, 3.6), (8, -9, 3.4))):
+            s.add(rough(path([(10, 2, 10), (10 + 0.5 * (x - 10) - 2, 3, 10 + 0.5 * (z - 10) - 3), (x, 2, z)], [w, w * 0.8, 0.3]), 4, 0.7, k + 30), Finish("FF7A18", 0.4, glow=1.0, second="E03A06", grain=5, amount=0.8))
+        s.add(ball((11, 4, 11), 5.5), shine("FFD860"))
+    return arrow(head, "E05A28", 1)
+
+
+def frost_arrows():
+    def head(s):
+        s.add(crystal((5, 0, 5), (1, 0, 1), 24, 6), ICE)
+        s.add(crystal((9, 3, 6), (1, 0.2, 0.25), 13, 2.8), ICEGLOW)
+        s.add(crystal((6, 3, 9), (0.25, 0.2, 1), 13, 2.8), ICEGLOW)
+        for x, z in ((21, -4), (-4, 21), (-2, 4), (3, -7)):
+            for a in range(0, 180, 60):
+                c, d = 3.6 * np.cos(np.radians(a)), 3.6 * np.sin(np.radians(a))
+                s.add(rod((x - c, 2, z - d), (x + c, 2, z + d), 0.7), shine("D8F8FF", 0.9))
+    return arrow(head, "7CC8E8", 2)
+
+
 def haste():
     s = Sculpt()
     s.add(path([(-2, 0, 14), (-2, 0, -3), (10, 0, -10), (17, 0, -10)], [6.4, 6, 5.6, 4.4]), Finish("C8E858", 0.6, glow=0.25, second="7A9A1E"))
@@ -289,7 +323,7 @@ def blade_out():
     return moved(blade([(8, -6), (15, 0), (8, 6)], 3), (0, 2, 0))
 
 
-SPELLS = {"Spark": spark, "Flare": flare, "Detector": detector, "IceBolt": ice_bolt, "Blink": blink, "Haste": haste, "Heal": heal,
+SPELLS = {"Spark": spark, "Flare": flare, "Detector": detector, "IceBolt": ice_bolt, "FireArrows": fire_arrows, "FrostArrows": frost_arrows, "Blink": blink, "Haste": haste, "Heal": heal,
           "Fireball": fireball, "LightningHands": lightning_hands, "Shield": shield, "Leech": leech, "Tunnel": tunnel, "Shatter": shatter,
           "IceRain": ice_rain, "LightningStorm": lightning_storm, "GreaterHeal": greater_heal, "Meteor": meteor, "BulletTime": bullet_time,
           "Invulnerability": invulnerability, "OverThere": lambda: portal("over"), "SomewhereElse": lambda: portal("any"),

@@ -20,6 +20,12 @@
 namespace
 {
 	/** 1, 2.4 or 12: no more digits than are worth reading. */
+	/** "1 gem", "2 gems". */
+	FString HowMany(int32 Number, const TCHAR* What)
+	{
+		return FString::Printf(TEXT("%d %s%s"), Number, What, Number == 1 ? TEXT("") : TEXT("s"));
+	}
+
 	FString Neat(float Value)
 	{
 		const bool bWhole = Value >= 10.f || FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.05f);
@@ -342,7 +348,7 @@ TArray<ACollapseHUD::FItemLine> ACollapseHUD::ItemLines(const collapse::Simulati
 		// What it is, and then what somebody thought of it.
 		const collapse::SpellDef& Spell = Sim.Rules.Spells[Item.Spell];
 		const FString Name = CollapseStyle::ToFString(Spell.Label);
-		Lines.Add({Item.Scroll ? FString::Printf(TEXT("Casts %s once"), *Name) : FString::Printf(TEXT("Teaches you %s. Takes %d Intelligence"), *Name, Spell.Intelligence), Plainly});
+		Lines.Add({Item.Scroll ? FString::Printf(TEXT("Casts %s once"), *Name) : FString::Printf(TEXT("Teaches you %s. Takes %d Intelligence."), *Name, Spell.Intelligence), Plainly});
 		Lines.Add({CollapseStyle::ToFString(Spell.About), Colour("Dim")});
 		return Lines;
 	}
@@ -361,7 +367,7 @@ TArray<ACollapseHUD::FItemLine> ACollapseHUD::ItemLines(const collapse::Simulati
 	if (Item.Weapon >= 0)
 	{
 		const collapse::WeaponDef& Weapon = Sim.Rules.Gear.Weapons[Item.Weapon];
-		const FString Kind = Weapon.Kind == collapse::WeaponKind::Bow ? TEXT("Goes by Dexterity") : Weapon.Kind == collapse::WeaponKind::Staff ? TEXT("Goes by Intelligence") : TEXT("Goes by Strength");
+		const FString Kind = Weapon.Kind == collapse::WeaponKind::Bow ? TEXT("Goes by Dexterity.") : Weapon.Kind == collapse::WeaponKind::Staff ? TEXT("Goes by Intelligence.") : TEXT("Goes by Strength.");
 		Lines.Add({FString::Printf(TEXT("%s damage a hit for you, %s hits a second. %s"), *Neat(Sim.Sheet().WeaponDamage(Sim.Rules, Item.Weapon)), *Neat(1.f / Weapon.Interval), *Kind), Plainly});
 	}
 	if (Item.Health > 0)
@@ -404,22 +410,32 @@ float ACollapseHUD::ItemCard(const collapse::Simulation& Sim, const collapse::It
 			Rows.Add({Part, Line.Tint});
 		}
 	}
+	const int32 Own = Rows.Num(); // and below these, how it compares
+	for (const FItemLine& Line : Changes(Sim, Item))
+	{
+		for (const FString& Part : Wrap(Line.Text, Inside, "Small"))
+		{
+			Rows.Add({Part, Line.Tint});
+		}
+	}
+	const float Apart = Rows.Num() > Own ? 16.f : 0.f;
+	const int32 Last = Rows.Num();
 	for (const FString& Part : More.IsEmpty() ? TArray<FString>() : Wrap(More, Inside, "Small"))
 	{
 		Rows.Add({Part, MoreTint});
 	}
 	const TArray<FString> Name = Wrap(CollapseStyle::ToFString(Item.Label), Inside, "Medium");
 	const FString Sort = WeaponSort(Sim, Item);
-	const float Tall = FMath::Max(150.f, (Sort.IsEmpty() ? 50.f : 77.f) + 34.f * static_cast<float>(Name.Num()) + 27.f * static_cast<float>(Rows.Num()));
+	const float Tall = FMath::Max(150.f, (Sort.IsEmpty() ? 50.f : 77.f) + 34.f * static_cast<float>(Name.Num()) + 27.f * static_cast<float>(Rows.Num()) + Apart * (Last < Rows.Num() ? 2.f : 1.f));
 	// Kept on the screen, wherever it was asked for.
 	Y = FMath::Clamp(Y, 10.f, High - Tall - 10.f);
 	const FLinearColor Tint = Colour(collapse::TierName(Item.Rank));
 	Panel(X, Y, W, Tall, Tint);
 	Shine(TEXT("Soft"), X + 76.f, Y + 76.f, 230.f, 230.f, Tint * 0.22f);
 	ItemPicture(Item, X + 10.f, Y + 10.f, 130.f);
-	const FString Kind = Item.Spell >= 0 ? (Item.Scroll ? TEXT("scroll") : TEXT("book")) : Item.Gives > 0.f ? TEXT("potion") : CollapseStyle::ToFString(collapse::SlotName(Item.Slot)).ToLower();
+	const FString Kind = Item.Spell >= 0 ? (Item.Scroll ? TEXT("Scroll") : TEXT("Book")) : Item.Gives > 0.f ? TEXT("Potion") : CollapseStyle::ToFString(collapse::SlotName(Item.Slot));
 	float At = Y + 10.f;
-	Write(CollapseStyle::ToFString(collapse::TierName(Item.Rank)) + (Sort.IsEmpty() ? TEXT(", ") + Kind : FString()), X + 160.f, At, "Small", Tint);
+	Write(CollapseStyle::ToFString(collapse::TierName(Item.Rank)) + (Sort.IsEmpty() ? TEXT(" ") + Kind : FString()), X + 160.f, At, "Small", Tint);
 	if (Sells >= 0)
 	{
 		const FString Price = FString::Printf(TEXT("sells for %d"), Sells);
@@ -438,8 +454,14 @@ float ACollapseHUD::ItemCard(const collapse::Simulation& Sim, const collapse::It
 		At += 27.f;
 	}
 	At += 3.f;
-	for (const FItemLine& Row : Rows)
+	for (int32 I = 0; I < Rows.Num(); ++I)
 	{
+		const FItemLine& Row = Rows[I];
+		if (Apart > 0.f && (I == Own || I == Last))
+		{
+			Box(X + 160.f, At + Apart * 0.5f, W - 180.f, 1.5f, Colour("Empty"));
+			At += Apart;
+		}
 		Write(Row.Text, X + 160.f, At, "Small", Row.Tint);
 		At += 27.f;
 	}
@@ -502,25 +524,77 @@ void ACollapseHUD::PriceTag(int32 Gold, float X, float Y, float Size)
 	Write(Price, X + Size - 5.f, Y + Size - 27.f, "Small", Colour("Gold"), EAlign::Right);
 }
 
-FString ACollapseHUD::InsteadOf(const collapse::Simulation& Sim, int32 Item) const
+FString ACollapseHUD::Beyond(const collapse::Simulation& Sim, int32 Item) const
 {
-	const collapse::HeroSheet& Sheet = Sim.Sheet();
-	const collapse::ItemDef& New = Sim.Rules.Gear.Items[Item];
-	int32 Old = -1;
-	if (New.Spell >= 0 && !New.Scroll)
+	const collapse::ItemDef& Book = Sim.Rules.Gear.Items[Item];
+	if (Book.Spell < 0 || Book.Scroll || Sim.Sheet().CanLearn(Sim.Rules, Item))
 	{
-		const int32 Needs = Sim.Rules.Spells[New.Spell].Intelligence;
-		return Sheet.CanLearn(Sim.Rules, Item) ? FString() : FString::Printf(TEXT("Beyond you. It takes %d Intelligence, and you have %d"), Needs, Sheet.Get(collapse::Attribute::Intelligence));
+		return FString();
 	}
-	if (New.Weapon >= 0)
+	return FString::Printf(TEXT("Beyond you. It takes %d Intelligence, and you have %d."), Sim.Rules.Spells[Book.Spell].Intelligence, Sim.Sheet().Get(collapse::Attribute::Intelligence));
+}
+
+TArray<ACollapseHUD::FItemLine> ACollapseHUD::Changes(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const
+{
+	TArray<FItemLine> Lines;
+	const collapse::GearRules& Gear = Sim.Rules.Gear;
+	collapse::HeroSheet Now = Sim.Sheet();
+	const int32 Which = static_cast<int32>(&Item - Gear.Items.data());
+	if (Item.Spell >= 0 || Item.Gives > 0.f || std::find(Now.Worn, Now.Worn + collapse::WornPlaces, Which) != Now.Worn + collapse::WornPlaces || (Item.Weapon >= 0 && Now.Weapons[Now.Held] == Item.Weapon))
 	{
-		Old = Sheet.Weapons[Sheet.Held] >= 0 ? Sim.Rules.Gear.Weapons[Sheet.Weapons[Sheet.Held]].Item : -1;
+		return Lines;
 	}
-	for (int32 I = 0; I < collapse::WornPlaces && New.Weapon < 0; ++I)
+	int Old = -1;
+	const collapse::HeroSheet Then = Now.Wearing(*Tune, Sim.Rules, Which, Old);
+	Now.Empty = false;
+	Now.Refresh(*Tune, Sim.Rules);
+	const FLinearColor Better = Colour("Heal");
+	const FLinearColor Worse = Colour("Health");
+	Lines.Add({Old >= 0 ? TEXT("Compared with ") + CollapseStyle::ToFString(Gear.Items[Old].Label) + TEXT(":") : Item.Weapon >= 0 ? FString(TEXT("Compared with your bare hands:")) : FString(TEXT("You have nothing on there. This would give you:")), Colour("Title")});
+	const auto Change = [&](float Was, float Is, const TCHAR* What)
 	{
-		Old = Old < 0 && collapse::SlotOfPlace(I) == New.Slot ? Sheet.Worn[I] : Old;
+		if (Neat(Was) != Neat(Is))
+		{
+			Lines.Add({FString::Printf(TEXT("%s%s %s (%s to %s)"), Is > Was ? TEXT("+") : TEXT("-"), *Neat(FMath::Abs(Is - Was)), What, *Neat(Was), *Neat(Is)), Is > Was ? Better : Worse});
+		}
+	};
+	Change(Now.Now.Damage / FMath::Max(0.05f, Now.Now.Interval), Then.Now.Damage / FMath::Max(0.05f, Then.Now.Interval), TEXT("damage a second"));
+	Change(Now.Now.Health, Then.Now.Health, TEXT("health"));
+	Change(Now.MaxMana, Then.MaxMana, TEXT("mana"));
+	for (const bool bUp : {true, false})
+	{
+		// All that goes up on one line, and all that goes down on another.
+		FString Points;
+		for (int32 I = 0; I < collapse::AttributeCount; ++I)
+		{
+			const int32 More = Then.Extra[I] - Now.Extra[I];
+			if (More != 0 && (More > 0) == bUp)
+			{
+				Points += FString::Printf(TEXT("%s%+d %s"), Points.IsEmpty() ? TEXT("") : TEXT(", "), More, UTF8_TO_TCHAR(collapse::AttributeName(I)));
+			}
+		}
+		if (!Points.IsEmpty())
+		{
+			Lines.Add({Points, bUp ? Better : Worse});
+		}
 	}
-	return Old < 0 ? FString() : (New.Weapon >= 0 ? TEXT("In your hand: ") : TEXT("Wearing: ")) + CollapseStyle::ToFString(Sim.Rules.Gear.Items[Old].Label);
+	if (Now.HeldKind(Sim.Rules) != Then.HeldKind(Sim.Rules) && Old >= 0)
+	{
+		Lines.Add({FString::Printf(TEXT("%s, not a %s"), *WeaponSort(Sim, Item), *WeaponSort(Sim, Gear.Items[Old]).ToLower()), Colour("Text")});
+	}
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Gear.Skills); ++I)
+	{
+		const collapse::ItemSkill Skill = static_cast<collapse::ItemSkill>(I);
+		if (Now.Can(Skill) && !Then.Can(Skill))
+		{
+			Lines.Add({TEXT("You lose ") + CollapseStyle::ToFString(Gear.Skills[I].Label), Worse});
+		}
+	}
+	if (Lines.Num() == 1)
+	{
+		Lines.Add({TEXT("No difference, apart from the look"), Colour("Dim")});
+	}
+	return Lines;
 }
 
 void ACollapseHUD::DrawPoints(const collapse::Simulation& Sim, float X, float Y, float W)
@@ -529,17 +603,21 @@ void ACollapseHUD::DrawPoints(const collapse::Simulation& Sim, float X, float Y,
 	const float Beat = Pulse();
 	if (Sim.CanChooseClass())
 	{
-		Section(TEXT("Choose your class"), X, Y, W);
-		Write(TEXT("This is for good"), X + W * 0.5f, Y + 52.f, "Small", Colour("Dim"), EAlign::Centre);
+		const bool bFour = Sim.CanBrawl(); // and that takes some squeezing in
+		Section(bFour ? TEXT("Choose your class, for good") : TEXT("Choose your class"), X, Y, W);
+		if (!bFour)
+		{
+			Write(TEXT("This is for good"), X + W * 0.5f, Y + 52.f, "Small", Colour("Dim"), EAlign::Centre);
+		}
 		for (int32 I = 1; I < static_cast<int32>(Sim.Rules.Classes.size()); ++I)
 		{
 			const collapse::ClassDef& Job = Sim.Rules.Classes[I];
-			if (Job.Secret)
+			if (Job.Secret && !(I == Sim.Rules.Brawler && Sim.CanBrawl()))
 			{
 				continue;
 			}
-			const float Tall = 196.f;
-			const float Top = Y + 92.f + (Tall + 14.f) * static_cast<float>(I - 1);
+			const float Tall = bFour ? 162.f : 196.f;
+			const float Top = Y + (bFour ? 60.f : 92.f) + (Tall + (bFour ? 4.f : 14.f)) * static_cast<float>(I - 1);
 			const bool bOver = IsUnderCursor(X, Top, W, Tall);
 			Panel(X, Top, W, Tall, bOver ? Colour("Gold") : Colour("Bronze"));
 			if (bOver)
@@ -563,6 +641,10 @@ void ACollapseHUD::DrawPoints(const collapse::Simulation& Sim, float X, float Y,
 			TArray<FItemLine> Rows;
 			Rows.Add({Bonus, Colour("Xp")});
 			Rows.Add({CollapseStyle::ToFString(Job.About), Colour("Text")});
+			if (Job.Fists > 0.f)
+			{
+				Rows.Add({FString::Printf(TEXT("Bare hands do %s for each point of Strength"), *Neat(Job.Fists)), Colour("Heal")});
+			}
 			if (Job.Gift >= 0)
 			{
 				Rows.Add({TEXT("Comes with a ") + CollapseStyle::ToFString(Sim.Rules.Gear.Items[Job.Gift].Label), Colour("Heal")});
@@ -657,7 +739,15 @@ void ACollapseHUD::DrawSkills(const collapse::Simulation& Sim, float X, float Y,
 		{
 			Box(X, Top, W, Step - 1.f, FLinearColor(1.f, 1.f, 1.f, 0.07f));
 		}
-		Write(CollapseStyle::ToFString(bBrawler ? Sim.Rules.Classes[Sheet.Class].Label : All.BareLabel), X + 14.f, Top - (35.f - Step) * 0.4f, "Small", Colour("Health"));
+		if (Sim.CanBrawl())
+		{
+			// An offer, for as long as they like.
+			Shine(TEXT("Soft"), X + W * 0.5f, Top + Step * 0.5f, W * 1.1f, 90.f, Colour("Gold") * (0.12f + 0.16f * Pulse()));
+			Hot(HotBrawl, X, Top, W, Step - 1.f);
+		}
+		const FString Named = CollapseStyle::ToFString(bBrawler ? Sim.Rules.Classes[Sheet.Class].Label : All.BareLabel);
+		const bool bAsking = GetWorld()->GetAuthGameMode<ACollapseGameMode>()->IsAsking();
+		Write(!Sim.CanBrawl() ? Named : bAsking ? FString(TEXT("Sure? Click again")) : TEXT("Become a ") + CollapseStyle::ToFString(Sim.Rules.Classes[Sim.Rules.Brawler].Label), X + 14.f, Top - (35.f - Step) * 0.4f, "Small", Colour(Sim.CanBrawl() ? "Gold" : "Health"));
 		Write(FString::Printf(TEXT("level %d"), Sheet.Punched), X + W - 14.f, Top - (35.f - Step) * 0.4f, "Small", Colour("Text"), EAlign::Right);
 		Bar(X + 14.f, Top + Step - (Many > 5 ? 4.f : 7.f), W - 28.f, 2.f, 1.f, Colour("Health"));
 		Top += Step;
@@ -679,6 +769,25 @@ void ACollapseHUD::DrawSkills(const collapse::Simulation& Sim, float X, float Y,
 		{
 			Lines.Add({FString::Printf(TEXT("%s for every point of Strength"), *Neat(Sim.Rules.Classes[Sheet.Class].Fists)), Colour("Text")});
 		}
+		if (Sim.CanBrawl())
+		{
+			const collapse::ClassDef& Job = Sim.Rules.Classes[Sim.Rules.Brawler];
+			FString Gets;
+			for (int32 Stat = 0; Stat < collapse::AttributeCount; ++Stat)
+			{
+				if (Job.Bonus[Stat] > 0)
+				{
+					Gets += FString::Printf(TEXT("%s+%d %s"), Gets.IsEmpty() ? TEXT("") : TEXT(", "), Job.Bonus[Stat], UTF8_TO_TCHAR(collapse::AttributeName(Stat)));
+				}
+			}
+			int32 Back = 0;
+			for (const int Points : Sheet.Spent)
+			{
+				Back += Points;
+			}
+			Lines.Add({FString::Printf(TEXT("As a %s: %s, and %s damage for every point of Strength"), *CollapseStyle::ToFString(Job.Label), *Gets, *Neat(Job.Fists)), Colour("Gold")});
+			Lines.Add({FString::Printf(TEXT("You get back the %d points you have spent, and stop being %s. For good."), Back, *CollapseStyle::ToFString(collapse::WithA(Sim.Rules.Classes[Sheet.Class].Label))), Colour("Gold")});
+		}
 		Lines.Add({CollapseStyle::ToFString(bBrawler ? All.BrawlerAbout : All.BareAbout), Colour("Dim")});
 		DrawSkillNote(bBrawler ? Sim.Rules.Classes[Sheet.Class].Label : All.BareLabel, Lines, Colour("Health"), X + W + 24.f);
 		return;
@@ -699,7 +808,7 @@ void ACollapseHUD::DrawSkills(const collapse::Simulation& Sim, float X, float Y,
 	}
 	else
 	{
-		Lines.Add({FString::Printf(TEXT("%d more kills with it for level %d"), All.KillsFor(Level) - Sheet.Skills[Over].Kills, Level + 1), Colour("Dim")});
+		Lines.Add({FString::Printf(TEXT("%s with it for level %d"), *HowMany(All.KillsFor(Level) - Sheet.Skills[Over].Kills, TEXT("more kill")), Level + 1), Colour("Dim")});
 	}
 	Lines.Add({CollapseStyle::ToFString(Skill.About), Colour("Dim")});
 	DrawSkillNote(Level >= All.Ultimate ? Skill.Final : Skill.Name(Sheet.HeldKind(Sim.Rules)), Lines, Tint, X + W + 24.f);
@@ -761,12 +870,12 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 				Line += 24.f;
 			}
 			Write(WeaponSort(Sim, Gear.Items[Item]), Left + 106.f, Line + 2.f, "Tiny", Colour("Dim"));
-			const FString Price = !Instead.IsEmpty() ? Instead : GemPrice > 0 ? FString::Printf(TEXT("%d gold + %d gems"), Gold, GemPrice) : FString::Printf(TEXT("%d gold"), Gold);
+			const FString Price = !Instead.IsEmpty() ? Instead : GemPrice > 0 ? FString::Printf(TEXT("%d gold + %s"), Gold, *HowMany(GemPrice, TEXT("gem"))) : FString::Printf(TEXT("%d gold"), Gold);
 			Write(Price, Left + W - 32.f, Y + 50.f, "Small", bCan ? Colour("Gold") : Colour("Dim"), EAlign::Right);
 			if (bOver)
 			{
 				Over = Item;
-				About = bCan ? TEXT("Click to buy it. ") + InsteadOf(Sim, Item) : InsteadOf(Sim, Item);
+				About = bCan ? (Beyond(Sim, Item).IsEmpty() ? FString(TEXT("Click to buy it")) : TEXT("Click to buy it. ") + Beyond(Sim, Item)) : Beyond(Sim, Item);
 			}
 			Y += 84.f;
 		};
@@ -887,7 +996,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 	if (const int32 Which = DrawBag(Sim, Right + 28.f, Top + 122.f, W - 48.f, Tall - 146.f - BookTall, bShop); Which >= 0)
 	{
 		Over = Sheet.Bag[Which];
-		About = bShop ? FString::Printf(TEXT("Click to sell it for %d gold"), Sim.SellPrice(Over)) : Sheet.CanLearn(Sim.Rules, Over) ? FString(TEXT("Click to learn it")) : InsteadOf(Sim, Over);
+		About = bShop ? FString::Printf(TEXT("Click to sell it for %d gold"), Sim.SellPrice(Over)) : Sheet.CanLearn(Sim.Rules, Over) ? FString(TEXT("Click to learn it")) : Beyond(Sim, Over);
 	}
 	int32 Sells = Over >= 0 && !bHis ? Sim.SellPrice(Over) : -1; // whatever of yours the mouse is on
 	if (bSold)
@@ -979,7 +1088,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 	else if (Spell >= 0)
 	{
 		const collapse::SpellDef& Def = Sim.Rules.Spells[Spell];
-		const FString Needs = Sheet.Known[Spell] ? FString::Printf(TEXT("%.0f mana, and %d Intelligence"), Def.Mana, Def.Intelligence) : FString::Printf(TEXT("%d scrolls of it"), Sheet.Scrolls[Spell]);
+		const FString Needs = Sheet.Known[Spell] ? FString::Printf(TEXT("%.0f mana, and %d Intelligence"), Def.Mana, Def.Intelligence) : HowMany(Sheet.Scrolls[Spell], TEXT("scroll")) + TEXT(" of it");
 		const float Up = FMath::Min(Y - 60.f, High - 150.f);
 		Panel(X - 610.f, Up, 580.f, 122.f, Colour(collapse::TierName(Def.Rank)));
 		Write(CollapseStyle::ToFString(Def.Label), X - 590.f, Up + 10.f, "Medium", Colour(collapse::TierName(Def.Rank)));
@@ -1148,6 +1257,7 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 	DrawFind(Sim);
 	DrawSkill(Sim);
 	DrawWares(Sim);
+	DrawDoors(Sim);
 	DrawMap(Sim, Wide - Edge - Layout("MapSize"), Edge, Layout("MapSize"), Layout("MapReach"));
 	DrawCompass(Sim);
 	DrawBoss(Sim);
@@ -1241,13 +1351,18 @@ void ACollapseHUD::DrawHero(const collapse::Simulation& Sim)
 	}
 	DrawEffects(Sim, Wide * 0.5f, Health - 96.f);
 
-	if (Sheet.Class > 0)
 	{
-		// What they do for a living, over their head.
+		// Who they are, over their head, and what they do for a living under that.
 		const FVector Head = Project(CollapseStyle::ToWorld(Hero.Pos, Layout("NameHeight")));
 		if (Head.Z > 0.0)
 		{
-			Write(CollapseStyle::ToFString(Sheet.Now.Label), static_cast<float>(Head.X) / U, static_cast<float>(Head.Y) / U - 26.f, "Small", Colour("Title"), EAlign::Centre);
+			const float X = static_cast<float>(Head.X) / U;
+			const float Up = static_cast<float>(Head.Y) / U - 26.f;
+			Write(CollapseStyle::ToFString(Sim.HeroName()), X, Up - (Sheet.Class > 0 ? 24.f : 0.f), "Small", Colour("Text"), EAlign::Centre);
+			if (Sheet.Class > 0)
+			{
+				Write(CollapseStyle::ToFString(Sheet.Now.Label), X, Up, "Small", Colour("Title"), EAlign::Centre);
+			}
 		}
 	}
 }
@@ -1353,7 +1468,14 @@ float ACollapseHUD::DrawHands(const collapse::Simulation& Sim, float X, float To
 		const FString Button = bLeftButton ? FString(TEXT("Left mouse")) : bRightButton ? FString(TEXT("Right mouse")) : KeyName(Action);
 		Panel(Left, Top, Size, Size, bRight && Weapon >= 0 ? TierColour(Sim, Weapon) : Colour("Empty"));
 		const FString Look = !bRight ? FString(TEXT("EtherealPickaxe")) : Weapon >= 0 ? CollapseStyle::ToFString(Sim.Rules.Gear.Weapons[Weapon].Id) : FString(TEXT("Fist"));
-		Icon(Look, Left + 3.f, Top + 3.f, Size - 6.f);
+		const bool bSpent = bRight && Weapon >= 0 && Sheet.Empty;
+		Icon(Look, Left + 3.f, Top + 3.f, Size - 6.f, bSpent ? FLinearColor(0.3f, 0.3f, 0.3f, 0.8f) : FLinearColor::White);
+		if (bSpent)
+		{
+			// Still in your hand, but it will not shoot until some of it comes back.
+			Box(Left, Top + Size * 0.5f - 15.f, Size, 30.f, FLinearColor(0.f, 0.f, 0.f, 0.75f));
+			Write(Sheet.HeldKind(Sim.Rules) == collapse::WeaponKind::Staff ? TEXT("NO MANA") : TEXT("TIRED"), Middle, Top + Size * 0.5f - 13.f, "Tiny", FMath::Lerp(Colour("Warning"), Colour("Text"), Pulse()), EAlign::Centre);
+		}
 		if ((bRight ? Hero.SinceSwing : Hero.SinceDig) < 0.25f && (!bRight || Hero.SinceDig > Hero.SinceSwing + 0.01f))
 		{
 			Circle(Left, Top, Size);
@@ -1365,7 +1487,7 @@ float ACollapseHUD::DrawHands(const collapse::Simulation& Sim, float X, float To
 		}
 		Write(Button, Middle - W * 0.5f + 30.f, Top - 36.f, "Tiny", Colour("Gold"));
 		const float Damage = bRight ? Sheet.Now.Damage : Sheet.WeaponDamage(Sim.Rules, Sim.Rules.Gear.Pickaxe);
-		Write(!bRight ? FString(TEXT("Ethereal pickaxe")) : Weapon < 0 ? FString(TEXT("Unarmed")) : Sheet.Empty ? FString::Printf(TEXT("%s: %s, as a stick"), Sheet.HeldKind(Sim.Rules) == collapse::WeaponKind::Staff ? TEXT("No mana") : TEXT("Tired"), *Neat(Damage)) : FString::Printf(TEXT("%s damage"), *Neat(Damage)), Middle, Top + Size + 5.f, "Tiny", bRight && Weapon >= 0 && Sheet.Empty ? Colour("Warning") : Colour("Text"), EAlign::Centre);
+		Write(!bRight ? FString(TEXT("Ethereal pickaxe")) : Weapon < 0 ? FString(TEXT("Unarmed")) : Sheet.Empty ? FString::Printf(TEXT("%s, as a stick"), *Neat(Damage)) : FString::Printf(TEXT("%s damage"), *Neat(Damage)), Middle, Top + Size + 5.f, "Tiny", bRight && Weapon >= 0 && Sheet.Empty ? Colour("Warning") : Colour("Text"), EAlign::Centre);
 	}
 	return Step * 2.f;
 }
@@ -1534,7 +1656,7 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 {
 	struct FEffect
 	{
-		const TCHAR* Picture;
+		FString Picture;
 		FString Name;
 		FString About;
 		FString Note; // under it: how long, or how much
@@ -1557,6 +1679,13 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	{
 		All.Add({TEXT("Haste"), TEXT("Hasty"), FString::Printf(TEXT("You move %.0f%% faster"), (Number("Spells", "Effects", "HasteSpeed") - 1.f) * 100.f), Seconds(Hero.HasteFor), true});
 	}
+	if (Hero.ArrowsFor > 0.f && Hero.Arrows >= 0)
+	{
+		const collapse::SpellDef& Coat = Sim.Rules.Spells[Hero.Arrows];
+		All.Add({CollapseStyle::ToFString(Coat.Id), CollapseStyle::ToFString(Coat.Label), Coat.Burn > 0.f
+			? FString::Printf(TEXT("What you shoot burns for %.0f seconds, for %.0f%% of the arrow's damage each second"), Coat.Burn, Coat.Scorch * 100.f)
+			: FString::Printf(TEXT("What you shoot goes at %.0f%% speed for %s seconds"), (1.f - Number("Spells", "Effects", "ChillSlow")) * 100.f, *Neat(Coat.Chill)), Seconds(Hero.ArrowsFor), true});
+	}
 	if (Sim.SlowFor > 0.f)
 	{
 		All.Add({TEXT("BulletTime"), TEXT("Bullet time"), FString::Printf(TEXT("Everything but you goes at %.0f%% speed"), Number("Spells", "Effects", "SlowSpeed") * 100.f), Seconds(Sim.SlowFor), true});
@@ -1575,7 +1704,7 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	}
 	if (Hero.BurnFor > 0.f)
 	{
-		All.Add({TEXT("Fireball"), TEXT("On fire"), FString::Printf(TEXT("%s damage a second. Stop, drop and complain"), *Neat(Hero.BurnHurts)), Seconds(Hero.BurnFor), false});
+		All.Add({TEXT("Fireball"), TEXT("On fire"), FString::Printf(TEXT("%s damage a second. Stop, drop and complain."), *Neat(Hero.BurnHurts)), Seconds(Hero.BurnFor), false});
 	}
 	if (Hero.ChillFor > 0.f)
 	{
@@ -1583,7 +1712,7 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	}
 	if (Hero.ClampFor > 0.f)
 	{
-		All.Add({TEXT("TrafficCone"), TEXT("Clamped"), FString::Printf(TEXT("You move %.0f%% slower. You were on a double yellow"), (1.f - Number("Gameplay", "Hazards", "ClampSpeed")) * 100.f), Seconds(Hero.ClampFor), false});
+		All.Add({TEXT("TrafficCone"), TEXT("Clamped"), FString::Printf(TEXT("You move %.0f%% slower. You were on a double yellow."), (1.f - Number("Gameplay", "Hazards", "ClampSpeed")) * 100.f), Seconds(Hero.ClampFor), false});
 	}
 	if (Sim.GoldFireFor > 0.f)
 	{
@@ -1591,7 +1720,7 @@ void ACollapseHUD::DrawEffects(const collapse::Simulation& Sim, float X, float Y
 	}
 	if (Hero.Sandy > 0.001f)
 	{
-		All.Add({TEXT("Sandy"), TEXT("Sand in your boots"), FString::Printf(TEXT("You move %.0f%% slower. Walk it off somewhere less beachy"), Hero.Sandy * 100.f), FString::Printf(TEXT("-%.0f%%"), Hero.Sandy * 100.f), false});
+		All.Add({TEXT("Sandy"), TEXT("Sand in your boots"), FString::Printf(TEXT("You move %.0f%% slower. Walk it off somewhere less beachy."), Hero.Sandy * 100.f), FString::Printf(TEXT("-%.0f%%"), Hero.Sandy * 100.f), false});
 	}
 	if (Sheet.Winded)
 	{
@@ -1631,14 +1760,78 @@ void ACollapseHUD::DrawFind(const collapse::Simulation& Sim)
 	case collapse::Simulation::WithMana: Where = FString::Printf(TEXT("%s drinks it"), *KeyName("ManaPotion")); break;
 	default: break;
 	}
-	ItemCard(Sim, Sim.Rules.Gear.Items[Sim.LastItem], Wide * 0.5f - 390.f, 230.f, 780.f, Where, Colour("Dim"));
+	const int32 Weapon = Sim.Rules.Gear.Items[Sim.LastItem].Weapon;
+	const bool bInHand = Weapon >= 0 && Sim.Sheet().Weapons[Sim.Sheet().Held] == Weapon;
+	if (bInHand)
+	{
+		Where = FString::Printf(TEXT("In your hand now (key %s), as it does more damage"), *SlotKey(Sim.Sheet().Held));
+	}
+	ItemCard(Sim, Sim.Rules.Gear.Items[Sim.LastItem], Wide * 0.5f - 390.f, 230.f, 780.f, Where, Colour(bInHand ? "Gold" : "Dim"));
+}
+
+void ACollapseHUD::DrawDoors(const collapse::Simulation& Sim)
+{
+	const collapse::HeroSheet& Sheet = Sim.Sheet();
+	for (const collapse::Chamber& Room : Sim.Map.Chambers)
+	{
+		const collapse::Cell& Door = Sim.Map.Cells[Room.Door];
+		const collapse::Vec At = Sim.Map.CenterOf(Room.Door);
+		if (Door.Kind != collapse::Tile::Brick || !Door.Seen || (At - Sim.Leader().Pos).Length() > Layout("DoorReach") || (Sim.Leader().Pos - At).Dot(Room.Front) < 0.f)
+		{
+			continue;
+		}
+		const FVector Spot = Project(CollapseStyle::ToWorld(At + Room.Front * 0.5f, 2.3f));
+		if (Spot.Z <= 0.0)
+		{
+			continue;
+		}
+		const auto Goes = [&Door](float Each) { return FMath::CeilToInt32(Door.Health / FMath::Max(0.01f, Each)); };
+		const FString Key = KeyName("Dig");
+		FString Title;
+		FString How;
+		FLinearColor Tint = Colour("Gold");
+		float Whole = 0.f;
+		if (Room.Way == collapse::WayIn::Strength)
+		{
+			Title = TEXT("Open");
+			How = TEXT("Walk into the door");
+			Tint = Colour("Heal");
+		}
+		else if (Room.Way == collapse::WayIn::Lock)
+		{
+			const int32 Left = Goes(static_cast<float>(Sheet.Get(collapse::Attribute::Dexterity)));
+			Title = TEXT("Padlocked");
+			How = FString::Printf(TEXT("%s to pick it: %d more %s. Dexterity is quicker."), *Key, Left, Left == 1 ? TEXT("go") : TEXT("goes"));
+			Whole = Tune->Number("Rooms", "Rooms", "LockHealth");
+		}
+		else
+		{
+			const int32 Left = Goes(Sheet.Digging * Tune->Number("Rooms", "Rooms", "RuneDoor"));
+			Title = TEXT("Sealed by magic");
+			How = FString::Printf(TEXT("A spell or a staff opens it, or %d more %s of the pickaxe (%s)"), Left, Left == 1 ? TEXT("swing") : TEXT("swings"), *Key);
+			Tint = Colour("Mana");
+			Whole = Tune->Number("Rooms", "Rooms", "RuneHealth");
+		}
+		const float X = static_cast<float>(Spot.X) / U;
+		const float Y = static_cast<float>(Spot.Y) / U;
+		const float Broad = FMath::Max(WidthOf(Title, "Medium"), WidthOf(How, "Small")) + 40.f;
+		const bool bStarted = Whole > 0.f && Door.Health < Whole - 0.01f;
+		Panel(X - Broad * 0.5f, Y - 78.f, Broad, bStarted ? 86.f : 74.f, Tint);
+		Write(Title, X, Y - 74.f, "Medium", Tint, EAlign::Centre);
+		Write(How, X, Y - 40.f, "Small", Colour("Text"), EAlign::Centre);
+		if (bStarted)
+		{
+			Bar(X - Broad * 0.5f + 20.f, Y - 8.f, Broad - 40.f, 6.f, 1.f - Door.Health / Whole, Tint);
+		}
+		return;
+	}
 }
 
 void ACollapseHUD::DrawWares(const collapse::Simulation& Sim)
 {
 	const auto Price = [&Sim](const collapse::Ware& Ware)
 	{
-		return Ware.Gems > 0 ? FString::Printf(TEXT("%d gold + %d gems"), Sim.Cost(Ware.Gold), Ware.Gems) : FString::Printf(TEXT("%d gold"), Sim.Cost(Ware.Gold));
+		return Ware.Gems > 0 ? FString::Printf(TEXT("%d gold + %s"), Sim.Cost(Ware.Gold), *HowMany(Ware.Gems, TEXT("gem"))) : FString::Printf(TEXT("%d gold"), Sim.Cost(Ware.Gold));
 	};
 	const int32 Here = Sim.WareAt();
 	for (int32 I = 0; I < static_cast<int32>(Sim.Wares.size()); ++I)
@@ -1667,8 +1860,7 @@ void ACollapseHUD::DrawWares(const collapse::Simulation& Sim)
 	}
 	const collapse::Ware& Ware = Sim.Wares[Here];
 	const bool bCan = Sim.CanBuyWare(Here);
-	// Beside what it would take the place of.
-	const FString Instead = InsteadOf(Sim, Ware.Item);
+	const FString Instead = Beyond(Sim, Ware.Item);
 	if (!Instead.IsEmpty())
 	{
 		const float Long = WidthOf(Instead, "Small") + 32.f;
@@ -1947,7 +2139,7 @@ void ACollapseHUD::AddEvents(const std::vector<collapse::Event>& Events)
 		case EventKind::Ticketed:
 		case EventKind::Robbed: Number.Text = FString::Printf(TEXT("-%d gold"), Event.Amount); Number.Colour = Colour("Warning"); break;
 		case EventKind::GoldFound: Number.Text = FString::Printf(TEXT("+%d gold"), Event.Amount); Number.Colour = Colour("Gold"); break;
-		case EventKind::GemFound: Number.Text = FString::Printf(TEXT("+%d gem"), Event.Amount); Number.Colour = Colour("Gems"); break;
+		case EventKind::GemFound: Number.Text = TEXT("+") + HowMany(Event.Amount, TEXT("gem")); Number.Colour = Colour("Gems"); break;
 		case EventKind::XpGained: Number.At.Z += 60.f; Number.Text = FString::Printf(TEXT("+%d XP"), Event.Amount); Number.Colour = Colour("Xp"); break;
 		case EventKind::LevelUp: LevelledFor = Layout("LevelUpTime"); continue; // right across the screen instead
 		default: continue;
@@ -2126,14 +2318,14 @@ void ACollapseHUD::DrawHelp()
 	const auto Key = [this](const char* Action) { return KeyName(Action); };
 	const TPair<FString, FString> Lines[] = {
 		{Key("Up") + TEXT(" ") + Key("Left") + TEXT(" ") + Key("Down") + TEXT(" ") + Key("Right"), TEXT("Move")},
-		{FCollapseOptions::KeyNames(*Tune, "Dig"), TEXT("Swing your pickaxe, at rock or at whatever is in the way. Hold to keep going")},
-		{FCollapseOptions::KeyNames(*Tune, "Weapon"), TEXT("Use your weapon. One press, one attack")},
+		{FCollapseOptions::KeyNames(*Tune, "Dig"), TEXT("Swing your pickaxe, at rock or at whatever is in the way. Hold to keep going.")},
+		{FCollapseOptions::KeyNames(*Tune, "Weapon"), TEXT("Use your weapon. One press, one attack.")},
 		{Key("Stand"), TEXT("Hold to stand still while you aim")},
 		{Key("Use"), TEXT("In a shop, buy what you are standing at, or talk to buy and sell")},
 		{TEXT("1 to 4, ") + Key("SlotFive") + TEXT(" ") + Key("SlotSix"), TEXT("Take that weapon in your hand, cast that spell or drink that potion")},
-		{TEXT("7 to 0"), TEXT("Cast a spell. Books teach you them, and a scroll casts one once")},
+		{TEXT("7 to 0"), TEXT("Cast a spell. Books teach you them, and a scroll casts one once.")},
 		{Key("Sprint"), TEXT("Sprint, for as long as your Dexterity allows")},
-		{Key("Jump"), TEXT("Jump over lava, and out of the way. It takes stamina")},
+		{Key("Jump"), TEXT("Jump over lava, and out of the way. It takes stamina.")},
 		{Key("Potion") + TEXT(" ") + Key("ManaPotion"), TEXT("Drink a potion of health, or of mana")},
 		{Key("Character"), TEXT("Everything of yours: stats, what you wear, your bag and your slots")},
 		{Key("Map"), TEXT("The map of what you have seen")}};
