@@ -13,6 +13,10 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.032 - 27 December 2026
+
+- The music is half as loud. The slider in the options still goes from nothing to full, and full is what is quieter.
+
 ## v0.031 - 27 December 2026
 
 - The build script compiles eight files at a time. One for every processor needed more memory than Windows had, which stopped v0.030 from
@@ -112,13 +116,4 @@ From the playtest:
 - Lava sets you on fire, for 3 seconds after you get out of it. There are flames, and you have something to say about it.
 - The narrator has had enough at the third hit on black stone.
 - Floor 1 has nothing but grubs. They are slow, and show their teeth before they bite, so you can get out of the way.
-
-## v0.022 - 26 December 2026
-
-- Mana comes back half as fast
-- A common spell, or an ordinary shot from a common staff, takes at least two hits to kill a monster, however much Intelligence you have. Skills you have learnt can still do it in one. Bosses, and small things with 1 health, are as before
-- Q and E cast your first two spells. The left mouse button digs and the right one uses your weapon, and E still buys and talks in a shop
-- Keys 1 to 4 take spells as well as weapons. Drag a spell there on the Tab screen, and a weapon in its way moves to a free key or your bag. The number then casts it
-- Q, E and the key for shops can be changed in the options
-- A weapon moved from one key to another stays in your hand
 
