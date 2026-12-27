@@ -13,6 +13,13 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.033 - 27 December 2026
+
+- In the tutorial, what the narrator said stays on the screen until the next step, and there is a pause before that comes.
+- The narrator has opinions about where you put your points, now and then, and about choosing a class with nothing in your hands.
+- Mana comes back at half speed in a fight, instead of not at all.
+- Stamina is slow to come back until a second and a half after a shot from a bow.
+
 ## v0.032 - 27 December 2026
 
 - The music is half as loud. The slider in the options still goes from nothing to full, and full is what is quieter.
@@ -101,19 +108,4 @@ From the playtest:
   rest. The last screen counts the sheep and the puppies.
 - Gold for time left on the clock is 0.3 a second, down from 0.4.
 - The narrator's line about black stone is recorded again, so that you can make it out.
-
-## v0.023 - 26 December 2026
-
-- 1, 2, 3, 4, Q and E are all the same now: put a weapon, a spell or a potion on any of them on the Tab screen. A weapon goes in
-  your hand for the right mouse button, a spell is cast, a potion is drunk. New weapons go on 1 to 4 by themselves, and new spells
-  on Q and E and then on 7 to 0. Dragging a spell or potion to the bag takes it off its key.
-- What a boss has lying about is in their cave when you walk in, sofa and telly included.
-- You meet each boss once in a run at most. They are spread over the ten floors: 1, 2 and 10 always have one.
-- Health comes back by itself: 0.1 a second, more with each point of Strength above 3, and not for 5 seconds after you are hurt.
-- No mana comes back for 3 seconds after a spell or a shot from a staff.
-- Potions take twice as long to get over.
-- Everybody walks at half the speed, and everything that is fired flies at half the speed. Walking backwards halves yours again.
-- Lava sets you on fire, for 3 seconds after you get out of it. There are flames, and you have something to say about it.
-- The narrator has had enough at the third hit on black stone.
-- Floor 1 has nothing but grubs. They are slow, and show their teeth before they bite, so you can get out of the way.
 

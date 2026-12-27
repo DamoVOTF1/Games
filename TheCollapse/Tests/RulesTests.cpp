@@ -2536,9 +2536,69 @@ static void TestComingBack(const Tuning& T)
 	Wait(1.f / 60.f);
 	In.Spell = -1;
 	EXPECT("a spell was cast", Hero.ManaIn > 0.f);
-	EXPECT("not after a spell", Near(Refilled(2.9f), 0.f));
+	const float Fighting = Refilled(2.9f) / 2.9f;
 	Wait(0.2f);
-	EXPECT("and then it does", Refilled(1.f) > 1.f);
+	const float Resting = Refilled(1.f);
+	EXPECT("half as fast after a spell, and then all of it", Near(Fighting, Resting * 0.5f) && Resting > 1.f);
+
+	Hero.Points[3] = 6;
+	Hero.Refresh(T, S.Rules);
+	Hero.SprintLeft = 0.5f;
+	const auto Rested = [&](float Seconds) { const float Was = Hero.SprintLeft; Wait(Seconds); return Hero.SprintLeft - Was; };
+	const float Usual = Rested(1.f);
+	Hero.BreathIn = T.Number("Characters", "Dexterity", "AfterShot");
+	EXPECT("stamina is slow to come back after a shot", Near(Rested(1.f), Usual * T.Number("Characters", "Dexterity", "AfterShotShare")));
+
+	// What he thinks of your points.
+	const auto Verdicts = [&](std::vector<Attribute> Where, int Seed)
+	{
+		Simulation P(T);
+		P.StartRun(static_cast<uint32_t>(Seed), 0);
+		for (int I = 0; I < 60 * 20; ++I) P.Step(Dt, {});
+		std::vector<std::string> Said;
+		for (size_t I = 0; I + 1 < Where.size(); I += 2)
+		{
+			P.Sheets[0].Unspent = 2;
+			P.SpendPoint(Where[I]);
+			P.SpendPoint(Where[I + 1]);
+			P.SayingId.clear();
+			P.TimeLeft = 100.f;
+			for (int Step = 0; Step < 60; ++Step) P.Step(Dt, {});
+			if (!P.SayingId.empty()) Said.push_back(P.SayingId);
+			for (int Step = 0; Step < 60 * 8; ++Step) P.Step(Dt, {});
+		}
+		return Said;
+	};
+	const Attribute Str = Attribute::Strength, Dex = Attribute::Dexterity;
+	int Talks = 0, All = 0;
+	for (int Seed = 1; Seed <= 20; ++Seed)
+	{
+		const auto Said = Verdicts({Str, Str, Str, Str}, Seed);
+		Talks += static_cast<int>(Said.size());
+		All += std::count(Said.begin(), Said.end(), "AllStrength") == 1;
+	}
+	EXPECT("all into one stat never goes unnoticed", All == 20);
+	EXPECT("but he does not always have something to say", Talks > 22 && Talks < 38);
+	int Spread = 0;
+	for (int Seed = 1; Seed <= 20; ++Seed) for (const std::string& Line : Verdicts({Str, Dex}, Seed)) Spread += Line.rfind("Spread", 0) == 0;
+	EXPECT("and he has seen a buffet before", Spread > 3 && Spread < 17);
+	for (const std::string& Key : {"AllStrength", "AllConstitution", "AllIntelligence", "AllDexterity", "Strength", "Constitution", "Intelligence", "Dexterity", "Spread", "UnarmedClass"})
+	{
+		std::istringstream Names(T.Text("Gameplay", "Points", Key));
+		for (std::string Name; std::getline(Names, Name, ',');) EXPECT("every verdict has words", !T.Text("Gameplay", "Say." + Name, "Words").empty() && T.Number("Gameplay", "Say." + Name, "For") > 1.f);
+	}
+	for (const bool Armed : {false, true})
+	{
+		Simulation P(T);
+		P.StartRun(4, 0);
+		for (int I = 0; I < 60 * 20; ++I) P.Step(Dt, {});
+		P.Sheets[0].Level = 3;
+		if (Armed) P.GiveItem(P.Units[0], P.Rules.Gear.FindItem("TableLeg"));
+		P.SayingId.clear();
+		P.ChooseClass(1);
+		for (int I = 0; I < 60; ++I) P.Step(Dt, {});
+		EXPECT("it is brave to choose a class with no weapon", (P.SayingId == "UnarmedClass") == !Armed);
+	}
 }
 
 /** The training room, from one end to the other, by somebody who does as they are told. */
@@ -2564,6 +2624,15 @@ static void TestLesson(const Tuning& T)
 	S.Units[0].Pos = S.Map.Exit - FloorMap::Inwards * 1.2f;
 	for (int I = 0; I < 90; ++I) { PlayerInput Out; Out.Move = FloorMap::Inwards; Out.Aim = S.Map.Exit * 1.f; S.Step(Dt, Out); }
 	EXPECT("no leaving early", !S.LessonOver && S.InLesson());
+	{
+		// However fast somebody is, there is time to hear a line out and read it.
+		Simulation Quick(T);
+		Quick.StartLesson(5, 0);
+		const float Talks = Quick.SayingFor;
+		float Took = 0.f;
+		for (; Took < 60.f && Quick.Lesson == 0; Took += Dt) { Quick.LessonDone = 99.f; Quick.Step(Dt, {}); }
+		EXPECT("no step goes by before you have read it", Talks > 3.f && Took >= Talks + T.Number("Tutorial", "Room", "Pause") - 0.1f);
+	}
 	std::string Stuck;
 	for (int Step = 0; Step < Steps && S.InLesson() && !S.LessonOver; ++Step)
 	{

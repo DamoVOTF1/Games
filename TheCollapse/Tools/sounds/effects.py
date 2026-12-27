@@ -1160,7 +1160,9 @@ EFFECTS.update({
     **{name: lambda name=name: voice(name, 0.4, 2.8, 1.05, 0.5, -14) for name in (
         "TutorWalk", "TutorBack", "TutorRun", "TutorJump", "TutorDig", "TutorStone", "TutorGold", "TutorGary", "TutorPunch", "TutorMelee", "TutorBow", "TutorStaff",
         "TutorSpell", "TutorDrink", "TutorWarm", "TutorWear", "TutorSpend", "TutorGrub", "TutorSkills", "TutorBoss", "TutorDoor",
-        "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
+        "AllStrength", "StrengthThinking", "StrengthWall", "AllConstitution", "ConstitutionPlans", "ConstitutionDodge", "AllIntelligence",
+        "IntelligenceHelp", "IntelligenceEnds", "AllDexterity", "DexterityPockets", "DexterityPull", "SpreadBuffet", "SpreadBrave",
+        "UnarmedClass", "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
     **{f"{name}_{k}": lambda make=make, s=s, k=k: make(s + 7 * k) for name, make, s in (("WetSlap", wet_slap, 400), ("PaperSlap", paper_slap, 430), ("Clonk", clonk, 460),

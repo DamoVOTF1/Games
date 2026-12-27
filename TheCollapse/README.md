@@ -90,7 +90,7 @@ You can change the keys, screen, graphics and more in the options.
   level after costs twice the last. A level is 2 points. At level 3 you become a miner, archer or mage. It says so over your head,
   and a mage knows Spark from then on. Everybody starts with two potions of health. A miner gets another, and a mage one of mana. Nobody is given a weapon.
 - A bow takes stamina for each shot and a staff takes mana. Without enough, you hit people with it instead, and that goes by
-  Strength. Mana comes back by itself, but not for 3 seconds after a spell or a shot from a staff.
+  Strength. Mana comes back by itself, at half speed in a fight. Stamina is slow to come back until a second and a half after a shot.
 - With 3 Strength a stone tile takes 3 hits to break. Each point more takes one hit off. Ice and lava rock are harder.
   Black obsidian cannot be dug at all. Loose dirt takes half the hits and sand a quarter, but each block of sand you break slows you by
   10%, up to 50%. It wears off by 5% for each clean tile you walk over.

@@ -1084,7 +1084,8 @@ void ACollapseHUD::DrawPlaying(const collapse::Simulation& Sim)
 	DrawCompass(Sim);
 	DrawBoss(Sim);
 	DrawRoom(Sim);
-	if (Sim.SayingFor > 0.f)
+	// In the tutorial his line is up there with what to do.
+	if (Sim.SayingFor > 0.f && !(Sim.InLesson() && Sim.SayingId == Sim.Lessons[Sim.Lesson].Say))
 	{
 		const float Fade = FMath::Min(1.f, Sim.SayingFor * 3.f);
 		FLinearColor Tint = Colour("Title");
@@ -1195,7 +1196,7 @@ void ACollapseHUD::DrawLevel(const collapse::Simulation& Sim)
 		Big.A = Fade;
 		FLinearColor Under = Colour("Text");
 		Under.A = Fade * FMath::Clamp((Since - 0.25f) * 4.f, 0.f, 1.f);
-		const float Y = 236.f;
+		const float Y = Sim.InLesson() ? 420.f : 236.f; // under the panel in the tutorial
 		Shine(TEXT("UI_Rays"), Middle, Y, 1000.f * In, 420.f * In, Colour("Gold") * (0.55f * Fade));
 		Shine(TEXT("Soft"), Middle, Y, 900.f, 260.f, FLinearColor(1.f, 0.5f, 0.12f) * (0.30f * Fade));
 		Write(FString::Printf(TEXT("LEVEL %d"), Sheet.Level), Middle, Y - 70.f + 24.f * (1.f - In), "Level", Big, EAlign::Centre);
@@ -2138,13 +2139,21 @@ void ACollapseHUD::DrawLesson(const collapse::Simulation& Sim)
 		Task = Before + KeyName(TCHAR_TO_UTF8(*Action)) + Rest;
 	}
 	const float Middle = Wide * 0.5f;
-	const float W = 900.f;
+	const float W = 1000.f;
+	// What he said stays up until the next step, for anybody who was busy hitting Gary.
+	const TArray<FString> Said = Wrap(TEXT("\u201C") + CollapseStyle::Text(*Tune, "Gameplay", ("Say." + Now.Say).c_str(), "Words") + TEXT("\u201D"), W - 90.f, "Medium");
 	const TArray<FString> Lines = Wrap(Task, W - 90.f, "Medium");
-	const float Tall = 122.f + 36.f * static_cast<float>(Lines.Num());
+	const float Tall = 132.f + 36.f * static_cast<float>(Said.Num() + Lines.Num());
 	const float Y = 18.f;
 	Slab(Middle - W * 0.5f, Y, W, Tall);
 	Section(FString::Printf(TEXT("Tutorial, %d of %d"), Sim.Lesson + 1, static_cast<int32>(Sim.Lessons.size())), Middle - W * 0.5f + 30.f, Y + 16.f, W - 60.f);
 	float Top = Y + 68.f;
+	for (const FString& Line : Said)
+	{
+		Write(Line, Middle, Top, "Medium", Colour("Title"), EAlign::Centre);
+		Top += 36.f;
+	}
+	Top += 10.f;
 	for (const FString& Line : Lines)
 	{
 		Write(Line, Middle, Top, "Medium", Colour("Text"), EAlign::Centre);
