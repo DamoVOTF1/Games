@@ -3,6 +3,10 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.032 - 27 December 2026
+
+- The music is half as loud. The slider in the options still goes from nothing to full, and full is what is quieter.
+
 ## v0.031 - 27 December 2026
 
 - The build script compiles eight files at a time. One for every processor needed more memory than Windows had, which stopped v0.030 from

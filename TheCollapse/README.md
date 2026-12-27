@@ -13,7 +13,7 @@ fight and explore your way to the exit gate before the floor caves in. Built for
 
 If the build fails, build from Visual Studio or Xcode instead to see the errors.
 
-**Status:** built in Unreal 5.9 up to v0.028. Later versions are checked against the Unreal 5.9 headers before release.
+**Status:** built in Unreal 5.9 up to v0.031. Later versions are checked against the Unreal 5.9 headers before release.
 
 The people in the game are clothes and armour hung on the animated bodies that come with Unreal. The build script copies them from your own
 install, so they are not in this repository. Playing from the editor without running the script first shows simple shapes.
