@@ -167,6 +167,18 @@ teeth = band(0.80, 0.075) * (np.abs((turn / (2 * np.pi) * 24) % 1 - 0.5) < 0.17)
 marks = band(0.60, 0.05) * (np.abs((turn / (2 * np.pi) * 9) % 1 - 0.5) < 0.30)
 shine("Ring", grey(1.2 * band(0.93, 0.035) + 0.9 * teeth + 0.7 * marks + 0.8 * band(0.50, 0.02) + 0.10 * (far < 0.95)))
 
+# A web, for lying on the floor: threads out from the middle, and threads that sag between them. No two gaps are the same.
+spokes = np.sort((np.arange(13) + np.random.default_rng(8).uniform(-0.28, 0.28, 13)) / 13 * 2 * np.pi - np.pi)
+gap = np.stack([np.abs((turn - a + np.pi) % (2 * np.pi) - np.pi) for a in spokes])
+near = np.sort(gap, 0)
+line = lambda off, wide: np.clip(1.6 - off / wide, 0, 1)
+across = near[0] / np.maximum(near[0] + near[1], 1e-6)  # 0 on a thread, a half midway between two
+web = line(near[0] * far * SIZE / 2, SIZE / 380) * (far < 0.97)
+for at in (0.10, 0.19, 0.30, 0.42, 0.55, 0.68, 0.80, 0.91):
+    sag = at * (1 - 0.13 * (1 - (1 - 2 * across) ** 2))
+    web = np.maximum(web, line(np.abs(far - sag) * SIZE / 2, SIZE / 480) * 0.85)
+shine("Cobweb", grey(web * (0.65 + 0.5 * noise(4)) * np.clip((1 - far) * 9, 0, 1) + 0.07 * np.clip(1 - far, 0, 1)))
+
 # ---- Obsidian, the stone nothing can dig ------------------------------------------------------------
 # Last, with dice of its own, so that the pictures above come out as they always have. The model has the dark of the glass and
 # the pale of its edges: this is only the ripple in it, the way it spreads from where a flake was struck off.
@@ -180,18 +192,40 @@ colour = blend(rgb("66646E"), rgb("8E8C96"), np.clip(0.5 * flow + 0.3 * smoke + 
 save("Obsidian", colour, height, 5)
 
 # ---- Dirt and sand, which are softer than rock and should look it ---------------------------------------
-# Warmer and paler than anything else down there, and smoother.
+# Only what is too small to sculpt: crumbs and grains, nearly grey. The colour is on the models, in Tools/models/soil.py.
 rng = np.random.default_rng(77)
-clod, tone = pebbles(260, 26)
-crumb, _ = pebbles(1800, 6)
-damp, grain = noise(4), noise(60, power=0.7)
-root = np.clip(1 - np.abs(noise(5) - 0.5) * 34, 0, 1) * np.clip(noise(4) * 2.4 - 1.1, 0, 1)
-height = 0.34 * clod + 0.16 * crumb + 0.22 * damp + 0.12 * grain + 0.16 * root
-colour = blend(rgb("2E1C10"), rgb("6A4526"), np.clip(0.45 * damp + 0.25 * grain + 0.35 * tone * clod, 0, 1))
-save("Dirt", blend(colour, rgb("8A6A46"), 0.7 * root), height, 8)
 
-drift, fine = noise(3), noise(90, power=0.4)
-wave = 0.5 + 0.5 * np.sin(2 * np.pi * (ys * 14 / SIZE + 1.1 * noise(3) + 0.35 * noise(8)))
-height = 0.30 * wave ** 1.4 + 0.25 * drift + 0.07 * fine
-colour = blend(rgb("7A5C34"), rgb("B8935A"), np.clip(0.45 * drift + 0.25 * wave + 0.35 * fine, 0, 1))
-save("Sand", blend(colour, rgb("D8BC84"), np.clip(fine * 3 - 2.35, 0, 1)), height, 5)
+
+def strewn(count, small, big, squash=0.7):
+    """Crumbs lying over each other wherever they fell: height, and a shade for each."""
+    high, shade = np.zeros((SIZE, SIZE)), np.full((SIZE, SIZE), 0.5)
+    for _ in range(count):
+        r = small * (big / small) ** (rng.random() ** 2.2)
+        x, y, a, own, flat = *(rng.random(2) * SIZE), rng.random() * np.pi, rng.random(), rng.uniform(squash, 1)
+        n = int(r + 2)
+        gy, gx = np.mgrid[-n:n + 1, -n:n + 1]
+        dx, dy = gx - x % 1, gy - y % 1
+        u, v = dx * np.cos(a) + dy * np.sin(a), (dy * np.cos(a) - dx * np.sin(a)) / flat
+        # Not quite round.
+        far = np.hypot(u, v) / r * (1 + 0.10 * np.sin(5 * np.arctan2(v, u) + 60 * own) + 0.10 * np.sin(2 * np.arctan2(v, u) + 40 * own))
+        h = np.sqrt(np.clip(1 - far ** 2, 0, 1)) * r / big
+        at = np.ix_((gy[:, 0] + int(y)) % SIZE, (gx[0] + int(x)) % SIZE)
+        over = h > high[at]
+        high[at], shade[at] = np.where(over, h, high[at]), np.where(over, own, shade[at])
+    return high, shade
+
+
+crumb, tone = strewn(16000, 1.3, 3.6)
+clod, own = strewn(420, 3.5, 9)
+crumb, tone = 0.5 * crumb + clod, np.where(clod > 0, own, tone)
+damp, grain = noise(4), noise(110, power=0.4)
+height = 0.19 * crumb + 0.10 * damp + 0.05 * grain
+colour = blend(rgb("7E766E"), rgb("BEB4A8"), np.clip(0.30 * damp + 0.30 * grain + 0.35 * tone + 0.10 * crumb, 0, 1))
+save("Dirt", colour, height, 14)
+
+drift, fine, speck = noise(3), noise(150, power=0.1), rng.random((SIZE, SIZE))
+grains, tone = strewn(9000, 1.0, 2.6)
+height = 0.10 * drift + 0.12 * fine + 0.10 * grains
+colour = blend(rgb("A29A90"), rgb("DCD6CC"), np.clip(0.25 * drift + 0.50 * fine + 0.35 * tone, 0, 1))
+colour = blend(colour, rgb("5E544A"), 0.75 * ((tone < 0.07) & (grains > 0)))
+save("Sand", blend(colour, rgb("FFFCF4"), 0.8 * ((tone > 0.93) & (grains > 0))), height, 6)

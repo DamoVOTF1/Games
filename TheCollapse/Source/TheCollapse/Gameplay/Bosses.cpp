@@ -388,8 +388,13 @@ namespace collapse
 			Web.Pos = Hero.Pos;
 			Web.Radius = Own(U, "WebSize");
 			Web.Wait = 0.7f;
-			Web.Life = Own(U, "WebLife");
-			Patches.push_back(Web);
+			const float Lasts = Own(U, "WebLife");
+			Web.Life = Lasts > 0.f ? Lasts : 1e9f;
+			// Not on top of another: you are in it already.
+			if (std::none_of(Patches.begin(), Patches.end(), [&Web](const Patch& P) { return P.Kind == PatchKind::Web && (P.Pos - Web.Pos).Length() < Web.Radius * 0.4f; }))
+			{
+				Patches.push_back(Web);
+			}
 		}
 	}
 
@@ -664,7 +669,7 @@ namespace collapse
 		Map.Posts.push_back({Furniture::Telly, Middle + Out * 2.6f, Out * -1.f, 0.4f});
 	}
 
-	/** Out of sight, up behind you, a blow and a hand in your pocket, and off with it. */
+	/** Out of sight, up behind you, a blow and a hand in your pocket, a bit of a fight, and off with it. */
 	void Simulation::RunShade(Unit& U, Unit& Hero, float Dt)
 	{
 		const Stats& S = StatsOf(U);
@@ -730,6 +735,17 @@ namespace collapse
 					}
 				}
 				U.Stage = 3;
+				U.SpecialFor = Own(U, "FightsFor");
+				U.AttackIn = std::max(U.AttackIn, S.Interval * 0.5f);
+			}
+			return;
+		}
+		if (U.Stage == 3)
+		{
+			Chase(U, Hero, Dt);
+			if (U.SpecialFor <= 0.f && U.BiteIn <= 0.f)
+			{
+				U.Stage = 4;
 				U.SpecialFor = Own(U, "RunsFor");
 				U.Way = Vec{};
 			}

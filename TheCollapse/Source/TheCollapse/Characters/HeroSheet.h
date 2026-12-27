@@ -37,6 +37,8 @@ namespace collapse
 		WeaponKind Kind = WeaponKind::Tool;
 		float Mastery = 0.f; // extra damage with that kind of weapon
 		float SpellPower = 1.f;
+		bool Secret = false; // nobody is offered it
+		float Fists = 0.f;   // damage of bare hands for each point of Strength, or 0 for the usual
 	};
 
 	enum class SpellKind : uint8_t { Bolt, Burst, Chain, Rain, Storm, Heal, Shield, Safe, Haste, Blink, Tunnel, Slow, Light, Find, Hop, Anywhere, Start, Leave };
@@ -71,6 +73,7 @@ namespace collapse
 		std::vector<HeroStart> Starts;
 		std::vector<std::string> Narrators; // what he may say to somebody who has just woken up
 		std::vector<ClassDef> Classes; // the first one is what everyone is before choosing
+		int Brawler = -1;              // the one for those who hit things with their hands
 		std::vector<SpellDef> Spells;
 		GearRules Gear;
 		SkillRules Skills;
@@ -93,6 +96,8 @@ namespace collapse
 		int Level = 1;
 		int Xp = 0;
 		int Unspent = 0;
+		int Spent[AttributeCount] = {}; // what has gone into each stat by hand
+		int Punched = 0;                // how many have been killed with nothing in these hands
 		// What is on the six keys. There is never more than one thing on each.
 		int Weapons[QuickSlots] = {-1, -1, -1, -1, -1, -1}; // indexes into GearRules::Weapons
 		int Drinks[QuickSlots] = {-1, -1, -1, -1, -1, -1};  // 0 for a health potion, 1 for a mana potion
@@ -154,6 +159,8 @@ namespace collapse
 		/** True if there is a spell or a potion there. */
 		bool Taken(int Slot) const { return SpellAt(Slot) >= 0 || Drinks[Slot] >= 0; }
 		/** The first of the six keys with nothing on it, or -1. */
+		/** Whether to leave these hands empty unless told otherwise. */
+		bool LikesFists(const HeroRules& Rules) const { return Rules.Classes[Class].Fists > 0.f || Punched >= Rules.Skills.BareShows; }
 		int FreeSlot() const;
 		/** The first empty key that new spells go on by themselves, as an index into Spells, or -1. */
 		int FreeSpellKey() const;
@@ -177,6 +184,8 @@ namespace collapse
 		/** A charge that is ready, for health (0) or mana (1), or -1 if you have to wait. */
 		int PotionReady(int Sort) const;
 		/** Learns a spell, or takes a scroll of it. Returns the slot it is in, or -1 if better ones fill them all. */
+		/** Whether an item is a book, and you are clever enough for it. */
+		bool CanLearn(const HeroRules& Rules, int Item) const;
 		int TakeSpell(const HeroRules& Rules, int Spell, bool Scroll);
 		/** Reads a scroll. The spell leaves its slot if that was all there was of it. */
 		void UseScroll(const HeroRules& Rules, int Spell);

@@ -173,6 +173,7 @@ void ACollapseWorldModel::MakeLooks(const collapse::Tuning& Tune)
 	Shape(Stakes, TEXT("Stakes"));
 	Shape(ExitArch, TEXT("Exit"));
 	Shape(Arrow, TEXT("Shot_Arrow"));
+	Shape(Returning, TEXT("Weapon_BoomerangOfUnresolvedIssues"));
 	Shape(Orb, TEXT("Shot_Orb"));
 	Shape(Fire, TEXT("Shot_Cinder"));
 	for (int32 I = 0; I < Pairs; ++I)
@@ -265,6 +266,10 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	{
 		Shape(FrontDoor + I, Fronts[I]);
 		SculptLook(Tune, FrontDoor + I, ModelGlow);
+		Shape(Doorway + I, FString::Printf(TEXT("Doorway_%s"), UTF8_TO_TCHAR(Walls[I])));
+		SculptLook(Tune, Doorway + I, ModelGlow);
+		Shape(Porch + I, FString::Printf(TEXT("Porch_%s"), UTF8_TO_TCHAR(Walls[I])));
+		SculptLook(Tune, Porch + I, ModelGlow);
 	}
 	TextureLook(Tune, Chip, Where, "Rock", "RockTexture");
 	Shape(Boulder, FString::Printf(TEXT("Block_%s_0"), *Name));
@@ -286,6 +291,8 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	}
 
 	SculptLook(Tune, Arrow, ShotGlow);
+	SculptLook(Tune, Returning, ShotGlow);
+	SpinsAt = 360.f * Tune.Number("Models", "Returning", "Turns");
 	SculptLook(Tune, Orb, ShotGlow, Pick(Shared, "Magic"));
 	SculptLook(Tune, Fire, ShotGlow);
 	Shape(EnemyShot, Theme == collapse::Biome::Stone ? TEXT("Shot_Pebble") : Theme == collapse::Biome::Ice ? TEXT("Shot_Icicle") : TEXT("Shot_Cinder"));
@@ -297,6 +304,7 @@ void ACollapseWorldModel::DressLooks(const collapse::Tuning& Tune, const collaps
 	HazeLook(Tune, Smoke, TEXT("Smoke"), 0.2f);
 	HazeLook(Tune, Portal, TEXT("Portal"), 0.7f);
 	HazeLook(Tune, Ring, TEXT("Ring"), 0.4f);
+	HazeLook(Tune, Cobweb, TEXT("Cobweb"), 0.f);
 
 	SkillColours.Reset();
 	for (const collapse::SkillDef& Skill : Sim.Rules.Skills.All)
@@ -489,13 +497,29 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 			AddPiece(Cell, Ore + Which, Where);
 		}
 	};
+	if (C.Chamber >= 0 && Cell == Map.Chambers[C.Chamber].Door)
+	{
+		// Somebody has left a light on. Two of them, and a path up to the door.
+		const collapse::Chamber& Room = Map.Chambers[C.Chamber];
+		const int32 Way = static_cast<int32>(Room.Way);
+		const FVector Out(Room.Front.X, Room.Front.Y, 0.f);
+		const FRotator Faces(0.f, FMath::RadiansToDegrees(FMath::Atan2(Room.Front.Y, Room.Front.X)), 0.f);
+		AddPiece(Cell, Porch + Way, FTransform(Faces, At));
+		CellLamps.Add(Cell, FLamp{At + Out * 100.f + FVector(0.f, 0.f, 105.f), Room.Way == collapse::WayIn::Magic ? FLinearColor(0.45f, 0.6f, 1.f) : FLinearColor(1.f, 0.62f, 0.25f), 2.6f, 640.f});
+		if (C.Kind != Tile::Brick)
+		{
+			AddPiece(Cell, Doorway + Way, FTransform(Faces, At, FVector(1.f, 1.f, HouseHigh)));
+		}
+	}
 	const auto Paving = [&]() { AddPiece(Cell, Floor + CellPick(Cell, 4, Pavings), FTransform(Turn, At)); };
 	switch (C.Kind)
 	{
 	case Tile::Rock:
 		if (C.Made != collapse::Soil::Firm)
 		{
-			AddPiece(Cell, (C.Made == collapse::Soil::Dirt ? Dirt : Sand) + CellPick(Cell, 2, Lumps), FTransform(Turn, At, FVector(1.f, 1.f, 0.92f + 0.18f * CellNoise(Cell, 1))));
+			// About one in nine has something in it. Any more and it stops being funny.
+			const int32 Lump = CellPick(Cell, 92, 9) == 0 ? PlainLumps + CellPick(Cell, 2, Lumps - PlainLumps) : CellPick(Cell, 2, PlainLumps);
+			AddPiece(Cell, (C.Made == collapse::Soil::Dirt ? Dirt : Sand) + Lump, FTransform(Turn, At, FVector(1.f, 1.f, 0.92f + 0.18f * CellNoise(Cell, 1))));
 			break;
 		}
 		Boulder(-1);
@@ -517,12 +541,10 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 		const collapse::Chamber& Room = Map.Chambers[C.Chamber];
 		const FVector Tall(1.f, 1.f, Room.Open ? 1.1f : HouseHigh);
 		const int32 Way = static_cast<int32>(Room.Way);
-		if (Cell == Room.Face)
+		if (Cell == Room.Door)
 		{
-			// The front door, with a light over it.
+			// The front door.
 			AddPiece(Cell, FrontDoor + Way, FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Room.Front.Y, Room.Front.X)), 0.f), At, Tall));
-			CellLamps.Add(Cell, FLamp{At + FVector(Room.Front.X, Room.Front.Y, 0.f) * 80.f + FVector(0.f, 0.f, 135.f),
-				Room.Way == collapse::WayIn::Magic ? FLinearColor(0.45f, 0.5f, 1.f) : FLinearColor(1.f, 0.62f, 0.25f), 1.8f, 460.f});
 			break;
 		}
 		AddPiece(Cell, Brick + Bricks * Way + CellPick(Cell, 2, Bricks), FTransform(Turn, At, Tall));
@@ -579,6 +601,13 @@ void ACollapseWorldModel::DrawCell(const collapse::FloorMap& Map, int32 Cell)
 
 void ACollapseWorldModel::DrawClutter(const collapse::FloorMap& Map, int32 Cell, const FVector& At)
 {
+	for (const collapse::Chamber& Room : Map.Chambers)
+	{
+		if ((Map.CenterOf(Cell) - Map.CenterOf(Room.Door) - Room.Front).Length() < 1.4f)
+		{
+			return; // nobody leaves things in front of a door
+		}
+	}
 	// Only against a wall, where it is out of the way: nothing here can be bumped into.
 	const int32 First = CellPick(Cell, 50, 6);
 	int32 Wall = -1;
@@ -851,6 +880,7 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 			Burst(Event.Pos, 0.6f, Chip, 16);
 			Dust(Event.Pos, 7, 80.f);
 			break;
+		case EventKind::DoorOpened: Dust(Event.Pos, 6, 60.f); break;
 		case EventKind::GoldFound:
 			Burst(Event.Pos, 0.6f, GoldChip, 7);
 			Sparks(Event.Pos, 0.6f, Shine, 6);
@@ -1208,7 +1238,7 @@ void ACollapseWorldModel::DressHero(ACollapseCharacterModel& Body, const collaps
 	const collapse::Stats& Stats = Sim.StatsOf(Unit);
 	const collapse::HeroSheet& Sheet = Sim.Sheets[Unit.Type];
 	// Everyone keeps the clothes they came in, unless Models.ini gives each class its own.
-	const int32 Clothes = Tune.Number("Models", "Worn", "ClassClothes") > 0.f ? Sheet.Class : 0;
+	const int32 Clothes = Tune.Number("Models", "Worn", "ClassClothes") > 0.f && !Sim.Rules.Classes[Sheet.Class].Secret ? Sheet.Class : 0;
 	uint32 Clothing = GetTypeHash(Clothes);
 	for (const int Item : Sheet.Worn)
 	{
@@ -1236,6 +1266,7 @@ void ACollapseWorldModel::DressHero(ACollapseCharacterModel& Body, const collaps
 	{
 		const collapse::WeaponDef& Weapon = Sim.Rules.Gear.Weapons[InHand];
 		Body.Hold(CollapseStyle::ToFString(Weapon.Id), Weapon.Kind == collapse::WeaponKind::Bow);
+		Body.ShowHeld(!Sim.Thrown());
 	}
 }
 
@@ -1604,13 +1635,24 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 	for (const collapse::Shot& Shot : Sim.Shots)
 	{
 		const bool bBig = Shot.Blast > 0.f;
-		const int32 Look = !Shot.FromHero ? EnemyShot : !Shot.Magic ? Arrow : bBig ? Fire : Orb;
+		const int32 Look = !Shot.FromHero ? EnemyShot : Shot.Comes ? Returning : !Shot.Magic ? Arrow : bBig ? Fire : Orb;
 		const FVector At = CollapseStyle::ToWorld(Shot.Pos, 0.5f);
 		const FRotator Way(0.f, FMath::RadiansToDegrees(FMath::Atan2(Shot.Vel.Y, Shot.Vel.X)), 0.f);
 		const float Size = Look == Fire ? 1.1f + 0.35f * Shot.Blast : 1.f;
-		Looks[Look]->AddInstance(FTransform(Way, At, FVector(Size)));
+		if (Look == Returning)
+		{
+			// Laid flat, leaning a little into the turn, and going round its middle.
+			const FTransform Flat = FTransform(FVector(5.f, 0.f, -22.f)) * FTransform(FRotator(0.f, 0.f, 90.f));
+			Looks[Look]->AddInstance(Flat * FTransform(FRotator(0.f, Clock * SpinsAt, 0.f)) * FTransform(FRotator(0.f, 0.f, 12.f), At + FVector(0.f, 0.f, 30.f)));
+			Puff(At + FVector(0.f, 0.f, 30.f), Scatter(6.f, 4.f), FLinearColor(0.5f, 0.34f, 0.2f) * 0.35f, 0.22f, 34.f, -40.f, 0.f, Soft);
+		}
+		else
+		{
+			Looks[Look]->AddInstance(FTransform(Way, At, FVector(Size)));
+		}
 		const bool bSkill = Shot.SkillLook >= 0 && SkillColours.IsValidIndex(Shot.Skill);
-		if (Look == Arrow && !bBig && !bSkill)
+		const bool bPlain = Look == Arrow || Look == Returning;
+		if (bPlain && !bBig && !bSkill)
 		{
 			continue;
 		}
@@ -1622,7 +1664,7 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 			DrawHaze(Soft, At, FacingCamera, 60.f + 32.f * Grand, Streak * (0.8f + 0.4f * Grand));
 			Puff(At, Scatter(10.f, 10.f), Streak * (0.8f + 0.3f * Grand), 0.16f + 0.10f * Grand, 24.f + 12.f * Grand, -30.f, 0.f, Soft);
 			Lamps.Add(FLamp{At, Streak, 0.8f + 0.7f * Grand, 280.f + 60.f * Grand});
-			if (Look == Arrow && !bBig)
+			if (bPlain && !bBig)
 			{
 				continue;
 			}
@@ -1743,11 +1785,14 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 		if (Patch.Kind == collapse::PatchKind::Web)
 		{
 			const FLinearColor Silk(0.55f, 0.56f, 0.62f);
-			for (const float Share : {1.f, 0.66f, 0.33f})
+			// On its way down it is only a ring. Each one lies its own way round.
+			if (!bThere)
 			{
-				DrawHaze(Ring, At, FQuat::Identity, Wide * Share, Silk * (bThere ? 0.9f * Strong : 0.35f));
+				DrawHaze(Ring, At, FQuat::Identity, Wide, Silk * 0.35f);
+				continue;
 			}
-			DrawHaze(Soft, At, FQuat::Identity, Wide * 1.2f, Silk * (bThere ? 0.35f * Strong : 0.1f));
+			DrawHaze(Cobweb, At, FRotator(0.f, static_cast<float>(At.X) * 3.7f + static_cast<float>(At.Y) * 2.3f, 0.f).Quaternion(), Wide * 1.15f, Silk * (1.2f * Strong));
+			DrawHaze(Soft, At, FQuat::Identity, Wide * 1.1f, Silk * (0.16f * Strong));
 			continue;
 		}
 		const FLinearColor Coals(1.5f, 0.30f, 0.04f);

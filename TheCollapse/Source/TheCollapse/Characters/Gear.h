@@ -23,6 +23,7 @@ namespace collapse
 		float Interval = 1.f;
 		float Projectile = 0.f;
 		float Blast = 0.f;
+		bool Returns = false; // thrown, and comes back
 		float Cost = 0.f; // what a shot takes: mana for a staff, stamina for a bow
 		int Item = -1; // the item it is, an index into GearRules::Items
 	};
@@ -94,6 +95,8 @@ namespace collapse
 		float ScrollPrice = 1.f;
 		int Pickaxe = -1; // indexes into Weapons of the two that are not found
 		int Fists = -1;
+		float AtOnce = 1.f;   // the share of a health potion that works straight away
+		float RestOver = 1.f; // and the seconds the rest of it takes
 
 		static GearRules Read(const Tuning& Tune);
 		int FindWeapon(const std::string& Id) const;

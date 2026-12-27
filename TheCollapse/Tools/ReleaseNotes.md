@@ -13,6 +13,21 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.034 - 27 December 2026
+
+- Every house has an entrance: a path, two lanterns and a front door. The brick ones open when you walk into them, a pickaxe gets you through the door of one with runes, and the padlock is where it was. Once open, there is a doorway to walk through.
+- Health potions do half of their work at once, and the rest over 5 seconds. The bar shows what is still to come.
+- Books go in your bag. Click one to learn the spell, if you have the Intelligence for it. Until then it does not go on a key.
+- Shopkeepers have one to three of each potion, and only sell you back what you sold to that one.
+- With the map of a floor, the arrow is blue and never goes away.
+- The boomerang goes out, through everybody in the way, and comes back through them to your hand. It has sounds of its own.
+- The Shade stays for a fight after he has robbed you, and then he runs. You only get some of your gold back, and the narrator has a view on that.
+- The Broodmother's webs stay where they land, and look like webs.
+- There is something in it for people who insist on using their bare hands.
+- What sort of weapon a thing is says so under its name.
+- Escape brings up the menu wherever you are.
+- Dirt and sand look like dirt and sand, as blocks and underfoot, and people have lost things in them.
+
 ## v0.033 - 27 December 2026
 
 - In the tutorial, what the narrator said stays on the screen until the next step, and there is a pause before that comes.
@@ -95,17 +110,4 @@ From the playtest:
   down again.
 - The game remembers which bosses you have met, and the ones you have not come first. The Undead King comes before all of them until
   you have met him.
-
-## v0.024 - 26 December 2026
-
-- Rooms with walls, one or two on the early floors and three further down. There are three kinds: old bricks that come down with
-  Strength, bricks with glowing marks that only magic breaks, and iron walls with a padlocked door, which goes by Dexterity. You can
-  hear who is in there through the walls, and they are brick red on the map.
-- Four sorts of room, each with a trick to it and its own things lying about: sheep, puppies, goblins and, from floor 2, bears.
-- Each has somebody in charge, bigger and worse, with one of six things the matter with them. They usually drop an item.
-- A very short introduction when you walk in. The clock keeps going, but nothing can hurt you while it is up.
-- The narrator has something to say about what you have killed, 17 lines in all. Always for sheep and puppies, now and then for the
-  rest. The last screen counts the sheep and the puppies.
-- Gold for time left on the clock is 0.3 a second, down from 0.4.
-- The narrator's line about black stone is recorded again, so that you can make it out.
 

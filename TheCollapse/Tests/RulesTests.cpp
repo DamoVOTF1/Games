@@ -349,9 +349,18 @@ static void TestClockTeamAndShop(const Tuning& T)
 	const int Had = S.Sheet().Potions[Mug];
 	S.Purse.Gold = 2000;
 	EXPECT("can buy", S.BuyFromKeeper(Mug) && S.Sheet().Potions[Mug] == Had + 1 && S.Purse.Gold == 2000 - S.Rules.Gear.GoldPrice(Mug));
+	for (const int Many : S.Stock) EXPECT("one to three of each to begin with", Many >= 0 && Many <= 3);
+	S.Stock[1] = 1;
+	S.Sheets[0].Potions.assign(S.Sheets[0].Potions.size(), 0);
+	EXPECT("and when they are gone they are gone", S.BuyFromKeeper(Mug) && !S.BuyFromKeeper(Mug));
+	S.Stock[1] = 9;
 	while (S.BuyFromKeeper(Mug)) {}
 	EXPECT("up to as many as you can carry", S.Sheet().PotionCount(S.Rules, ItemSlot::HealthPotion) == T.Whole("Items", "Potions", "Most"));
+	S.Sheets[0].Bag.assign(1, S.Rules.Gear.FindItem("PaperHat"));
+	S.SellFromBag(0);
+	EXPECT("he keeps what you sell him", S.Sold.size() == 1);
 	S.NextFloor();
+	EXPECT("and the next one has never heard of it", S.Sold.empty());
 	EXPECT("each floor has its own time", S.TimeLeft == S.Plan.TimeLimit);
 
 	S.StartRun(4, 1);
@@ -578,7 +587,9 @@ static void TestHeroes(const Tuning& T)
 	S.Sheets[0].Xp = S.XpToLevel() - 1;
 	Kill(1);
 	EXPECT("level 3 allows a class", S.Sheet().Level == 3 && S.CanChooseClass());
-	EXPECT("three classes", S.Rules.Classes.size() == 4);
+	EXPECT("three classes", std::count_if(S.Rules.Classes.begin() + 1, S.Rules.Classes.end(), [](const ClassDef& C) { return !C.Secret; }) == 3);
+	for (size_t I = 1; I < S.Rules.Classes.size(); ++I) EXPECT("the secret ones come last", S.Rules.Classes[I].Secret >= S.Rules.Classes[I - 1].Secret);
+	EXPECT("and nobody can just ask", !S.ChooseClass(S.Rules.Brawler) && S.Sheet().Class == 0);
 	const int Dexterity = S.Sheet().Get(Attribute::Dexterity), Constitution = S.Sheet().Get(Attribute::Constitution);
 	EXPECT("archer can be chosen once", S.ChooseClass(2) && !S.ChooseClass(1));
 	EXPECT("archer adds dexterity and constitution", S.Sheet().Get(Attribute::Dexterity) > Dexterity && S.Sheet().Get(Attribute::Constitution) > Constitution);
@@ -1168,6 +1179,7 @@ static void TestItems(const Tuning& T)
 	{
 		S.Sheets[0].Potions.assign(S.Sheets[0].Potions.size(), 0);
 		S.HasShop = true;
+		S.Stock.assign(S.KeeperHas.size(), 1);
 		const int Before = S.Purse.Gold;
 		if (S.BuyFromKeeper(Sip)) Free += S.Purse.Gold == Before;
 	}
@@ -2198,7 +2210,7 @@ static void TestWorn(const Tuning& Plain)
 	for (std::string Name; std::getline(Over, Name, ',');) EXPECT("what goes over the top is something that can be worn", Looks.count(Name) == 1);
 	for (const std::string& Section : T.Sections("Models", "Worn.")) EXPECT("and so is what dyes the hands", Looks.count(Section.substr(5)) == 1);
 	for (const char* Sex : {"Male_", "Female_"})
-		for (const ClassDef& Class : HeroRules::Read(Plain).Classes) EXPECT("there is a head under every hat", HasModel(Sex + Class.Id + "_Bare"));
+		for (const ClassDef& Class : HeroRules::Read(Plain).Classes) if (!Class.Secret) EXPECT("there is a head under every hat", HasModel(Sex + Class.Id + "_Bare"));
 }
 
 /** The door, the shaking, the stones and the voices. */
@@ -2444,6 +2456,7 @@ static void TestBossDoor(const Tuning& Plain)
 		Vec Way;
 		S.HasMap = true;
 		S.Units[0].Pos = S.Map.Start;
+		EXPECT("and never lets up, with the map", S.CompassGlow() >= 1.f);
 		EXPECT("and the arrow still points to the door", S.Compass(Way) && Way.Dot((S.Map.Exit - S.Map.Start).Unit()) > 0.99f);
 		S.Map.Arenas[Room].State = ArenaState::Cleared;
 		Leave(S);
@@ -2476,6 +2489,25 @@ static void TestPotionWait(const Tuning& T)
 		}
 		return std::make_pair(Health, Mana);
 	};
+	{
+		// Half of it now, and the rest over five seconds.
+		Simulation P(T);
+		P.StartRun(3, 0);
+		P.Units.resize(1);
+		P.Units[0].Health = 1.f;
+		P.Sheets[0].HealthIn = 99.f;
+		PlayerInput Sip;
+		Sip.Potion = true;
+		P.Step(Dt, Sip);
+		const float Whole = P.Units[0].MaxHealth * P.Rules.Gear.Items[P.Rules.Gear.FindItem("MugOfFeelingBetter")].Gives, First = P.Units[0].Health - 1.f;
+		for (int I = 0; I < 150; ++I) P.Step(Dt, {});
+		const float Middle = P.Units[0].Health - 1.f;
+		for (int I = 0; I < 155; ++I) P.Step(Dt, {});
+		const float Last = P.Units[0].Health - 1.f;
+		for (int I = 0; I < 60; ++I) P.Step(Dt, {});
+		EXPECT("half of it at once", std::abs(First - Whole * 0.5f) < 0.5f);
+		EXPECT("the rest over five seconds, and no more", std::abs(Middle - Whole * 0.75f) < 0.7f && std::abs(Last - Whole) < 0.1f && P.Units[0].Health - 1.f <= Last + 0.01f);
+	}
 	EXPECT("one of each, and then you wait", Drinks(11.f) == std::make_pair(1, 1) && Drinks(2.f) == std::make_pair(1, 1));
 
 	const auto Again = [&](int Constitution)
@@ -2601,6 +2633,233 @@ static void TestComingBack(const Tuning& T)
 	}
 }
 
+/** Out, through everybody, and back through them again. */
+static void TestBoomerang(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(5, 0);
+	for (int I = 0; I < 60 * 20; ++I) S.Step(Dt, {});
+	S.GiveItem(S.Units[0], S.Rules.Gear.FindItem("BoomerangOfUnresolvedIssues"));
+	EXPECT("in hand", S.Sheet().InHand(S.Rules).Returns);
+	const auto Lined = [&](int Count)
+	{
+		S.Units.resize(1);
+		for (int I = 0; I < Count; ++I)
+		{
+			Unit Foe;
+			Foe.Id = 900000 + I;
+			Foe.Kind = UnitKind::Enemy;
+			Foe.Type = 0;
+			Foe.Arena = Foe.Room = -1;
+			Foe.Health = Foe.MaxHealth = 1000.f;
+			Foe.StunFor = 60.f;
+			Foe.Pos = S.Units[0].Pos + Vec{1.4f + 0.9f * static_cast<float>(I), 0.f};
+			S.Units.push_back(Foe);
+		}
+	};
+	// Room to throw it.
+	for (int X = 0; X < 12; ++X) for (int I = 0; I < S.Map.Count(); ++I)
+		if ((S.Map.CenterOf(I) - (S.Units[0].Pos + Vec{static_cast<float>(X) * 0.8f, 0.f})).Length() < 1.5f) S.Map.Cells[I].Kind = Tile::Floor;
+	S.HoldWeapon(0);
+	Lined(3);
+	PlayerInput In;
+	In.Aim = S.Units[1].Pos;
+	In.Attack = true;
+	const float Stamina = S.Sheet().SprintLeft;
+	S.TakeEvents();
+	int Hits = 0, Throws = 0, Catches = 0;
+	float Furthest = 0.f, Seconds = 0.f;
+	for (int I = 0; I < 240 && Catches == 0; ++I, Seconds += Dt)
+	{
+		S.TimeLeft = 100.f;
+		In.Attack = I % 10 < 5; // hammering away at it all the while
+		S.Step(Dt, In);
+		for (const Shot& B : S.Shots) Furthest = std::max(Furthest, (B.Pos - S.Units[0].Pos).Length());
+		for (const Event& E : S.TakeEvents())
+		{
+			Hits += E.Kind == EventKind::EnemyHurt && E.With == Blow::Thrown;
+			Throws += E.Kind == EventKind::Shot;
+			Catches += E.Kind == EventKind::Caught;
+		}
+	}
+	EXPECT("three in a row, there and back", Hits == 6);
+	EXPECT("one throw, one catch", Throws == 1 && Catches == 1 && S.Sheet().SprintLeft < Stamina);
+	EXPECT("as far as it goes, and not for long", Furthest > 6.f && Furthest < 7.5f && Seconds > 0.8f && Seconds < 1.6f);
+	In.Attack = false;
+	for (int I = 0; I < 60 * 3; ++I) S.Step(Dt, In);
+	S.TakeEvents();
+	// A wall in the way, and somebody behind it.
+	Lined(5);
+	for (int I = 0; I < S.Map.Count(); ++I) if ((S.Map.CenterOf(I) - (S.Units[0].Pos + Vec{4.f, 0.f})).Length() < 0.9f) S.Map.Cells[I].Kind = Tile::Bedrock;
+	In.Attack = true;
+	S.Step(Dt, In);
+	In.Attack = false;
+	bool Home = false;
+	for (int I = 0; I < 240 && !Home; ++I)
+	{
+		S.TimeLeft = 100.f;
+		S.Step(Dt, In);
+		for (const Event& E : S.TakeEvents()) Home = Home || E.Kind == EventKind::Caught;
+	}
+	EXPECT("it comes back from a wall", Home && S.Units[1].Health < 1000.f && S.Units.back().Health >= 1000.f);
+}
+
+/** A book is only a book until somebody has read it, and not everybody can. */
+static void TestReading(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(5, 0);
+	HeroSheet& Hero = S.Sheets[0];
+	const int Book = S.Rules.Gear.FindItem("SparkBook"), Spell = S.Rules.Gear.Items[Book].Spell;
+	Hero.Points[2] = S.Rules.Spells[Spell].Intelligence - 1;
+	S.RefreshHero(S.Units[0]);
+	S.GiveItem(S.Units[0], Book);
+	EXPECT("it goes in the bag", Hero.Bag == std::vector<int>{Book} && !Hero.Known[Spell] && Hero.SlotOf(Spell) < 0 && S.LastSlot == Simulation::InBag);
+	EXPECT("not onto a key", !S.MoveThing({Simulation::Place::Bag, 0}, {Simulation::Place::Spell, 0}) && !S.MoveThing({Simulation::Place::Bag, 0}, {Simulation::Place::Quick, 4}) && Hero.Bag.size() == 1);
+	EXPECT("too hard for some", !S.ReadBook(0) && !Hero.Known[Spell]);
+	S.EquipFromBag(0);
+	EXPECT("whichever way they hold it", Hero.Bag.size() == 1 && !Hero.Known[Spell]);
+	++Hero.Points[2];
+	S.RefreshHero(S.Units[0]);
+	EXPECT("and then it makes sense", S.ReadBook(0) && Hero.Bag.empty() && Hero.Known[Spell] && Hero.SlotOf(Spell) >= 0);
+	const int Gold = S.Purse.Gold;
+	S.GiveItem(S.Units[0], Book);
+	EXPECT("once is enough", Hero.Bag.empty() && S.Purse.Gold > Gold);
+}
+
+/** Bare hands: nothing for nine, something at ten, and at fifteen it is a job. And the Shade, who stays for a fight. */
+static void TestBrawler(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(5, 0);
+	for (int I = 0; I < 60 * 20; ++I) S.Step(Dt, {});
+	HeroSheet& Hero = S.Sheets[0];
+	const auto Near = [](float A, float B) { return std::abs(A - B) < 0.02f; };
+	int Made = 900000;
+	const auto Heard = [&](const char* Line)
+	{
+		S.Units.resize(1);
+		for (int I = 0; I < 60 * 12; ++I)
+		{
+			S.TimeLeft = 100.f;
+			S.Step(Dt, {});
+			if (S.SayingId == Line) return true;
+		}
+		return false;
+	};
+	const auto Punch = [&](bool ByPick)
+	{
+		// Whatever there is, put in front of you with one breath left in it.
+		Unit Foe;
+		Foe.Id = Made++;
+		Foe.Kind = UnitKind::Enemy;
+		Foe.Type = 0;
+		Foe.Arena = Foe.Room = -1;
+		Foe.Health = 0.1f;
+		Foe.MaxHealth = 1.f;
+		Foe.StunFor = 5.f;
+		Foe.Pos = S.Units[0].Pos + Vec{0.7f, 0.f};
+		S.Units.resize(1);
+		S.Units.push_back(Foe);
+		S.Drops.clear();
+		S.TimeLeft = 100.f;
+		PlayerInput In;
+		In.Aim = Foe.Pos;
+		for (int I = 0; I < 240 && S.Units.size() > 1 && S.Units[1].Alive; ++I)
+		{
+			(ByPick ? In.Dig : In.Attack) = I % 40 < 5; // a tap, not a wind up
+			S.Step(Dt, In);
+		}
+	};
+	Punch(true);
+	EXPECT("the pickaxe is not a hand", Hero.Punched == 0);
+	Hero.Level = 3;
+	EXPECT("a miner first", S.ChooseClass(1));
+	const int Before[2] = {Hero.Points[0], Hero.Points[1]};
+	Hero.Unspent = 3;
+	S.SpendPoint(Attribute::Strength);
+	S.SpendPoint(Attribute::Intelligence);
+	S.SpendPoint(Attribute::Intelligence);
+	const float Plain = Hero.WeaponDamage(S.Rules, S.Rules.Gear.Fists);
+	for (int I = 0; I < 9; ++I) Punch(false);
+	EXPECT("nine is nothing", Hero.Punched == 9 && Near(Hero.WeaponDamage(S.Rules, S.Rules.Gear.Fists), Plain));
+	Punch(false);
+	EXPECT("ten is something", Hero.Punched == 10 && Hero.WeaponDamage(S.Rules, S.Rules.Gear.Fists) > Plain && Heard("TenPunched"));
+	const int Unspent = Hero.Unspent;
+	for (int I = 0; I < 4; ++I) Punch(false);
+	EXPECT("still a miner", Hero.Class == 1);
+	Punch(false);
+	const ClassDef& Miner = S.Rules.Classes[1];
+	EXPECT("and now a brawler", Hero.Class == S.Rules.Brawler);
+	EXPECT("with the points back", Hero.Unspent >= Unspent + 3);
+	EXPECT("three of strength and one of constitution", Hero.Points[0] == Before[0] - Miner.Bonus[0] + 3 && Hero.Points[1] == Before[1] - Miner.Bonus[1] + 1);
+	EXPECT("and fists that go by strength", Near(Hero.Now.Damage, 1.5f * static_cast<float>(Hero.Get(Attribute::Strength))));
+	S.GiveItem(S.Units[0], S.Rules.Gear.FindItem("TableLeg"));
+	EXPECT("no weapon gets into those hands by itself", Hero.Weapons[Hero.Held] < 0 && Hero.Has(S.Rules, S.Rules.Gear.FindItem("TableLeg")));
+	const int Leg = static_cast<int>(std::find(Hero.Weapons, Hero.Weapons + QuickSlots, S.Rules.Gear.FindWeapon("TableLeg")) - Hero.Weapons), Fist = Hero.Held;
+	EXPECT("it is on a key, if anybody wants it", Leg < QuickSlots && Leg != Fist);
+	S.HoldWeapon(Leg);
+	EXPECT("so they can have it", Hero.Held == Leg);
+	S.HoldWeapon(Fist);
+	EXPECT("and put it away again", Hero.Held == Fist && Near(Hero.Now.Damage, 1.5f * static_cast<float>(Hero.Get(Attribute::Strength))));
+	EXPECT("and nobody offers another class", !S.CanChooseClass());
+	EXPECT("his mother will be thrilled", Heard("NowBrawler"));
+
+	// The Shade, against somebody who only stands there.
+	Simulation P(T);
+	P.StartRun(3, 0);
+	const int Type = static_cast<int>(std::find_if(P.Cast.Bosses.begin(), P.Cast.Bosses.end(), [](const Stats& B) { return B.Id == "Shade"; }) - P.Cast.Bosses.begin());
+	P.BossOrder.assign(4, Type);
+	SkipTo(P, 2);
+	Unit Fighter;
+	for (const Unit& U : P.Units) if (U.Kind == UnitKind::Boss && U.Arena == 0) Fighter = U;
+	P.Units.resize(1);
+	P.Units.push_back(Fighter);
+	P.Units[0].Pos = P.Map.Arenas[0].Center + Vec{2.f, 1.f};
+	P.Map.Arenas[0].State = ArenaState::Closing;
+	P.Map.Arenas[0].SealIn = 0.f;
+	P.Purse.Gold = 100;
+	int Fights = 0, Blows = 0, Thefts = 0;
+	bool Ran = false;
+	float Lasted = 0.f;
+	for (int I = 0; I < 60 * 60 && !Ran; ++I)
+	{
+		P.Units[0].Health = P.Units[0].MaxHealth;
+		const int Was = P.Units[1].Stage, Gold = P.Purse.Gold;
+		P.Step(Dt, {});
+		const Unit& Foe = P.Units[1];
+		Fights += Was == 2 && Foe.Stage == 3;
+		Thefts += P.Purse.Gold < Gold;
+		Blows += Foe.Stage == 3 && Was == 3 && P.Units[0].Health < P.Units[0].MaxHealth;
+		Lasted += Foe.Stage == 3 ? Dt : 0.f;
+		Ran = Foe.Stage == 4;
+	}
+	EXPECT("he comes up, helps himself, and stays for a fight", Fights == 1 && Thefts == 1 && Blows >= 1);
+	EXPECT("and then he runs", Ran && Lasted > 3.f && Lasted < 5.f);
+	P.TakeEvents();
+	const int Left = P.Purse.Gold, Stolen = P.Units[1].Stolen;
+	int Found = 0;
+	P.Units[1].Health = 0.1f;
+	P.Units[1].ChillFor = P.Units[1].StunFor = 5.f;
+	for (int I = 0; I < 60 * 20 && P.Units.size() > 1 && P.Units[1].Alive; ++I)
+	{
+		P.Units[1].Hidden = false;
+		P.Units[1].Health = 0.1f;
+		P.Units[1].Pos = P.Units[0].Pos + Vec{0.7f, 0.f};
+		P.Units[0].Health = P.Units[0].MaxHealth;
+		PlayerInput In;
+		In.Aim = P.Units[1].Pos;
+		In.Attack = true;
+		P.Step(Dt, In);
+		for (const Event& Out : P.TakeEvents()) Found += Out.Kind == EventKind::GoldFound ? Out.Amount : 0;
+	}
+	bool Told = false;
+	for (int I = 0; I < 60 * 25 && !Told; ++I) { P.TimeLeft = 100.f; P.Step(Dt, {}); Told = P.SayingId == "SpentIt"; }
+	const int Back = static_cast<int>(std::lround(static_cast<float>(Stolen) * 0.6f));
+	EXPECT("some of it comes back, but not all", Stolen > 0 && Back < Stolen && P.Purse.Gold - Left == Found && Found >= Back);
+	EXPECT("he spent it while the clock was stopped", Told);
+}
+
 /** The training room, from one end to the other, by somebody who does as they are told. */
 static void TestLesson(const Tuning& T)
 {
@@ -2661,7 +2920,7 @@ static void TestLesson(const Tuning& T)
 				In.Attack = Swing < 0.1f;
 				if (Took < 5.f) for (int I = 0; I < QuickSlots; ++I) if (S.Sheet().Weapons[I] >= 0 && S.Rules.Gear.Weapons[S.Sheet().Weapons[I]].Kind == (Now.Goal == "Bow" ? WeaponKind::Bow : WeaponKind::Staff)) In.Weapon = I;
 			}
-			else if (Now.Goal == "Cast") { Go(Gary, 2.2f); for (int I = 0; I < SpellKeys; ++I) if (S.Sheet().Spells[I] >= 0) In.Spell = I; }
+			else if (Now.Goal == "Cast") { Go(Gary, 2.2f); S.ReadBook(0); for (int I = 0; I < SpellKeys; ++I) if (S.Sheet().Spells[I] >= 0) In.Spell = I; }
 			else if (Now.Goal == "Drink") { Go(Home, 0.3f); In.Potion = true; }
 			else if (Now.Goal == "Warm") { Go(S.Map.Posts[0].Pos, 1.2f); }
 			else if (Now.Goal == "Spend") { while (S.SpendPoint(Attribute::Strength)) {} }
@@ -2805,9 +3064,7 @@ static void TestRooms(const Tuning& T)
 				Ways.insert(static_cast<int>(Room.Way));
 				Whose.insert(Room.Who);
 				EXPECT("walled in", Walk[S.Map.IndexAt(Room.Center)] < 0 && S.Map.ChamberAt(Room.Center) == I);
-				EXPECT("a front door on every house, where it can be seen", Room.Face >= 0 && S.Map.Cells[Room.Face].Kind == Tile::Brick && Room.Front.Dot(FloorMap::Inwards) < 0.f && (Room.Door < 0 || Room.Door == Room.Face));
-				EXPECT("a door for those with a lock and nobody else", (Room.Door >= 0) == (Room.Way == WayIn::Lock));
-				if (Room.Door >= 0)
+				EXPECT("a front door on every house, where it can be seen", Room.Door >= 0 && S.Map.Cells[Room.Door].Kind == Tile::Brick && Room.Front.Dot(FloorMap::Inwards) < 0.f);
 				{
 					FloorMap Try = S.Map;
 					Try.Cells[Room.Door].Kind = Tile::Floor;
@@ -2870,13 +3127,29 @@ static void TestRooms(const Tuning& T)
 			In.Attack = Shoot && !S.Leader().Holding;
 			S.Sheets[0].Mana = S.Sheets[0].MaxMana;
 			S.Step(Dt, In);
-			for (const Event& E : S.TakeEvents()) Hits += E.Kind == EventKind::BlockHit || E.Kind == EventKind::BlockBroken;
+			for (const Event& E : S.TakeEvents()) Hits += E.Kind == EventKind::BlockHit || E.Kind == EventKind::BlockBroken || E.Kind == EventKind::DoorOpened;
 		}
 		return S.Map.Cells[Cell].Kind == Tile::Brick ? 0 : Hits;
 	};
 	EXPECT("a brick room", Go("Sheep", WayIn::Strength));
 	EXPECT("eight hits at 3 strength", Work(Wall(), false, 1200) == 8);
+	const auto WalkIn = [&]()
+	{
+		const Chamber& Room = S.Map.Chambers[0];
+		S.Units[0].Pos = S.Map.CenterOf(Room.Door) + Room.Front * 1.5f;
+		PlayerInput In;
+		In.Move = Room.Front * -1.f;
+		for (int I = 0; I < 60 * 5 && S.Map.ChamberAt(S.Units[0].Pos) != 0; ++I)
+		{
+			S.Units[0].SafeFor = 1.f;
+			S.Step(Dt, In);
+		}
+		return S.Map.ChamberAt(S.Units[0].Pos) == 0;
+	};
+	EXPECT("another", Go("Sheep", WayIn::Strength));
+	EXPECT("walk up to the door and it opens", WalkIn());
 	EXPECT("a locked one", Go("Sheep", WayIn::Lock));
+	EXPECT("which does not", !WalkIn());
 	const int Door = S.Map.Chambers[0].Door;
 	int Beside = -1;
 	for (int Side = 0; Side < 6; ++Side) if (const int Next = S.Map.Neighbour(Door, Side); S.Map.Cells[Next].Kind == Tile::Brick) Beside = Next;
@@ -2884,7 +3157,8 @@ static void TestRooms(const Tuning& T)
 	S.Sheets[0].Points[3] = 2;
 	EXPECT("but the lock gives in", Work(Door, false, 1200) == 8);
 	EXPECT("one with runes", Go("Sheep", WayIn::Magic));
-	EXPECT("a pickaxe is no good, and it says so", Work(Wall(), false, 600) == 0 && S.Banner == T.Text("Rooms", "Rooms", "SayRunes"));
+	const auto Next = [&]() { for (int Side = 0; Side < 6; ++Side) if (const int Cell = S.Map.Neighbour(S.Map.Chambers[0].Door, Side); S.Map.Cells[Cell].Kind == Tile::Brick) return Cell; return -1; };
+	EXPECT("a pickaxe is no good on the wall, and it says so", Work(Next(), false, 600) == 0 && S.Banner == T.Text("Rooms", "Rooms", "SayRunes"));
 	int Staff = -1;
 	for (int I = 0; I < static_cast<int>(S.Rules.Gear.Weapons.size()); ++I) if (S.Rules.Gear.Weapons[I].Kind == WeaponKind::Staff && S.Rules.Gear.Items[S.Rules.Gear.Weapons[I].Item].Rank == Tier::Common && Staff < 0) Staff = I;
 	S.Sheets[0].Weapons[0] = Staff;
@@ -2894,6 +3168,10 @@ static void TestRooms(const Tuning& T)
 	const int Rune = Wall();
 	const int Shots = Work(Rune, true, 1200);
 	EXPECT("a staff is", Shots == 3);
+	EXPECT("another with runes", Go("Sheep", WayIn::Magic));
+	S.Sheets[0].Weapons[0] = -1;
+	S.RefreshHero(S.Units[0]);
+	EXPECT("and the door gives in to anybody", Work(S.Map.Chambers[0].Door, false, 1200) == 8);
 
 	// Walking in: a name for a moment, the clock goes on, and nothing hurts.
 	const auto Enter = [&]()
@@ -3092,7 +3370,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Scores", TestScores}, {"Rooms", TestRooms},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

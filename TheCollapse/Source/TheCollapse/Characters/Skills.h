@@ -49,6 +49,13 @@ namespace collapse
 		float UltimateEvery = 0.f;
 		float HoldTime = 1.f;
 		float StandTime = 1.f;
+		// Bare hands, where the level is the number of kills.
+		int BareShows = 10;
+		int BareBrawler = 15;
+		float BarePerLevel = 0.f;
+		std::string BareLabel;
+		std::string BareAbout;
+		std::string BrawlerAbout;
 
 		static SkillRules Read(const Tuning& Tune);
 		int Find(SkillWhen When) const;

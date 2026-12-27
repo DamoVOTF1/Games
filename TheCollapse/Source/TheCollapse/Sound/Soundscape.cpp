@@ -129,9 +129,16 @@ namespace collapse
 		const bool Picked = Me.SinceDig < DigWas;
 		DigWas = Me.SinceDig;
 		const WeaponDef& Weapon = Picked ? Sim.Rules.Gear.Weapons[Sim.Rules.Gear.Pickaxe] : Sheet.InHand(Sim.Rules);
-		if (Picked && !Any(EventKind::BlockHit) && !Any(EventKind::BlockBroken))
+		if (Picked && !Any(EventKind::BlockHit) && !Any(EventKind::BlockBroken) && !Any(EventKind::DoorOpened))
 		{
 			PlayAt(OfWeapon(Weapon, false, "Swing"), Sim, Me.Pos, Out);
+		}
+		for (const Shot& B : Sim.Shots)
+		{
+			if (B.Comes)
+			{
+				PlayAt("BoomerangWhirl", Sim, B.Pos, Out);
+			}
 		}
 		bool Swinging = Picked; // whether whoever is hurt next was hit with it
 		for (const Event& E : Events)
@@ -147,7 +154,7 @@ namespace collapse
 				if (Kind == Tile::Brick)
 				{
 					const Chamber& Room = Sim.Map.Chambers[Sim.Map.Cells[Struck].Chamber];
-					Here(Struck == Room.Door ? "LockPick" : Room.Way == WayIn::Lock ? "IronHit" : Room.Way == WayIn::Magic ? "RuneHit" : "BrickHit");
+					Here(Room.Way == WayIn::Lock && Struck == Room.Door ? "LockPick" : Room.Way == WayIn::Lock ? "IronHit" : Room.Way == WayIn::Magic ? "RuneHit" : "BrickHit");
 					break;
 				}
 				if (Kind == Tile::Gate)
@@ -163,12 +170,15 @@ namespace collapse
 				Here(Kind == Tile::Bedrock ? "Obsidian" : Ice ? "DigIce" : "Dig");
 				break;
 			}
+			case EventKind::DoorOpened:
+				Here(Sim.Map.Chambers[Sim.Map.Cells[Sim.Map.IndexAt(E.Pos)].Chamber].Way == WayIn::Lock ? "LockOpen" : "DoorOpen");
+				break;
 			case EventKind::BlockBroken:
 			{
 				const int Struck = Sim.Map.IndexAt(E.Pos);
 				if (const int Room = Sim.Map.Cells[Struck].Chamber; Room >= 0)
 				{
-					Here(Struck == Sim.Map.Chambers[Room].Door ? "LockOpen" : Sim.Map.Chambers[Room].Way == WayIn::Magic ? "RuneBreak" : "BrickBreak");
+					Here(Sim.Map.Chambers[Room].Way == WayIn::Magic ? "RuneBreak" : "BrickBreak");
 					break;
 				}
 				const Soil Made = Sim.Map.Cells[Struck].Made;
@@ -191,7 +201,7 @@ namespace collapse
 			{
 				if (E.With != Blow::Hand)
 				{
-					Here(E.With == Blow::Arrow ? "ArrowHit" : "MagicHit");
+					Here(E.With == Blow::Thrown ? OfWeapon(Weapon, true, "ArrowHit") : E.With == Blow::Arrow ? "ArrowHit" : "MagicHit");
 					break;
 				}
 				// Spells that fall from above hurt things too. Only what is close enough, just after a swing, was hit with what is in hand.
@@ -199,6 +209,7 @@ namespace collapse
 				Here(Swinging && Close ? OfWeapon(Weapon, true, "Hit") : "Hit");
 				break;
 			}
+			case EventKind::Caught: Here("BoomerangCatch"); break;
 			case EventKind::HeroHurt: Here("HeroHurt"); break;
 			case EventKind::HeroDown: Here("HeroDown"); break;
 			case EventKind::XpGained: Here("Kill"); break;
@@ -254,9 +265,8 @@ namespace collapse
 			case EventKind::ItemDropped: Here("ItemDrop"); break;
 			case EventKind::ItemFound:
 			{
-				const ItemDef& Item = Sim.Rules.Gear.Items[E.Amount];
 				const bool Known = Sim.LastItem == E.Amount;
-				Here(Item.Spell >= 0 && !Item.Scroll ? "Book" : Known && Sim.LastSlot == Simulation::PutOn ? "PutOn" : Known && Sim.LastSlot == Simulation::InBag ? "InBag" : "ItemFound");
+				Here(Known && Sim.LastSlot == Simulation::PutOn ? "PutOn" : Known && Sim.LastSlot == Simulation::InBag ? "InBag" : "ItemFound");
 				break;
 			}
 			case EventKind::MapFound: Here("MapFound"); break;
