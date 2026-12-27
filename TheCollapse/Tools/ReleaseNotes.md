@@ -13,6 +13,10 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.036 - 27 December 2026
+
+- In the tutorial, the grey rock and the gold cannot be dug out before he gets to them, so nobody is left with nothing to dig.
+
 ## v0.035 - 27 December 2026
 
 - Sixteen new monsters, from floor 2 down. In the stone: a mole, bats, a goblin snatcher and a goblin doorman. In the ice: a snowman, penguins, a yeti and an icicle. In the lava: a slime, a city imp, a kettle and a vicar. Anywhere: chests, a traffic warden, a ghost and a rival miner.
@@ -91,15 +95,4 @@ From the playtest:
 - Every version you build and upload gets a release of its own on GitHub. It says what is new in that version, and points at the exact
   code it was built from.
 - The game itself is the same as v0.026.
-
-## v0.026 - 26 December 2026
-
-- 100 more items, which makes 200: 46 common, 30 uncommon, 16 rare, 6 unique and 2 legendary. Each has its own model and picture, and
-  shows on you when you wear it, apart from the rings.
-- Ten new special skills to go with the unique and legendary ones. Potions, books and scrolls turn up as often as they did.
-- Some of the new weapons have their own noises.
-- The walled rooms are houses now. They have windows with a light on, flowers, a front door that always faces you, a tiled roof and a
-  smoking chimney. The roof comes off when you break in. Red brick is Strength, purple with marks is magic, and grey with iron is the
-  padlock.
-- Gold for time left on the clock is 0.22 a second, down from 0.3.
 

@@ -110,6 +110,12 @@ namespace collapse
 		}
 	}
 
+	bool Simulation::KeptForLater(Tile Kind) const
+	{
+		const std::string Goal = Kind == Tile::Gold ? "Gold" : Kind == Tile::Rock ? "Dig" : "";
+		return InLesson() && !Goal.empty() && std::any_of(Lessons.begin() + Lesson + 1, Lessons.end(), [&Goal](const LessonStep& Step) { return Step.Goal == Goal; });
+	}
+
 	void Simulation::RunLesson(float Dt, const PlayerInput& Input, Vec Was)
 	{
 		const std::string Goal = Lessons[Lesson].Goal;

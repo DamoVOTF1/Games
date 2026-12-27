@@ -3,6 +3,10 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.036 - 27 December 2026
+
+- In the tutorial, the grey rock and the gold cannot be dug out before he gets to them, so nobody is left with nothing to dig.
+
 ## v0.035 - 27 December 2026
 
 - Sixteen new monsters, from floor 2 down. In the stone: a mole, bats, a goblin snatcher and a goblin doorman. In the ice: a snowman, penguins, a yeti and an icicle. In the lava: a slime, a city imp, a kettle and a vicar. Anywhere: chests, a traffic warden, a ghost and a rival miner.

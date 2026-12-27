@@ -629,6 +629,8 @@ namespace collapse
 		Blow Hitting = Blow::Hand; // what anyone hurt just now is being hurt with
 		void GainXp(int Amount);
 		void NextLesson();
+		/** Whether the tutorial has yet to come to digging this, and needs it to be there when it does. */
+		bool KeptForLater(Tile Kind) const;
 		void JudgePoints();
 		void CountPunched();
 		void Join(int Class);
