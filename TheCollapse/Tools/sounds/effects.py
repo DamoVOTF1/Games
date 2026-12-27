@@ -1158,6 +1158,8 @@ EFFECTS.update({
     "Lost": lambda: voice("Lost", 0.4, 2.8, 1.05, 0.5, -14),
     # The one in charge, when he has had to watch what you did.
     **{name: lambda name=name: voice(name, 0.4, 2.8, 1.05, 0.5, -14) for name in (
+        "TutorWalk", "TutorBack", "TutorRun", "TutorJump", "TutorDig", "TutorStone", "TutorGold", "TutorGary", "TutorPunch", "TutorMelee", "TutorBow", "TutorStaff",
+        "TutorSpell", "TutorDrink", "TutorWarm", "TutorWear", "TutorSpend", "TutorGrub", "TutorSkills", "TutorBoss", "TutorDoor",
         "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),

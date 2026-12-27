@@ -1,6 +1,6 @@
 #include "Models/CollapseCharacterModel.h"
 
-#include "Animation/AnimSequenceBase.h"
+#include "Animation/AnimSequence.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -17,6 +17,8 @@ namespace
 	constexpr float PersonHeight = 180.f;
 	constexpr float BeastHeight = 62.f;
 	constexpr float WormHeight = 45.f;
+	/** From a beast's hip to the ground. */
+	constexpr float BeastLeg = 34.f;
 
 	/** Bones that clothes can hang from. */
 	const TCHAR* const Bones[] = {TEXT("head"), TEXT("spine_05"), TEXT("spine_03"), TEXT("pelvis"), TEXT("upperarm_l"), TEXT("upperarm_r"),
@@ -26,6 +28,60 @@ namespace
 	/** Where a worm's six segments sit, head first. Tools/models/beasts.py has the same numbers. */
 	const FVector WormJoints[] = {FVector(27.0, 0.0, 19.0), FVector(11.0, 0.0, 18.0), FVector(-5.0, 0.0, 17.0),
 		FVector(-20.0, 0.0, 15.0), FVector(-34.0, 0.0, 12.0), FVector(-46.0, 0.0, 9.0)};
+	/** How far behind each segment is the one after it, and how long that makes one whole ripple. */
+	constexpr float WormLag = 0.9f;
+	constexpr float WormRipple = UE_TWO_PI / WormLag * (27.f + 46.f) / 5.f;
+
+	/** One leg of a beast at some point of its stride. */
+	struct FLegStep
+	{
+		float Fore = 0.f;    // 1 = as far forward as it goes, -1 = as far back
+		float Lift = 0.f;    // how much the knee is folded
+		bool bDown = false;  // on the ground
+	};
+
+	/** While it is down the foot goes back at one steady speed, the same as the ground. Then it swings forward again. */
+	FLegStep StepAt(float Phase, float Planted)
+	{
+		const float Turn = Phase / UE_TWO_PI - FMath::FloorToFloat(Phase / UE_TWO_PI);
+		FLegStep Step;
+		Step.bDown = Turn < Planted;
+		const float Through = Step.bDown ? Turn / Planted : (Turn - Planted) / (1.f - Planted);
+		Step.Fore = Step.bDown ? 1.f - 2.f * Through : -FMath::Cos(UE_PI * Through);
+		Step.Lift = Step.bDown ? 0.f : FMath::Sin(UE_PI * Through);
+		return Step;
+	}
+
+	/** Where in one animation the same foot is at the same point of its step as it is in another. */
+	float SameStep(const UAnimSequenceBase* Old, const UAnimSequenceBase* New, float At)
+	{
+		const float OldLong = FMath::Max(0.01f, Old->GetPlayLength());
+		const float NewLong = FMath::Max(0.01f, New->GetPlayLength());
+		const UAnimSequence* OldSteps = Cast<UAnimSequence>(Old);
+		const UAnimSequence* NewSteps = Cast<UAnimSequence>(New);
+		if (OldSteps && NewSteps && OldSteps->AuthoredSyncMarkers.Num() > 1 && NewSteps->AuthoredSyncMarkers.Num() > 1)
+		{
+			// Marked with the moment each foot comes down.
+			const TArray<FAnimSyncMarker>& Was = OldSteps->AuthoredSyncMarkers;
+			const TArray<FAnimSyncMarker>& Will = NewSteps->AuthoredSyncMarkers;
+			int32 Last = Was.Num() - 1;
+			for (int32 I = 0; I < Was.Num() && Was[I].Time <= At; ++I)
+			{
+				Last = I;
+			}
+			const float OldGap = FMath::Fmod(Was[(Last + 1) % Was.Num()].Time - Was[Last].Time + OldLong, OldLong);
+			const float Share = FMath::Clamp(FMath::Fmod(At - Was[Last].Time + OldLong, OldLong) / FMath::Max(0.01f, OldGap), 0.f, 1.f);
+			for (int32 I = 0; I < Will.Num(); ++I)
+			{
+				if (Will[I].MarkerName == Was[Last].MarkerName)
+				{
+					const float NewGap = FMath::Fmod(Will[(I + 1) % Will.Num()].Time - Will[I].Time + NewLong, NewLong);
+					return FMath::Fmod(Will[I].Time + Share * NewGap, NewLong);
+				}
+			}
+		}
+		return FMath::Clamp(At / OldLong, 0.f, 1.f) * NewLong;
+	}
 }
 
 ACollapseCharacterModel::ACollapseCharacterModel()
@@ -70,6 +126,18 @@ void ACollapseCharacterModel::Build(const collapse::Tuning& Tune, const collapse
 	StrideSpeed = Tune.Number("Models", "Animations", "StrideSpeed");
 	WalkSpeed = Tune.Number("Models", "Animations", "WalkSpeed");
 	WalkBelow = Tune.Number("Models", "Animations", "WalkBelow");
+	WalkMargin = Tune.Number("Models", "Animations", "WalkMargin");
+	SlowestPlay = Tune.Number("Models", "Animations", "SlowestPlay");
+	FastestPlay = Tune.Number("Models", "Animations", "FastestPlay");
+	StandBelow = Tune.Number("Models", "Animations", "StandBelow");
+	LegCatchUp = Tune.Number("Models", "Animations", "LegCatchUp");
+	LegSwing = Tune.Number("Models", "Animations", "LegSwing");
+	KneeFold = Tune.Number("Models", "Animations", "KneeFold");
+	FullSwing = Tune.Number("Models", "Animations", "FullSwing");
+	MostStrides = Tune.Number("Models", "Animations", "MostStrides");
+	LeastPlanted = Tune.Number("Models", "Animations", "LeastPlanted");
+	BoundHeight = Tune.Number("Models", "Animations", "BoundHeight");
+	FullRipple = Tune.Number("Models", "Animations", "FullRipple");
 	Skin = CollapseStyle::Sculpted(this, Tune, Glow);
 	if (Body == TEXT("Beast"))
 	{
@@ -109,6 +177,15 @@ bool ACollapseCharacterModel::BuildPerson(const collapse::Tuning& Tune, const FS
 	for (const char* Name : Names)
 	{
 		Motions.Add(LoadObject<UAnimSequenceBase>(nullptr, *CollapseStyle::Text(Tune, "Models", "Animations", Name), nullptr, LOAD_NoWarn | LOAD_Quiet));
+	}
+	for (int32 I = 0; I < MotionCount; ++I)
+	{
+		// Some of them really travel. They have to do it on the spot, or they would wander off and jump back with every loop.
+		UAnimSequence* Steps = IsWalking(static_cast<EMotion>(I)) ? Cast<UAnimSequence>(Motions[I]) : nullptr;
+		if (Steps && !Steps->bForceRootLock)
+		{
+			Steps->bForceRootLock = true;
+		}
 	}
 	for (const std::string& Section : Tune.Sections("Skills", "Skill."))
 	{
@@ -354,10 +431,60 @@ void ACollapseCharacterModel::Play(EMotion Motion, bool bLoop, float Rate)
 	}
 	if (Playing != Motion || !bLoop)
 	{
+		// From one way of walking to another without losing step.
+		const bool bInStep = bLoop && IsWalking(Playing) && IsWalking(Motion) && Motions[Playing];
+		const float From = bInStep ? SameStep(Motions[Playing], Motions[Motion], Person->GetPosition()) : 0.f;
 		Playing = Motion;
 		Person->PlayAnimation(Motions[Motion], bLoop);
+		if (bInStep)
+		{
+			Person->SetPosition(From, false);
+		}
 	}
 	Person->SetPlayRate(Rate);
+}
+
+bool ACollapseCharacterModel::IsWalking(EMotion Motion)
+{
+	return (Motion >= Forward && Motion <= Right) || (Motion >= WalkForward && Motion <= WalkRight);
+}
+
+float ACollapseCharacterModel::GroundSpeed(EMotion Motion) const
+{
+	// The animation knows how far it travels, though it is played on the spot. It is not the same all the way through,
+	// so ask about the step it is in the middle of.
+	const UAnimSequenceBase* Steps = Motions[Motion];
+	const float Long = Steps->GetPlayLength();
+	const float Start = FMath::Clamp(Person->GetPosition() - 0.15f, 0.f, FMath::Max(0.f, Long - 0.3f));
+	const float End = FMath::Min(Long, Start + 0.3f);
+	const double Far = Steps->ExtractRootMotionFromRange(Start, End, FAnimExtractContext(Start, true)).GetTranslation().Size2D();
+	const float Speed = static_cast<float>(Far) / FMath::Max(0.01f, End - Start) * Steps->RateScale;
+	// In units a second for a body as tall as it was made. One that stays where it is does not know.
+	return Speed > 30.f ? Speed / PersonHeight : Motion >= WalkForward ? WalkSpeed : StrideSpeed;
+}
+
+void ACollapseCharacterModel::FindLegSpeed(const collapse::Unit& Unit, bool bSnap, float DeltaSeconds)
+{
+	const collapse::Vec Moved = Unit.Pos - LastPos;
+	LastPos = Unit.Pos;
+	if (bSnap)
+	{
+		Meant = Covered = LegSpeed = 0.f;
+		return;
+	}
+	if (DeltaSeconds <= 0.f || Unit.JumpFor > 0.f)
+	{
+		return; // lands running
+	}
+	// Only ground it covers by itself counts. Not being shoved, and not running up against somebody.
+	const float Speed = Unit.Vel.Length();
+	const float Keep = FMath::Exp(-DeltaSeconds * LegCatchUp);
+	Meant = Meant * Keep + Speed * DeltaSeconds;
+	Covered = Covered * Keep + Moved.Dot(Unit.Vel.Unit());
+	// A quarter to spare: the game moves in steps that do not fall evenly on the frames.
+	const float Real = Meant > 1e-4f ? Speed * FMath::Clamp(1.25f * Covered / Meant, 0.f, 1.f) : 0.f;
+	// Sets off at once, so that a runner does not start with a step of walking.
+	LegSpeed = LegSpeed < StandBelow * Height ? Real : FMath::Lerp(Real, LegSpeed, Keep);
 }
 
 void ACollapseCharacterModel::Die()
@@ -418,19 +545,21 @@ void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, const collapse:
 	{
 		Skin->SetScalarParameterValue(TEXT("Flash"), Flash);
 	}
+	FindLegSpeed(Unit, bSnap, DeltaSeconds);
 	if (!Settle(Unit))
 	{
-		Animate(Unit, Stats, Unit.Vel.Length(), DeltaSeconds);
+		Animate(Unit, Stats, DeltaSeconds);
 	}
 	LastSwing = Unit.SinceSwing;
 	LastHurt = Unit.SinceHurt;
 	LastJump = Unit.JumpFor;
 }
 
-void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float Speed, float DeltaSeconds)
+void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse::Stats& Stats, float DeltaSeconds)
 {
 	BusyFor -= DeltaSeconds;
-	Stride += DeltaSeconds * Speed * 5.f / FMath::Max(Height, 0.3f);
+	// As tall as it is drawn: some elites are bigger than the rest of their kind.
+	const float Tall = Height * static_cast<float>(GetActorScale3D().X);
 	const float Lunge = FMath::Clamp(Unit.SinceSwing / 0.3f, 0.f, 1.f);
 	const float Swing = Lunge < 1.f ? FMath::Sin(Lunge * UE_PI) : 0.f;
 
@@ -462,19 +591,32 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 		}
 		else if (BusyFor <= 0.f)
 		{
-			if (Speed < 0.3f)
+			const float Slowest = StandBelow * Tall;
+			if (LegSpeed < Slowest * (Playing == Idle ? 2.f : 1.f))
 			{
 				Play(Idle, true, 1.f);
 				return;
 			}
-			// Legs go the way the body is moving, whichever way it faces.
-			const collapse::Vec Way = Unit.Vel.Unit();
-			const float Along = Way.Dot(Unit.Facing);
-			const float Across = Unit.Facing.X * Way.Y - Unit.Facing.Y * Way.X;
-			const EMotion Which = FMath::Abs(Along) >= FMath::Abs(Across) ? (Along >= 0.f ? Forward : Back) : (Across > 0.f ? Right : Left);
-			// Walks when it is slow, and runs when it is not.
-			const bool bWalking = Speed < WalkBelow * Height && Motions[WalkForward + (Which - Forward)];
-			Play(bWalking ? static_cast<EMotion>(WalkForward + (Which - Forward)) : Which, true, FMath::Clamp(Speed / ((bWalking ? WalkSpeed : StrideSpeed) * Height), 0.5f, 2.2f));
+			if (Unit.Vel.Length() > Slowest)
+			{
+				// Legs go the way the body is moving, whichever way it faces, and do not dither between two.
+				const collapse::Vec Way = Unit.Vel.Unit();
+				const float Along = Way.Dot(Unit.Facing);
+				const float Across = Unit.Facing.X * Way.Y - Unit.Facing.Y * Way.X;
+				const float Leaning[] = {Along, -Along, -Across, Across}; // forward, back, left, right
+				for (int32 I = 0; I < 4; ++I)
+				{
+					Going = Leaning[I] > Leaning[Going] + WalkMargin ? I : Going;
+				}
+				// Walks when it is slow, and runs when it is not.
+				bWalks = LegSpeed < WalkBelow * Tall * (bWalks ? 1.f + WalkMargin : 1.f - WalkMargin);
+			}
+			const EMotion Which = static_cast<EMotion>((bWalks && Motions[WalkForward + Going] ? WalkForward : Forward) + Going);
+			Play(Which, true, 1.f);
+			if (Motions[Which])
+			{
+				Person->SetPlayRate(FMath::Clamp(LegSpeed / (GroundSpeed(Which) * Tall), SlowestPlay, FastestPlay));
+			}
 		}
 		return;
 	}
@@ -487,13 +629,18 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 		Figure->SetRelativeScale3D(FVector(Height) * (1.f + 0.05f * FMath::Sin(Unit.SpecialFor * 5.f)));
 		return;
 	}
-	const float Beat = FMath::Clamp(Speed / 1.5f, 0.f, 1.f);
+	const float Beat = FMath::Clamp(LegSpeed / ((bWorm ? FullRipple : FullSwing) * Tall), 0.f, 1.f);
+	const float Reach = FMath::DegreesToRadians(LegSwing * Beat);
+	// How many blocks one whole stride covers. Each foot is down for half of it, so that is two steps.
+	const float Cover = Tall * (bWorm ? WormRipple / WormHeight : 4.f * BeastLeg * FMath::Sin(Reach) / BeastHeight);
+	const float Strides = Unit.JumpFor > 0.f ? 0.f : LegSpeed / FMath::Max(0.01f, Cover);
+	Stride += DeltaSeconds * UE_TWO_PI * FMath::Min(Strides, MostStrides);
 	if (bWorm)
 	{
 		for (int32 I = 0; I < Joints.Num(); ++I)
 		{
 			// A wave runs down the body, side to side and up and down. The head rears up to bite.
-			const float Phase = Stride * 0.8f - static_cast<float>(I) * 0.9f;
+			const float Phase = Stride - static_cast<float>(I) * WormLag;
 			const float Idling = FMath::Sin(Unit.SinceSwing * 2.f + static_cast<float>(I)) * 0.8f;
 			const float Rear = I == 0 ? 1.f : I == 1 ? 0.45f : 0.f;
 			Joints[I]->SetRelativeLocation(WormJoints[I] + FVector(Swing * 9.f * Rear, FMath::Sin(Phase) * 5.f * Beat,
@@ -519,19 +666,26 @@ void ACollapseCharacterModel::Animate(const collapse::Unit& Unit, const collapse
 	}
 	if (Head)
 	{
+		// Too fast for that many strides: it bounds, with all four feet off the ground in between.
+		const float Planted = FMath::Clamp(0.5f * MostStrides / FMath::Max(Strides, MostStrides), LeastPlanted, 0.5f);
+		const float Aloft = FMath::Clamp((FMath::Fmod(Stride / UE_PI, 1.f) - 2.f * Planted) / FMath::Max(0.01f, 1.f - 2.f * Planted), 0.f, 1.f);
+		float Rise = BeastLeg * (FMath::Cos(Reach) - 1.f + BoundHeight * (1.f - 2.f * Planted) * FMath::Sin(UE_PI * Aloft));
 		for (int32 Leg = 0; Leg < 4; ++Leg)
 		{
 			// Added as right front, right back, left front, left back: diagonal pairs move together.
-			const float Phase = Stride + (Leg == 0 || Leg == 3 ? 0.f : UE_PI);
+			const FLegStep Step = StepAt(Stride + (Leg == 0 || Leg == 3 ? 0.f : UE_PI), Planted);
+			const float Angle = FMath::Asin(Step.Fore * FMath::Sin(Reach));
 			const bool bFront = Leg % 2 == 0;
-			Joints[Leg * 2]->SetRelativeRotation(FRotator(FMath::Sin(Phase) * 34.f * Beat + Swing * (bFront ? 30.f : -18.f), 0.f, 0.f));
+			Joints[Leg * 2]->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(Angle) + Swing * (bFront ? 30.f : -18.f), 0.f, 0.f));
 			// The knee folds as the leg comes forward.
-			Joints[Leg * 2 + 1]->SetRelativeRotation(FRotator(-FMath::Max(0.f, FMath::Cos(Phase)) * 46.f * Beat, 0.f, 0.f));
+			Joints[Leg * 2 + 1]->SetRelativeRotation(FRotator(-Step.Lift * KneeFold * Beat, 0.f, 0.f));
+			// A leg at a slant does not reach as far down, so the body comes down to it.
+			Rise = Step.bDown ? BeastLeg * (FMath::Cos(Angle) - 1.f) : Rise;
 		}
 		Head->SetRelativeRotation(FRotator(FMath::Sin(Stride * 2.f) * 4.f * Beat - Swing * 24.f, FMath::Sin(Stride * 0.5f) * 5.f * Beat, 0.f));
 		Tail->SetRelativeRotation(FRotator(-14.f + 26.f * Beat, FMath::Sin(Stride * 0.7f + Unit.SinceSwing) * 16.f, 0.f));
-		// Bounds as it runs and springs as it bites.
-		Figure->SetRelativeLocation(FVector(Unit.Facing.X, Unit.Facing.Y, 0.35f) * (Swing * 30.f) + FVector(0.f, 0.f, FMath::Abs(FMath::Sin(Stride)) * 4.f * Beat));
+		// Springs as it bites.
+		Figure->SetRelativeLocation(FVector(Unit.Facing.X, Unit.Facing.Y, 0.35f) * (Swing * 30.f) + FVector(0.f, 0.f, Rise * Height * CollapseStyle::Block / BeastHeight));
 		return;
 	}
 	if (Arm)

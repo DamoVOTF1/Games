@@ -3,6 +3,27 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.029 - 27 December 2026
+
+From the playtest:
+
+- **Tutorial**, on the start screen: 21 short lessons with a narrator, a volunteer called Gary, no clock and no dying. Enter skips one.
+- **Leaderboard**, on the start screen and when a run ends: the ten best runs on this PC, by how far they got, bosses and gold.
+- The Tab screen and the shop have been redrawn: stone and bronze, a medal with your level, a sign for each stat, and your damage in numbers.
+  Hold the left mouse button on your character to turn them round.
+- Going up a level is hard to miss: it is written across the screen, and a gold medal at the bottom right stays until you have spent your points.
+- Boss rooms shut the moment you walk in. A blue light comes up behind you and counts down from ten.
+- The Undead King's cave has plain rock in its walls now, so there is somewhere to dig for his children.
+- At 10 Constitution you can drink two potions one after the other, and at 20 three. Each has a wait of its own.
+- You start with two potions of health. A miner gets a third with the class, and a mage one of mana.
+- Your weapon only changes by itself for one that does more damage a second and suits your class.
+- The shopkeeper sells things back to you for what he paid. Everything of yours has its price on it.
+- Walking is 25% faster, for everybody, and the legs keep up with the ground.
+- You attack 10% slower. Digging is as fast as it was.
+- Monsters have 50% more health. Bosses do not.
+- Movement is smooth on fast monitors: everything is drawn on its way from one step of the game to the next.
+- A gold block is worth 11 instead of 12, because you now get to more of them.
+
 ## v0.028 - 26 December 2026
 
 - Fixes the build. Two names in the code clashed with names Unreal uses, which stopped v0.024 to v0.027 from being built.

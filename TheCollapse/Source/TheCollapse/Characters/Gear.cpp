@@ -62,7 +62,7 @@ namespace collapse
 			W.Damage = Tune.Number("Weapons", Section, "Damage");
 			W.DamagePerPoint = Tune.Number("Weapons", Section, "DamagePerPoint");
 			W.Range = Tune.Number("Weapons", Section, "Range");
-			W.Interval = Tune.Number("Weapons", Section, "Interval");
+			W.Interval = Tune.Number("Weapons", Section, "Interval") / Tune.Number("Gameplay", "Pace", "Attacks");
 			W.Projectile = Tune.Number("Weapons", Section, "Projectile");
 			W.Blast = Tune.Number("Weapons", Section, "Blast");
 			W.Cost = W.Projectile > 0.f ? Tune.Number("Weapons", Section, "Cost") : 0.f;

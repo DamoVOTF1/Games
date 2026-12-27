@@ -111,6 +111,18 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		Sim->KnownBosses = FCollapseOptions::BossesMet();
 		Sim->StartRun(static_cast<uint32>(FDateTime::Now().GetTicks()), Row.Which);
 		ShowNewFloor();
+		bKept = false;
+		Place = -1;
+		break;
+	case EMenuDoes::Lesson:
+		Sim->StartLesson(static_cast<uint32>(FDateTime::Now().GetTicks()), 0);
+		ShowNewFloor();
+		bKept = true; // it does not count
+		break;
+	case EMenuDoes::Scores:
+		Place = -1;
+		Best = FCollapseOptions::BestRuns();
+		Menu.Open(EMenuPage::Scores);
 		break;
 	case EMenuDoes::Heroes: Menu.Open(EMenuPage::Heroes); break;
 	case EMenuDoes::Help: Menu.Open(EMenuPage::Help); break;
@@ -129,7 +141,10 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		ApplyOptions();
 		break;
 	case EMenuDoes::Resume: Menu.Reset(EMenuPage::None); break;
-	case EMenuDoes::LeaveRun: ShowStage(); break;
+	case EMenuDoes::LeaveRun:
+		KeepScore("Gave up and went home");
+		ShowStage();
+		break;
 	case EMenuDoes::QuitGame:
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 		break;
@@ -142,6 +157,18 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		break;
 	default: break;
 	}
+}
+
+void ACollapseGameMode::KeepScore(const std::string& Ending)
+{
+	if (bKept)
+	{
+		return;
+	}
+	bKept = true;
+	const std::string Today(TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%d.%m.%Y"))));
+	Place = FCollapseOptions::KeepRun(collapse::RunScore::Of(*Sim, Ending, Today));
+	Best = FCollapseOptions::BestRuns();
 }
 
 void ACollapseGameMode::RunMenu(const ACollapsePlayerController& Player, const ACollapseHUD& Display)
@@ -247,9 +274,14 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			{
 				bTradeOpen = false;
 			}
-			else if (Hot >= ACollapseHUD::HotWare && Hot < ACollapseHUD::HotNext)
+			else if (Hot >= ACollapseHUD::HotWare && Hot < ACollapseHUD::HotSold)
 			{
 				Sim->BuyWare(Hot - ACollapseHUD::HotWare);
+				Speaker->Hear(*Sim, Sim->TakeEvents());
+			}
+			else if (Hot >= ACollapseHUD::HotSold && Hot < ACollapseHUD::HotNext)
+			{
+				Sim->BuyBack(Hot - ACollapseHUD::HotSold);
 				Speaker->Hear(*Sim, Sim->TakeEvents());
 			}
 			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->KeeperHas.size()))
@@ -351,9 +383,21 @@ void ACollapseGameMode::RunSheet(const ACollapsePlayerController& Player, const 
 	if (Player.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 	{
 		const int32 Under = Display.HotAt(Cursor);
+		bTurning = Under == ACollapseHUD::HotPortrait;
 		Grabbed = Under >= ACollapseHUD::HotWeapon ? Under : -1;
 		GrabbedAt = Cursor;
 		bDragging = false;
+		return;
+	}
+	if (bTurning)
+	{
+		// Pulled round by the front, so the hero goes the way the mouse does.
+		bTurning = Player.IsInputKeyDown(EKeys::LeftMouseButton);
+		int32 Across = 0;
+		int32 Down = 0;
+		Player.GetViewportSize(Across, Down);
+		Turned -= static_cast<float>(Cursor.X - GrabbedAt.X) / static_cast<float>(FMath::Max(1, Down)) * Tune->Number("Camera", "Portrait", "TurnsBy");
+		GrabbedAt = Cursor;
 		return;
 	}
 	if (Grabbed < 0)
@@ -400,6 +444,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	Settle();
 	if (Player->GetViewTarget() != Camera.Get())
 	{
 		Player->SetViewTarget(Camera);
@@ -438,7 +483,8 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		else
 		{
 			Grabbed = -1;
-			bDragging = false;
+			bDragging = bTurning = false;
+			Turned = 0.f;
 		}
 	}
 	if (Stage)
@@ -465,13 +511,82 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 	if (Sim->Walking() && IsSheetOpen() && !Menu.IsOpen())
 	{
 		// Everything waits while you look yourself over.
-		Camera->WatchPortrait(*Tune, World3D->ShowPortrait(*Tune, *Sim, DeltaSeconds));
+		Camera->WatchPortrait(*Tune, World3D->ShowPortrait(*Tune, *Sim, Turned, DeltaSeconds));
 	}
 	// A key that starts a floor or shuts a menu should not also do something in the game.
 	if (Sim->Walking() && bWasPlaying && !bWasInMenu && !Menu.IsOpen() && !bCharacterOpen && !bTradeOpen)
 	{
 		Play(*Player, *Display, DeltaSeconds);
 	}
+}
+
+void ACollapseGameMode::Remember()
+{
+	Before.Reset();
+	for (const collapse::Unit& Unit : Sim->Units)
+	{
+		Before.Add(Unit.Id, FPlace{Unit.Pos, Unit.Facing, Unit.JumpFor});
+	}
+	ShotsBefore.Reset();
+	for (const collapse::Shot& Shot : Sim->Shots)
+	{
+		ShotsBefore.Add(Shot.Id, Shot.Pos);
+	}
+}
+
+void ACollapseGameMode::Between(float Share)
+{
+	const float Now = FMath::Clamp(Share, 0.f, 1.f);
+	Really.Reset();
+	for (collapse::Unit& Unit : Sim->Units)
+	{
+		const FPlace* const Was = Before.Find(Unit.Id);
+		// Whoever has gone further than anybody can walk in a step went by magic, and is simply there.
+		if (!Was || (Unit.Pos - Was->Pos).Length() > 0.8f)
+		{
+			continue;
+		}
+		Really.Add(Unit.Id, FPlace{Unit.Pos, Unit.Facing, Unit.JumpFor});
+		Unit.Pos = Was->Pos + (Unit.Pos - Was->Pos) * Now;
+		const collapse::Vec Facing = Was->Facing + (Unit.Facing - Was->Facing) * Now;
+		Unit.Facing = Facing.Length() > 0.1f ? Facing.Unit() : Unit.Facing;
+		Unit.JumpFor = Was->Jump > Unit.JumpFor ? FMath::Lerp(Was->Jump, Unit.JumpFor, Now) : Unit.JumpFor;
+	}
+	ShotsReally.Reset();
+	for (collapse::Shot& Shot : Sim->Shots)
+	{
+		if (const collapse::Vec* const Was = ShotsBefore.Find(Shot.Id); Was && (Shot.Pos - *Was).Length() < 1.5f)
+		{
+			ShotsReally.Add(Shot.Id, Shot.Pos);
+			Shot.Pos = *Was + (Shot.Pos - *Was) * Now;
+		}
+	}
+}
+
+void ACollapseGameMode::Settle()
+{
+	if (Really.IsEmpty() && ShotsReally.IsEmpty())
+	{
+		return;
+	}
+	for (collapse::Unit& Unit : Sim->Units)
+	{
+		if (const FPlace* const Spot = Really.Find(Unit.Id))
+		{
+			Unit.Pos = Spot->Pos;
+			Unit.Facing = Spot->Facing;
+			Unit.JumpFor = Spot->Jump;
+		}
+	}
+	for (collapse::Shot& Shot : Sim->Shots)
+	{
+		if (const collapse::Vec* const Spot = ShotsReally.Find(Shot.Id))
+		{
+			Shot.Pos = *Spot;
+		}
+	}
+	Really.Reset();
+	ShotsReally.Reset();
 }
 
 void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds)
@@ -494,6 +609,7 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	// Not in the first moment, so that fighting on the way in does not put the card away unread.
 	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
+	bWaitingSkip |= Sim->InLesson() && Player.Pressed(*Tune, "Confirm");
 	if (Player.Pressed(*Tune, "Use") && Sim->WareAt() >= 0)
 	{
 		Input.Weapon = Input.Spell = -1; // the same key, but there is shopping to do
@@ -514,13 +630,26 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 		Input.Weapon = WaitingWeapon;
 		bWaitingJump = bWaitingPotion = bWaitingMana = bWaitingSkip = bWaitingUse = false;
 		WaitingSpell = WaitingWeapon = -1;
+		Remember();
 		Sim->Step(StepTime, Input);
 		Unspent -= StepTime;
 		if (Sim->MapNumber != ShownMap)
 		{
 			ShowNewFloor(); // through a gate and somewhere else
+			Before.Reset();
+			ShotsBefore.Reset();
 			break;
 		}
+	}
+	Between(Unspent / StepTime);
+	if (Sim->LessonOver)
+	{
+		ShowStage();
+		return;
+	}
+	if (!Sim->Walking())
+	{
+		KeepScore(Sim->State == collapse::Phase::Won ? std::string("Got out alive") : Sim->LostReason);
 	}
 
 	const std::vector<collapse::Event> Events = Sim->TakeEvents();

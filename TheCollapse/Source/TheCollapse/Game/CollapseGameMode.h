@@ -41,6 +41,9 @@ public:
 	float IsFalling() const;
 	/** Talking business with a shopkeeper. */
 	bool IsTradeOpen() const { return bTradeOpen; }
+	/** The best runs so far, and where the last one came in, from 0, or -1. */
+	const std::vector<collapse::RunScore>& GetBest() const { return Best; }
+	int32 GetPlace() const { return Place; }
 	/** Seconds since the floor or the start screen came up. */
 	float SinceShown() const { return Shown; }
 
@@ -55,6 +58,11 @@ private:
 	void ApplyOptions();
 	void ShowStage();
 	void ShowNewFloor();
+	/** Writes a run that is over on the leaderboard, once. */
+	void KeepScore(const std::string& Ending);
+	std::vector<collapse::RunScore> Best;
+	int32 Place = -1;
+	bool bKept = true;
 
 	/** Each of these is one kind of screen. Hot is what the mouse was clicked on, or -1. */
 	void RunMenu(const ACollapsePlayerController& Player, const ACollapseHUD& Display);
@@ -83,6 +91,21 @@ private:
 	FCollapseOptions Options;
 	FCollapseMenu Menu;
 	FVector2D LastCursor = FVector2D::ZeroVector;
+	/** The rules go in steps of a 60th of a second, and the screen as fast as it can. So what is drawn is everybody on their way
+	    from one step to the next. Between puts them there, and Settle puts them back before the rules look again. */
+	void Remember();
+	void Between(float Share);
+	void Settle();
+	struct FPlace
+	{
+		collapse::Vec Pos;
+		collapse::Vec Facing;
+		float Jump = 0.f;
+	};
+	TMap<int32, FPlace> Before;  // by Unit::Id, at the step before
+	TMap<int32, collapse::Vec> ShotsBefore;
+	TMap<int32, FPlace> Really;  // where they are, while they are drawn somewhere else
+	TMap<int32, collapse::Vec> ShotsReally;
 	float Unspent = 0.f; // real time not yet simulated
 	float Shown = 0.f;
 	bool bCharacterOpen = false;
@@ -91,6 +114,8 @@ private:
 	int32 Grabbed = -1; // what the mouse went down on
 	FVector2D GrabbedAt = FVector2D::ZeroVector;
 	bool bDragging = false;
+	bool bTurning = false; // the mouse has hold of the hero
+	float Turned = 0.f;    // how far round they have been turned, in degrees
 	float Fallen = 0.f; // seconds since the roof started to come down
 	int32 ShownMap = 0; // which of the simulation's maps is on the screen
 	bool bWaitingJump = false;

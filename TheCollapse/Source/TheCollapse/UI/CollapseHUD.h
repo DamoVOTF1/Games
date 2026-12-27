@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Gameplay/Scores.h"
 #include "Gameplay/Simulation.h"
 #include "CollapseHUD.generated.h"
 
@@ -25,8 +26,10 @@ public:
 	// What a click can land on, besides the rows of a menu, which count up from 0.
 	static constexpr int32 HotShop = 100;
 	static constexpr int32 HotWare = 150;
+	static constexpr int32 HotSold = 180;
 	static constexpr int32 HotNext = 200;
 	static constexpr int32 HotStat = 300;
+	static constexpr int32 HotPortrait = 350;
 	// From here on, things that can be picked up and dropped somewhere else.
 	static constexpr int32 HotWeapon = 400;
 	static constexpr int32 HotWorn = 500;
@@ -60,6 +63,10 @@ private:
 
 	void DrawPlaying(const collapse::Simulation& Sim);
 	void DrawHero(const collapse::Simulation& Sim);
+	/** That you have just gone up a level, and then that there is something to spend, until it is spent. */
+	void DrawLevel(const collapse::Simulation& Sim);
+	/** Shut in with a boss, and how long until it starts. */
+	void DrawCountdown(const collapse::Simulation& Sim);
 	/** bSheet is for the character screen, where every slot shows and things can be dropped on them. */
 	/** What to press for a slot, counted as in Simulation::LastSlot. */
 	FString SlotKey(int32 Slot) const;
@@ -90,6 +97,10 @@ private:
 	void DrawHeroes(const collapse::Simulation& Stage, const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
 	void DrawPage(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
 	void DrawHelp();
+	/** The best runs on this PC. Place is the one to pick out, or -1. Returns where it ends. */
+	float DrawScores(const std::vector<collapse::RunScore>& Best, int32 Place, float Y, int32 Most);
+	/** What to do next in the training room. */
+	void DrawLesson(const collapse::Simulation& Sim);
 	/** A line of text to click on. Lit up when it is picked out. */
 	void Choice(const FString& Text, float X, float Y, float W, const char* Size, bool bPicked, int32 Id);
 	void Next(const FString& Text, float Y);
@@ -98,9 +109,11 @@ private:
 	void DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 Dragging);
 	/** The four stats to put points into, or the classes to choose from. */
 	void DrawPoints(const collapse::Simulation& Sim, float X, float Y, float W);
+	/** What something fetches, in the corner of its square. */
+	void PriceTag(int32 Gold, float X, float Y, float Size);
 	/** What something would take the place of. */
 	FString InsteadOf(const collapse::Simulation& Sim, int32 Item) const;
-	void DrawEnd(const collapse::Simulation& Sim);
+	void DrawEnd(const collapse::Simulation& Sim, const std::vector<collapse::RunScore>& Best, int32 Place);
 
 	/** Positions and sizes below are for a screen this many units high; U turns them into pixels. */
 	void Fit(float Scale);
@@ -116,8 +129,20 @@ private:
 	void Box(float X, float Y, float W, float H, const FLinearColor& Tint);
 	void Bar(float X, float Y, float W, float H, float Share, const FLinearColor& Tint);
 	void Backdrop();
-	/** A dark panel with a thin edge. */
+	/** A dark socket with a rim. */
 	void Panel(float X, float Y, float W, float H, const FLinearColor& Edge);
+	/** A slab of stone in a bronze frame, for everything else to go on. */
+	void Slab(float X, float Y, float W, float H);
+	/** One of the UI_ pictures in Content/Textures. */
+	void Sign(const char* Name, float X, float Y, float W, float H, const FLinearColor& Tint = FLinearColor::White);
+	/** The same, but only what is between its corners grows. CornerPixels is how big they are in the picture. */
+	void Stretch(const char* Name, float X, float Y, float W, float H, float Corner, float CornerPixels, const FLinearColor& Tint);
+	/** Light, from one of the pictures that are added to what is behind them. X and Y are the middle of it. */
+	void Shine(const TCHAR* Name, float X, float Y, float W, float H, const FLinearColor& Tint);
+	/** The name of part of a screen, with a line under it. */
+	void Section(const FString& Text, float X, float Y, float W);
+	/** From 0 to 1 and back, for what wants looking at. */
+	float Pulse() const;
 	/** One of the Icon_ pictures in Content/Textures. */
 	void Icon(const FString& Name, float X, float Y, float Size, const FLinearColor& Tint = FLinearColor::White);
 	/** The red circle round whatever is in use. */
@@ -130,8 +155,9 @@ private:
 	};
 	/** Everything there is to say about an item. */
 	TArray<FItemLine> ItemLines(const collapse::Simulation& Sim, const collapse::ItemDef& Item) const;
-	/** Its picture, tier, name, everything it does, and one more line. Returns how tall that was. */
-	float ItemCard(const collapse::Simulation& Sim, const collapse::ItemDef& Item, float X, float Y, float W, const FString& More, const FLinearColor& MoreTint);
+	/** Its picture, tier, name, everything it does, and one more line. Returns how tall that was. Sells
+	    is what it would fetch in a shop, or -1 to leave that out. */
+	float ItemCard(const collapse::Simulation& Sim, const collapse::ItemDef& Item, float X, float Y, float W, const FString& More, const FLinearColor& MoreTint, int32 Sells = -1);
 	/** A square with an item in it, or an empty one. True if the mouse is over it. */
 	bool ItemSquare(const collapse::Simulation& Sim, int32 Item, float X, float Y, float Size, int32 Id);
 	/** The bag, in rows that fill W by H. Returns which of it the mouse is over, or -1. */
@@ -157,6 +183,10 @@ private:
 
 	const collapse::Tuning* Tune = nullptr; // set at the start of each DrawHUD
 	TArray<FNumber> Numbers;
+	int32 GoldWas = -1;       // on the screen for buying and selling, and what it last went up or down by
+	int32 GoldBy = 0;
+	float GoldFor = 0.f;
+	float LevelledFor = 0.f; // seconds the news of a new level stays up
 	TArray<FHot> Hots;
 	FVector2D Mouse = FVector2D::ZeroVector;
 	float U = 1.f;

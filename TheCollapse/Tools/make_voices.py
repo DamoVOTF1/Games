@@ -52,6 +52,28 @@ LINES = {
     "GrubButterfly": ("That would have been a butterfly, you know.", NARRATOR, 0.82),
     "GrubMum": ("Its mum is going to ask where it is.", NARRATOR, 0.80),
     "MobQuiet": ("It never, even, learnt to swim.", NARRATOR, 0.80),
+    # The training room.
+    "TutorWalk": ("Right. Legs. You go fastest the way you're looking, so look, where you're going.", NARRATOR, 0.92),
+    "TutorBack": ("Now go backwards. Half the speed, all of the regret.", NARRATOR, 0.92),
+    "TutorRun": ("Hold it down to run. When the yellow bar is empty, so are you.", NARRATOR, 0.92),
+    "TutorJump": ("Jump. Over lava, over shockwaves, over your problems.", NARRATOR, 0.92),
+    "TutorDig": ("That pickaxe is ethereal. It only exists, while you're swinging it. Like your gym membership.", NARRATOR, 0.92),
+    "TutorStone": ("The black stone is obsidian. Give it three good hits. I'll wait.", NARRATOR, 0.92),
+    "TutorGold": ("That shiny one is gold. It can't buy happiness, but it can buy a traffic cone.", NARRATOR, 0.92),
+    "TutorGary": ("This is Gary. He volunteered, in the sense that he was slow. Hit him, with the pickaxe.", NARRATOR, 0.92),
+    "TutorPunch": ("The other button is for your weapon. You haven't got one. Gary is sorry to hear that.", NARRATOR, 0.92),
+    "TutorMelee": ("Here. A real weapon, within reason. Show Gary.", NARRATOR, 0.92),
+    "TutorBow": ("A bow, legally speaking. Shooting takes stamina. When you run out, it's a stick.", NARRATOR, 0.92),
+    "TutorStaff": ("A staff. This one runs on mana, the blue bar. When you run out, it's a longer stick.", NARRATOR, 0.92),
+    "TutorSpell": ("A book. You can read, can't you? Gary would like to see some magic.", NARRATOR, 0.92),
+    "TutorDrink": ("I've borrowed some of your blood. Don't ask. Drink something.", NARRATOR, 0.92),
+    "TutorWarm": ("Or stand by the fire. It's free, and it doesn't judge you.", NARRATOR, 0.92),
+    "TutorWear": ("A hat. It puts itself on. We don't talk about how.", NARRATOR, 0.92),
+    "TutorSpend": ("You've gone up a level, for doing nothing. Like management. Spend your points.", NARRATOR, 0.92),
+    "TutorGrub": ("That's a grub. If you can see its teeth, you're standing in the wrong place.", NARRATOR, 0.92),
+    "TutorSkills": ("Kill things in interesting ways, and you'll get good at it. Which ways? I'm not telling you. That's cheating.", NARRATOR, 0.92),
+    "TutorBoss": ("If a blue light shuts behind you, that's a boss. You get ten seconds, to think about what you've done.", NARRATOR, 0.92),
+    "TutorDoor": ("That's everything I know. Out there, there's a clock, and the roof is coming down. Mind your head.", NARRATOR, 0.92),
     "Lost": ("God, you're bad. Here, I'll give you a hand.", NARRATOR, 0.90)}
 
 if __name__ == "__main__":

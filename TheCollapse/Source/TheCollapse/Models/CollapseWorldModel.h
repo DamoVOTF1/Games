@@ -30,8 +30,9 @@ public:
 	void Clear();
 	/** Reads the few numbers players can change in the options. */
 	void Restyle(const collapse::Tuning& Tune);
-	/** Stands a copy of the hero somewhere out of the way, dressed the same, and lights it. Returns where, for the camera. */
-	FVector ShowPortrait(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
+	/** Stands a copy of the hero somewhere out of the way, dressed the same, and lights it. Returns where, for the camera.
+	    Turned is how far round the player has turned them, in degrees. */
+	FVector ShowPortrait(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float Turned, float DeltaSeconds);
 	/** Puts the torch somewhere other than over the player, for the start screen. */
 	void MoveTorch(const FVector& To) { TorchSpot = To; }
 

@@ -928,11 +928,21 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 		}
 		case EventKind::Healed:
 		case EventKind::Refilled:
-		case EventKind::LevelUp:
 			for (int32 I = 0; I < 16; ++I)
 			{
 				Puff(CollapseStyle::ToWorld(Event.Pos, 0.1f) + Scatter(38.f, 60.f), FVector(0.f, 0.f, FMath::FRandRange(60.f, 170.f)),
-					(Event.Kind == EventKind::Healed ? Healing : Event.Kind == EventKind::Refilled ? MagicColour : Shine) * 1.5f, FMath::FRandRange(0.6f, 1.2f), 16.f, -6.f, 0.f, Soft);
+					(Event.Kind == EventKind::Healed ? Healing : MagicColour) * 1.5f, FMath::FRandRange(0.6f, 1.2f), 16.f, -6.f, 0.f, Soft);
+			}
+			break;
+		case EventKind::LevelUp:
+			// Hard to miss: a ring, a flash and a pillar of sparks.
+			Shockwave(CollapseStyle::ToWorld(Event.Pos, 0.05f), Shine * 2.f, 3.4f, 0.8f);
+			Flash(CollapseStyle::ToWorld(Event.Pos, 1.1f), Shine, 9.f, 900.f, 0.9f);
+			Sparks(Event.Pos, 0.5f, Shine, 30, 1.2f);
+			for (int32 I = 0; I < 46; ++I)
+			{
+				Puff(CollapseStyle::ToWorld(Event.Pos, 0.1f) + Scatter(46.f, 90.f), FVector(0.f, 0.f, FMath::FRandRange(120.f, 420.f)),
+					Shine * 1.8f, FMath::FRandRange(0.7f, 1.6f), FMath::FRandRange(12.f, 26.f), -8.f, 0.f, Soft);
 			}
 			break;
 		case EventKind::Saved:
@@ -1229,7 +1239,7 @@ void ACollapseWorldModel::DressHero(ACollapseCharacterModel& Body, const collaps
 	}
 }
 
-FVector ACollapseWorldModel::ShowPortrait(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
+FVector ACollapseWorldModel::ShowPortrait(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float Turned, float DeltaSeconds)
 {
 	// Well away from the floor, where there is nothing but the dark.
 	const collapse::Vec Spot{-80.f, -80.f};
@@ -1255,8 +1265,9 @@ FVector ACollapseWorldModel::ShowPortrait(const collapse::Tuning& Tune, const co
 			Looks[Floor + I % Pavings]->AddInstance(FTransform(CollapseStyle::ToWorld(Spot + Off)));
 		}
 	}
-	// Turns a little from side to side, to be looked at.
-	const float Facing = FMath::DegreesToRadians(Tune.Number("Camera", "View", "Turn") + 180.f) + 0.45f * FMath::Sin(Clock * 0.6f);
+	// Turns a little from side to side, to be looked at, until the player takes over.
+	const float Sway = Turned == 0.f ? 0.45f * FMath::Sin(Clock * 0.6f) : 0.f;
+	const float Facing = FMath::DegreesToRadians(Tune.Number("Camera", "View", "Turn") + 180.f + Turned) + Sway;
 	Standing.Pos = Spot;
 	Standing.Vel = collapse::Vec{};
 	Standing.Facing = collapse::Vec{FMath::Cos(Facing), FMath::Sin(Facing)};
@@ -1816,6 +1827,28 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 		}
 		DrawHaze(Ring, At, FQuat::Identity, Wide, FLinearColor(1.6f, 0.10f, 0.05f) * (0.45f + 0.75f * Grown));
 		DrawHaze(Soft, At + FVector(0.f, 0.f, 2.f), FQuat::Identity, Wide * 1.25f * Grown, FLinearColor(1.8f, 0.16f, 0.05f));
+	}
+	if (Sim.FightIn() > 0.f)
+	{
+		// A wall of blue light across the way out, until the real gate comes up.
+		const FLinearColor Blue(0.10f, 0.42f, 1.5f);
+		const collapse::Arena& Room = Sim.Map.Arenas[Sim.Map.ArenaAt(Sim.Leader().Pos)];
+		for (const int Cell : Room.GateCells)
+		{
+			const FVector At = CollapseStyle::ToWorld(Sim.Map.CenterOf(Cell));
+			const float Wave = 0.8f + 0.2f * FMath::Sin(Clock * 5.f + static_cast<float>(Cell) * 1.7f);
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 3.f), FQuat::Identity, 170.f, Blue * (0.9f * Wave));
+			for (int32 Up = 0; Up < 4; ++Up)
+			{
+				DrawHaze(Soft, At + FVector(0.f, 0.f, 25.f + 45.f * static_cast<float>(Up)), FacingCamera, 165.f, Blue * (0.62f * Wave * (1.f - 0.16f * static_cast<float>(Up))));
+			}
+			DrawHaze(Ring, At + FVector(0.f, 0.f, 80.f), FacingCamera, 135.f * (0.95f + 0.1f * Wave), Blue * 0.55f);
+			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 70.f), Blue, 1.4f, 420.f});
+			if (FMath::FRand() < DeltaSeconds * 10.f)
+			{
+				Puff(At + Scatter(45.f, 10.f), FVector(0.f, 0.f, FMath::FRandRange(70.f, 160.f)), Blue * 2.f, 1.f, 9.f, -4.f, 0.f, Soft);
+			}
+		}
 	}
 	if (Sim.ExitOpen() && Sim.Map.Cells[Sim.Map.IndexAt(Sim.Map.Exit)].Seen)
 	{

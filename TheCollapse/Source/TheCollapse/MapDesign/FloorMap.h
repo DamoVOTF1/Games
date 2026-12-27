@@ -46,7 +46,7 @@ namespace collapse
 		float Radius = 0.f;
 		std::vector<int> GateCells;
 		ArenaState State = ArenaState::Open;
-		float SealIn = 0.f;
+		float SealIn = 0.f; // while it is Closing: there is no way out already, and this is how long until the fight
 	};
 
 	/** What gets you through the walls of a chamber. */
@@ -146,8 +146,9 @@ namespace collapse
 		void StandDoor();
 		/** Whether a step went through the doorway: 1 from the front, -1 from the back, 0 not at all. */
 		int ThroughDoor(Vec From, Vec To) const;
-		/** Walls people up around a boss room, each in a block that takes Tough damage. Returns how many it found room for. */
-		int Bury(int Room, int Count, float Tough, Random& Rng);
+		/** Turns Loose blocks of the black stone around a boss room into plain ones that take Tough damage, and walls somebody up in
+		    the first Count of them. There is nothing but more black stone behind. Returns how many people it found room for. */
+		int Bury(int Room, int Count, int Loose, float Tough, Random& Rng);
 		/** The blocks around a boss room with somebody still inside. */
 		std::vector<int> BuriedIn(int Room) const;
 
@@ -155,6 +156,8 @@ namespace collapse
 		bool FindShop(float Near, float Far, Vec& Center, Random& Rng);
 		/** The quiet cave between two floors, laid out round Center. */
 		static FloorMap Rest(Vec& Center);
+		/** The training room: the same, but with things to dig in its walls. */
+		static FloorMap Training(const Tuning& Tune, Vec& Center);
 
 		static FloorMap Generate(const Tuning& Tune, const FloorPlan& Plan, Random& Rng);
 		/** Hits a block on this floor takes from someone who deals Digging a hit. */

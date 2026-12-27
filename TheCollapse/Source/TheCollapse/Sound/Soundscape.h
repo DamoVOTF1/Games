@@ -74,5 +74,6 @@ namespace collapse
 		float DigWas = 0.f;
 		std::vector<int> ScrollsWas;
 		std::vector<int> PotionsWas;
+		int CountWas = 0;
 	};
 }
