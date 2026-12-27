@@ -88,8 +88,10 @@ echo The game will be built and zipped, and then your browser will open for you 
 if defined TC_SHARE if defined TC_GH echo That is everything it needs from you. The rest takes a while, and then your friends can download it.
 echo.
 
+rem Files compiled at the same time. Each takes over 1 GB, and one for every core is more than Windows has to give.
+set "TC_ATONCE=8"
 echo [1/6] Compiling the game code
-call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" TheCollapseEditor Win64 Development -Project="%TC_PROJECT%" -WaitMutex
+call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" TheCollapseEditor Win64 Development -Project="%TC_PROJECT%" -WaitMutex -MaxParallelActions=%TC_ATONCE%
 if errorlevel 1 goto :failed
 
 echo [2/6] Preparing the characters and the cave materials
@@ -118,7 +120,7 @@ copy /y "%TC_GAME%\Tools\make_material.py" "%TC_RECIPE%" >nul
 
 :package
 echo [3/6] Packaging, which takes a while the first time
-call "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%TC_PROJECT%" -noP4 -platform=Win64 -clientconfig=%TC_CONFIG% -build -cook -stage -pak -prereqs -archive -archivedirectory="%TC_GAME%\Builds" -utf8output
+call "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%TC_PROJECT%" -noP4 -platform=Win64 -clientconfig=%TC_CONFIG% -build -cook -stage -pak -prereqs -archive -archivedirectory="%TC_GAME%\Builds" -utf8output -ubtargs="-MaxParallelActions=%TC_ATONCE%"
 if errorlevel 1 goto :failed
 if not exist "%TC_GAME%\Builds\Windows\TheCollapse.exe" goto :failed
 

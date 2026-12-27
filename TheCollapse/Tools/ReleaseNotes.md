@@ -13,6 +13,11 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.031 - 27 December 2026
+
+- The build script compiles eight files at a time. One for every processor needed more memory than Windows had, which stopped v0.030 from
+  being built. The game is the same as v0.030.
+
 ## v0.030 - 27 December 2026
 
 - Weapons no longer go through whoever is holding them. The arm moves out, and each weapon is held clear of the body, standing, running
@@ -116,8 +121,4 @@ From the playtest:
 - Keys 1 to 4 take spells as well as weapons. Drag a spell there on the Tab screen, and a weapon in its way moves to a free key or your bag. The number then casts it
 - Q, E and the key for shops can be changed in the options
 - A weapon moved from one key to another stays in your hand
-
-## v0.021 - 26 December 2026
-
-- Fixed: the build script stopped with "LNK1104 cannot open file ...latest.obj". It kept the address of the downloads page under a name that Microsoft's linker takes orders from
 
