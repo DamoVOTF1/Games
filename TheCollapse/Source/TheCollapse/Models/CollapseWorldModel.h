@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Effects/Effects.h"
 #include "GameFramework/Actor.h"
 #include "Gameplay/Simulation.h"
 #include "CollapseWorldModel.generated.h"
@@ -72,9 +73,13 @@ private:
 		// From here on the copies are placed again every frame.
 		FirstMoving,
 		Arrow = FirstMoving, Returning, Ticket, Snowball, ThrownBird, MoleHill, Orb, Fire, EnemyShot, Highlight, Chip, GoldChip, GemChip, Boulder,
+		FxSolid, // in the order of collapse::Lump
+		LastFxSolid = FxSolid + collapse::Effects::Lumps - 1,
 		// Pictures that shine. Each copy has its own colour.
 		FirstHaze,
 		Soft = FirstHaze, Smoke, Portal, Ring, Cobweb,
+		Fx, // what spells are made of, in the order of collapse::Art
+		LastFx = Fx + collapse::Effects::Arts - 1,
 		LookCount
 	};
 
@@ -146,8 +151,9 @@ private:
 	/** A ring that spreads over the ground. */
 	void Shockwave(const FVector& At, const FLinearColor& Colour, float Radius, float Span);
 	/** The streak a weapon leaves, which grows with the skill behind it. */
-	/** A crooked line of light. */
-	void Lightning(const FVector& From, const FVector& To, const FLinearColor& Colour);
+	/** Everything that Effects.cpp has thought of for this frame. */
+	void ShowSpells(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events, float DeltaSeconds);
+	void FxLook(const collapse::Tuning& Tune, collapse::Art Which);
 	void ShowSwing(const collapse::Simulation& Sim);
 	void ShowUltimate(const collapse::Simulation& Sim, int32 Skill);
 	void ShowEvents(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events);
@@ -258,8 +264,8 @@ private:
 	float RoofLasts = 1.f;
 	bool bStudio = false; // whether there is a floor under the portrait yet
 	TArray<FFlash> Flashes;
+	collapse::Effects Spells;
 	TArray<FLinearColor> SkillColours; // in the order of Skills.ini
-	TArray<FLinearColor> SpellColours; // in the order of Spells.ini
 	bool bHeldReady = false;           // the attack key has been down long enough
 	TArray<FRubble> Rubble;
 	TArray<FPuff> Puffs;

@@ -1062,7 +1062,27 @@ namespace collapse
 		const float Before = U.MaxHealth;
 		RefreshHero(U);
 		U.Health += U.MaxHealth - Before;
+		WorkOutSpells(U);
 		return true;
+	}
+
+	/** Some people do not need a book. */
+	void Simulation::WorkOutSpells(Unit& U)
+	{
+		HeroSheet& Sheet = Sheets[U.Type];
+		if (InLesson())
+		{
+			return;
+		}
+		for (const auto& [Takes, Spell] : Rules.Classes[Sheet.Class].Learns)
+		{
+			if (Sheet.Points[static_cast<int>(Attribute::Intelligence)] >= Takes && !Sheet.Known[Spell])
+			{
+				Sheet.TakeSpell(Rules, Spell, false);
+				Announce("You have worked out " + Rules.Spells[Spell].Label + " all by yourself", 5.f);
+				Emit(EventKind::Worked, U.Pos, Spell);
+			}
+		}
 	}
 
 	/** Finds something for the narrator to say about how the points went. He says it once the game goes on. */
@@ -1213,6 +1233,7 @@ namespace collapse
 		RefreshHero(U);
 		U.Health += U.MaxHealth - Before;
 		Announce("You are now " + WithA(Rules.Classes[Class].Label), 3.f);
+		WorkOutSpells(U);
 		return true;
 	}
 

@@ -272,6 +272,8 @@ namespace collapse
 		GuestSpoke,  // Amount is the id of whoever it was
 		Asked, TeamedUp, // Amount is the other player
 		Helping, Revived, Traded,
+		Landed, // a spell's shot, or a staff's, that does not explode. Amount is the spell or -1, and it was going From's way
+		Worked, // somebody has worked out a spell; Amount is which
 		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
 	};
 
@@ -841,6 +843,10 @@ namespace collapse
 		void Blink(Unit& U, Vec Goal);
 		void LandStrikes(float Dt);
 		void Explode(const Shot& B);
+		/** What a spell that goes off does besides hurting: fire, cold, a push, and holes in the walls. */
+		void AlsoBlasts(Unit& U, const SpellDef& S, Vec At, float Radius, float Damage);
+		void BreakRound(Vec At, float Radius);
+		void WorkOutSpells(Unit& U);
 		void MoveShots(float RealDt);
 		void TurnRound(Shot& B);
 		void LandSlams(float Dt);

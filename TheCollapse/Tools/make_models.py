@@ -15,6 +15,7 @@ import camp  # adds to den
 import critters
 import den
 import folk  # adds to monsters
+import magic
 import icons
 import monsters
 import outfits
@@ -49,6 +50,8 @@ def make(job):
         worn.make(name)
     elif kind == "bare":
         worn.make_bare(name)
+    elif kind == "magic":
+        magic.make(name)
     elif kind == "scenery":
         den.SCENERY[name]().save(name)
     elif kind == "world":
@@ -69,7 +72,7 @@ def make(job):
 if __name__ == "__main__":
     jobs = [("weapon", n) for n in weapons.WEAPONS] + [("thing", n) for n in things.THINGS] + [("stuff", n) for n in [*stuff.WEAPONS_FOUND, *stuff.STUFF]] + [("beast", n) for n in beasts.BEASTS]
     jobs += [("critter", n) for n in critters.NAMES]
-    jobs += [("scenery", n) for n in den.SCENERY]
+    jobs += [("scenery", n) for n in den.SCENERY] + [("magic", n) for n in magic.MADE]
     jobs += [("person", n) for n in list(outfits.HEROES) + list(monsters.MONSTERS)] + [("world", "World"), ("soil", "Soil"), ("walls", "Walls"), ("relics", "Relics"), ("rooms", "Rooms"), ("icons", "Icons")]
     jobs += [("worn", n) for n in worn.NAMES] + [("bare", n) for n in outfits.HEROES]
     if len(sys.argv) > 1:

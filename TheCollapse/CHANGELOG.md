@@ -3,6 +3,15 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.043 - 28 December 2026
+
+- Every spell looks like what it is. Fire is flames, smoke and embers. Ice is splinters, frost over the floor, mist and snowflakes. Lightning is bolts with forks in them that never go the same way twice. Healing, blood, shields, time, speed and digging each have their own as well.
+- Big spells go off with a bang. Fireball and Meteor throw monsters back, set them on fire and break the rock round them, but not a boss's walls or anybody's front door. Shatter brings ice up out of the floor all round you and throws them back too. Lightning Storm comes down out of the sky, and hits hard enough to push.
+- A mage works out spells without a book, by putting points in Intelligence: Ice Bolt at 5, Fireball at 10, Lightning Hands at 15, Ice Rain at 20 and Lightning Storm at 25. It is your own points that count, not the ones from items. Point at Intelligence on the character screen to see what is next.
+- Anything on fire, frozen or cold shows it properly, and so do fire and frost arrows, the coals in boss rooms and whatever explodes.
+- What comes out of an ordinary staff has been redone too.
+- Flare is a small star over your shoulder, for the rest of the floor.
+
 ## v0.042 - 28 December 2026
 
 - Play with friends anywhere, through Steam. Host a dungeon and choose Invite friends on Steam, and the invitation comes up at the top of their screen: Y to go, N for not now. A friend who is hosting also shows up under Play together by themselves. Nobody needs an address, but typing one in still works on the same network.

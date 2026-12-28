@@ -6,6 +6,8 @@ M_Tile   a texture laid over the world with bumps, darkened where the model says
 M_Flow   a texture that crawls along and shines. Used by lava.
 M_Haze   a picture added on top of what is behind it, with a colour and strength for each copy. Used by glows,
          sparks, smoke, the way out and warnings on the ground.
+M_Fx     what spells are made of: one of several pictures in a file, each copy with its own, laid over what is behind it as
+         solidly as the picture says. Fades out softly where it meets the ground or a wall.
 
 Run by PackageWindows.bat inside the Unreal editor. It has no renderer there, so nothing in
 here may call recompile_material. Setting the usage at the end applies the graph instead, and
@@ -167,7 +169,28 @@ def make_haze():
     g.finish([unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES])
 
 
-ALL = (("M_Cave", make_cave), ("M_Model", make_model), ("M_Tile", make_tile), ("M_Flow", make_flow), ("M_Haze", make_haze))
+def make_fx():
+    g = Graph("M_Fx")
+    g.material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    g.material.set_editor_property("two_sided", True)
+    # Each copy brings its colour, how solid it is and which of the pictures it shows. Half is added so that none falls between two.
+    own = g.node("VertexInterpolator", {"": g.node("PerInstanceCustomData3Vector", const_default_value=unreal.LinearColor(1.0, 1.0, 1.0, 1.0), data_index=0)})
+    solid = g.node("VertexInterpolator", {"": g.node("PerInstanceCustomData", const_default_value=1.0, data_index=3)})
+    frame = g.plus(g.node("VertexInterpolator", {"": g.node("PerInstanceCustomData", const_default_value=0.0, data_index=4)}), g.number(0.5))
+    across = g.scalar("Across", 1.0)
+    column = g.node("Floor", {"": g.node("Fmod", {"A": frame, "B": across})})
+    row = g.node("Floor", {"": g.node("Divide", {"A": frame, "B": across})})
+    corner = g.node("AppendVector", {"A": column, "B": row})
+    place = g.node("Divide", {"A": g.plus(g.node("TextureCoordinate"), corner), "B": across})
+    picture = g.node("TextureSampleParameter2D", {"Coordinates": place}, parameter_name="Surface")
+    soft = g.node("DepthFade", {"FadeDistance": g.scalar("Fade", 30.0)}, opacity_default=1.0)
+    g.output(g.times((picture, "RGB"), own, soft), prop.MP_EMISSIVE_COLOR, "glow")
+    g.output(g.times((picture, "A"), solid, soft), prop.MP_OPACITY, "solidness")
+    g.finish([unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES])
+
+
+ALL = (("M_Cave", make_cave), ("M_Model", make_model), ("M_Tile", make_tile), ("M_Flow", make_flow), ("M_Haze", make_haze), ("M_Fx", make_fx))
 for name, make in ALL:
     if unreal.EditorAssetLibrary.does_asset_exist(FOLDER + "/" + name):
         unreal.log(name + " already exists")

@@ -65,6 +65,15 @@ namespace collapse
 			const std::vector<std::string> Spells = Tune.Sections("Spells", "Spell.");
 			const auto Taught = std::find(Spells.begin(), Spells.end(), "Spell." + Tune.Text("Classes", Section, "Teaches"));
 			C.Spell = Taught == Spells.end() ? -1 : static_cast<int>(Taught - Spells.begin());
+			for (const std::string& Step : Listed(Tune.Text("Classes", Section, "Learns")))
+			{
+				const size_t Colon = Step.find(':');
+				const auto Which = Colon == std::string::npos ? Spells.end() : std::find(Spells.begin(), Spells.end(), "Spell." + Step.substr(Colon + 1));
+				if (Which != Spells.end())
+				{
+					C.Learns.push_back({std::atoi(Step.c_str()), static_cast<int>(Which - Spells.begin())});
+				}
+			}
 			C.Kind = WeaponKindNamed(Tune.Text("Classes", Section, "Kind"));
 			C.Mastery = Tune.Number("Classes", Section, "Mastery");
 			C.SpellPower = Tune.Number("Classes", Section, "SpellPower");
@@ -102,6 +111,8 @@ namespace collapse
 			S.Chill = Extra("Chill", 0.f);
 			S.Drain = Extra("Drain", 0.f);
 			S.Burn = Extra("Burn", 0.f);
+			S.Push = Extra("Push", 0.f);
+			S.Breaks = Extra("Breaks", 0.f);
 			S.Scorch = Extra("Scorch", 0.f);
 			R.Spells.push_back(S);
 		}

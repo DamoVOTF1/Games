@@ -714,15 +714,18 @@ namespace collapse
 				{
 					U.ChillFor = std::max(U.ChillFor, S.Chill);
 					Hurt(U, Now.Damage);
+					AlsoBlasts(U, S, Now.Pos, S.Radius, Now.Damage);
 				}
 			}
+			BreakRound(Now.Pos, S.Breaks);
 		}
 		Strikes.erase(std::remove_if(Strikes.begin(), Strikes.end(), [](const Strike& Now) { return Now.LandsIn <= 0.f; }), Strikes.end());
 	}
 
 	void Simulation::Explode(const Shot& B)
 	{
-		Emit(EventKind::Exploded, B.Pos);
+		Emit(EventKind::Exploded, B.Pos, B.Spell);
+		Events.back().Damage = B.Blast;
 		if (B.FromHero && (B.Magic || B.Spell >= 0))
 		{
 			Dispel(B.Pos, B.Blast + 0.4f, B.Spell >= 0 ? Tune.Number("Rooms", "Rooms", "SpellTimes") : 1.f);
@@ -732,6 +735,52 @@ namespace collapse
 			if (U.Alive && U.Kind != UnitKind::Friend && (U.Kind == UnitKind::Hero) != B.FromHero && (U.Pos - B.Pos).Length() < B.Blast + StatsOf(U).Radius)
 			{
 				Hurt(U, B.Damage);
+				if (B.Spell >= 0)
+				{
+					AlsoBlasts(U, Rules.Spells[B.Spell], B.Pos, B.Blast, B.Damage);
+				}
+			}
+		}
+		if (B.Spell >= 0)
+		{
+			BreakRound(B.Pos, Rules.Spells[B.Spell].Breaks);
+		}
+	}
+
+	void Simulation::AlsoBlasts(Unit& U, const SpellDef& S, Vec At, float Radius, float Damage)
+	{
+		if (!U.Alive || U.Kind == UnitKind::Hero)
+		{
+			return;
+		}
+		if (S.Burn > 0.f)
+		{
+			Coat(U, S, Damage);
+		}
+		U.ChillFor = std::max(U.ChillFor, S.Chill);
+		if (S.Push > 0.f && U.Kind == UnitKind::Enemy)
+		{
+			// Less of it the further out you are.
+			const Vec Off = U.Pos - At;
+			Slide(U, Off.Unit() * (S.Push * std::max(0.35f, 1.f - 0.65f * Off.Length() / std::max(0.1f, Radius))));
+		}
+	}
+
+	void Simulation::BreakRound(Vec At, float Radius)
+	{
+		if (Radius <= 0.f)
+		{
+			return;
+		}
+		Unit& Who = Units[Controlled];
+		for (const int Near : Map.Near(At, Radius))
+		{
+			// Not a boss's walls, nor anybody's front door.
+			const Cell& C = Map.Cells[Near];
+			if (C.Arena < 0 && C.Chamber < 0 && C.Kind != Tile::Brick && Map.Diggable(Near))
+			{
+				Map.Cells[Near].Health = 0.f;
+				Dig(Who, Near);
 			}
 		}
 	}
@@ -874,6 +923,11 @@ namespace collapse
 			if (B.Life <= 0.f && B.Blast > 0.f)
 			{
 				Explode(B);
+			}
+			else if (B.Life <= 0.f && B.FromHero && B.Magic && !B.Comes)
+			{
+				Emit(EventKind::Landed, B.Pos, B.Spell);
+				Events.back().From = B.Vel.Unit();
 			}
 		}
 		Hitting = Blow::Hand;

@@ -110,6 +110,9 @@ You can change the keys, screen, graphics and more in the options.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
   The price is on each. He has one to three of each potion, and will sell the last seven things back to you for what he paid, but the next one has never heard of them.
+- **Spells.** What each one is made of (fire, ice, lightning and so on) is `Look` in `Models.ini`, and `Effects/Effects.cpp` turns that into flames, bolts
+  and splinters. Its pictures come from `Tools/make_effects.py`. `python3 Tools/effects/film.py somewhere Fireball Meteor` films them without Unreal,
+  cast by the game's own rules and seen from its own camera. A mage works out a new spell at 5, 10, 15, 20 and 25 Intelligence: `Learns` in `Classes.ini`.
 - **Playing together.** Up to four of you in one dungeon. One hosts and invites friends from their Steam list, or the friends find the game under
   Play together. Everybody needs Steam running, the game open and the same version, but nobody needs an address. Typing in the address on the
   host's screen works too, on the same network. Until the game has a number of its own on Steam (`Game` in `Online.ini`) it uses the one Valve
