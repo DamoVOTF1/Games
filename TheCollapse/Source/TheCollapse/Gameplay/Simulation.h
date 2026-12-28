@@ -22,6 +22,20 @@ namespace collapse
 	enum class Posture : uint8_t { Up, Seated, Down };
 
 	/** What the player is doing this frame. */
+	/** Things done with the mouse on a screen, or that need more than a key. They go to the simulation like any other key, so that everybody's
+	    game does the same. */
+	enum class Order : uint8_t { None, SpendPoint, ChooseClass, TurnBrawler, BuyWare, BuyBack, BuyFromKeeper, SellFromBag, SellWeapon, EquipFromBag, ReadBook,
+		HoldWeapon, MoveThing, Lay, ClearAnvil, Weld, Hone, Team, LeaveTeam };
+
+	struct Wish
+	{
+		Order What = Order::None;
+		int16_t A = 0; // whatever the function of the same name takes. MoveThing has both of its places in here, one after the other
+		int16_t B = 0;
+		int16_t C = 0;
+		int16_t D = 0;
+	};
+
 	struct PlayerInput
 	{
 		Vec Move;            // map direction, any length
@@ -37,6 +51,7 @@ namespace collapse
 		int Spell = -1; // an index into HeroSheet::Spells, or -1
 		bool Use = false;  // buys what you are standing at
 		bool Skip = false; // puts away a boss card
+		Wish Wants;
 	};
 
 	struct Unit
@@ -109,6 +124,9 @@ namespace collapse
 		float ShieldLeft = 0.f; // damage it will still take
 
 		float Size = 1.f;     // next to others of its kind
+		bool Away = false;    // a hero who is somewhere else, or was dead before this floor
+		int After = 0;        // which hero a monster is minding, or lately hurt it
+		int BurntBy = 0;
 		int Guest = -1;       // dead, and only here to talk: which of Simulation::Late
 		int Swag = -1;        // an item it has taken off you
 		float ClampFor = 0.f; // a hero with something on their boot
@@ -140,6 +158,7 @@ namespace collapse
 		float Life = 0.f;
 		float Blast = 0.f; // hurts everything this close to where it lands
 		bool FromHero = false;
+		int By = 0;         // which of them
 		bool Magic = false;
 		int Skill = -1;     // which skill a kill counts towards
 		int SkillLook = -1; // as in Unit
@@ -165,6 +184,7 @@ namespace collapse
 	{
 		int Id = 0;
 		int Spell = 0;
+		int By = 0;
 		Vec Pos;
 		float LandsIn = 0.f;
 		float Damage = 0.f;
@@ -243,6 +263,7 @@ namespace collapse
 		Hammered,    // Dave, at his work
 		Welded, Ascended, Honed, // on the anvil; Amount is the item, and the second is for one from above
 		GuestSpoke,  // Amount is the id of whoever it was
+		Asked, TeamedUp, // Amount is the other player
 		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
 	};
 
@@ -258,6 +279,7 @@ namespace collapse
 		float Damage = 0.f; // when somebody is hurt
 		Vec From;           // or, for a slam, where its patch of floor starts and ends
 		Blow With = Blow::Hand;
+		int By = 0; // whose turn it was
 	};
 
 	/** A bit of the roof on its way down. Only for show: it does nobody any harm. */
@@ -268,14 +290,90 @@ namespace collapse
 		float Size = 1.f;
 	};
 
-	class Simulation
+	/** What a run is like for one of the players: their money, what they have been told, what they have on the go. A Simulation always is one of
+	    these, whoever's turn it is, and keeps the others. See Become. */
+	struct Personal
+	{
+		std::vector<int> Anvil; // indexes into GearRules::Items
+		int Welded = -1;        // what has just come off it
+		Economy Purse;
+		std::string PlayerName; // empty if nobody knows
+		int Kills = 0;
+		int BossesBeaten = 0;
+		int TimeBonus = 0; // gold paid for the seconds left on the last floor
+		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
+		int LastSlot = -1; // the slot it went into, counting the six keys and then the ones for spells, or one of the four below
+		static constexpr int PutOn = -1, InBag = -2, WithHealth = -3, WithMana = -4;
+		float LastItemFor = 0.f;
+		int LastSkill = -1; // the latest skill to be learnt or go up
+		float LastSkillFor = 0.f;
+		float FlareFor = 0.f; // seconds of magical light left
+		bool FoundLockedExit = false;
+		bool HasMap = false; // a boss dropped the map of this floor, and it was picked up
+		std::string Saying; // what somebody is saying out loud
+		std::string SayingId; // and what it is called: its part of Gameplay.ini, and its sound
+		float SayingFor = 0.f;
+		std::string Banner; // latest announcement
+		float BannerFor = 0.f;
+		std::string LostReason;
+		int RoomCard = -1;   // the chamber whose name is up, an index into Map.Chambers
+		float RoomFor = 0.f; // seconds left of it, during which nothing hurts you. The clock goes on
+		float RegretIn = 0.f;
+		float WrongWayIn = 0.f;
+		std::vector<int> Slain; // how many of each kind of monster on this run
+		float WarmFor = 0.f; // above 0 while a fire is doing the player good
+		float GuideFor = 0.f; // seconds the arrow stays up without a break, for somebody who is lost
+		float GoldFireFor = 0.f; // seconds that your money will go on burning
+		std::map<std::string, int> LastHeard; // which run each remark was last made in
+		float ArrowTime = 0.f;   // seconds into the arrow coming and going
+		float AssistIn = 0.f;    // seconds until an item will help again
+		int Line = 0;            // which of the lines at the start comes next
+		float LineIn = 0.f;
+		int Stubborn = 0;         // hits on black stone, running
+		float StubbornIn = 0.f;  // seconds until the narrator would mention it again
+		float ShoutIn = 0.f;     // and until you would shout about the lava again
+		float EtherealIn = 0.f;  // seconds until the pickaxe is mentioned again
+		float EmptyIn = 0.f;    // the same, for having nothing left to shoot with
+		bool Guided = false;    // the arrow shows from anywhere on this floor
+		bool SeenArrow = false; // it has shown by itself
+		bool Warmed = false;    // has been by the fire here
+		int LastSaid[2] = {-1, -1}; // by the hero and the narrator, so that two runs in a row do not start with the same words
+		bool SavedHere = false;  // cheated death on this floor already
+		int Swings = 0;          // for items that count them
+		int Shoots = 0;
+		int Pauses = 0;
+		int Counted = 0;         // kills, for the same
+		int GoldFireBy = -1;
+		float GoldFireIn = 0.f;
+		float GoldFireShare = 0.f;
+		float DoorFor = 0.f; // seconds of leaning on a front door
+		int SpentNow[AttributeCount] = {}; // points put into each stat since there were last none left
+		std::vector<std::string> Judged;   // what has been said about it
+		std::string Verdict;               // and what is about to be
+		struct Sale { int Item = -1; int Gold = 0; };
+		std::vector<Sale> Sold;     // what you have sold this one, the latest first
+		int Party = -1;       // the same number as everybody you are with, or -1
+		int Asked = -1;       // who has asked you to be in theirs, and how long that is good for
+		float AskedFor = 0.f;
+	};
+
+	class Simulation : public Personal
 	{
 	public:
 		explicit Simulation(const Tuning& InTune);
 
 		/** Start is an index into HeroRules::Starts. */
 		void StartRun(uint32_t Seed, int Start);
-		void Step(float Dt, const PlayerInput& Input);
+		void Step(float Dt, const PlayerInput& Input) { Step(Dt, &Input, 1); }
+		/** One for each of the heroes, in order. */
+		void Step(float Dt, const PlayerInput* Inputs, int Count);
+		struct Newcomer
+		{
+			std::string Name;
+			int Start = 0;
+		};
+		/** Several players in one dungeon, each of them on their own to begin with. See Together.cpp and Dungeon.cpp. */
+		void StartTogether(uint32_t Seed, const std::vector<Newcomer>& Who);
 		void NextFloor();
 		/** The training room instead of a run. See Lesson.cpp. */
 		void StartLesson(uint32_t Seed, int Start);
@@ -309,8 +407,6 @@ namespace collapse
 		int HoneCost(int Item) const; // gems
 		bool CanHone(int Item) const;
 		bool Hone(int Item);
-		std::vector<int> Anvil; // indexes into GearRules::Items
-		int Welded = -1;        // what has just come off it
 		bool HasForge = false;
 		Vec ForgeAt;
 
@@ -383,8 +479,6 @@ namespace collapse
 		std::vector<HeroSheet> Sheets; // one for each player; just one for now
 		FloorPlan Plan;
 		FloorMap Map;
-		Economy Purse;
-		std::string PlayerName; // empty if nobody knows
 		std::vector<Unit> Units; // heroes first, then everything hostile
 		std::vector<Shot> Shots;
 		std::vector<Slam> Slams;
@@ -394,15 +488,11 @@ namespace collapse
 		std::vector<Ware> Wares;
 		std::vector<int> KeeperHas; // indexes into GearRules::Items
 		std::vector<int> Stock;     // and how many there are of each
-		struct Sale { int Item = -1; int Gold = 0; };
-		std::vector<Sale> Sold;     // what you have sold this one, the latest first
 		bool HasShop = false; // somewhere on this map
 		Vec ShopAt;
 		int MapNumber = 0;    // goes up whenever the player is somewhere new
 		int Controlled = 0; // which unit the player is steering
 		int FloorCount = 0;
-		int Kills = 0;
-		int BossesBeaten = 0;
 		float RunTime = 0.f; // seconds of play since the start of the run
 
 		std::vector<LessonStep> Lessons;
@@ -410,42 +500,75 @@ namespace collapse
 		float LessonDone = 0.f;    // how much of its Many
 		float LessonRest = 0.f;    // seconds since it was all done and said
 		bool LessonOver = false;   // out of the door
-		int TimeBonus = 0; // gold paid for the seconds left on the last floor
 		float TimeLeft = 0.f;
-		int LastItem = -1; // the latest thing picked up, an index into GearRules::Items
-		int LastSlot = -1; // the slot it went into, counting the six keys and then the ones for spells, or one of the four below
-		static constexpr int PutOn = -1, InBag = -2, WithHealth = -3, WithMana = -4;
-		float LastItemFor = 0.f;
-		int LastSkill = -1; // the latest skill to be learnt or go up
-		float LastSkillFor = 0.f;
 		static constexpr float ForGood = 1e6f; // for things that last until the floor is over
-		float FlareFor = 0.f; // seconds of magical light left
 		float SlowFor = 0.f;  // seconds of everything but the player going slowly
-		bool FoundLockedExit = false;
-		bool HasMap = false; // a boss dropped the map of this floor, and it was picked up
 		std::vector<Stone> Stones;
-		std::string Saying; // what somebody is saying out loud
-		std::string SayingId; // and what it is called: its part of Gameplay.ini, and its sound
-		float SayingFor = 0.f;
-		std::string Banner; // latest announcement
-		float BannerFor = 0.f;
-		std::string LostReason;
 		std::vector<int> RoomOrder; // whose rooms are still to come
-		int RoomCard = -1;   // the chamber whose name is up, an index into Map.Chambers
-		float RoomFor = 0.f; // seconds left of it, during which nothing hurts you. The clock goes on
-		float RegretIn = 0.f;
-		float WrongWayIn = 0.f;
-		std::vector<int> Slain; // how many of each kind of monster on this run
 		std::vector<int> BossOrder; // the bosses nobody has met on this run, next one first
 		std::vector<std::string> KnownBosses; // met on earlier runs, by Id. The others come first
 		int CardBoss = -1;   // whose card is up, an index into Roster::Bosses. The world waits meanwhile
 		float CardFor = 0.f; // seconds it stays up
 		int GateRoom = -1;   // the arena whose gate shut last, an index into Map.Arenas
 		float GateFor = 0.f; // seconds until it is all the way up. The world waits for this as well, and then the card comes
-		float WarmFor = 0.f; // above 0 while a fire is doing the player good
-		float GuideFor = 0.f; // seconds the arrow stays up without a break, for somebody who is lost
 
 		const Unit& Leader() const { return Units[Controlled]; }
+
+		// ---- More than one player. Everything that says "the player" means whoever's turn it is.
+		/** Makes it this one's turn: everything in Personal is theirs until it is somebody else's. */
+		void Become(int Hero);
+		/** Theirs, whoever's turn it is. */
+		const Personal& Of(int Hero) const { return Hero == Controlled || Hero >= static_cast<int>(Kept.size()) ? *this : Kept[Hero]; }
+		Personal& Of(int Hero) { return Hero == Controlled || Hero >= static_cast<int>(Kept.size()) ? *this : Kept[Hero]; }
+		std::vector<Personal> Kept;
+		static constexpr int MostHeroes = 8;
+		bool Together = false; // more than one can be here, and nobody waits for anybody
+		bool Fallen = false;   // the roof is down, and that is the end of this floor for whoever was left
+		std::vector<int> Gone; // heroes who went through the door during the last step
+		/** Somebody on their way from one place to another, with everything they have. */
+		struct Traveller
+		{
+			Unit Body;
+			HeroSheet Sheet;
+			Personal Mine;
+		};
+		Traveller Depart(int Hero);
+		void Arrive(int Hero, const Traveller& Who);
+		void OpenRest(int First);    // the cave between floors, for whoever comes. First is the one who gets there first
+		/** Hears who else has been killed since, and finds them a seat. */
+		void Catch(const std::vector<Departed>& More);
+		void CaveIn(const std::string& Reason);
+		void OpenFloor(int Number);  // the next floor, with everybody who is not away
+		bool IsHere(int Hero) const { return Hero < Heroes && !Units[Hero].Away; }
+		bool IsUp(int Hero) const { return IsHere(Hero) && Units[Hero].Alive; }
+		int HowManyUp() const;
+		int HowManyIn(int Room) const;
+		/** The arena with a fight going on in it that everybody else has to watch, or -1. */
+		int FightRoom() const;
+		/** Whether the player is only watching just now. */
+		bool Watching() const { return Together && FightRoom() >= 0 && Map.ArenaAt(Leader().Pos) != FightRoom(); }
+		/** The living members of the player's party who are near enough to count, with the player first. In a boss room it is everybody in there. */
+		std::vector<int> Company() const;
+		/** What a monster's health and damage are multiplied by, for so many people. */
+		float Tougher(const char* What, int People) const;
+		/** Asks whoever is nearest to join up, or says yes to somebody who has asked. */
+		bool Team();
+		void LeaveTeam();
+		/** Somebody near who is not with you already, or -1. */
+		int Stranger() const;
+		bool SameTeam(int A, int B) const { return A == B || (Of(A).Party >= 0 && Of(A).Party == Of(B).Party); }
+		int Parties = 0;
+		const std::string& NameOfHero(int Hero) const { return Of(Hero).PlayerName.empty() ? Rules.Starts[Sheets[Hero].Start].Name : Of(Hero).PlayerName; }
+		void Obey(const Wish& What);
+		/** Works out again what everybody can do, from what they have. */
+		void WorkOut();
+		/** Where the dice are, for checking that somebody else's are there too. */
+		uint32_t Dice() const;
+		void TellAll(const std::string& Text, float Seconds);
+		/** Shows what this player has seen of the map, and makes it their turn. */
+		void ShowTo(int Hero);
+		bool Knows(int CellIndex) const { return Together ? (Map.Cells[CellIndex].SeenBy & Sights(Controlled)) != 0 : Map.Cells[CellIndex].Seen; }
+		uint8_t Sights(int Hero) const;
 		/** What to call the player. */
 		const std::string& HeroName() const { return PlayerName.empty() ? Rules.Starts[Sheet().Start].Name : PlayerName; }
 		const HeroSheet& Sheet() const { return Sheets[Leader().Type]; }
@@ -471,7 +594,7 @@ namespace collapse
 		/** A last word on the sheep and the puppies, or nothing. */
 		std::string Guilt() const;
 		/** The time a floor has left does not run out during a fight with a boss, if Gameplay.ini says so. */
-		bool ClockStopped() const { return ShutIn() && Tune.Number("Gameplay", "Boss", "StopsClock") > 0.f; }
+		bool ClockStopped() const { return (Together ? FightRoom() >= 0 : ShutIn()) && Tune.Number("Gameplay", "Boss", "StopsClock") > 0.f; }
 		bool ExitOpen() const;
 		/** True when the goal is in compass range; Direction then points to it. The goal is the
 		    exit gate, or the nearest boss once the player has found the exit locked. */
@@ -493,7 +616,6 @@ namespace collapse
 		bool OnShow(const Unit& U) const;
 		/** How much of your light has bats in front of it. */
 		float Gloom() const;
-		float GoldFireFor = 0.f; // seconds that your money will go on burning
 		/** Returns and clears the cells whose look changed since the last call. */
 		std::vector<int> TakeChangedCells();
 
@@ -513,41 +635,47 @@ namespace collapse
 		float HammerIn = 0.f;
 		int Blows = 0;
 		bool Stale(const std::string& Id) const;
-		std::map<std::string, int> LastHeard; // which run each remark was last made in
 		int Runs = 0;
 		void Hurt(Unit& U, float Amount, bool Exact = false);
+		void HurtOne(Unit& U, float Amount, bool Exact, float Takes);
 		/** Wakes up whoever is asleep nearby, if there is enough of it. */
 		void Noise(float Loud);
 		void RefreshHero(Unit& U);
 
 	private:
 		friend struct Peek; // the tests, now and then
+		friend struct Fields;
+		/** Somebody's turn, for as long as this lasts. */
+		struct Turn
+		{
+			Turn(Simulation& InSim, int Hero) : Sim(InSim), Was(InSim.Controlled) { Sim.Become(Hero); }
+			~Turn() { Sim.Become(Was); }
+			Simulation& Sim;
+			int Was;
+		};
+		HeroSheet NewHero(int Start) const;
+		void AddHero(const HeroSheet& Sheet);
+		void BeginRun(uint32_t Seed);
+		void ReadKeeper();
+		/** One hero, as they arrive on a new map. */
+		void Settle(int Hero);
+		void Scatter();
+		int Opener = 0; // who the shop in the rest area has to suit
+		int MarkFor(Unit& U) const;
+		bool AnyCan(ItemSkill Which) const;
+		void Tick(float Dt, bool Waiting, bool Resting);
+		void Perish(Unit& U, const std::string& Reason);
+		void Reset(int Room);
+		void Warm(float Dt);
+		void Show(int CellIndex, int Hero);
 		const Tuning& Tune;
 		Random Rng;
 		int Heroes = 0;
 		int NextId = 1;
 		float ThinkIn = 0.f;
-		float ArrowTime = 0.f;   // seconds into the arrow coming and going
 		float FloorTime = 0.f;   // seconds spent on this floor
-		float AssistIn = 0.f;    // seconds until an item will help again
 		Random Crumbs;           // where bits of the roof fall, kept apart so that it changes nothing else
 		float NextStone = 0.f;
-		int Line = 0;            // which of the lines at the start comes next
-		float LineIn = 0.f;
-		int Stubborn = 0;         // hits on black stone, running
-		float StubbornIn = 0.f;  // seconds until the narrator would mention it again
-		float ShoutIn = 0.f;     // and until you would shout about the lava again
-		float EtherealIn = 0.f;  // seconds until the pickaxe is mentioned again
-		float EmptyIn = 0.f;    // the same, for having nothing left to shoot with
-		bool Guided = false;    // the arrow shows from anywhere on this floor
-		bool SeenArrow = false; // it has shown by itself
-		bool Warmed = false;    // has been by the fire here
-		int LastSaid[2] = {-1, -1}; // by the hero and the narrator, so that two runs in a row do not start with the same words
-		bool SavedHere = false;  // cheated death on this floor already
-		int Swings = 0;          // for items that count them
-		int Shoots = 0;
-		int Pauses = 0;
-		int Counted = 0;         // kills, for the same
 		bool Mild = false; // what is being done right now is, as in Shot
 		int Using = -1; // the skill behind the damage being done right now
 		std::vector<int> ToHeroes; // walking steps to the nearest hero
@@ -630,9 +758,6 @@ namespace collapse
 		bool RunRival(Unit& U, float Dt);
 		bool OddTakes(Unit& U, float Amount);
 		void OddDeath(Unit& U);
-		int GoldFireBy = -1;
-		float GoldFireIn = 0.f;
-		float GoldFireShare = 0.f;
 		Vec BlowAt;           // where whatever is in the air hits somebody
 		// Rooms.cpp
 		/** Whether something you are buying slips through for nothing. */
@@ -641,7 +766,6 @@ namespace collapse
 		void Breach(int CellIndex);
 		/** Opens a front door that is not locked, if somebody is walking into it. */
 		void PushDoor(const Unit& U, Vec Move, float Dt);
-		float DoorFor = 0.f; // seconds of that
 		/** Magic at P, on any runes within Reach of it. */
 		void Dispel(Vec P, float Reach, float Times);
 		void FillRooms();
@@ -699,15 +823,12 @@ namespace collapse
 		void CountPunched();
 		void Join(int Class);
 		bool Bare = false; // whether what is going on is somebody being hit with a hand
-		int SpentNow[AttributeCount] = {}; // points put into each stat since there were last none left
-		std::vector<std::string> Judged;   // what has been said about it
-		std::string Verdict;               // and what is about to be
 		void RunLesson(float Dt, const PlayerInput& Input, Vec Was);
 		Vec GaryAt;
 		bool WasInAir = false;
 		size_t Heard = 0; // how many of the Events a lesson has already counted
 		void FreeChild(int CellIndex);
-		void DropLoot(const Unit& From);
+		void DropLoot(const Unit& From, bool First = true);
 		void PickUpLoot(float Dt);
 
 		float GoldTimes() const { return 1.f + (Sheet().Can(ItemSkill::DoublePoints) ? SkillNumber(ItemSkill::DoublePoints, "Gold") : 0.f); }

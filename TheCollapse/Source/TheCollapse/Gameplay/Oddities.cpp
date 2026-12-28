@@ -1,5 +1,6 @@
 // What each of the stranger monsters does. One function each, and the numbers that only one of them has are in its own part of Enemies.ini.
 #include "Gameplay/Simulation.h"
+#include "Rules/Exact.h"
 
 #include <algorithm>
 #include <cmath>
@@ -108,9 +109,9 @@ namespace collapse
 
 	Vec Simulation::TurnTo(Vec From, Vec To, float Most)
 	{
-		const float Off = std::atan2(From.X * To.Y - From.Y * To.X, From.Dot(To));
+		const float Off = Exact::Atan2(From.X * To.Y - From.Y * To.X, From.Dot(To));
 		const float By = std::max(-Most, std::min(Most, Off));
-		return Vec{From.X * std::cos(By) - From.Y * std::sin(By), From.X * std::sin(By) + From.Y * std::cos(By)}.Unit();
+		return Vec{From.X * Exact::Cos(By) - From.Y * Exact::Sin(By), From.X * Exact::Sin(By) + From.Y * Exact::Cos(By)}.Unit();
 	}
 
 	/** Returns false for anybody who has nothing odd about them. They are all awake by now, except those who see to it themselves. */
@@ -201,8 +202,8 @@ namespace collapse
 		if (U.SpecialIn <= 0.f)
 		{
 			U.SpecialIn = Rng.Range(0.25f, 0.6f);
-			const float Turn = std::atan2(Off.Y, Off.X) + (U.AttackIn > 0.f ? Rng.Range(1.2f, 2.4f) * (Rng.Chance(0.5f) ? 1.f : -1.f) : Rng.Range(-0.7f, 0.7f));
-			U.Way = {std::cos(Turn), std::sin(Turn)};
+			const float Turn = Exact::Atan2(Off.Y, Off.X) + (U.AttackIn > 0.f ? Rng.Range(1.2f, 2.4f) * (Rng.Chance(0.5f) ? 1.f : -1.f) : Rng.Range(-0.7f, 0.7f));
+			U.Way = {Exact::Cos(Turn), Exact::Sin(Turn)};
 			if (Rng.Chance(0.25f))
 			{
 				Cry(U);

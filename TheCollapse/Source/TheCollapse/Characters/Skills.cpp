@@ -1,4 +1,5 @@
 #include "Characters/Skills.h"
+#include "Rules/Exact.h"
 
 #include <cmath>
 
@@ -62,11 +63,11 @@ namespace collapse
 
 	int SkillRules::KillsFor(int Level) const
 	{
-		return Level >= Ultimate ? 0 : static_cast<int>(std::lround(FirstKills * std::pow(Growth, static_cast<float>(Level - 1))));
+		return Level >= Ultimate ? 0 : static_cast<int>(std::lround(FirstKills * Exact::Pow(Growth, static_cast<float>(Level - 1))));
 	}
 
 	float SkillRules::Times(int Level) const
 	{
-		return Level <= 0 ? 1.f : 1.f + MostDamage * std::pow(static_cast<float>(Level) / static_cast<float>(Ultimate), Curve);
+		return Level <= 0 ? 1.f : 1.f + MostDamage * Exact::Pow(static_cast<float>(Level) / static_cast<float>(Ultimate), Curve);
 	}
 }

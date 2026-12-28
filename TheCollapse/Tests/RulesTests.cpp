@@ -11,6 +11,9 @@
 //   collapse_tests map 7 3      print floor 7 with seed 3
 //   collapse_tests listen a.wav records what a player would hear: a bot digging and fighting, a boss, and a rest
 #include "Bot.h"
+#include "Gameplay/Dungeon.h"
+#include "Gameplay/Packing.h"
+#include "Rules/Exact.h"
 #include "Gameplay/Scores.h"
 #include "Gameplay/Stage.h"
 #include "Sound/Soundscape.h"
@@ -3720,7 +3723,9 @@ namespace collapse
 		static void Mourn(Simulation& S, const Unit& U) { S.Mourn(U); }
 		static void Hurt(Simulation& S, Unit& U, float Amount) { S.Hurt(U, Amount); }
 		static void Hit(Simulation& S, Unit& U, float Damage, bool Shot) { S.AlsoOnHit(U, Damage, Shot); }
+		static void Refresh1(Simulation& S, int H) { S.RefreshHero(S.Units[H]); }
 		static void Take(Simulation& S, int Item) { S.Take(S.Sheets[0], Item); }
+		static void Turn(Simulation& S, int H) { S.Become(H); }
 		static bool More(const Simulation& S, const Unit& U) { return S.Told(S.Late[U.Guest], S.Late[U.Guest].Said); }
 	};
 }
@@ -3922,9 +3927,315 @@ static void TestLate(const Tuning& T)
 	EXPECT("a new life, and no dead", S.Late.empty());
 }
 
+static std::vector<Simulation::Newcomer> Friends(int Many)
+{
+	const char* const Names[] = {"Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Gus", "Hal"};
+	std::vector<Simulation::Newcomer> Out;
+	for (int I = 0; I < Many; ++I) Out.push_back({Names[I], I % 2});
+	return Out;
+}
+
+static void TestTogether(const Tuning& T)
+{
+	const auto Number = [&](const char* Key) { return T.Number("Gameplay", "Together", Key); };
+	Dungeon D(T);
+	Simulation& S = D.Floor;
+	PlayerInput In[8];
+
+	// Everybody on their own, somewhere different, with nothing about to eat them.
+	float Closest = 1e9f, Total = 0.f;
+	for (uint32_t Seed = 1; Seed <= 12; ++Seed)
+	{
+		D.Start(Seed, Friends(4));
+		EXPECT("four heroes", S.HeroCount() == 4 && S.Units.size() > 12 && S.NameOfHero(2) == "Cat" && S.Sheets[1].Start == 1);
+		float Near = 1e9f;
+		for (int A = 0; A < 4; ++A)
+		{
+			EXPECT("standing on something", !S.Map.SolidAt(S.Units[A].Pos) && S.Map.ArenaAt(S.Units[A].Pos) < 0 && S.Map.ChamberAt(S.Units[A].Pos) < 0);
+			for (int B = A + 1; B < 4; ++B) Near = std::min(Near, (S.Units[A].Pos - S.Units[B].Pos).Length());
+			for (size_t U = 4; U < S.Units.size(); ++U) if (S.Units[U].Room < 0) EXPECT("left alone at first", (S.Units[U].Pos - S.Units[A].Pos).Length() >= Number("Clear"));
+		}
+		Closest = std::min(Closest, Near);
+		Total += Near;
+	}
+	EXPECT("well apart", Closest > 8.f && Total / 12.f > 14.f);
+
+	// What one of them sees, has and hears is their own.
+	D.Start(3, Friends(3));
+	S.Units.resize(3);
+	In[0].Wants.What = Order::None;
+	for (int I = 0; I < 30; ++I) D.Step(Dt, In);
+	S.ShowTo(0);
+	const int Where0 = S.Map.IndexAt(S.Units[0].Pos), Where1 = S.Map.IndexAt(S.Units[1].Pos);
+	EXPECT("you know where you are, and not where they are", S.Map.Cells[Where0].Seen && !S.Map.Cells[Where1].Seen);
+	S.ShowTo(1);
+	EXPECT("and the other way round", !S.Map.Cells[Where0].Seen && S.Map.Cells[Where1].Seen && S.HeroName() == "Bob");
+	S.Of(0).Purse.Gold = 100;
+	EXPECT("their own money", S.Of(1).Purse.Gold == 0 && S.Of(0).Purse.Gold == 100);
+	S.ShowTo(0);
+	EXPECT("wherever it is", S.Purse.Gold == 100 && S.Of(1).Purse.Gold == 0);
+
+	// Meeting.
+	EXPECT("nobody to ask", S.Stranger() < 0);
+	S.Units[1].Pos = S.Units[0].Pos + Vec{1.f, 0.f};
+	EXPECT("somebody to ask", S.Stranger() == 1);
+	In[0].Wants.What = Order::Team;
+	D.Step(Dt, In);
+	EXPECT("asking is not enough", !S.SameTeam(0, 1) && S.Of(1).Asked == 0 && S.Of(1).AskedFor > 0.f);
+	In[0].Wants.What = Order::None;
+	In[1].Wants.What = Order::Team;
+	D.Step(Dt, In);
+	In[1].Wants.What = Order::None;
+	EXPECT("saying yes is", S.SameTeam(0, 1) && !S.SameTeam(0, 2) && S.Of(0).BannerFor > 0.f);
+	S.ShowTo(0);
+	EXPECT("and now they share what they have seen", S.Map.Cells[Where1].Seen);
+	S.Units[2].Pos = S.Units[1].Pos + Vec{0.f, 1.f};
+	In[1].Wants.What = Order::Team;
+	D.Step(Dt, In);
+	In[1].Wants.What = Order::None;
+	In[2].Wants.What = Order::Team;
+	D.Step(Dt, In);
+	In[2].Wants.What = Order::None;
+	EXPECT("a third one is with both", S.SameTeam(0, 2) && S.SameTeam(1, 2));
+
+	// Harder, the more of them there are near by.
+	const auto Fight = [&](int By) -> float
+	{
+		Peek::Turn(S, By);
+		Unit Grub = Peek::Make(S, UnitKind::Enemy, S.Cast.FindEnemy("Grub"), S.Units[By].Pos + Vec{1.f, 0.f});
+		Grub.Health = Grub.MaxHealth = 1000.f;
+		S.Units.resize(3);
+		S.Units.push_back(Grub);
+		Peek::Hurt(S, S.Units[3], 30.f);
+		const float Lost = 1000.f - S.Units[3].Health;
+		S.Units.resize(3);
+		return Lost;
+	};
+	EXPECT("three of them", std::fabs(Fight(0) - 30.f / (1.f + 2.f * Number("Health"))) < 0.01f);
+	S.Units[2].Pos = S.Units[0].Pos + Vec{Number("Near") + 5.f, 0.f};
+	EXPECT("two and one who has gone for a walk", std::fabs(Fight(0) - 30.f / (1.f + Number("Health"))) < 0.01f && std::fabs(Fight(2) - 30.f) < 0.01f);
+	for (Unit& U : S.Units) U.Health = U.MaxHealth = 500.f;
+	S.Of(0).RoomFor = 0.f;
+	Peek::Hurt(S, S.Units[0], 40.f);
+	Peek::Hurt(S, S.Units[2], 40.f);
+	EXPECT("and they hit harder", std::fabs(500.f - S.Units[0].Health - 40.f * (1.f + Number("Damage"))) < 0.01f && std::fabs(500.f - S.Units[2].Health - 40.f) < 0.01f);
+
+	// What they kill is worth it to everybody near.
+	S.Of(0).Purse = S.Of(1).Purse = S.Of(2).Purse = Economy();
+	for (HeroSheet& Hero : S.Sheets) Hero.Xp = 0, Hero.Level = 5;
+	Peek::Turn(S, 1);
+	Unit Weak = Peek::Make(S, UnitKind::Enemy, S.Cast.FindEnemy("Goblin"), S.Units[1].Pos + Vec{1.f, 0.f});
+	Weak.Health = 1.f;
+	S.Units.push_back(Weak);
+	Peek::Hurt(S, S.Units[3], 50.f);
+	EXPECT("shared by those who were there", S.Sheets[0].Xp == S.Sheets[1].Xp && S.Sheets[0].Xp > 0 && S.Sheets[2].Xp == 0 && S.Of(0).Purse.Gold == S.Of(1).Purse.Gold && S.Of(2).Purse.Gold == 0);
+	EXPECT("but one of them did it", S.Of(1).Kills == 1 && S.Of(0).Kills == 0);
+
+	// A boss: whoever is outside watches, and nobody's clock runs.
+	uint32_t Seed = 1;
+	for (; S.Map.Arenas.empty() || Seed < 2; ++Seed) D.Start(Seed, Friends(3));
+	const Vec Middle = S.Map.Arenas[0].Center;
+	Vec Other = S.Units[2].Pos;
+	S.Units[0].Pos = Middle + Vec{1.8f, 0.f};
+	S.Units[1].Pos = Middle + Vec{-1.8f, 0.f};
+	for (Unit& U : S.Units) if (U.Kind == UnitKind::Hero) U.Health = U.MaxHealth = 1e6f;
+	In[2].Move = {1.f, 0.f};
+	for (int I = 0; I < 60 * 25 && S.FightRoom() < 0; ++I) D.Step(Dt, In);
+	EXPECT("shut in", S.FightRoom() == 0 && S.HowManyIn(0) == 2);
+	In[0].Skip = true;
+	for (int I = 0; I < 60 * 5; ++I) D.Step(Dt, In);
+	In[0].Skip = false;
+	const float Clock = S.TimeLeft;
+	Other = S.Units[2].Pos;
+	const std::vector<Unit> Were = S.Units;
+	for (int I = 0; I < 60; ++I) D.Step(Dt, In);
+	S.ShowTo(2);
+	EXPECT("the third one can only watch", S.Watching() && (S.Units[2].Pos - Other).Length() < 0.001f && S.TimeLeft == Clock && S.Map.Cells[S.Map.IndexAt(Middle)].Seen);
+	EXPECT("and so does everything out there", (S.Units[5].Arena == 0 || (S.Units[5].Pos - Were[5].Pos).Length() < 0.2f));
+	S.ShowTo(0);
+	EXPECT("those inside are not watching", !S.Watching() && S.Company().size() == 2);
+	int Kind = -1;
+	for (Unit& U : S.Units) if (U.Kind == UnitKind::Boss && U.Arena == 0) U.Health *= 0.5f, Kind = U.Type;
+	// They lose.
+	for (int H = 0; H < 2; ++H) S.Units[H].SafeFor = S.Units[H].ShieldLeft = 0.f, S.Units[H].Health = 1.f, S.Of(H).RoomFor = 0.f, Peek::Hurt(S, S.Units[H], 1e9f);
+	EXPECT("two dead, and it goes on", !S.IsUp(0) && !S.IsUp(1) && S.IsUp(2));
+	for (int I = 0; I < 5; ++I) D.Step(Dt, In);
+	const auto Boss = std::find_if(S.Units.begin(), S.Units.end(), [](const Unit& U) { return U.Kind == UnitKind::Boss && U.Arena == 0; });
+	EXPECT("the boss is itself again, with the door open", S.FightRoom() < 0 && Boss != S.Units.end() && Boss->Type == Kind && Boss->Health == Boss->MaxHealth && !Boss->Awake && S.Map.Arenas[0].State == ArenaState::Open);
+	EXPECT("somebody to watch", D.WhereIs(0) == Dungeon::Where::Dead && D.NextToWatch(0) == 2 && D.NextToWatch(2) == 2);
+	EXPECT("and the clock runs", S.TimeLeft < Clock);
+
+	// Out, one at a time.
+	const auto Door = [&](Simulation& Place, int Who)
+	{
+		Place.Units[Who].Pos = Place.Map.Exit - FloorMap::Inwards * 0.05f;
+		const Dungeon::Where Was = D.WhereIs(Who);
+		PlayerInput Walk[8];
+		Walk[Who].Move = FloorMap::Inwards;
+		Walk[Who].Aim = Place.Map.Exit + FloorMap::Inwards;
+		for (int I = 0; I < 60 && D.WhereIs(Who) == Was; ++I) D.Step(Dt, Walk);
+	};
+	for (Seed = 1; ; ++Seed) { D.Start(Seed, Friends(3)); if (S.Map.Arenas.empty() || S.ExitOpen()) break; }
+	PlayerInput Still[8];
+	S.Of(0).Purse.Gold = 77;
+	S.Sheets[0].Points[0] = 9;
+	Door(S, 0);
+	EXPECT("one in the rest area, with their things", D.WhereIs(0) == Dungeon::Where::Cave && D.CaveOpen && D.Cave.IsUp(0) && !D.Cave.IsUp(1) && !S.IsHere(0) && D.Cave.Of(0).Purse.Gold > 77 && D.Cave.Sheets[0].Points[0] == 9);
+	EXPECT("the others are still up there", D.WhereIs(1) == Dungeon::Where::Floor && S.IsUp(1) && D.CaveFor < 0.f && S.State == Phase::Playing);
+	Door(S, 1);
+	EXPECT("two of them", D.Cave.HowManyUp() == 2 && S.HowManyUp() == 1);
+	Door(D.Cave, 0);
+	EXPECT("down, and waiting", D.WhereIs(0) == Dungeon::Where::Below && S.Plan.Number == 1 && D.SheetOf(0).Points[0] == 9);
+	S.TimeLeft = 0.01f;
+	for (int I = 0; I < 3; ++I) D.Step(Dt, Still);
+	EXPECT("the floor comes down on the third", D.WhereIs(2) == Dungeon::Where::Dead && S.Fallen && D.CaveFor > Number("RestFor") - 1.f && D.WhereIs(1) == Dungeon::Where::Cave);
+	Dungeon Later = D;
+	Door(D.Cave, 1);
+	EXPECT("and when the last of them goes, so does everybody", S.Plan.Number == 2 && D.WhereIs(0) == Dungeon::Where::Floor && D.WhereIs(1) == Dungeon::Where::Floor && D.WhereIs(2) == Dungeon::Where::Dead && !D.CaveOpen && S.IsUp(0) && S.IsUp(1) && !S.IsHere(2));
+	EXPECT("apart again, with what they had", (S.Units[0].Pos - S.Units[1].Pos).Length() > 8.f && S.Sheets[0].Points[0] == 9 && S.Of(0).Purse.Gold > 77);
+	S.TimeLeft = 0.01f;
+	for (int I = 0; I < 3; ++I) D.Step(Dt, Still);
+	EXPECT("all dead is the end of it", D.IsOver() && !D.Won());
+}
+
+/** Four bots, all the way down. They are made strong, because it is the comings and goings that matter here. */
+struct Triplets;
+static void Compare(Triplets* Three, const Dungeon& D, const PlayerInput* In, int Tick);
+static void BotDungeon(const Tuning& T, uint32_t Seed, int Many, int Strong, bool Talk, int& Floors, int& Out, Triplets* Three = nullptr)
+{
+	Dungeon D(T);
+	D.Start(Seed, Friends(Many));
+	std::vector<Bot> Bots(static_cast<size_t>(Many));
+	Random Dice(Seed);
+	for (int P = 0; P < Many; ++P)
+	{
+		Bots[P].WantedClass = 1 + P % 3;
+		for (int& Points : D.Floor.Sheets[P].Points) Points += Strong;
+		D.Floor.Sheets[P].Points[1] += Strong * 4;
+		D.Floor.ShowTo(P);
+		Peek::Refresh1(D.Floor, P);
+		D.Floor.Units[P].Health = D.Floor.Units[P].MaxHealth;
+	}
+	int Tick = 0;
+	int Deepest = 1;
+	std::vector<int> Maps(static_cast<size_t>(Many), -1);
+	for (; Tick < 60 * 60 * 60 && !D.IsOver(); ++Tick)
+	{
+		PlayerInput In[8];
+		for (int P = 0; P < Many; ++P)
+		{
+			if (!D.IsPlaying(P)) continue;
+			Simulation& S = D.PlaceOf(P);
+			if (!S.Walking()) continue;
+			if (Tick % 6 == P % 6) S.ShowTo(P); else Peek::Turn(S, P);
+			if (Maps[P] != S.MapNumber * 2 + (&S == &D.Cave)) { Maps[P] = S.MapNumber * 2 + (&S == &D.Cave); Bots[P].Goal = -1; Bots[P].PathFrom = -1; S.ShowTo(P); if (S.State == Phase::Rest && !Three) Bot::Spend(S); }
+			In[P] = Bots[P].Play(S, Dice, Dt);
+			const auto Book = std::find_if(S.Sheet().Bag.begin(), S.Sheet().Bag.end(), [&](int I) { return S.Sheet().CanLearn(S.Rules, I); });
+			if (S.CanChooseClass()) In[P].Wants = {Order::ChooseClass, static_cast<int16_t>(Bots[P].WantedClass)};
+			else if (S.Sheet().Unspent > 0) In[P].Wants = {Order::SpendPoint, static_cast<int16_t>(S.Sheet().Unspent % 2 ? (P % 3 == 0 ? 0 : P % 3 == 1 ? 3 : 2) : 1)};
+			else if (Book != S.Sheet().Bag.end()) In[P].Wants = {Order::ReadBook, static_cast<int16_t>(Book - S.Sheet().Bag.begin())};
+			if (S.Stranger() >= 0 && Tick % 60 == 0) In[P].Wants.What = Order::Team;
+			if (S.Watching()) In[P] = PlayerInput();
+			In[P].Skip = true;
+		}
+		Compare(Three, D, nullptr, Tick);
+		D.Step(Dt, In);
+		Compare(Three, D, In, Tick);
+		Deepest = std::max(Deepest, D.Floor.Plan.Number);
+		if (Tick % 600 == 0)
+		{
+			for (const Simulation* S : {&D.Floor, &D.Cave})
+			{
+				EXPECT("it is always somebody's turn, and then the first one's again", static_cast<int>(S->Kept.size()) == Many);
+				for (int P = 0; P < Many; ++P) EXPECT("nobody in two places", !(D.Floor.IsHere(P) && D.Floor.Units[P].Alive && D.Cave.IsHere(P) && D.Cave.Units[P].Alive));
+			}
+		}
+	}
+	int Alive = 0;
+	for (int P = 0; P < Many; ++P) Alive += D.WhereIs(P) == Dungeon::Where::Out;
+	Floors += Deepest;
+	Out += Alive;
+	EXPECT("it comes to an end", D.IsOver());
+	if (Talk) std::printf("seed %u: %d players got to floor %d in %d minutes, and %d got out\n", Seed, Many, Deepest, Tick / 3600, Alive);
+}
+
+/** Three dungeons that ought to be the same one: the real one, a copy of it, and one that has been taken to bits and put together again. */
+struct Triplets
+{
+	Dungeon Copy, Sent;
+	int Left = 0;
+	int Checked = 0;
+	explicit Triplets(const Tuning& T) : Copy(T), Sent(T) {}
+
+	void Before(const Dungeon& D, int Tick)
+	{
+		if (Left > 0 || Tick % 1700 != 40) return;
+		Packing::Copy(D, Copy);
+		const std::vector<uint8_t> Bytes = Packing::Pack(D);
+		EXPECT("it fits back together", Packing::Unpack(Bytes, Sent));
+		EXPECT("and has nothing missing off the end", !Packing::Unpack({Bytes.begin(), Bytes.end() - 3}, Copy));
+		Packing::Copy(D, Copy);
+		Left = 900;
+	}
+	void After(const Dungeon& D, const PlayerInput* In)
+	{
+		if (Left <= 0) return;
+		--Left;
+		Copy.Step(Dt, In);
+		Sent.Step(Dt, In);
+		if (Left % 30 != 0) return;
+		const uint32_t Sum = Packing::Sum(D);
+		++Checked;
+		EXPECT("a copy goes the same way", Packing::Sum(Copy) == Sum);
+		EXPECT("and so does one that has been sent", Packing::Sum(Sent) == Sum);
+	}
+};
+
+static void Compare(Triplets* Three, const Dungeon& D, const PlayerInput* In, int Tick)
+{
+	if (Three && In) Three->After(D, In);
+	else if (Three) Three->Before(D, Tick);
+}
+
+static void TestPacking(const Tuning& T)
+{
+	for (const float X : {-9.f, -3.3f, -1.5708f, -0.2f, 0.f, 0.1f, 0.9f, 1.6f, 3.1416f, 5.f, 100.f, 2000.f})
+	{
+		EXPECT("sines", std::fabs(Exact::Sin(X) - std::sin(X)) < 2e-6f && std::fabs(Exact::Cos(X) - std::cos(X)) < 2e-6f);
+		for (const float Y : {-7.f, -0.001f, 0.f, 0.4f, 30.f}) EXPECT("angles", std::fabs(Exact::Atan2(X, Y) - std::atan2(X, Y)) < 2e-6f || (X == 0.f && Y == 0.f));
+		for (const float P : {-2.f, 0.f, 0.3f, 1.f, 2.7f}) if (X > 0.f) EXPECT("powers", std::fabs(Exact::Pow(X, P) / std::pow(X, P) - 1.f) < 1e-5f);
+	}
+	int Floors = 0, Out = 0;
+	Triplets Three(T);
+	BotDungeon(T, 21, 3, 12, false, Floors, Out, &Three);
+	EXPECT("checked all the way down", Three.Checked > 100 && Floors >= 2);
+}
+
+static void TestDungeon(const Tuning& T)
+{
+	int Floors = 0, Out = 0;
+	for (uint32_t Seed = 1; Seed <= 3; ++Seed) BotDungeon(T, Seed, 4, 12, false, Floors, Out);
+	EXPECT("they get somewhere", Floors > 6);
+}
+
+/** How co-op runs go: floors, minutes and who gets out. */
+static void CoopRuns(const Tuning& T, int Runs)
+{
+	for (const int Many : {2, 4})
+	{
+		int Floors = 0, Out = 0;
+		for (int I = 0; I < Runs; ++I) BotDungeon(T, static_cast<uint32_t>(100 + I), Many, 6, true, Floors, Out);
+	}
+}
+
 int main(int Count, char** Args)
 {
 	const Tuning T = LoadTuning();
+	if (Count >= 3 && std::strcmp(Args[1], "coop") == 0)
+	{
+		CoopRuns(T, std::atoi(Args[2]));
+		return 0;
+	}
 	if (Count >= 3 && (std::strcmp(Args[1], "balance") == 0 || std::strcmp(Args[1], "economy") == 0))
 	{
 		Runner How;
@@ -3959,7 +4270,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate}, {"Together", TestTogether}, {"Dungeon", TestDungeon}, {"Packing", TestPacking},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

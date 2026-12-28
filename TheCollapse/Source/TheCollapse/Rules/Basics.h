@@ -4,7 +4,6 @@
 #include <string>
 #include <cmath>
 #include <cstdint>
-#include <random>
 
 namespace collapse
 {
@@ -26,6 +25,41 @@ namespace collapse
 	};
 
 	/** Seeded random numbers that give the same result on every platform. */
+	/** The Mersenne twister, like std::mt19937, but ours, so that it is a plain lump of memory that can be sent to somebody. */
+	struct Twister
+	{
+		static constexpr int Size = 624;
+		uint32_t State[Size];
+		int At = Size;
+
+		explicit Twister(uint32_t Seed)
+		{
+			State[0] = Seed;
+			for (int I = 1; I < Size; ++I)
+			{
+				State[I] = 1812433253u * (State[I - 1] ^ (State[I - 1] >> 30)) + static_cast<uint32_t>(I);
+			}
+		}
+
+		uint32_t operator()()
+		{
+			if (At >= Size)
+			{
+				for (int I = 0; I < Size; ++I)
+				{
+					const uint32_t Y = (State[I] & 0x80000000u) | (State[(I + 1) % Size] & 0x7FFFFFFFu);
+					State[I] = State[(I + 397) % Size] ^ (Y >> 1) ^ (Y & 1u ? 0x9908B0DFu : 0u);
+				}
+				At = 0;
+			}
+			uint32_t Y = State[At++];
+			Y ^= Y >> 11;
+			Y ^= (Y << 7) & 0x9D2C5680u;
+			Y ^= (Y << 15) & 0xEFC60000u;
+			return Y ^ (Y >> 18);
+		}
+	};
+
 	class Random
 	{
 	public:
@@ -42,7 +76,8 @@ namespace collapse
 		bool Chance(float Probability) { return Unit() < Probability; }
 
 	private:
-		std::mt19937 Engine;
+		friend struct Fields;
+		Twister Engine;
 	};
 
 	enum class Biome : uint8_t { Stone, Ice, Lava };
