@@ -11,6 +11,7 @@
 //   collapse_tests map 7 3      print floor 7 with seed 3
 //   collapse_tests listen a.wav records what a player would hear: a bot digging and fighting, a boss, and a rest
 #include "Bot.h"
+#include "Effects/Effects.h"
 #include "Gameplay/Dungeon.h"
 #include "Gameplay/Packing.h"
 #include "Net/Bytes.h"
@@ -3723,6 +3724,7 @@ namespace collapse
 	/** Things only the game itself does to a run. */
 	struct Peek
 	{
+		static void Conjure(Simulation& S, Unit& U, int Spell, Vec Aim) { S.Conjure(U, Spell, Aim); }
 		static void Rest(Simulation& S) { S.EnterRest(); S.State = Phase::Rest; }
 		static void Refresh(Simulation& S) { S.RefreshHero(S.Units[0]); }
 		static Unit Make(Simulation& S, UnitKind Kind, int Type, Vec At) { return S.MakeHostile(Kind, Type, At); }
@@ -4228,6 +4230,107 @@ static void TestPacking(const Tuning& T)
 	EXPECT("checked all the way down", Three.Checked > 100 && Floors >= 2);
 }
 
+/** Mages work things out for themselves, and what is big goes off with a bang. */
+static void TestBang(const Tuning& T)
+{
+	const auto Spell = [&](const Simulation& S, const char* Id) { for (size_t I = 0; I < S.Rules.Spells.size(); ++I) if (S.Rules.Spells[I].Id == Id) return static_cast<int>(I); return -1; };
+	Simulation S(T);
+	S.StartRun(4, 0);
+	HeroSheet& Sheet = S.Sheets[0];
+	const int Mage = 3;
+	EXPECT("that is the mage", S.Rules.Classes[Mage].Id == "Mage" && S.Rules.Classes[Mage].Learns.size() == 5 && S.Rules.Classes[1].Learns.empty());
+	Sheet.Points[2] = 2;
+	Sheet.Level = 9;
+	S.ChooseClass(Mage);
+	EXPECT("Spark to begin with", Sheet.Known[Spell(S, "Spark")] && Sheet.Known[Spell(S, "IceBolt")] == (Sheet.Points[2] >= 5));
+	for (const auto& [Takes, Which] : S.Rules.Classes[Mage].Learns)
+	{
+		while (Sheet.Points[2] < Takes)
+		{
+			EXPECT("not before", !Sheet.Known[Which]);
+			Sheet.Unspent = 1;
+			S.TakeEvents();
+			S.SpendPoint(Attribute::Intelligence);
+		}
+		const std::vector<Event> Heard = S.TakeEvents();
+		EXPECT("and there it is", Sheet.Known[Which] && (Sheet.Points[2] > Takes || std::any_of(Heard.begin(), Heard.end(), [](const Event& E) { return E.Kind == EventKind::Worked; })));
+		EXPECT("clever enough to cast it", S.Rules.Spells[Which].Intelligence <= Takes);
+	}
+
+	// A fireball into a crowd.
+	S.Units.resize(1);
+	const Vec Here = S.Leader().Pos;
+	const int Ball = Spell(S, "Fireball");
+	for (const int Cell : S.Map.Near(Here, 7.f)) S.Map.Cells[Cell].Kind = Tile::Floor, S.Map.Cells[Cell].Arena = S.Map.Cells[Cell].Chamber = -1;
+	const Vec There = Here + S.Leader().Facing * 3.f;
+	Unit Grub = Peek::Make(S, UnitKind::Enemy, S.Cast.FindEnemy("Grub"), There);
+	Grub.Health = Grub.MaxHealth = 1000.f;
+	Grub.StunFor = 99.f;
+	S.Units.push_back(Grub);
+	Grub.Id += 1000, Grub.Pos = There + Vec{-S.Leader().Facing.Y, S.Leader().Facing.X} * 1.2f;
+	S.Units.push_back(Grub);
+	const int Wall = S.Map.IndexAt(There + S.Leader().Facing * 0.9f);
+	S.Map.Cells[Wall].Kind = Tile::Rock;
+	S.Map.Cells[Wall].Health = 50.f;
+	Sheet.Mana = Sheet.MaxMana = 500.f;
+	S.TakeEvents();
+	Peek::Conjure(S, S.Units[0], Ball, There);
+	bool Went = false;
+	for (int I = 0; I < 120 && !Went; ++I) { S.TimeLeft = 100.f; S.Step(Dt, PlayerInput()); for (const Event& E : S.TakeEvents()) Went = Went || (E.Kind == EventKind::Exploded && E.Amount == Ball && E.Damage == S.Rules.Spells[Ball].Radius); }
+	EXPECT("bang", Went);
+	EXPECT("both hurt, and on fire", S.Units[1].Health < 1000.f && S.Units[2].Health < 1000.f && S.Units[1].BurnFor > 0.f && S.Units[2].BurnFor > 0.f);
+	EXPECT("thrown back", (S.Units[2].Pos - There).Length() > 1.3f);
+	EXPECT("and the rock is gone", S.Map.Cells[Wall].Kind == Tile::Floor);
+}
+
+/** All the light and smoke, for whole runs: it has to add up to something that can be drawn. */
+static void TestEffects(const Tuning& T)
+{
+	Tuning All = T;
+	for (const char* Area : {"Models", "Camera"})
+	{
+		std::ifstream In(std::string(TUNING_DIR) + "/" + Area + ".ini");
+		All.Load(Area, std::string((std::istreambuf_iterator<char>(In)), {}));
+	}
+	size_t Most = 0;
+	for (uint32_t Seed = 1; Seed <= 2; ++Seed)
+	{
+		Simulation S(T);
+		S.StartRun(Seed, 0);
+		Effects Fx;
+		Fx.Setup(All, S.Rules);
+		Bot Player;
+		Random Which(Seed);
+		for (int& Points : S.Sheets[0].Points) Points += 25;
+		Peek::Refresh1(S, 0);
+		S.Units[0].Health = S.Units[0].MaxHealth;
+		std::set<int> Used, Lumps;
+		for (int I = 0; I < 60 * 150 && S.Walking(); ++I)
+		{
+			S.TimeLeft = std::max(S.TimeLeft, 60.f);
+			S.Units[0].Health = S.Units[0].MaxHealth;
+			if (I % 40 == 0) Peek::Conjure(S, S.Units[0], Which.Int(0, static_cast<int>(S.Rules.Spells.size()) - 5), S.Leader().Pos + Vec{2.f, 1.f});
+			S.Step(Dt, Player.Play(S, Which, Dt));
+			Fx.Follow(S, S.TakeEvents(), Dt);
+			Most = std::max(Most, Fx.Sheets.size());
+			for (const Effects::Sheet& O : Fx.Sheets)
+			{
+				Used.insert(static_cast<int>(O.What));
+				const bool Sound = std::isfinite(O.Middle.X + O.Middle.Y + O.Middle.Z + O.Wide + O.High + O.Shine.R + O.Shine.G + O.Shine.B + O.Solid) && std::fabs(O.Right.Length() - 1.f) < 0.01f && std::fabs(O.Up.Length() - 1.f) < 0.01f && std::fabs(O.Right.Dot(O.Up)) < 0.01f;
+				if (!Sound && getenv("WHY")) std::printf("%s %f %f %f | %f %f | %f\n", Effects::NameOf(O.What), O.Right.Length(), O.Up.Length(), O.Right.Dot(O.Up), O.Wide, O.High, O.Shine.R);
+				EXPECT("can be drawn", Sound && O.Frame >= 0 && O.Frame < Effects::Across(O.What) * Effects::Across(O.What) && O.Solid >= 0.f && O.Solid <= 1.f && O.Wide > -0.01f && O.High > -0.01f && O.Shine.R >= 0.f);
+			}
+			for (const Effects::Body& O : Fx.Bodies) { Lumps.insert(static_cast<int>(O.What)); EXPECT("so can what is solid", std::isfinite(O.At.X + O.At.Z + O.Ahead.X + O.Up.Z + O.Size.Z) && O.Ahead.Length() > 0.9f && O.Ahead.Cross(O.Up).Length() > 0.05f); }
+		}
+		EXPECT("every picture and every model gets used", static_cast<int>(Used.size()) == Effects::Arts && static_cast<int>(Lumps.size()) == Effects::Lumps);
+	}
+	std::printf("the most pictures at once: %zu\n", Most);
+	EXPECT("not more than can be drawn", Most < 2500);
+	const std::string Content = std::string(TUNING_DIR) + "/..";
+	for (int I = 0; I < Effects::Arts; ++I) EXPECT("the picture is there", std::ifstream(Content + "/Textures/Fx_" + Effects::NameOf(static_cast<Art>(I)) + ".png").good());
+	for (int I = 0; I < Effects::Lumps; ++I) EXPECT("the model is there", std::ifstream(Content + "/Models/Fx_" + Effects::NameOf(static_cast<Lump>(I)) + ".mesh").good());
+}
+
 /** Dropping everything, being brought round, and swapping things in the rest area. */
 static void TestTrade(const Tuning& T)
 {
@@ -4563,7 +4666,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate}, {"Together", TestTogether}, {"Dungeon", TestDungeon}, {"Trade", TestTrade}, {"Packing", TestPacking}, {"Session", TestSession},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate}, {"Together", TestTogether}, {"Dungeon", TestDungeon}, {"Trade", TestTrade}, {"Bang", TestBang}, {"Effects", TestEffects}, {"Packing", TestPacking}, {"Session", TestSession},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

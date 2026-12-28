@@ -616,6 +616,15 @@ void ACollapseHUD::DrawStatNote(const collapse::Simulation& Sim, float X, float 
 		++Then.Points[Stat];
 		Then.Refresh(*Tune, Sim.Rules);
 		Differences(Now, Then, true, Lines);
+		for (const auto& [Takes, Spell] : Sim.Rules.Classes[Now.Class].Learns)
+		{
+			// What a mage works out next.
+			if (Stat == static_cast<int32>(collapse::Attribute::Intelligence) && !Now.Known[Spell])
+			{
+				Lines.Add({FString::Printf(TEXT("At %d of your own you work out %s"), Takes, *CollapseStyle::ToFString(Sim.Rules.Spells[Spell].Label)), Colour("Mana")});
+				break;
+			}
+		}
 		DrawSkillNote(Name, Lines, Colour("Gold"), X + W + 24.f);
 	}
 }

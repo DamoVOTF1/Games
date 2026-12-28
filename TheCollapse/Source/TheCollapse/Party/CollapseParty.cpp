@@ -155,7 +155,7 @@ std::vector<collapse::Event> FCollapseParty::TakeEvents()
 			break;
 		case EventKind::TooDear: case EventKind::Bought: case EventKind::ItemFound: case EventKind::MapFound: case EventKind::LevelUp: case EventKind::SkillLearnt: case EventKind::SkillGrew:
 		case EventKind::XpGained: case EventKind::GoldFound: case EventKind::GemFound: case EventKind::Spoke: case EventKind::RoomEntered: case EventKind::Ticketed: case EventKind::Robbed:
-		case EventKind::Traded: case EventKind::GoldBurnt: case EventKind::Welded: case EventKind::Honed: case EventKind::Ascended: case EventKind::Swung: case EventKind::Shot: case EventKind::Unleashed: case EventKind::Refilled:
+		case EventKind::Traded: case EventKind::Worked: case EventKind::GoldBurnt: case EventKind::Welded: case EventKind::Honed: case EventKind::Ascended: case EventKind::Swung: case EventKind::Shot: case EventKind::Unleashed: case EventKind::Refilled:
 			break;
 		default:
 			bOurs = true; // there for anybody to see

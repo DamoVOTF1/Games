@@ -111,11 +111,11 @@ rem Materials made by an older version of the script are thrown away and made ag
 set "TC_RECIPE=%TC_GAME%\Content\Materials\MadeBy.txt"
 fc /b "%TC_GAME%\Tools\make_material.py" "%TC_RECIPE%" >nul 2>nul
 if errorlevel 1 del /q "%TC_GAME%\Content\Materials\M_*.uasset" 2>nul
-for %%M in (M_Cave M_Model M_Tile M_Flow M_Haze) do if not exist "%TC_GAME%\Content\Materials\%%M.uasset" set "TC_MISSING=1"
+for %%M in (M_Cave M_Model M_Tile M_Flow M_Haze M_Fx) do if not exist "%TC_GAME%\Content\Materials\%%M.uasset" set "TC_MISSING=1"
 if not defined TC_MISSING goto :package
 "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%TC_PROJECT%" -run=pythonscript -script="%TC_GAME%\Tools\make_material.py" -unattended -nosplash
 if not exist "%TC_GAME%\Content\Materials\M_Cave.uasset" goto :failed
-for %%M in (M_Model M_Tile M_Flow M_Haze) do if not exist "%TC_GAME%\Content\Materials\%%M.uasset" echo The %%M material could not be made. The game will run, but parts of it will look plain. Please send me the lines above.
+for %%M in (M_Model M_Tile M_Flow M_Haze M_Fx) do if not exist "%TC_GAME%\Content\Materials\%%M.uasset" echo The %%M material could not be made. The game will run, but parts of it will look plain. Please send me the lines above.
 copy /y "%TC_GAME%\Tools\make_material.py" "%TC_RECIPE%" >nul
 
 :package

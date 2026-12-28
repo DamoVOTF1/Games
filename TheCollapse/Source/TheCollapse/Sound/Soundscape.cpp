@@ -280,6 +280,7 @@ namespace collapse
 			case EventKind::TeamedUp: Play("ChildFreed", Out, 0.8f); break;
 			case EventKind::Helping: Here("Healed"); break;
 			case EventKind::Revived: Here("GreaterHeal"); break;
+			case EventKind::Worked: Play("Book", Out); break;
 			case EventKind::Traded: Play("Buy", Out); break;
 			case EventKind::GuestSpoke: Play(Sim.TalkId, Out); break;
 			case EventKind::Spoke: Play(Sim.SayingId, Out); break;

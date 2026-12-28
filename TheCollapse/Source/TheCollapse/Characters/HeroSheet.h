@@ -33,6 +33,7 @@ namespace collapse
 		int Bonus[AttributeCount] = {};
 		int Weapon = -1;     // one you are given, an index into GearRules::Weapons, or -1
 		int Spell = -1;      // one you are taught, an index into HeroRules::Spells, or -1
+		std::vector<std::pair<int, int>> Learns; // spells you work out for yourself: how much Intelligence of your own it takes, and which
 		int Gift = -1;       // something to go with it, an index into GearRules::Items, or -1
 		WeaponKind Kind = WeaponKind::Tool;
 		float Mastery = 0.f; // extra damage with that kind of weapon
@@ -67,6 +68,8 @@ namespace collapse
 		float Drain = 0.f;
 		float Burn = 0.f;  // seconds, and the share of the damage that whatever is on fire takes each second
 		float Scorch = 0.f;
+		float Push = 0.f;   // how far it throws whatever is right beside where it goes off, in blocks
+		float Breaks = 0.f; // and how far round that it breaks what can be dug
 	};
 
 	/** Everything a hero can be, from Characters.ini, Classes.ini, Spells.ini, Weapons.ini and Items.ini. */
