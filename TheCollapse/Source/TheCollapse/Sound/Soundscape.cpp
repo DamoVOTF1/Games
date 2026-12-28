@@ -276,6 +276,8 @@ namespace collapse
 			case EventKind::Welded: Here("Weld"); break;
 			case EventKind::Honed: Here("Hone"); break;
 			case EventKind::Ascended: Play("Ascend", Out); break;
+			case EventKind::Asked: Play("RoomIntro", Out, 0.6f); break;
+			case EventKind::TeamedUp: Play("ChildFreed", Out, 0.8f); break;
 			case EventKind::GuestSpoke: Play(Sim.TalkId, Out); break;
 			case EventKind::Spoke: Play(Sim.SayingId, Out); break;
 			case EventKind::LevelUp: Here("LevelUp"); break;

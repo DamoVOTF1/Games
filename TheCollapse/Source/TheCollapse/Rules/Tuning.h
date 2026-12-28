@@ -25,6 +25,9 @@ namespace collapse
 		/** Section names in an area that start with Prefix, in file order. */
 		std::vector<std::string> Sections(const std::string& Area, const std::string& Prefix) const;
 
+		/** One number for all that the rules go by. Two people with a different one are not playing the same game. */
+		unsigned Sum() const;
+
 		/** Keys the game asked for that no file has: usually a typo or a deleted line. */
 		const std::set<std::string>& Missing() const { return MissingKeys; }
 		/** Keys in the files that nothing has read. */

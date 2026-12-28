@@ -1,4 +1,5 @@
 #include "Characters/HeroSheet.h"
+#include "Rules/Exact.h"
 
 #include <algorithm>
 #include <cmath>
@@ -495,7 +496,7 @@ namespace collapse
 	int HeroSheet::XpToLevel(const Tuning& Tune) const
 	{
 		return static_cast<int>(std::lround(Tune.Number("Characters", "Levelling", "FirstLevelXp") *
-			std::pow(Tune.Number("Characters", "Levelling", "Growth"), static_cast<float>(Level - 1))));
+			Exact::Pow(Tune.Number("Characters", "Levelling", "Growth"), static_cast<float>(Level - 1))));
 	}
 
 	float HeroSheet::SpellPower(const HeroRules& Rules, const SpellDef& Spell) const

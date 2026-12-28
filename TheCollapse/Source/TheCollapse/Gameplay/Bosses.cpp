@@ -4,6 +4,7 @@
 // Every boss also has a weakness that nothing in the game points to. Please keep it that way:
 // no messages, colours, sounds or descriptions that give one away.
 #include "Gameplay/Simulation.h"
+#include "Rules/Exact.h"
 
 #include <algorithm>
 #include <cmath>
@@ -171,7 +172,7 @@ namespace collapse
 		for (int I = 0; I < Shards; ++I)
 		{
 			const float Angle = 6.2832f * (static_cast<float>(I) + 0.5f) / static_cast<float>(Shards);
-			Fire(U, {std::cos(Angle), std::sin(Angle)}, 5.f);
+			Fire(U, {Exact::Cos(Angle), Exact::Sin(Angle)}, 5.f);
 		}
 	}
 
@@ -498,7 +499,7 @@ namespace collapse
 				const float Angle = First + 6.2832f * static_cast<float>(I) / static_cast<float>(Many);
 				for (float Far = Out; Far > 1.5f; Far -= 0.4f)
 				{
-					const Vec P = Hero.Pos + Vec{std::cos(Angle), std::sin(Angle)} * Far;
+					const Vec P = Hero.Pos + Vec{Exact::Cos(Angle), Exact::Sin(Angle)} * Far;
 					Vec Away;
 					if (Map.ArenaAt(P) != U.Arena || Map.Overlap(P, StatsOf(U).Radius, Away) > 0.f)
 					{
@@ -534,7 +535,7 @@ namespace collapse
 			for (int I = 0; I < Fan; ++I)
 			{
 				const float Turn = 0.22f * (static_cast<float>(I) - 0.5f * static_cast<float>(Fan - 1));
-				Fire(U, {Aim.X * std::cos(Turn) - Aim.Y * std::sin(Turn), Aim.X * std::sin(Turn) + Aim.Y * std::cos(Turn)}, Own(U, "ShotSpeed"));
+				Fire(U, {Aim.X * Exact::Cos(Turn) - Aim.Y * Exact::Sin(Turn), Aim.X * Exact::Sin(Turn) + Aim.Y * Exact::Cos(Turn)}, Own(U, "ShotSpeed"));
 			}
 		}
 	}
@@ -560,7 +561,7 @@ namespace collapse
 		for (int I = 0; I < Arms && U.SpecialIn <= 0.f && !Airborne(Hero); ++I)
 		{
 			const float Angle = U.Spin + 6.2832f * static_cast<float>(I) / static_cast<float>(Arms);
-			const Vec Along{std::cos(Angle), std::sin(Angle)};
+			const Vec Along{Exact::Cos(Angle), Exact::Sin(Angle)};
 			const float Out = Offset.Dot(Along);
 			if (Out > 0.f && Out < U.ArmsOut && (Offset - Along * Out).Length() < 0.3f + StatsOf(Hero).Radius)
 			{
@@ -605,7 +606,7 @@ namespace collapse
 				for (int I = 0; I < Many; ++I)
 				{
 					const float Turn = 0.32f * (static_cast<float>(I) - 0.5f * static_cast<float>(Many - 1));
-					Fire(U, {Aim.X * std::cos(Turn) - Aim.Y * std::sin(Turn), Aim.X * std::sin(Turn) + Aim.Y * std::cos(Turn)}, 6.f);
+					Fire(U, {Aim.X * Exact::Cos(Turn) - Aim.Y * Exact::Sin(Turn), Aim.X * Exact::Sin(Turn) + Aim.Y * Exact::Cos(Turn)}, 6.f);
 				}
 				U.AttackIn = Own(U, "ThrowEvery");
 				U.SinceSwing = 0.f;

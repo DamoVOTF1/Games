@@ -33,6 +33,7 @@ namespace collapse
 		int8_t Chamber = -1; // which walled room it is inside or part of
 		bool Dug = false; // was rock until the player dug it out
 		bool Seen = false;
+		uint8_t SeenBy = 0; // with several players, a bit for each. Seen is then for whoever is looking
 		bool Buried = false; // somebody is walled up in here. Nothing shows it
 		float Health = 0.f;
 	};

@@ -1,4 +1,5 @@
 #include "MapDesign/FloorMap.h"
+#include "Rules/Exact.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -100,8 +101,8 @@ namespace collapse
 				for (const int I : Around)
 				{
 					const Vec Offset = Map.CenterOf(I) - A.Center;
-					const float Angle = std::atan2(Offset.Y, Offset.X);
-					const float Wave = 0.5f + 0.3f * std::sin(3.f * Angle + Turn) + 0.2f * std::sin(5.f * Angle + 2.f * Turn);
+					const float Angle = Exact::Atan2(Offset.Y, Offset.X);
+					const float Wave = 0.5f + 0.3f * Exact::Sin(3.f * Angle + Turn) + 0.2f * Exact::Sin(5.f * Angle + 2.f * Turn);
 					const float Out = Offset.Dot(Way);
 					const float Across = std::fabs(Offset.X * Way.Y - Offset.Y * Way.X);
 					if ((Out > 0.f && Across <= HalfPassage) || Offset.Length() <= R * (1.f - Uneven * Wave))
@@ -762,8 +763,8 @@ namespace collapse
 		for (int I = 0; I < Map.Count(); ++I)
 		{
 			const Vec Off = Map.CenterOf(I) - Center;
-			const float Angle = std::atan2(Off.Y, Off.X);
-			const bool Open = Off.Length() < 6.6f + 0.7f * std::sin(3.f * Angle + 1.f) + 0.4f * std::sin(7.f * Angle);
+			const float Angle = Exact::Atan2(Off.Y, Off.X);
+			const bool Open = Off.Length() < 6.6f + 0.7f * Exact::Sin(3.f * Angle + 1.f) + 0.4f * Exact::Sin(7.f * Angle);
 			Map.Cells[I].Kind = Open ? Tile::Floor : Tile::Bedrock;
 			Map.Cells[I].Seen = Off.Length() < 9.f;
 		}

@@ -1,5 +1,6 @@
 // The rooms somebody has built: getting in, who is there, and what is odd about each of them. The numbers are in Rooms.ini.
 #include "Gameplay/Simulation.h"
+#include "Rules/Exact.h"
 
 #include <algorithm>
 #include <cmath>
@@ -133,7 +134,7 @@ namespace collapse
 			for (int Mob = 0; Mob < Def.Count; ++Mob)
 			{
 				const float Turn = 6.2832f * (static_cast<float>(Mob) + Rng.Range(-0.25f, 0.25f)) / static_cast<float>(Def.Count);
-				Add(Def.Mobs[Rng.Int(0, static_cast<int>(Def.Mobs.size()) - 1)], Room.Center + Vec{std::cos(Turn), std::sin(Turn)} * (Room.Radius * Rng.Range(0.45f, 0.7f)));
+				Add(Def.Mobs[Rng.Int(0, static_cast<int>(Def.Mobs.size()) - 1)], Room.Center + Vec{Exact::Cos(Turn), Exact::Sin(Turn)} * (Room.Radius * Rng.Range(0.45f, 0.7f)));
 			}
 			Add(Def.Elite, Room.Center);
 			Unit& Elite = Units.back();
@@ -281,8 +282,8 @@ namespace collapse
 			if (U.SpecialIn <= 0.f || (Scared && U.Stage == 0))
 			{
 				// Off in a new direction: away from you, more or less, or nowhere in particular.
-				const float Turn = Scared ? std::atan2(-Off.Y, -Off.X) + Rng.Range(-1.1f, 1.1f) : Rng.Range(0.f, 6.2832f);
-				U.Way = Vec{std::cos(Turn), std::sin(Turn)} * (Scared ? 1.f : Rng.Chance(0.55f) ? 0.f : 0.35f);
+				const float Turn = Scared ? Exact::Atan2(-Off.Y, -Off.X) + Rng.Range(-1.1f, 1.1f) : Rng.Range(0.f, 6.2832f);
+				U.Way = Vec{Exact::Cos(Turn), Exact::Sin(Turn)} * (Scared ? 1.f : Rng.Chance(0.55f) ? 0.f : 0.35f);
 				U.SpecialIn = Scared ? Rng.Range(0.35f, 0.7f) : Rng.Range(1.f, 2.6f);
 				U.Stage = Scared ? 1 : 0;
 			}

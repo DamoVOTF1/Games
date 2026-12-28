@@ -13,6 +13,20 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.041 - 28 December 2026
+
+- Play together. One of you hosts and up to three more join. Everybody wakes up alone somewhere else in the same dungeon, with their own money, items and level.
+- Stand beside somebody and press P to ask them along, and P to say yes. Your party's health, name and class are down the left, you share your map and what you kill is worth it to everybody near.
+- Monsters get tougher with company: two of you near each other meet 50% more health and 25% more damage, and so on up. In a boss room everybody in it counts.
+- Press T to type something to everybody.
+- Everybody leaves a floor when they like. Once there is nobody left up there the rest area has three minutes, or until you have all gone down, and then it falls in on whoever is still shopping.
+- When a boss shuts its gate, everybody outside is made to watch, and nothing happens to them meanwhile. If it wins, its door opens again.
+- If you die you watch the others, and Tab goes to the next one.
+- Nothing pauses while you play together, not even for Tab, so every floor has a minute more on the clock.
+- The host's PC decides what happens. If your line drops for a bit, or the game crashes, you can come back to the same hero within a minute.
+- For now this works on one network, at home or over something that acts like one. Friends anywhere will come with Steam. Fighting each other is not in yet, and co-op runs do not go on the leaderboard.
+- Pause has moved from P to the Pause key. Escape brings up the menu as before.
+
 ## v0.040 - 28 December 2026
 
 - There is a blacksmith in the rest area. It's Dave. Put three things of the same tier on his anvil and he makes one of the next tier up, for nothing. Three of the same sort make another of that sort.
@@ -90,9 +104,4 @@ For a new version, download it again and delete the old folder.
 ## v0.032 - 27 December 2026
 
 - The music is half as loud. The slider in the options still goes from nothing to full, and full is what is quieter.
-
-## v0.031 - 27 December 2026
-
-- The build script compiles eight files at a time. One for every processor needed more memory than Windows had, which stopped v0.030 from
-  being built. The game is the same as v0.030.
 

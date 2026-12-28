@@ -7,6 +7,7 @@
 #include "Gameplay/Simulation.h"
 #include "Options/CollapseOptions.h"
 #include "Online/CollapseBoard.h"
+#include "Party/CollapseParty.h"
 #include "UI/CollapseMenu.h"
 #include "CollapseGameMode.generated.h"
 
@@ -27,9 +28,16 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** Null until the game has started. */
-	const collapse::Simulation* GetSimulation() const { return Sim.Get(); }
+	const collapse::Simulation* GetSimulation() const { return Sim; }
 	/** The scene behind the start screen. Null while playing. */
 	const collapse::Simulation* GetStage() const { return Stage.Get(); }
+	/** Whoever we are playing with, or null. */
+	const FCollapseParty* GetParty() const { return Party.Get(); }
+	/** What is being typed to them, if anything is. */
+	bool IsTyping() const { return bTyping; }
+	const FString& GetTyped() const { return Typed; }
+	/** Whether there is a dungeon going on with other people in it. */
+	bool IsTogether() const { return Party && bPartyStarted; }
 	const collapse::Tuning* GetTuning() const { return Tune.Get(); }
 	const FCollapseMenu& GetMenu() const { return Menu; }
 	const FCollapseOptions& GetOptions() const { return Options; }
@@ -82,12 +90,29 @@ private:
 	bool bAsking = false;
 	void RunSheet(const ACollapsePlayerController& Player, const ACollapseHUD& Display);
 	void ClickThing(int32 Id);
-	void Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds);
+	/** bHands is whether the keys are for the hero just now, or the mouse is busy with something else. */
+	void Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds, bool bHands = true);
+	/** Something done on a screen: now, or with everybody else's. Whether it worked, as far as anybody knows. */
+	bool Do(collapse::Order What, int32 A = 0, int32 B = 0, int32 C = 0, int32 D = 0);
+	/** Keeps up with the others. False if there is nothing more to do this frame. */
+	void HearNow();
+	bool RunParty(const ACollapsePlayerController& Player);
+	void RunTyping(const ACollapsePlayerController& Player);
+	void LeaveParty(const FString& Why);
+	void OpenParty(bool bHost);
+	bool bPartyStarted = false;
+	bool bTyping = false;
+	int32 TypingFor = 0; // frames
+	FString Typed;
+	int32 PickedHero = 0;
+
 
 	// Order matters: the simulations keep a reference to the tuning, so they must go first.
 	TUniquePtr<collapse::Tuning> Files; // the tuning files as they are
 	TUniquePtr<collapse::Tuning> Tune;  // the same with the player's options on top
-	TUniquePtr<collapse::Simulation> Sim;
+	TUniquePtr<collapse::Simulation> Alone;
+	TUniquePtr<FCollapseParty> Party;
+	collapse::Simulation* Sim = nullptr; // the one on the screen: Alone, or one of the party's
 	TUniquePtr<collapse::Simulation> Stage;
 
 	UPROPERTY()

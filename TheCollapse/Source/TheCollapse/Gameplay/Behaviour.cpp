@@ -141,17 +141,26 @@ namespace collapse
 
 	void Simulation::RunGates(float Dt)
 	{
-		const int Room = Map.ArenaAt(Leader().Pos);
+		const int Ring = Together ? FightRoom() : -1;
 		for (int I = 0; I < static_cast<int>(Map.Arenas.size()); ++I)
 		{
 			Arena& A = Map.Arenas[I];
-			const bool PlayerInside = Room == I;
+			const bool PlayerInside = Together ? HowManyIn(I) > 0 : Map.ArenaAt(Leader().Pos) == I;
+			if (Ring >= 0 && I != Ring)
+			{
+				continue; // one at a time
+			}
+			if (Together && A.State == ArenaState::Sealed && !PlayerInside)
+			{
+				Reset(I);
+				continue;
+			}
 			if (A.State == ArenaState::Open && PlayerInside)
 			{
 				A.State = ArenaState::Closing;
 				A.SealIn = Tune.Number("Gameplay", "Boss", "SealTime");
 				ClearGate(I);
-				Emit(EventKind::RoomShut, Leader().Pos);
+				Emit(EventKind::RoomShut, Together ? A.Center : Leader().Pos);
 			}
 			else if (A.State == ArenaState::Closing && !PlayerInside)
 			{
@@ -165,23 +174,13 @@ namespace collapse
 				{
 					continue;
 				}
-				// The whole team is sealed in together. Anyone the gate would land on is moved inside.
-				for (int H = 0; H < Heroes; ++H)
-				{
-					Unit& U = Units[H];
-					if (H != Controlled && Map.ArenaAt(U.Pos) != I)
-					{
-						U.Pos = Leader().Pos;
-					}
-				}
 				A.State = ArenaState::Sealed;
 				// No use hiding the rest of the room any more.
 				for (int Cell = 0; Cell < Map.Count(); ++Cell)
 				{
-					if (Map.Cells[Cell].Arena == I && !Map.Cells[Cell].Seen)
+					for (int H = 0; H < Heroes && Map.Cells[Cell].Arena == I; ++H)
 					{
-						Map.Cells[Cell].Seen = true;
-						Changed.push_back(Cell);
+						Show(Cell, H); // whoever is not in there gets to watch
 					}
 				}
 				ClearGate(I);
@@ -204,7 +203,10 @@ namespace collapse
 						}
 						GateRoom = I;
 						GateFor = Tune.Number("Gameplay", "Boss", "GateTime");
-						BannerFor = 0.f;
+						for (int H = 0; H < Heroes; ++H)
+						{
+							Of(H).BannerFor = 0.f;
+						}
 					}
 				}
 				Emit(EventKind::GateSealed, A.Center);

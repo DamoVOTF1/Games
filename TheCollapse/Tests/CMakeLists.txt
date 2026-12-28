@@ -26,6 +26,11 @@ add_executable(collapse_tests
   ${GAME}/Gameplay/Bosses.cpp
   ${GAME}/Gameplay/Rooms.cpp
   ${GAME}/Gameplay/Rest.cpp
+  ${GAME}/Gameplay/Together.cpp
+  ${GAME}/Gameplay/Dungeon.cpp
+  ${GAME}/Gameplay/Packing.cpp
+  ${GAME}/Net/Bytes.cpp
+  ${GAME}/Net/Session.cpp
   ${GAME}/Gameplay/Oddities.cpp
   ${GAME}/Gameplay/Stage.cpp
   ${GAME}/Gameplay/Lesson.cpp

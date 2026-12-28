@@ -1,4 +1,5 @@
 #include "Gameplay/Stage.h"
+#include "Rules/Exact.h"
 
 namespace collapse
 {
@@ -6,7 +7,7 @@ namespace collapse
 	{
 		Sim.StartRun(4, 0);
 		FloorMap& Map = Sim.Map;
-		const Vec Away{std::cos(CameraTurn), std::sin(CameraTurn)}; // from the camera into the picture
+		const Vec Away{Exact::Cos(CameraTurn), Exact::Sin(CameraTurn)}; // from the camera into the picture
 		const Vec Right{-Away.Y, Away.X};
 		// The way out is in the middle of the picture, with everything placed around it.
 		Map.Exit = Map.CenterOf(Map.IndexAt({Map.Extent() * 0.5f, Map.Extent() * 0.5f}));

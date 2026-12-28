@@ -267,7 +267,12 @@ namespace collapse
 		{
 			Departed& D = Late[Which];
 			D.Fresh = false;
-			if (Next >= std::size(Chairs) || Lines(D) == 0)
+			const auto Taken = [this](Vec Chair) { return std::any_of(Units.begin(), Units.end(), [&](const Unit& U) { return U.Guest >= 0 && (U.Pos - Chair).Length() < 0.8f; }); };
+			while (Next < std::size(Chairs) && Taken(Chairs[Next]))
+			{
+				++Next;
+			}
+			if (Next >= std::size(Chairs) || Lines(D) == 0 || std::any_of(Units.begin(), Units.end(), [Which](const Unit& U) { return U.Guest == Which; }))
 			{
 				continue; // no room, or nothing left to say
 			}
@@ -280,8 +285,9 @@ namespace collapse
 		}
 		Talker = -1;
 		TalkFor = TalkIn = 0.f;
-		if (Next > 0)
+		for (int H = 0; H < Heroes && Next > 0; ++H)
 		{
+			const Turn Theirs(*this, H);
 			SayOnce(Tune.Text("Afterlife", "Fire", "SayFirst"));
 		}
 	}
@@ -301,25 +307,32 @@ namespace collapse
 	{
 		TalkFor -= Dt;
 		TalkIn -= Dt;
-		const Vec Me = Leader().Pos;
 		Unit* Near = nullptr;
+		float Nearest = Tune.Number("Afterlife", "Fire", "Earshot");
 		for (Unit& U : Units)
 		{
 			if (U.Guest < 0)
 			{
 				continue;
 			}
+			const Turn Theirs(*this, MarkFor(U));
+			const Vec Me = Leader().Pos;
 			const float Far = (U.Pos - Me).Length() - StatsOf(U).Radius * U.Size;
 			const Vec Look = Far < 3.f ? (Me - U.Pos).Unit() : (Map.Posts[0].Pos - U.Pos).Unit();
 			U.Facing = (U.Facing + (Look - U.Facing) * std::min(1.f, Dt * 5.f)).Unit();
-			if (Far < Tune.Number("Afterlife", "Fire", "Earshot") && (!Near || Far < (Near->Pos - Me).Length() - StatsOf(*Near).Radius * Near->Size))
+			if (Far < Nearest)
 			{
+				Nearest = Far;
 				Near = &U;
 			}
 		}
-		if (AtForge())
+		for (int H = 0; H < Heroes; ++H)
 		{
-			SayOnce(Tune.Text("Gameplay", "Forge", "SayMeet"));
+			const Turn Theirs(*this, H);
+			if (IsUp(H) && AtForge())
+			{
+				SayOnce(Tune.Text("Gameplay", "Forge", "SayMeet"));
+			}
 		}
 		if (TalkFor > 0.f || TalkIn > 0.f || !Near || SayingFor > 0.f)
 		{

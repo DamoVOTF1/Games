@@ -1,4 +1,5 @@
 #include "Gameplay/Simulation.h"
+#include "Rules/Exact.h"
 
 #include <algorithm>
 #include <sstream>
@@ -62,7 +63,7 @@ namespace collapse
 			const float At = Number(Which + "At");
 			if (Was > At && TimeLeft <= At)
 			{
-				Announce(Tune.Text("Gameplay", "Collapse", Which + "Say"), 4.f);
+				TellAll(Tune.Text("Gameplay", "Collapse", Which + "Say"), 4.f);
 			}
 		}
 		// Bits of the roof come down round the player, mostly while the ground shakes.
@@ -72,9 +73,9 @@ namespace collapse
 			for (int Try = 0; Try < 12 && NextStone <= 0.f; ++Try)
 			{
 				const float Angle = Crumbs.Range(0.f, 6.2832f);
-				const Vec P = Leader().Pos + Vec{std::cos(Angle), std::sin(Angle)} * Crumbs.Range(Number("StoneNear"), Number("StoneFar"));
+				const Vec P = Leader().Pos + Vec{Exact::Cos(Angle), Exact::Sin(Angle)} * Crumbs.Range(Number("StoneNear"), Number("StoneFar"));
 				const Cell& C = Map.Cells[Map.IndexAt(P)];
-				if (C.Kind == Tile::Floor && C.Seen)
+				if (C.Kind == Tile::Floor && (C.Seen || C.SeenBy))
 				{
 					Stones.push_back({P, Number("StoneFall"), Crumbs.Range(0.6f, 1.4f)});
 					NextStone += Crumbs.Range(0.6f, 1.4f);
@@ -187,6 +188,11 @@ namespace collapse
 		{
 			if (Way > 0)
 			{
+				if (Together)
+				{
+					Through.push_back(Controlled);
+					return;
+				}
 				NextFloor();
 			}
 			return;
@@ -248,7 +254,7 @@ namespace collapse
 		}
 		const float Elapsed = Plan.TimeLimit - TimeLeft;
 		const float Range = Tune.Number("Gameplay", "Compass", "Range") + Elapsed * Tune.Number("Gameplay", "Compass", "GrowthPerSecond");
-		return HasMap || Guided || Map.Cells[Map.IndexAt(Goal)].Seen || Offset.Length() <= Range;
+		return HasMap || Guided || Knows(Map.IndexAt(Goal)) || Offset.Length() <= Range;
 	}
 
 	/** Seconds the arrow shows for, and how often, going by how near the goal is. */
@@ -296,7 +302,7 @@ namespace collapse
 
 	void Simulation::Emit(EventKind Kind, Vec Pos, int Amount)
 	{
-		Events.push_back({Kind, Pos, Amount, 0.f, Pos});
+		Events.push_back({Kind, Pos, Amount, 0.f, Pos, Blow::Hand, Controlled});
 	}
 
 	void Simulation::Announce(const std::string& Text, float Seconds)
@@ -307,15 +313,24 @@ namespace collapse
 
 	// ---- The run ----------------------------------------------------------------
 
-	void Simulation::StartRun(uint32_t Seed, int Start)
+	HeroSheet Simulation::NewHero(int Start) const
+	{
+		HeroSheet Fresh;
+		Fresh.Start = std::max(0, std::min(static_cast<int>(Rules.Starts.size()) - 1, Start));
+		for (int I = 0; I < AttributeCount; ++I)
+		{
+			Fresh.Points[I] = Rules.Starts[Fresh.Start].Points[I];
+		}
+		Fresh.Weapons[0] = Rules.Classes[0].Weapon;
+		return Fresh;
+	}
+
+	/** What a new run starts with, whoever is on it. */
+	void Simulation::BeginRun(uint32_t Seed)
 	{
 		Rng = Random(Seed);
-		Purse = Economy();
-		Swings = Shoots = Counted = 0;
-		Kills = 0;
 		BossOrder.clear();
 		RoomOrder.clear();
-		Slain.clear();
 		for (int I = 0; I < static_cast<int>(Cast.Bosses.size()); ++I)
 		{
 			BossOrder.insert(BossOrder.begin() + Rng.Int(0, I), I);
@@ -327,42 +342,19 @@ namespace collapse
 			const auto Rank = [&](int Boss) { return Known(Boss) ? 2 : Cast.Bosses[Boss].Id == First ? 0 : 1; };
 			return Rank(A) < Rank(B);
 		});
-		EmptyIn = 0.f;
 		Crumbs = Random(Seed ^ 0x5A5Au);
-		Line = 0;
-		LineIn = Tune.Number("Gameplay", "Intro", "Wait");
-		SayingFor = 0.f;
-		EtherealIn = StubbornIn = ShoutIn = 0.f;
-		Stubborn = 0;
 		Units.clear();
-
-		// One player for now. Each extra player will add a sheet and a unit here.
-		Heroes = 1;
-		HeroSheet Fresh;
-		Fresh.Start = std::max(0, std::min(static_cast<int>(Rules.Starts.size()) - 1, Start));
-		for (int I = 0; I < AttributeCount; ++I)
-		{
-			Fresh.Points[I] = Rules.Starts[Fresh.Start].Points[I];
-		}
-		Fresh.Weapons[0] = Rules.Classes[0].Weapon;
-		Sheets.assign(1, Fresh);
-		Unit Hero;
-		Hero.Id = NextId++;
-		Hero.Health = 0.f;
-		RefreshHero(Hero);
-		Hero.Health = Hero.MaxHealth;
-		Units.push_back(Hero);
-		KeeperHas.clear();
+		Sheets.clear();
+		Late.clear();
 		Lesson = -1;
 		LessonOver = false;
-		BossesBeaten = 0;
-		Late.clear();
-		Anvil.clear();
 		RunTime = 0.f;
-		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
-		Judged.clear();
+		Together = Fallen = false;
+		Through.clear();
+		Kept.clear();
+		Controlled = Parties = 0;
 		++Runs;
-		Verdict.clear();
+		KeeperHas.clear();
 		std::istringstream Names(Tune.Text("Items", "Shop", "Keeper"));
 		for (std::string Name; std::getline(Names, Name, ',');)
 		{
@@ -371,11 +363,38 @@ namespace collapse
 				KeeperHas.push_back(Item);
 			}
 		}
+	}
+
+	void Simulation::StartRun(uint32_t Seed, int Start)
+	{
+		BeginRun(Seed);
+		// What carries over from one run to the next is what has been said, and what they are called.
+		Personal Fresh;
+		Fresh.PlayerName = PlayerName;
+		Fresh.LastHeard = LastHeard;
+		std::copy(std::begin(LastSaid), std::end(LastSaid), std::begin(Fresh.LastSaid));
+		static_cast<Personal&>(*this) = Fresh;
+		Heroes = 1;
+		AddHero(NewHero(Start));
+		EnterFloor(1);
+	}
+
+	/** Adds a player to a run that is about to begin. */
+	void Simulation::AddHero(const HeroSheet& Sheet)
+	{
+		LineIn = Tune.Number("Gameplay", "Intro", "Wait");
+		Sheets.push_back(Sheet);
+		Unit Hero;
+		Hero.Id = NextId++;
+		Hero.Type = static_cast<int>(Sheets.size()) - 1;
+		Hero.Health = 0.f;
+		RefreshHero(Hero);
+		Hero.Health = Hero.MaxHealth;
+		Units.push_back(Hero);
 		if (const int Item = Rules.Gear.FindItem(Tune.Text("Items", "Potions", "StartWith")); Item >= 0)
 		{
-			Sheets[0].Potions[Item] = Tune.Whole("Items", "Potions", "StartWithMany");
+			Sheets.back().Potions[Item] = Tune.Whole("Items", "Potions", "StartWithMany");
 		}
-		EnterFloor(1);
 	}
 
 	void Simulation::NextFloor()
@@ -392,9 +411,11 @@ namespace collapse
 		Plan.Arenas = BossesOn(Number);
 		Map = FloorMap::Generate(Tune, Plan, Rng);
 		Arrive();
-		TimeLeft = Plan.TimeLimit + (Sheet().Can(ItemSkill::FiveMoreMinutes) ? SkillNumber(ItemSkill::FiveMoreMinutes, "Seconds") : 0.f);
-		FloorTime = AssistIn = 0.f;
-		SavedHere = false;
+		TimeLeft = Plan.TimeLimit + (AnyCan(ItemSkill::FiveMoreMinutes) ? SkillNumber(ItemSkill::FiveMoreMinutes, "Seconds") : 0.f);
+		Plan.TimeLimit += Together ? Tune.Number("Gameplay", "Together", "MoreTime") : 0.f;
+		TimeLeft += Together ? Tune.Number("Gameplay", "Together", "MoreTime") : 0.f;
+		FloorTime = 0.f;
+		Fallen = false;
 		Vec Table;
 		if (Plan.Shop && Map.FindShop(8.f, 17.f, Table, Rng))
 		{
@@ -430,26 +451,21 @@ namespace collapse
 			Units.push_back(Boss);
 		}
 		FillRooms();
+		if (Together)
+		{
+			Scatter();
+		}
 		State = Phase::Playing;
-		Announce("Floor " + std::to_string(Number) + " - " + BiomeName(Plan.Theme) + ": find the exit gate", 4.f);
+		TellAll("Floor " + std::to_string(Number) + " - " + BiomeName(Plan.Theme) + ": find the exit gate", 4.f);
 		Think();
 	}
 
 	void Simulation::Arrive()
 	{
 		++MapNumber;
-		FoundLockedExit = false;
-		HasMap = false;
-		GoldFireFor = 0.f;
 		HasShop = HasForge = false;
-		Sold.clear(); // whatever the last one bought, he has kept
-		FlareFor = 0.f;
-		LastItemFor = 0.f;
-		LastSkillFor = 0.f;
-		CardFor = GateFor = WarmFor = GuideFor = 0.f;
-		GateRoom = RoomCard = -1;
-		RoomFor = RegretIn = WrongWayIn = 0.f;
-		Guided = SeenArrow = Warmed = false;
+		CardFor = GateFor = 0.f;
+		GateRoom = -1;
 		Units.resize(static_cast<size_t>(Heroes));
 		Shots.clear();
 		Slams.clear();
@@ -463,24 +479,45 @@ namespace collapse
 		Arrivals.clear();
 		Events.clear();
 		Changed.clear();
-		Controlled = 0;
-		for (Unit& U : Units)
+		Through.clear();
+		for (int I = 0; I < Heroes; ++I)
 		{
-			// Keep the share of health lost, so armour bought in the shop helps straight away.
-			const float Share = U.Health / U.MaxHealth;
-			RefreshHero(U);
-			U.Health = U.MaxHealth * std::min(1.f, Share);
-			U.Alive = true;
-			U.Vel = Vec{};
-			U.AttackIn = U.JumpFor = U.HeldFor = 0.f;
-			U.ChillFor = U.BurnFor = U.ClampFor = U.Sandy = U.Owed = U.Rush = 0.f;
-			U.Holding = U.Wants = false;
-			U.Pos = Map.Start;
-			HeroSheet& Sheet = Sheets[U.Type];
-			Sheet.Mana = Sheet.MaxMana;
-			Sheet.SprintLeft = Sheet.MaxSprint;
-			Sheet.Winded = false;
+			const Turn Theirs(*this, I);
+			Settle(I);
 		}
+		Become(0);
+	}
+
+	void Simulation::Settle(int Hero)
+	{
+		FoundLockedExit = HasMap = false;
+		GoldFireFor = 0.f;
+		Sold.clear(); // whatever the last one bought, he has kept
+		FlareFor = LastItemFor = LastSkillFor = WarmFor = GuideFor = 0.f;
+		RoomCard = -1;
+		RoomFor = RegretIn = WrongWayIn = AssistIn = 0.f;
+		Guided = SeenArrow = Warmed = SavedHere = false;
+		Anvil.clear();
+		Welded = -1;
+		Unit& U = Units[Hero];
+		if (U.Away)
+		{
+			return;
+		}
+		// Keep the share of health lost, so armour bought in the shop helps straight away.
+		const float Share = U.Health / U.MaxHealth;
+		RefreshHero(U);
+		U.Health = U.MaxHealth * std::min(1.f, Share);
+		U.Alive = true;
+		U.Vel = Vec{};
+		U.AttackIn = U.JumpFor = U.HeldFor = 0.f;
+		U.ChillFor = U.BurnFor = U.ClampFor = U.Sandy = U.Owed = U.Rush = 0.f;
+		U.Holding = U.Wants = false;
+		U.Pos = Map.Start;
+		HeroSheet& Sheet = Sheets[U.Type];
+		Sheet.Mana = Sheet.MaxMana;
+		Sheet.SprintLeft = Sheet.MaxSprint;
+		Sheet.Winded = false;
 	}
 
 	/** The cave between floors: a fire, somewhere to lie down, a shop, and the way on. No clock and nothing that bites. */
@@ -494,12 +531,18 @@ namespace collapse
 		Map.Posts.push_back({Furniture::Fire, Middle - Up * 0.4f, Up * -1.f, 0.55f});
 		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.6f - Right * 1.6f, (Up * 0.8f + Right * 0.6f).Unit(), 0.f});
 		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.9f + Right * 1.2f, (Up * 0.9f - Right * 0.4f).Unit(), 0.f});
-		OpenShop(Middle + Up * 3.4f + Right * 0.5f);
+		{
+			const Turn First(*this, std::min(Opener, Heroes - 1));
+			OpenShop(Middle + Up * 3.4f + Right * 0.5f);
+		}
 		OpenForge(Middle + Up * 2.6f - Right * 3.2f);
 		SeatTheLate(Map.Posts[0].Pos);
 		Map.StandDoor();
 		State = Phase::Rest;
-		Announce("Floor " + std::to_string(Plan.Number) + " cleared. " + std::to_string(static_cast<int>(TimeLeft)) + (static_cast<int>(TimeLeft) == 1 ? " second" : " seconds") + " left: +" + std::to_string(TimeBonus) + " gold", 5.f);
+		if (!Together)
+		{
+			Announce("Floor " + std::to_string(Plan.Number) + " cleared. " + std::to_string(static_cast<int>(TimeLeft)) + (static_cast<int>(TimeLeft) == 1 ? " second" : " seconds") + " left: +" + std::to_string(TimeBonus) + " gold", 5.f);
+		}
 		Think();
 	}
 
@@ -514,7 +557,7 @@ namespace collapse
 		Stock.assign(KeeperHas.size(), 0);
 		for (int& Many : Stock)
 		{
-			Many = Rng.Int(Tune.Whole("Items", "Shop", "KeeperLeast"), Tune.Whole("Items", "Shop", "KeeperMost"));
+			Many = Rng.Int(Tune.Whole("Items", "Shop", "KeeperLeast"), Tune.Whole("Items", "Shop", "KeeperMost")) * Heroes;
 		}
 		ShopAt = Table + Along * 2.1f;
 		Map.Posts.push_back({Furniture::Table, Table, Front, 0.42f});
@@ -1173,6 +1216,11 @@ namespace collapse
 	void Simulation::FinishFloor()
 	{
 		TimeBonus = Purse.EarnGold(Tune, "GoldPerSecondLeft", Plan.Number, TimeLeft);
+		if (Together)
+		{
+			Through.push_back(Controlled);
+			return;
+		}
 		if (Plan.Number >= FloorCount)
 		{
 			State = Phase::Won;
@@ -1189,35 +1237,9 @@ namespace collapse
 
 	// ---- One step ---------------------------------------------------------------
 
-	void Simulation::Step(float Dt, const PlayerInput& Input)
+	/** What goes on for one player whatever they are doing. */
+	void Simulation::Tick(float Dt, bool Waiting, bool Resting)
 	{
-		if (!Walking())
-		{
-			return;
-		}
-		if (GateFor > 0.f)
-		{
-			// Everybody watches the gate come up. Then it is time to be introduced.
-			GateFor -= Dt;
-			CardFor = GateFor > 0.f ? 0.f : Tune.Number("Gameplay", "Boss", "CardTime");
-			return;
-		}
-		if (CardFor > 0.f)
-		{
-			// Everything holds its breath while the card is up.
-			CardFor = Input.Skip ? 0.f : CardFor - Dt;
-			return;
-		}
-		RunTime += Dt;
-		const bool Resting = State == Phase::Rest;
-		const float TimeWas = TimeLeft;
-		const Vec PlaceWas = Leader().Pos;
-		SlowFor -= Dt;
-		const float World = Dt * WorldSpeed(); // everything but the player
-		// The cave is good enough to wait while there is a boss to deal with.
-		const bool Waiting = Resting || ClockStopped();
-		TimeLeft -= Waiting ? 0.f : World * (Sheet().Can(ItemSkill::NoRush) ? 1.f - SkillNumber(ItemSkill::NoRush, "Share") : 1.f);
-		FloorTime += Resting ? 0.f : Dt;
 		AssistIn -= Dt;
 		Vec Way;
 		float Distance = 0.f;
@@ -1234,11 +1256,74 @@ namespace collapse
 		ShoutIn -= Dt;
 		EmptyIn -= Dt;
 		WarmFor -= Dt;
+		AskedFor -= Dt;
 		SeenArrow = SeenArrow || Pointing;
 		Speak(Dt);
-		if (!Waiting)
+		if (!Waiting && !Resting)
 		{
 			HelpTheLost();
+		}
+	}
+
+	void Simulation::Step(float Dt, const PlayerInput* Inputs, int Count)
+	{
+		if (!Walking())
+		{
+			return;
+		}
+		if (Together)
+		{
+			Become(0); // whoever has been looking
+		}
+		Through.clear();
+		bool Skip = false;
+		for (int H = 0; H < Heroes && H < Count; ++H)
+		{
+			Skip = Skip || (Inputs[H].Skip && (!Together || Map.ArenaAt(Units[H].Pos) == GateRoom));
+			if (Inputs[H].Wants.What != Order::None && IsUp(H))
+			{
+				const Turn Theirs(*this, H);
+				Obey(Inputs[H].Wants);
+			}
+		}
+		if (GateFor > 0.f)
+		{
+			// Everybody watches the gate come up. Then it is time to be introduced.
+			GateFor -= Dt;
+			CardFor = GateFor > 0.f ? 0.f : Tune.Number("Gameplay", "Boss", "CardTime");
+			return;
+		}
+		if (CardFor > 0.f)
+		{
+			// Everything holds its breath while the card is up.
+			CardFor = Skip ? 0.f : CardFor - Dt;
+			return;
+		}
+		if (Together && HowManyUp() == 0)
+		{
+			return; // there is nobody here for any of it to happen to
+		}
+		RunTime += Dt;
+		const bool Resting = State == Phase::Rest;
+		const float TimeWas = TimeLeft;
+		Vec PlaceWas[MostHeroes];
+		for (int H = 0; H < Heroes; ++H)
+		{
+			PlaceWas[H] = Units[H].Pos;
+		}
+		SlowFor -= Dt;
+		const float World = Dt * WorldSpeed(); // everything but the player
+		// The cave is good enough to wait while there is a boss to deal with.
+		const bool Waiting = Resting || ClockStopped();
+		TimeLeft -= Waiting ? 0.f : World * (AnyCan(ItemSkill::NoRush) ? 1.f - SkillNumber(ItemSkill::NoRush, "Share") : 1.f);
+		FloorTime += Resting ? 0.f : Dt;
+		for (int H = 0; H < Heroes; ++H)
+		{
+			if (IsUp(H) || !Together)
+			{
+				const Turn Theirs(*this, H);
+				Tick(Dt, Waiting, Resting);
+			}
 		}
 		if (!Waiting)
 		{
@@ -1251,8 +1336,14 @@ namespace collapse
 		if (!Resting && TimeLeft <= 0.f)
 		{
 			TimeLeft = 0.f;
+			const std::string Reason = "The floor caved in before you reached the exit gate.";
+			if (Together)
+			{
+				CaveIn(Reason);
+				return;
+			}
 			Emit(EventKind::CavedIn, Leader().Pos);
-			Lose("The floor caved in before you reached the exit gate.");
+			Lose(Reason);
 			return;
 		}
 
@@ -1262,11 +1353,23 @@ namespace collapse
 			Think();
 		}
 		RunGates(World);
-		RunRooms(Dt);
+		for (int H = 0; H < Heroes; ++H)
+		{
+			if (IsUp(H) || !Together)
+			{
+				const Turn Theirs(*this, H);
+				RunRooms(Dt);
+			}
+		}
 
+		const int Ring = Together ? FightRoom() : -1; // while there is a fight on, everybody else holds still
 		for (size_t I = 0; I < Units.size() && Walking(); ++I)
 		{
 			Unit& U = Units[I];
+			if (U.Away || (Ring >= 0 && U.Arena != Ring && Map.ArenaAt(U.Pos) != Ring))
+			{
+				continue;
+			}
 			const float Pace = U.Kind == UnitKind::Hero ? Dt : World;
 			U.AttackIn -= Pace;
 			U.JumpFor -= Pace;
@@ -1290,9 +1393,10 @@ namespace collapse
 			{
 				continue;
 			}
-			if (static_cast<int>(I) == Controlled)
+			Become(U.Kind == UnitKind::Hero ? static_cast<int>(I) : MarkFor(U));
+			if (U.Kind == UnitKind::Hero)
 			{
-				RunPlayer(U, Input, Pace);
+				RunPlayer(U, static_cast<int>(I) < Count ? Inputs[I] : PlayerInput{}, Pace);
 			}
 			else if (U.Guest >= 0)
 			{
@@ -1322,6 +1426,7 @@ namespace collapse
 			}
 			if (U.Kind != UnitKind::Hero && U.Alive && U.BurnFor > 0.f)
 			{
+				const Turn Theirs(*this, IsUp(U.BurntBy) ? U.BurntBy : Controlled);
 				Smoulder(U, Pace);
 			}
 			if (U.Kind == UnitKind::Hero && U.Alive && U.BurnFor > 0.f)
@@ -1344,6 +1449,7 @@ namespace collapse
 				Hurt(U, Tune.Number("Gameplay", "Hazards", "PoolDamage") * Pace);
 			}
 		}
+		Become(0);
 		if (!Walking())
 		{
 			return;
@@ -1352,7 +1458,11 @@ namespace collapse
 		MoveShots(Dt);
 		LandSlams(World);
 		RunPatches(World);
-		BurnGold(World);
+		for (int H = 0; H < Heroes; ++H)
+		{
+			const Turn Theirs(*this, H);
+			BurnGold(World);
+		}
 		LandStrikes(Dt);
 		PickUpLoot(Dt);
 		if (!Walking())
@@ -1368,26 +1478,42 @@ namespace collapse
 
 		if (InLesson())
 		{
-			RunLesson(Dt, Input, PlaceWas);
+			RunLesson(Dt, Inputs[0], PlaceWas[0]);
 		}
 		if (Resting)
 		{
 			HearTheLate(Dt);
-			// The fire does you good.
-			Unit& U = Units[Controlled];
-			if ((Map.Posts[0].Pos - U.Pos).Length() < Tune.Number("Gameplay", "Rest", "FireReach"))
+		}
+		const int Here = MapNumber;
+		for (int H = 0; H < Heroes && Walking() && MapNumber == Here; ++H)
+		{
+			if (IsUp(H) || !Together)
 			{
-				if (!Warmed)
+				const Turn Theirs(*this, H);
+				if (Resting)
 				{
-					Warmed = true;
-					WarmFor = Tune.Number("Gameplay", "Rest", "FireFlash");
-					SayOnce(Rules.Starts[Sheet().Start].Warms);
+					Warm(Dt);
 				}
-				WarmFor = U.Health < U.MaxHealth ? std::max(WarmFor, 0.3f) : WarmFor;
-				U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Tune.Number("Gameplay", "Rest", "FireHeal") * Dt);
+				TryDoor(PlaceWas[H]);
 			}
 		}
-		TryDoor(PlaceWas);
+	}
+
+	/** The fire does you good. */
+	void Simulation::Warm(float Dt)
+	{
+		Unit& U = Units[Controlled];
+		if ((Map.Posts[0].Pos - U.Pos).Length() < Tune.Number("Gameplay", "Rest", "FireReach"))
+		{
+			if (!Warmed)
+			{
+				Warmed = true;
+				WarmFor = Tune.Number("Gameplay", "Rest", "FireFlash");
+				SayOnce(Rules.Starts[Sheet().Start].Warms);
+			}
+			WarmFor = U.Health < U.MaxHealth ? std::max(WarmFor, 0.3f) : WarmFor;
+			U.Health = std::min(U.MaxHealth, U.Health + U.MaxHealth * Tune.Number("Gameplay", "Rest", "FireHeal") * Dt);
+		}
 	}
 
 	void Simulation::RunPlayer(Unit& U, const PlayerInput& Input, float Dt)
@@ -1526,7 +1652,7 @@ namespace collapse
 		std::vector<Vec> Standing;
 		for (int I = 0; I < Heroes; ++I)
 		{
-			if (Units[I].Alive)
+			if (IsUp(I))
 			{
 				Standing.push_back(Units[I].Pos);
 			}
@@ -1538,10 +1664,14 @@ namespace collapse
 	void Simulation::LookAround()
 	{
 		// Light spreads through open space only, so sealed-off caves stay hidden until dug into.
-		float Radius = Tune.Number("Gameplay", "Sight", "Radius");
-		for (const SpellDef& Spell : Rules.Spells)
+		float Radius[MostHeroes];
+		for (int H = 0; H < Heroes; ++H)
 		{
-			Radius = Spell.Kind == SpellKind::Light && FlareFor > 0.f ? std::max(Radius, Spell.Radius) : Radius;
+			Radius[H] = Tune.Number("Gameplay", "Sight", "Radius");
+			for (const SpellDef& Spell : Rules.Spells)
+			{
+				Radius[H] = Spell.Kind == SpellKind::Light && Of(H).FlareFor > 0.f ? std::max(Radius[H], Spell.Radius) : Radius[H];
+			}
 		}
 		for (int I = 0; I < static_cast<int>(Map.Cells.size()); ++I)
 		{
@@ -1550,25 +1680,18 @@ namespace collapse
 				continue;
 			}
 			const Vec P = Map.CenterOf(I);
-			bool Lit = false;
-			for (int H = 0; H < Heroes && !Lit; ++H)
+			for (int H = 0; H < Heroes; ++H)
 			{
-				Lit = Units[H].Alive && (Units[H].Pos - P).Length() <= Radius &&
+				const bool Lit = IsUp(H) && (Units[H].Pos - P).Length() <= Radius[H] &&
 					(Map.Cells[I].Kind != Tile::Pool || Map.ClearLine(Units[H].Pos, P)) &&
-					static_cast<float>(ToHeroes[I]) * Hex::Width <= Radius * 1.6f;
-			}
-			if (!Lit)
-			{
-				continue;
-			}
-			// The tile itself and the walls around it.
-			for (int Side = -1; Side < 6; ++Side)
-			{
-				const int Shown = Side < 0 ? I : Map.Neighbour(I, Side);
-				if (Shown >= 0 && !Map.Cells[Shown].Seen)
+					static_cast<float>(ToHeroes[I]) * Hex::Width <= Radius[H] * 1.6f;
+				// The tile itself and the walls around it.
+				for (int Side = -1; Side < 6 && Lit; ++Side)
 				{
-					Map.Cells[Shown].Seen = true;
-					Changed.push_back(Shown);
+					if (const int Shown = Side < 0 ? I : Map.Neighbour(I, Side); Shown >= 0)
+					{
+						Show(Shown, H);
+					}
 				}
 			}
 		}
@@ -1655,8 +1778,8 @@ namespace collapse
 			}
 			const Vec Target = Wanted.Unit() * (Speed * std::min(1.f, Wanted.Length()));
 			// On ice only the player slides; enemies are at home there.
-			const bool Slippery = Plan.Theme == Biome::Ice && &U == &Units[Controlled] && !Sheet().Can(ItemSkill::Toasty);
-			const float Grip = Slippery ? 1.f - std::pow(1.f - Tune.Number("Gameplay", "Hazards", "IceGrip"), Dt * 60.f) : 1.f;
+			const bool Slippery = Plan.Theme == Biome::Ice && U.Kind == UnitKind::Hero && !Sheet().Can(ItemSkill::Toasty);
+			const float Grip = Slippery ? 1.f - Exact::Pow(1.f - Tune.Number("Gameplay", "Hazards", "IceGrip"), Dt * 60.f) : 1.f;
 			U.Vel = U.Vel + (Target - U.Vel) * Grip;
 		}
 		const Vec Before = U.Pos;

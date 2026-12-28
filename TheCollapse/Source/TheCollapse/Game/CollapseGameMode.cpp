@@ -13,6 +13,7 @@
 #include "Models/CollapseWorldModel.h"
 #include "Sound/CollapseSpeaker.h"
 #include "UI/CollapseHUD.h"
+#include "UI/CollapseViewport.h"
 
 ACollapseGameMode::ACollapseGameMode()
 {
@@ -38,7 +39,10 @@ void ACollapseGameMode::BeginPlay()
 
 void ACollapseGameMode::LoadTuning()
 {
-	Sim.Reset();
+	Party.Reset();
+	bPartyStarted = bTyping = false;
+	Sim = nullptr;
+	Alone.Reset();
 	Stage.Reset();
 	Files = MakeUnique<collapse::Tuning>();
 	std::vector<std::string> Areas = collapse::Tuning::RuleAreas();
@@ -58,8 +62,13 @@ void ACollapseGameMode::LoadTuning()
 	ApplyOptions();
 	Speaker->Setup(*Tune);
 	Board.Setup(*Tune, Options.SharesRuns());
-	Sim = MakeUnique<collapse::Simulation>(*Tune);
+	Alone = MakeUnique<collapse::Simulation>(*Tune);
+	Sim = Alone.Get();
 	Sim->PlayerName = std::string(TCHAR_TO_UTF8(*CollapsePlayerName::OnSteam()));
+	if (Options.CalledName.IsEmpty())
+	{
+		Options.CalledName = CollapseStyle::ToFString(Sim->PlayerName);
+	}
 	ShowStage();
 }
 
@@ -74,7 +83,9 @@ void ACollapseGameMode::ApplyOptions()
 
 void ACollapseGameMode::ShowStage()
 {
+	Sim = Alone.Get();
 	Sim->State = collapse::Phase::Title;
+	bPartyStarted = false;
 	Stage = MakeUnique<collapse::Simulation>(*Tune);
 	collapse::SetStage(*Stage, FMath::DegreesToRadians(Tune->Number("Camera", "View", "Turn")));
 	World3D->ShowFloor(*Tune, *Stage);
@@ -149,6 +160,29 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		KeepScore("Gave up and went home");
 		ShowStage();
 		break;
+	case EMenuDoes::Together: Menu.Open(EMenuPage::Together); break;
+	case EMenuDoes::EditName:
+	case EMenuDoes::EditAddress:
+		Menu.Typing = Menu.Selected;
+		Menu.Typed = Row.Value;
+		Menu.Note.Reset();
+		UCollapseViewport::TakeTyped();
+		break;
+	case EMenuDoes::Host: OpenParty(true); break;
+	case EMenuDoes::Join: OpenParty(false); break;
+	case EMenuDoes::PickHero:
+		PickedHero = (PickedHero + 1) % FMath::Max(1, static_cast<int32>(Alone->Rules.Starts.size()));
+		Party->Get().SetHero(PickedHero);
+		break;
+	case EMenuDoes::Fighting: Menu.Note = TEXT("Fighting each other is not in yet. Shouting at each other works."); break;
+	case EMenuDoes::Ready: Party->Get().SetReady(!Party->Get().Guests()[Party->Get().Me()].Ready); break;
+	case EMenuDoes::Begin:
+		if (Party->Get().CanBegin())
+		{
+			Party->Get().Begin(static_cast<uint32>(FDateTime::Now().GetTicks()));
+		}
+		break;
+	case EMenuDoes::LeaveParty: LeaveParty(FString()); break;
 	case EMenuDoes::QuitGame:
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 		break;
@@ -194,7 +228,38 @@ void ACollapseGameMode::RunMenu(const ACollapsePlayerController& Player, const A
 		}
 		return;
 	}
-	const TArray<FMenuRow> Rows = Menu.Rows(*Tune, *Sim, Options);
+	if (Menu.Typing >= 0)
+	{
+		const bool bName = Menu.Typing == 0;
+		const FString New = UCollapseViewport::TakeTyped();
+		bool bDone = Player.WasInputKeyJustPressed(EKeys::LeftMouseButton);
+		for (const TCHAR Letter : New)
+		{
+			if (Letter == 8)
+			{
+				Menu.Typed.LeftChopInline(1);
+			}
+			else if (Letter == 13)
+			{
+				bDone = true;
+			}
+			else if (Letter >= 32 && Letter != 127 && Menu.Typed.Len() < (bName ? 20 : 60))
+			{
+				Menu.Typed.AppendChar(Letter);
+			}
+		}
+		if (bDone || Player.WasInputKeyJustPressed(EKeys::Escape))
+		{
+			if (bDone)
+			{
+				(bName ? Options.CalledName : Options.Address) = Menu.Typed.TrimStartAndEnd();
+				Options.Save();
+			}
+			Menu.Typing = -1;
+		}
+		return;
+	}
+	const TArray<FMenuRow> Rows = Menu.Rows(*Tune, *Sim, Options, Party.Get());
 	const int32 WasSelected = Menu.Selected;
 	const EMenuPage WasPage = Menu.Page;
 	const FVector2D Cursor = Player.Cursor();
@@ -219,7 +284,11 @@ void ACollapseGameMode::RunMenu(const ACollapsePlayerController& Player, const A
 	}
 	if (Player.Pressed(*Tune, "Quit"))
 	{
-		if (Menu.Page == EMenuPage::Main)
+		if (Menu.Page == EMenuPage::Lobby)
+		{
+			Menu.Selected = Rows.Num() - 1;
+		}
+		else if (Menu.Page == EMenuPage::Main)
 		{
 			Menu.Selected = Rows.Num() - 1; // points at Quit rather than quitting
 		}
@@ -264,6 +333,34 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 	const int32 Number = Player.PressedNumber();
 	const bool bNext = Player.Pressed(*Tune, "Confirm") || Hot == ACollapseHUD::HotNext;
 	const auto Picked = [Number, Hot](int32 First, int32 Count) { return Hot >= First && Hot < First + Count ? Hot - First : Number; };
+	if (IsTogether())
+	{
+		const collapse::Session& Net = Party->Get();
+		if (Net.Shown().IsOver())
+		{
+			if (bNext && Net.IsHost())
+			{
+				Party->Get().Again();
+			}
+			return;
+		}
+		if (Party->IsWatching())
+		{
+			// Nothing on the screen is ours.
+			bCharacterOpen = bTradeOpen = false;
+			if (Player.Pressed(*Tune, "Character") || (Hot == ACollapseHUD::HotNext && !Net.Shown().IsPlaying(Net.Me())))
+			{
+				Party->WatchNext();
+			}
+			bMapOpen = Player.Pressed(*Tune, "Map") ? !bMapOpen : bMapOpen;
+			return;
+		}
+		if (Player.Pressed(*Tune, "Team"))
+		{
+			Do(collapse::Order::Team);
+		}
+		bTradeOpen = bTradeOpen && (Sim->AtKeeper() || Sim->AtForge());
+	}
 	switch (Sim->State)
 	{
 	case Phase::Won:
@@ -285,41 +382,40 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			{
 				if (Hot == ACollapseHUD::HotWeld)
 				{
-					Sim->Weld();
+					Do(collapse::Order::Weld);
 				}
 				else if (Hot == ACollapseHUD::HotHone && !Sim->Anvil.empty())
 				{
-					Sim->Hone(Sim->Anvil[0]);
+					Do(collapse::Order::Hone, Sim->Anvil[0]);
 				}
 				else if (const int32 Off = Picked(ACollapseHUD::HotAnvil, 3); Off >= 0 && Off < static_cast<int32>(Sim->Anvil.size()))
 				{
-					Sim->Lay(Sim->Anvil[Off]);
+					Do(collapse::Order::Lay, Sim->Anvil[Off]);
 					Speaker->Click("InBag");
 				}
-				Speaker->Hear(*Sim, Sim->TakeEvents());
+				HearNow();
 			}
 			else if (Hot >= ACollapseHUD::HotWare && Hot < ACollapseHUD::HotSold)
 			{
-				Sim->BuyWare(Hot - ACollapseHUD::HotWare);
-				Speaker->Hear(*Sim, Sim->TakeEvents());
+				Do(collapse::Order::BuyWare, Hot - ACollapseHUD::HotWare);
+				HearNow();
 			}
 			else if (Hot >= ACollapseHUD::HotSold && Hot < ACollapseHUD::HotNext)
 			{
-				Sim->BuyBack(Hot - ACollapseHUD::HotSold);
-				Speaker->Hear(*Sim, Sim->TakeEvents());
+				Do(collapse::Order::BuyBack, Hot - ACollapseHUD::HotSold);
+				HearNow();
 			}
 			else if (const int32 Item = Picked(ACollapseHUD::HotShop, 50); Item >= 0 && Item < static_cast<int32>(Sim->KeeperHas.size()))
 			{
-				Sim->BuyFromKeeper(Sim->KeeperHas[Item]);
-				Speaker->Hear(*Sim, Sim->TakeEvents());
+				Do(collapse::Order::BuyFromKeeper, Sim->KeeperHas[Item]);
+				HearNow();
 			}
 			break;
 		}
 		if ((Sim->AtKeeper() || Sim->AtForge()) && !bCharacterOpen && Player.Pressed(*Tune, "Use"))
 		{
 			bTradeOpen = true;
-			Sim->Anvil.clear();
-			Sim->Welded = -1;
+			Do(collapse::Order::ClearAnvil);
 			bMapOpen = false;
 			Speaker->Click("Pick");
 			break;
@@ -335,7 +431,7 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			if (Hot == ACollapseHUD::HotBrawl && Sim->CanBrawl())
 			{
 				// It is for good, so it takes two.
-				const bool bDone = bAsking && Sim->TurnBrawler();
+				const bool bDone = bAsking && Do(collapse::Order::TurnBrawler);
 				Speaker->Click(bDone ? "LevelUp" : "Pick");
 				bAsking = !bDone;
 				break;
@@ -345,14 +441,14 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			const int32 Pick = Picked(ACollapseHUD::HotStat, 20);
 			if (Pick >= 0 && Sim->CanChooseClass())
 			{
-				if (Sim->ChooseClass(Pick + 1))
+				if (Do(collapse::Order::ChooseClass, Pick + 1))
 				{
 					Speaker->Click("LevelUp");
 				}
 			}
 			else if (Pick >= 0 && Pick < collapse::AttributeCount)
 			{
-				Speaker->Click(Sim->SpendPoint(static_cast<collapse::Attribute>(Pick)) ? "Pick" : "TooDear");
+				Speaker->Click(Do(collapse::Order::SpendPoint, Pick) ? "Pick" : "TooDear");
 			}
 		}
 		if (Player.Pressed(*Tune, "Map") && !bCharacterOpen)
@@ -364,8 +460,32 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 	}
 }
 
+/** What came of something done on a screen, while nothing else is going on. With others it goes on, and is heard along with the rest. */
+void ACollapseGameMode::HearNow()
+{
+	if (!IsTogether())
+	{
+		Speaker->Hear(*Sim, Sim->TakeEvents());
+	}
+}
+
+bool ACollapseGameMode::Do(collapse::Order What, int32 A, int32 B, int32 C, int32 D)
+{
+	const collapse::Wish Wish{What, static_cast<int16>(A), static_cast<int16>(B), static_cast<int16>(C), static_cast<int16>(D)};
+	if (IsTogether())
+	{
+		Party->Ask(Wish);
+		return true;
+	}
+	return Sim->Obey(Wish);
+}
+
 float ACollapseGameMode::IsFalling() const
 {
+	if (IsTogether())
+	{
+		return 0.f;
+	}
 	const float Lasts = Tune ? FMath::Max(0.1f, Tune->Number("Models", "CaveIn", "Lasts")) : 1.f;
 	return Sim && !Stage && Sim->State == collapse::Phase::Lost && Sim->TimeLeft <= 0.f && Fallen < Lasts ? FMath::Max(0.001f, Fallen / Lasts) : 0.f;
 }
@@ -383,7 +503,7 @@ void ACollapseGameMode::ClickThing(int32 Id)
 			: Slot >= 0 && Slot < collapse::QuickSlots && Sheet.Weapons[Slot] >= 0 ? Sim->Rules.Gear.Weapons[Sheet.Weapons[Slot]].Item : -1;
 		if (Item >= 0)
 		{
-			Speaker->Click(Sim->Lay(Item) ? "PutOn" : "TooDear");
+			Speaker->Click(Do(collapse::Order::Lay, Item) ? "PutOn" : "TooDear");
 		}
 		return;
 	}
@@ -396,22 +516,22 @@ void ACollapseGameMode::ClickThing(int32 Id)
 		}
 		if (bTradeOpen)
 		{
-			Sim->SellFromBag(Which);
+			Do(collapse::Order::SellFromBag, Which);
 		}
 		else if (Sim->Rules.Gear.Items[Sim->Sheet().Bag[Which]].Spell >= 0)
 		{
-			Speaker->Click(Sim->ReadBook(Which) ? "Book" : "TooDear");
+			Speaker->Click(Do(collapse::Order::ReadBook, Which) ? "Book" : "TooDear");
 		}
 		else
 		{
-			Sim->EquipFromBag(Which);
+			Do(collapse::Order::EquipFromBag, Which);
 			Speaker->Click("PutOn");
 		}
 	}
 	else if (Id >= ACollapseHUD::HotWorn && Id < ACollapseHUD::HotSpell)
 	{
 		// Taken off by accident in a shop would be one click from sold.
-		if (!bTradeOpen && Sim->MoveThing({collapse::Simulation::Place::Worn, Id - ACollapseHUD::HotWorn}, {collapse::Simulation::Place::Bag, -1}))
+		if (!bTradeOpen && Do(collapse::Order::MoveThing, static_cast<int32>(collapse::Simulation::Place::Worn), Id - ACollapseHUD::HotWorn, static_cast<int32>(collapse::Simulation::Place::Bag), -1))
 		{
 			Speaker->Click("InBag");
 		}
@@ -420,11 +540,11 @@ void ACollapseGameMode::ClickThing(int32 Id)
 	{
 		if (bTradeOpen)
 		{
-			Sim->SellWeapon(Id - ACollapseHUD::HotWeapon);
+			Do(collapse::Order::SellWeapon, Id - ACollapseHUD::HotWeapon);
 		}
 		else
 		{
-			Sim->HoldWeapon(Id - ACollapseHUD::HotWeapon);
+			Do(collapse::Order::HoldWeapon, Id - ACollapseHUD::HotWeapon);
 			Speaker->Click("Pick");
 		}
 	}
@@ -481,9 +601,11 @@ void ACollapseGameMode::RunSheet(const ACollapsePlayerController& Player, const 
 	}
 	else if (Onto >= ACollapseHUD::HotWeapon && Onto != Grabbed)
 	{
-		Speaker->Click(Sim->MoveThing(Spot(Grabbed), Spot(Onto)) ? "PutOn" : "TooDear");
+		const Simulation::ThingAt From = Spot(Grabbed);
+		const Simulation::ThingAt To = Spot(Onto);
+		Speaker->Click(Do(collapse::Order::MoveThing, static_cast<int32>(From.Where), From.Index, static_cast<int32>(To.Where), To.Index) ? "PutOn" : "TooDear");
 	}
-	Speaker->Hear(*Sim, Sim->TakeEvents());
+	HearNow();
 	Grabbed = -1;
 	bDragging = false;
 }
@@ -505,15 +627,25 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		Player->SetViewTarget(Camera);
 	}
 	Shown += DeltaSeconds;
-	Speaker->Surround(Stage ? nullptr : Sim.Get(), DeltaSeconds);
-	if (Menu.Waiting < 0 && Player->Pressed(*Tune, "ReloadTuning"))
+	if (Party && !RunParty(*Player))
+	{
+		return;
+	}
+	Speaker->Surround(Stage ? nullptr : Sim, DeltaSeconds);
+	if (Menu.Waiting < 0 && !Party && !bTyping && Menu.Typing < 0 && Player->Pressed(*Tune, "ReloadTuning"))
 	{
 		LoadTuning();
 		return;
 	}
 	const bool bWasPlaying = Sim->Walking();
 	const bool bWasInMenu = Menu.IsOpen();
-	if (bWasInMenu)
+	const bool bWasTyping = bTyping;
+	RunTyping(*Player);
+	if (bWasTyping || bTyping)
+	{
+		// Every key is a letter for now.
+	}
+	else if (bWasInMenu)
 	{
 		RunMenu(*Player, *Display);
 	}
@@ -523,6 +655,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		const bool bSheet = IsSheetOpen();
 		bCharacterOpen = bMapOpen = bTradeOpen = false;
 		Menu.Reset(EMenuPage::Paused);
+		Menu.Note = IsTogether() ? FString(TEXT("Nobody is waiting. It all goes on out there.")) : FString();
 		Speaker->Click("Pick");
 		if (bWasPlaying && bSheet)
 		{
@@ -565,6 +698,19 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		{
 			Camera->Follow(*Tune, *Sim, Sim->Leader().Pos, {}, DeltaSeconds);
 		}
+	}
+	if (IsTogether())
+	{
+		// Nothing waits for anybody, whatever they are looking at.
+		if (!Party->Get().Shown().IsOver())
+		{
+			Play(*Player, *Display, DeltaSeconds, !bWasInMenu && !Menu.IsOpen() && !IsSheetOpen() && !bTyping && !bWasTyping && !Party->IsWatching());
+		}
+		if (IsSheetOpen() && !Menu.IsOpen())
+		{
+			Camera->WatchPortrait(*Tune, World3D->ShowPortrait(*Tune, *Sim, Turned, DeltaSeconds));
+		}
+		return;
 	}
 	if (Sim->Walking() && IsSheetOpen() && !Menu.IsOpen())
 	{
@@ -647,25 +793,30 @@ void ACollapseGameMode::Settle()
 	ShotsReally.Reset();
 }
 
-void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds)
+void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseHUD& Display, float DeltaSeconds, bool bHands)
 {
-	if (Player.Pressed(*Tune, "ZoomIn"))
+	if (bHands && Player.Pressed(*Tune, "ZoomIn"))
 	{
 		Camera->Zoom(*Tune, -1.f);
 	}
-	if (Player.Pressed(*Tune, "ZoomOut"))
+	if (bHands && Player.Pressed(*Tune, "ZoomOut"))
 	{
 		Camera->Zoom(*Tune, 1.f);
 	}
 
-	collapse::PlayerInput Input = Player.ReadInput(*Tune, Sim->Leader().Pos);
+	collapse::PlayerInput Input;
+	Input.Aim = Sim->Leader().Pos + Sim->Leader().Facing;
+	if (bHands)
+	{
+		Input = Player.ReadInput(*Tune, Sim->Leader().Pos);
+	}
 	// A tap can land on a frame with no simulation step, so remember it until there is one.
 	bWaitingJump |= Input.Jump;
 	bWaitingPotion |= Input.Potion;
 	bWaitingMana |= Input.ManaPotion;
-	bWaitingUse |= Player.Pressed(*Tune, "Use");
+	bWaitingUse |= bHands && Player.Pressed(*Tune, "Use");
 	// Not in the first moment, so that fighting on the way in does not put the card away unread.
-	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
+	bWaitingSkip |= bHands && Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
 	bWaitingSkip |= Sim->InLesson() && Player.Pressed(*Tune, "Confirm");
 	if (Player.Pressed(*Tune, "Use") && (Sim->WareAt() >= 0 || Sim->AtKeeper() || Sim->AtForge()))
@@ -676,8 +827,16 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	WaitingWeapon = Input.Weapon >= 0 ? Input.Weapon : WaitingWeapon;
 
 	const float StepTime = 1.f / 60.f;
-	Unspent = FMath::Min(Unspent + DeltaSeconds, 0.1f);
-	while (Unspent >= StepTime)
+	const bool bTogether = IsTogether();
+	if (bTogether)
+	{
+		Party->Hurry(DeltaSeconds);
+	}
+	else
+	{
+		Unspent = FMath::Min(Unspent + DeltaSeconds, 0.1f);
+	}
+	while (bTogether ? Party->IsDue() : Unspent >= StepTime)
 	{
 		Input.Jump = bWaitingJump;
 		Input.Potion = bWaitingPotion;
@@ -689,6 +848,22 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 		bWaitingJump = bWaitingPotion = bWaitingMana = bWaitingSkip = bWaitingUse = false;
 		WaitingSpell = WaitingWeapon = -1;
 		Remember();
+		if (bTogether)
+		{
+			Party->Step(Input);
+			Sim = Party->Look();
+			if (Party->IsNewPlace())
+			{
+				ShowNewFloor();
+				Before.Reset();
+				ShotsBefore.Reset();
+			}
+			else if (Party->IsNewFace())
+			{
+				Camera->Snap(*Tune);
+			}
+			continue;
+		}
 		Sim->Step(StepTime, Input);
 		Unspent -= StepTime;
 		if (Sim->MapNumber != ShownMap)
@@ -699,28 +874,144 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 			break;
 		}
 	}
-	Between(Unspent / StepTime);
+	Between(bTogether ? Party->Share() : Unspent / StepTime);
 	if (Sim->LessonOver)
 	{
 		ShowStage();
 		return;
 	}
-	if (!Sim->Walking())
+	if (!bTogether && !Sim->Walking())
 	{
 		KeepScore(Sim->State == collapse::Phase::Won ? std::string("Got out alive") : Sim->LostReason);
 	}
 
-	const std::vector<collapse::Event> Events = Sim->TakeEvents();
+	const std::vector<collapse::Event> Events = bTogether ? Party->TakeEvents() : Sim->TakeEvents();
 	Speaker->Hear(*Sim, Events);
-	const std::vector<int> ChangedCells = Sim->TakeChangedCells();
+	const std::vector<int> ChangedCells = bTogether ? Party->TakeChanged() : Sim->TakeChangedCells();
 	World3D->Follow(*Tune, *Sim, ChangedCells, Events, Sim->DigTarget(Sim->Leader(), Input.Aim), DeltaSeconds);
 	Camera->Follow(*Tune, *Sim, Input.Aim, Events, DeltaSeconds);
 	Display.AddEvents(Events);
 	for (const collapse::Event& Event : Events)
 	{
-		if (Event.Kind == collapse::EventKind::GateSealed && Sim->CardBoss >= 0)
+		if (!bTogether && Event.Kind == collapse::EventKind::GateSealed && Sim->CardBoss >= 0)
 		{
 			FCollapseOptions::MeetBoss(Sim->Cast.Bosses[Sim->CardBoss].Id, static_cast<int32>(Sim->Cast.Bosses.size()));
 		}
+	}
+}
+
+// ---- Other people ------------------------------------------------------------------------------
+
+void ACollapseGameMode::OpenParty(bool bHost)
+{
+	const FString Name = Options.CalledName.IsEmpty() ? CollapseStyle::ToFString(Alone->Rules.Starts[PickedHero].Name) : Options.CalledName;
+	FString Why;
+	if (!bHost && Options.Address.IsEmpty())
+	{
+		Menu.Note = TEXT("Type in where they are first. They can see it on their screen.");
+		return;
+	}
+	Party = bHost ? FCollapseParty::Host(*Tune, Name, PickedHero, Why) : FCollapseParty::Join(*Tune, Options.Address, Name, PickedHero, Why);
+	bPartyStarted = false;
+	if (!Party)
+	{
+		Menu.Note = Why;
+		return;
+	}
+	Menu.Open(EMenuPage::Lobby);
+}
+
+void ACollapseGameMode::LeaveParty(const FString& Why)
+{
+	Sim = Alone.Get(); // before what it was looking at goes
+	Party.Reset();
+	bTyping = false;
+	ShowStage();
+	Menu.Open(EMenuPage::Together);
+	Menu.Note = Why;
+}
+
+bool ACollapseGameMode::RunParty(const ACollapsePlayerController& Player)
+{
+	Party->Poll();
+	collapse::Session& Net = Party->Get();
+	if (Net.Now() == collapse::Session::Stage::Lost)
+	{
+		LeaveParty(CollapseStyle::ToFString(Net.Why()));
+		return false;
+	}
+	if (Party->HasNews())
+	{
+		Party->HeardNews();
+		Speaker->Click("Tick");
+	}
+	if (Party->IsPlaying())
+	{
+		Sim = Party->Look();
+		if (!bPartyStarted || Party->IsNewPlace())
+		{
+			bPartyStarted = true;
+			ShowNewFloor();
+		}
+		else if (Party->IsNewFace())
+		{
+			Camera->Snap(*Tune);
+		}
+	}
+	else if (bPartyStarted)
+	{
+		// Back to the lobby, to see who wants another go.
+		ShowStage();
+		Menu.Open(EMenuPage::Lobby);
+	}
+	return true;
+}
+
+void ACollapseGameMode::RunTyping(const ACollapsePlayerController& Player)
+{
+	if (!Party || Menu.Typing >= 0)
+	{
+		bTyping = false;
+		if (Menu.Typing < 0)
+		{
+			UCollapseViewport::TakeTyped();
+		}
+		return;
+	}
+	const FString New = UCollapseViewport::TakeTyped();
+	if (!bTyping)
+	{
+		if (Menu.Waiting < 0 && !IsSheetOpen() && Player.Pressed(*Tune, "Chat"))
+		{
+			bTyping = true;
+			TypingFor = 0;
+			Typed.Reset();
+		}
+		return;
+	}
+	if (++TypingFor < 3 && New.Len() == 1 && FString(New).Equals(CollapseStyle::Text(*Tune, "Controls", "Keys", "Chat"), ESearchCase::IgnoreCase))
+	{
+		return; // the letter that opened it is not part of it
+	}
+	for (const TCHAR Letter : New)
+	{
+		if (Letter == 8)
+		{
+			Typed.LeftChopInline(1);
+		}
+		else if (Letter == 13)
+		{
+			Party->Get().Say(std::string(TCHAR_TO_UTF8(*Typed.TrimStartAndEnd())));
+			bTyping = false;
+			break;
+		}
+		else if (Letter >= 32 && Letter != 127 && Typed.Len() < 120)
+		{
+			Typed.AppendChar(Letter);
+		}
+	}
+	if (Player.WasInputKeyJustPressed(EKeys::Escape))
+	{
+		bTyping = false;
 	}
 }

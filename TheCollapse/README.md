@@ -62,7 +62,9 @@ To build without uploading, run `Tools\PackageWindows.bat local`.
 | M | The big map |
 | Tab or I | Everything about you: stats and skills on the left, you in the middle, your bag on the right, weapons and spells below |
 | Mouse wheel | Zoom |
-| P | Pause |
+| P | Playing together: ask whoever is beside you to join you, or say yes |
+| T | Playing together: say something |
+| Pause | Pause |
 | Escape | The menu, wherever you are, or back a page in it |
 | F5 | Reload all tuning files and go back to the start screen |
 
@@ -107,6 +109,13 @@ You can change the keys, screen, graphics and more in the options.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
   The price is on each. He has one to three of each potion, and will sell the last seven things back to you for what he paid, but the next one has never heard of them.
+- **Playing together.** Up to four of you in one dungeon: one hosts, the rest type in the address on the host's screen. Everybody needs the same
+  version. For now it works on one network (at home, or over something like Tailscale or Radmin VPN), and Windows will ask the host once whether
+  the game may use the network. Everybody starts alone somewhere else, with their own money and items. Stand beside somebody and press P to join
+  up: then you share what you kill, and monsters near two of you have half as much health again and hit a quarter harder. Nothing pauses.
+  Each of you leaves the floor when you like. Three minutes after the last one is off it, the rest area comes down too. The dead can watch.
+  The rules of it are in `Gameplay/Together.cpp` and `Gameplay/Dungeon.cpp`, the network in `Net` and `Party`, and the numbers under `[Together]`
+  in `Gameplay.ini` and `Online.ini`.
 - Dave has an anvil in the rest area. Put three things of one tier on it and he makes one of the next tier, or put on one thing you want to keep
   and pay him in gems to improve it, up to three times. Three legendaries make something from above, in red, that you cannot get any other way.
 - Bosses and other notable people you have killed come and sit by the fire. Stand next to them and they will tell you what they think. What they

@@ -1,4 +1,5 @@
 #include "Gameplay/Simulation.h"
+#include "Rules/Exact.h"
 
 #include <algorithm>
 
@@ -139,6 +140,7 @@ namespace collapse
 		B.Damage = S.Damage * U.Power;
 		B.Blast = S.Blast;
 		B.FromHero = U.Kind == UnitKind::Hero;
+		B.By = Controlled;
 		B.Magic = B.FromHero && Sheets[U.Type].HeldKind(Rules) == WeaponKind::Staff;
 		B.Mild = B.Magic && Rules.Gear.Items[Sheets[U.Type].InHand(Rules).Item].Rank == Tier::Common;
 		B.Coated = B.FromHero && Sheets[U.Type].HeldKind(Rules) == WeaponKind::Bow && U.ArrowsFor > 0.f ? U.Arrows : -1;
@@ -290,7 +292,7 @@ namespace collapse
 			for (int I = 0; I < Count; ++I)
 			{
 				const float Turn = -0.85f + 1.7f * static_cast<float>(I) / static_cast<float>(Count - 1);
-				Fire(U, {Direction.X * std::cos(Turn) - Direction.Y * std::sin(Turn), Direction.X * std::sin(Turn) + Direction.Y * std::cos(Turn)}, 13.f);
+				Fire(U, {Direction.X * Exact::Cos(Turn) - Direction.Y * Exact::Sin(Turn), Direction.X * Exact::Sin(Turn) + Direction.Y * Exact::Cos(Turn)}, 13.f);
 				Shots.back().Damage = Damage * S.Share;
 				Shots.back().Skill = Skill;
 				Shots.back().SkillLook = 3;
@@ -508,11 +510,9 @@ namespace collapse
 		case SpellKind::Find:
 			for (const int Near : Map.Near(U.Pos, S.Reach))
 			{
-				Cell& C = Map.Cells[Near];
-				if ((C.Kind == Tile::Gold || C.Kind == Tile::Gem) && !C.Seen)
+				if (Map.Cells[Near].Kind == Tile::Gold || Map.Cells[Near].Kind == Tile::Gem)
 				{
-					C.Seen = true;
-					Changed.push_back(Near);
+					Show(Near, Controlled);
 				}
 			}
 			break;
@@ -562,9 +562,10 @@ namespace collapse
 				Strike Next;
 				Next.Id = NextId++;
 				Next.Spell = Spell;
+				Next.By = Controlled;
 				const float Turn = Rng.Unit() * 6.2832f;
 				const float Out = std::sqrt(Rng.Unit()) * (S.Kind == SpellKind::Storm ? S.Reach * 0.7f : S.Spread);
-				Next.Pos = Middle + Vec{std::cos(Turn), std::sin(Turn)} * Out;
+				Next.Pos = Middle + Vec{Exact::Cos(Turn), Exact::Sin(Turn)} * Out;
 				Next.LandsIn = S.Delay + S.Span * static_cast<float>(I) / static_cast<float>(S.Count);
 				Next.Damage = Power;
 				Strikes.push_back(Next);
@@ -579,6 +580,7 @@ namespace collapse
 			B.Blast = S.Radius;
 			B.FromHero = true;
 			B.Spell = Spell;
+			B.By = Controlled;
 			B.Mild = S.Rank == Tier::Common;
 			B.Pos = U.Pos;
 			if (S.Kind == SpellKind::Burst)
@@ -682,6 +684,7 @@ namespace collapse
 			{
 				continue;
 			}
+			const Turn Theirs(*this, Now.By);
 			const SpellDef& S = Rules.Spells[Now.Spell];
 			if (S.Kind == SpellKind::Storm)
 			{
@@ -728,8 +731,14 @@ namespace collapse
 
 	void Simulation::MoveShots(float RealDt)
 	{
+		const int Ring = Together ? FightRoom() : -1;
 		for (Shot& B : Shots)
 		{
+			if (Ring >= 0 && Map.ArenaAt(B.Pos) != Ring)
+			{
+				continue; // held up, like everything else out there
+			}
+			const Turn Theirs(*this, B.FromHero ? B.By : Controlled);
 			const float Dt = B.FromHero ? RealDt : RealDt * WorldSpeed();
 			Using = B.Skill;
 			Hitting = B.Comes ? Blow::Thrown : B.Magic ? Blow::Magic : Blow::Arrow;
@@ -802,6 +811,7 @@ namespace collapse
 								Mended(Hero);
 							}
 						}
+						const Turn Whose(*this, U.Kind == UnitKind::Hero ? U.Type : Controlled);
 						BlowAt = B.Pos - B.Vel.Unit() * 0.4f;
 						if (B.Fine > 0 && U.Kind == UnitKind::Hero && U.SafeFor <= 0.f)
 						{
@@ -882,6 +892,7 @@ namespace collapse
 		}
 		if (!Shot && Hero.Can(ItemSkill::StraightFromTheOven) && Target.Alive && StatsOf(Target).Burn <= 0.f && StatsOf(Target).Style != BossStyle::Furnace)
 		{
+			Target.BurntBy = Controlled;
 			Target.BurnHurts = std::max(Target.BurnFor > 0.f ? Target.BurnHurts : 0.f, Damage * SkillNumber(ItemSkill::StraightFromTheOven, "Share"));
 			Target.BurnIn = Target.BurnFor > 0.f ? Target.BurnIn : Tune.Number("Spells", "Effects", "BurnEvery");
 			Target.BurnFor = std::max(Target.BurnFor, SkillNumber(ItemSkill::StraightFromTheOven, "Time"));
@@ -1007,6 +1018,7 @@ namespace collapse
 		// It is no use setting fire to something that is on fire for a living.
 		if (With.Burn > 0.f && U.Alive && StatsOf(U).Burn <= 0.f && StatsOf(U).Style != BossStyle::Furnace)
 		{
+			U.BurntBy = Controlled;
 			U.BurnHurts = U.BurnFor > 0.f ? std::max(U.BurnHurts, Damage * With.Scorch) : Damage * With.Scorch;
 			U.BurnIn = U.BurnFor > 0.f ? U.BurnIn : Tune.Number("Spells", "Effects", "BurnEvery");
 			U.BurnFor = std::max(U.BurnFor, With.Burn);
@@ -1043,6 +1055,21 @@ namespace collapse
 	}
 
 	void Simulation::Hurt(Unit& U, float Amount, bool Exact)
+	{
+		if (Together)
+		{
+			// It is about whoever is being hurt, or whoever is doing it. The more of them there are, the harder it gets.
+			const Turn Theirs(*this, U.Kind == UnitKind::Hero ? U.Type : Controlled);
+			const float Many = Tougher(U.Kind == UnitKind::Hero ? "Damage" : "Health", static_cast<int>(Company().size()));
+			U.After = U.Kind == UnitKind::Hero ? U.After : Controlled;
+			HurtOne(U, U.Kind == UnitKind::Hero ? Amount * (Exact ? 1.f : Many) : Amount, Exact, U.Kind == UnitKind::Hero ? 1.f : 1.f / Many);
+			return;
+		}
+		HurtOne(U, Amount, Exact, 1.f);
+	}
+
+	/** Takes is the share of it that somebody with company to deal with really feels. The number that comes up is for the whole blow. */
+	void Simulation::HurtOne(Unit& U, float Amount, bool Exact, float Takes)
 	{
 		// Bosses cannot be picked off from outside before the gate seals.
 		if (!U.Alive || U.Hidden || U.Guest >= 0 || U.Pose == Posture::Down || (U.Kind == UnitKind::Boss && !U.Awake))
@@ -1106,7 +1133,7 @@ namespace collapse
 		{
 			Amount *= SkillNumber(ItemSkill::FirstImpression, "Times");
 		}
-		U.Health -= Amount;
+		U.Health -= Amount * Takes;
 		if (U.Kind != UnitKind::Hero && !Exact && Amount > 0.f && Sheet().Can(ItemSkill::BecauseISaidSo) && !InLesson() &&
 			U.Health < U.MaxHealth * SkillNumber(ItemSkill::BecauseISaidSo, U.Kind == UnitKind::Boss ? "BelowBoss" : "Below"))
 		{
@@ -1191,17 +1218,26 @@ namespace collapse
 		Mourn(U);
 		const bool IsBoss = U.Kind == UnitKind::Boss;
 		const bool Counts = IsBoss || U.Arena < 0; // whatever a boss calls in is worth nothing
+		const std::vector<int> Sharing = Company(); // everybody who was in on it
 		if (Counts)
 		{
-			const float Cut = Sheet().Can(ItemSkill::TakesItsCut) ? SkillNumber(ItemSkill::TakesItsCut, "Times") : 1.f;
-			Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : U.Trait >= 0 ? "EliteGold" : "EnemyGold", Plan.Number, GoldTimes() * Cut));
+			for (const int H : Sharing)
+			{
+				const Turn Theirs(*this, H);
+				const float Cut = Sheet().Can(ItemSkill::TakesItsCut) ? SkillNumber(ItemSkill::TakesItsCut, "Times") : 1.f;
+				Emit(EventKind::GoldFound, U.Pos, Purse.EarnGold(Tune, IsBoss ? "BossGold" : U.Trait >= 0 ? "EliteGold" : "EnemyGold", Plan.Number, GoldTimes() * Cut));
+			}
 		}
 		if (IsBoss)
 		{
-			++BossesBeaten;
-			Emit(EventKind::GemFound, U.Pos + Vec{0.6f, 0.6f}, Purse.EarnGems(Tune, "BossGems"));
+			for (const int H : Sharing)
+			{
+				const Turn Theirs(*this, H);
+				++BossesBeaten;
+				Emit(EventKind::GemFound, U.Pos + Vec{0.6f, 0.6f}, Purse.EarnGems(Tune, "BossGems"));
+			}
 			const bool Left = StatsOf(U).Style == BossStyle::Couch && U.Stage == 2;
-			Announce(StatsOf(U).Label + (Left ? " has got up off the sofa and gone home with his kids" : " has fallen"), Left ? 6.f : 4.f);
+			TellAll(StatsOf(U).Label + (Left ? " has got up off the sofa and gone home with his kids" : " has fallen"), Left ? 6.f : 4.f);
 			Arena& Room = Map.Arenas[U.Arena];
 			Room.State = ArenaState::Cleared;
 			Changed.insert(Changed.end(), Room.GateCells.begin(), Room.GateCells.end());
@@ -1211,10 +1247,14 @@ namespace collapse
 			if (U.Stolen > 0)
 			{
 				// What he has not spent yet.
-				const int Back = static_cast<int>(std::lround(static_cast<float>(U.Stolen) * Own(U, "GivesBack")));
-				Verdict = Tune.Text("Gameplay", "Points", "SpentIt");
-				Purse.Gold += Back;
-				Emit(EventKind::GoldFound, U.Pos + Vec{-0.6f, 0.6f}, Back);
+				const int Back = static_cast<int>(std::lround(static_cast<float>(U.Stolen) * Own(U, "GivesBack"))) / static_cast<int>(Sharing.size());
+				for (const int H : Sharing)
+				{
+					const Turn Theirs(*this, H);
+					Verdict = Tune.Text("Gameplay", "Points", "SpentIt");
+					Purse.Gold += Back;
+					Emit(EventKind::GoldFound, U.Pos + Vec{-0.6f, 0.6f}, Back);
+				}
 			}
 			Emit(EventKind::GateOpened, Room.Center);
 			for (Unit& Other : Units)
@@ -1230,9 +1270,13 @@ namespace collapse
 				}
 			}
 		}
-		const int Earned = !Counts ? 0 : static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * U.Size * (1.f + (Sheet().Can(ItemSkill::DoublePoints) ? SkillNumber(ItemSkill::DoublePoints, "Xp") : 0.f))));
-		Emit(EventKind::XpGained, U.Pos, Earned);
-		GainXp(Earned);
+		for (const int H : Sharing)
+		{
+			const Turn Theirs(*this, H);
+			const int Earned = !Counts ? 0 : static_cast<int>(std::lround(static_cast<float>(StatsOf(U).Xp) * U.Size * (1.f + (Sheet().Can(ItemSkill::DoublePoints) ? SkillNumber(ItemSkill::DoublePoints, "Xp") : 0.f))));
+			Emit(EventKind::XpGained, U.Pos, Earned);
+			GainXp(Earned);
+		}
 		if (Using >= 0 && Counts)
 		{
 			Practise(Using, IsBoss ? Rules.Skills.BossWorth : 1);
@@ -1272,9 +1316,17 @@ namespace collapse
 			}
 		}
 		DropLoot(U);
+		for (size_t I = 1; I < Sharing.size() && IsBoss; ++I)
+		{
+			// One each, but only one map.
+			const Turn Theirs(*this, Sharing[I]);
+			Unit Again = U;
+			Again.Pos = U.Pos + Vec{-0.9f, 0.9f} * static_cast<float>(I);
+			DropLoot(Again, false);
+		}
 	}
 
-	void Simulation::DropLoot(const Unit& From)
+	void Simulation::DropLoot(const Unit& From, bool First)
 	{
 		const bool IsBoss = From.Kind == UnitKind::Boss;
 		if (!IsBoss && From.Arena >= 0)
@@ -1304,7 +1356,7 @@ namespace collapse
 			const float Floor = static_cast<float>(Plan.Number) + (IsBoss ? Tune.Number("Items", "Drops", "BossFloors") : IsElite ? Tune.Number("Rooms", "Rooms", "EliteFloors") : 0.f);
 			Drop(From.Pos, Rules.Gear.RollDrop(Floor, Sheet().Found, Rules.Classes[Sheet().Class].Kind, Rng));
 		}
-		if (IsBoss && Rng.Unit() < Tune.Number("Items", "Drops", "BossMap"))
+		if (First && IsBoss && Rng.Unit() < Tune.Number("Items", "Drops", "BossMap"))
 		{
 			// Beside the item, on the side with room for it.
 			const Vec Inward = (Map.Arenas[From.Arena].Center - From.Pos).Unit();
@@ -1322,7 +1374,7 @@ namespace collapse
 			Unit* Finder = nullptr;
 			for (int H = 0; H < Heroes && !Finder && Drops[I].Age > 0.6f; ++H)
 			{
-				Finder = Units[H].Alive && (Units[H].Pos - Drops[I].Pos).Length() < Reach ? &Units[H] : nullptr;
+				Finder = IsUp(H) && (Units[H].Pos - Drops[I].Pos).Length() < Reach ? &Units[H] : nullptr;
 			}
 			if (!Finder)
 			{
@@ -1330,6 +1382,7 @@ namespace collapse
 				continue;
 			}
 			const Loot Found = Drops[I];
+			const Turn Theirs(*this, Finder->Type);
 			Drops.erase(Drops.begin() + static_cast<long>(I));
 			if (Found.Item >= 0)
 			{
@@ -1339,6 +1392,15 @@ namespace collapse
 			{
 				HasMap = true;
 				Announce("You found a map of this floor", 4.f);
+				for (int H = 0; H < Heroes; ++H)
+				{
+					if (H != Controlled && SameTeam(H, Controlled))
+					{
+						Of(H).HasMap = true;
+						Of(H).Banner = NameOfHero(Controlled) + " has found a map of this floor";
+						Of(H).BannerFor = 4.f;
+					}
+				}
 				Emit(EventKind::MapFound, Found.Pos);
 			}
 		}
@@ -1346,6 +1408,11 @@ namespace collapse
 
 	void Simulation::KillHero(Unit& U)
 	{
+		if (Together)
+		{
+			Perish(U, "You died in the dark.");
+			return;
+		}
 		U.Vel = Vec{};
 		Emit(EventKind::HeroDown, U.Pos);
 		for (int I = 0; I < Heroes; ++I)
@@ -1415,19 +1482,15 @@ namespace collapse
 
 	void Simulation::GainXp(int Amount)
 	{
-		// Everyone on the team learns from it.
-		for (int I = 0; I < Heroes; ++I)
+		HeroSheet& Hero = Sheets[Leader().Type];
+		Hero.Xp += Amount;
+		while (Hero.Xp >= Hero.XpToLevel(Tune))
 		{
-			HeroSheet& Hero = Sheets[Units[I].Type];
-			Hero.Xp += Amount;
-			while (Hero.Xp >= Hero.XpToLevel(Tune))
-			{
-				Hero.Xp -= Hero.XpToLevel(Tune);
-				++Hero.Level;
-				Hero.Unspent += Tune.Whole("Characters", "Levelling", "PointsPerLevel") +
-					(Hero.Can(ItemSkill::RoomToGrow) ? static_cast<int>(SkillNumber(ItemSkill::RoomToGrow, "Points")) : 0);
-				Emit(EventKind::LevelUp, Units[I].Pos, Hero.Level);
-			}
+			Hero.Xp -= Hero.XpToLevel(Tune);
+			++Hero.Level;
+			Hero.Unspent += Tune.Whole("Characters", "Levelling", "PointsPerLevel") +
+				(Hero.Can(ItemSkill::RoomToGrow) ? static_cast<int>(SkillNumber(ItemSkill::RoomToGrow, "Points")) : 0);
+			Emit(EventKind::LevelUp, Leader().Pos, Hero.Level);
 		}
 	}
 }

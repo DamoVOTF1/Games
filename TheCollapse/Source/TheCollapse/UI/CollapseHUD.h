@@ -8,6 +8,7 @@
 #include "CollapseHUD.generated.h"
 
 class FCollapseMenu;
+class FCollapseParty;
 class FCollapseOptions;
 class UFont;
 struct FMenuRow;
@@ -66,6 +67,7 @@ private:
 	enum class EAlign { Left, Centre, Right };
 
 	void DrawPlaying(const collapse::Simulation& Sim);
+	FString Rests(const collapse::Simulation& Sim) const;
 	void DrawHero(const collapse::Simulation& Sim);
 	/** That you have just gone up a level, and then that there is something to spend, until it is spent. */
 	void DrawLevel(const collapse::Simulation& Sim);
@@ -86,6 +88,21 @@ private:
 	/** Prices over a shop table, and what you are standing at. */
 	void DrawWares(const collapse::Simulation& Sim);
 	void DrawLate(const collapse::Simulation& Sim);
+	// Playing together.
+	/** Whoever you have joined up with, down the left. */
+	void DrawTeam(const collapse::Simulation& Sim, const FCollapseParty& Party);
+	/** Names over the heads of the others, and asking them along. */
+	void DrawOthers(const collapse::Simulation& Sim, const FCollapseParty& Party);
+	/** What people have said, and what you are typing. */
+	void DrawChat(const FCollapseParty& Party, float X, float Y, float W, int32 Most, bool bAll);
+	void DrawLobby(const FCollapseParty& Party, const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
+	void DrawTogether(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
+	/** How everybody did. */
+	void DrawLast(const FCollapseParty& Party);
+	/** A head and shoulders for somebody: what their class carries. */
+	void Likeness(const collapse::Simulation& Sim, const collapse::HeroSheet& Sheet, float X, float Y, float Size, bool bDead);
+	/** One line that takes something in, with what is in it. */
+	void Field(const FMenuRow& Row, float Y, float W, bool bPicked, bool bTyping, int32 Id);
 	static FString HonesTo(const collapse::Simulation& Sim, const collapse::ItemDef& Item, int32 Times);
 	/** Over a front door that you are standing at: whether it is locked, and what would open it. */
 	void DrawDoors(const collapse::Simulation& Sim);
