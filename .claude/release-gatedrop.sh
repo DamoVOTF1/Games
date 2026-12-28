@@ -14,7 +14,9 @@ grep -q "^## v$VERSION " GateDrop/CHANGELOG.md || { echo "CHANGELOG.md says noth
   awk '/^## v/ { ++n } n > 10 { exit } n' GateDrop/CHANGELOG.md; } > GateDrop/Tools/ReleaseNotes.md
 sed -i -E "s/(GateDrop-|Gate Drop )v[0-9]+\.[0-9]+/\1v$VERSION/g" README.md
 grep -q "raw/downloads-gate-drop/$NAME.zip" README.md || { echo "The download link in README.md is missing"; exit 1; }
-git add -A . && git commit -qm "$1" && git push -q -u origin gate-drop
+git add -A .
+git diff --cached --quiet || git commit -qm "$1"
+git push -q -u origin gate-drop
 git fetch -q origin main && git checkout -q main && git merge -q --ff-only FETCH_HEAD
 git merge -q --no-ff gate-drop -m "Merge Gate Drop v$VERSION"
 
