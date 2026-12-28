@@ -1,0 +1,5 @@
+*.bat text eol=crlf
+*.uasset binary
+*.umap binary
+# Only for looking at things without Unreal, so it stays out of the download.
+Tools/preview export-ignore

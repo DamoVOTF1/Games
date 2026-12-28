@@ -1,0 +1,15 @@
+GATE DROP
+
+Forty motocross bikes, one gate, three laps. For Windows.
+
+To play:
+
+1. Download the zip that says "for Friends". The ones called "Source code" are not the game.
+2. Right-click it and choose Extract All. The game does not run from inside the zip.
+3. Open GateDrop.exe.
+4. If Windows says it protected your PC, choose More info, then Run anyway. It says that because the game is not signed.
+5. If it asks to install something from Microsoft or Unreal, say yes. It only asks once.
+
+Arrows or W A S D to ride, Space to crouch before a jump, Shift to boost. The rest is on the start screen. Controllers work too.
+
+For a new version, download it again and delete the old folder.
