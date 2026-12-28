@@ -1,0 +1,17 @@
+Binaries/
+Build/
+Builds/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.idea/
+*.sln
+*.slnx
+*.VC.db
+# Made in Unreal by Tools/PackageWindows.bat
+Content/Materials/
+__pycache__/
+Tools/preview/scene.json
+Tools/preview/scene.bin
+Tests/build/
