@@ -1220,7 +1220,9 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		// Eyes can be seen beyond the torchlight, but nothing shows in caves not yet reached,
 		// and a boss stays out of sight until its gate shuts.
 		const bool bLurking = Unit.Kind == collapse::UnitKind::Boss && !Unit.Awake && Unit.Guest < 0;
-		const bool bShown = bHero || (Unit.MarkedFor > 0.f && !Unit.Hidden) || !(bLurking || !Sim.OnShow(Unit) || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen);
+		const bool bMine = bHero && Unit.Type == Sim.Controlled;
+		const bool bAway = bHero && Unit.Away;
+		const bool bShown = !bAway && (bMine || (Unit.MarkedFor > 0.f && !Unit.Hidden) || !(bLurking || !Sim.OnShow(Unit) || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen));
 		TObjectPtr<ACollapseCharacterModel>* Known = Bodies.Find(Unit.Id);
 		if (!Known && !bShown)
 		{
@@ -1898,6 +1900,11 @@ void ACollapseWorldModel::FollowShots(const collapse::Tuning& Tune, const collap
 			{
 				Puff(At + FVector(FMath::FRandRange(-28.f, 28.f), FMath::FRandRange(-28.f, 28.f), 10.f), FVector(0.f, 0.f, 45.f), FLinearColor(0.30f, 0.45f, 0.70f) * 0.7f, 1.6f, 22.f, 12.f, 0.f, Soft);
 			}
+		}
+		if (Unit.Alive && Unit.Kind == collapse::UnitKind::Hero && Unit.Type != Sim.Controlled && Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen)
+		{
+			// Everybody has brought a torch.
+			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 150.f), CollapseStyle::Colour(Tune, "Models", Shared, "TorchColour"), 5.f, 700.f});
 		}
 		if (Unit.Alive && Unit.Kind == collapse::UnitKind::Hero && IsBlessed(Sim, Unit))
 		{

@@ -190,7 +190,7 @@ namespace collapse
 			{
 				if (Together)
 				{
-					Gone.push_back(Controlled);
+					Through.push_back(Controlled);
 					return;
 				}
 				NextFloor();
@@ -350,7 +350,7 @@ namespace collapse
 		LessonOver = false;
 		RunTime = 0.f;
 		Together = Fallen = false;
-		Gone.clear();
+		Through.clear();
 		Kept.clear();
 		Controlled = Parties = 0;
 		++Runs;
@@ -479,7 +479,7 @@ namespace collapse
 		Arrivals.clear();
 		Events.clear();
 		Changed.clear();
-		Gone.clear();
+		Through.clear();
 		for (int I = 0; I < Heroes; ++I)
 		{
 			const Turn Theirs(*this, I);
@@ -1218,7 +1218,7 @@ namespace collapse
 		TimeBonus = Purse.EarnGold(Tune, "GoldPerSecondLeft", Plan.Number, TimeLeft);
 		if (Together)
 		{
-			Gone.push_back(Controlled);
+			Through.push_back(Controlled);
 			return;
 		}
 		if (Plan.Number >= FloorCount)
@@ -1275,7 +1275,7 @@ namespace collapse
 		{
 			Become(0); // whoever has been looking
 		}
-		Gone.clear();
+		Through.clear();
 		bool Skip = false;
 		for (int H = 0; H < Heroes && H < Count; ++H)
 		{

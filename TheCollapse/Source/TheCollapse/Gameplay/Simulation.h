@@ -524,7 +524,7 @@ namespace collapse
 		static constexpr int MostHeroes = 8;
 		bool Together = false; // more than one can be here, and nobody waits for anybody
 		bool Fallen = false;   // the roof is down, and that is the end of this floor for whoever was left
-		std::vector<int> Gone; // heroes who went through the door during the last step
+		std::vector<int> Through; // heroes who went through the door during the last step
 		/** Somebody on their way from one place to another, with everything they have. */
 		struct Traveller
 		{
@@ -559,7 +559,8 @@ namespace collapse
 		bool SameTeam(int A, int B) const { return A == B || (Of(A).Party >= 0 && Of(A).Party == Of(B).Party); }
 		int Parties = 0;
 		const std::string& NameOfHero(int Hero) const { return Of(Hero).PlayerName.empty() ? Rules.Starts[Sheets[Hero].Start].Name : Of(Hero).PlayerName; }
-		void Obey(const Wish& What);
+		/** Does as asked, for the player. False if it cannot be done. */
+		bool Obey(const Wish& What);
 		/** Works out again what everybody can do, from what they have. */
 		void WorkOut();
 		/** Where the dice are, for checking that somebody else's are there too. */

@@ -6,10 +6,12 @@
 #include "Gameplay/Simulation.h"
 #include "Options/CollapseOptions.h"
 
-enum class EMenuPage : uint8 { None, Main, Heroes, Scores, Help, Options, Controls, Paused, Credits };
+class FCollapseParty;
+
+enum class EMenuPage : uint8 { None, Main, Heroes, Scores, Help, Options, Controls, Paused, Credits, Together, Lobby };
 
 /** What happens when a row is chosen. */
-enum class EMenuDoes : uint8 { Nothing, Start, Heroes, Lesson, Scores, Help, Options, Controls, Setting, Rebind, ResetKeys, Resume, LeaveRun, QuitGame, Back, Credits };
+enum class EMenuDoes : uint8 { Nothing, Start, Heroes, Lesson, Scores, Help, Options, Controls, Setting, Rebind, ResetKeys, Resume, LeaveRun, QuitGame, Back, Credits, Together, Host, Join, EditName, EditAddress, PickHero, Fighting, Ready, Begin, LeaveParty };
 
 struct FMenuRow
 {
@@ -27,6 +29,9 @@ public:
 	int32 Selected = 0;
 	/** The row waiting for a new key, or -1. */
 	int32 Waiting = -1;
+	/** The row that is being typed in, or -1, and what is in it so far. */
+	int32 Typing = -1;
+	FString Typed;
 	/** A line under the rows, such as why a key was refused. */
 	FString Note;
 
@@ -38,7 +43,7 @@ public:
 	void Reset(EMenuPage First);
 	void Move(int32 Step, int32 RowCount);
 
-	TArray<FMenuRow> Rows(const collapse::Tuning& Tune, const collapse::Simulation& Sim, const FCollapseOptions& Options) const;
+	TArray<FMenuRow> Rows(const collapse::Tuning& Tune, const collapse::Simulation& Sim, const FCollapseOptions& Options, const FCollapseParty* Party = nullptr) const;
 	FString Title() const;
 
 private:

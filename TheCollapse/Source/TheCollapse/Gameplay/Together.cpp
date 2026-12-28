@@ -427,41 +427,48 @@ namespace collapse
 
 	// ---- Things asked for ------------------------------------------------------------------
 
-	void Simulation::Obey(const Wish& What)
+	bool Simulation::Obey(const Wish& What)
 	{
 		// Only what is really there can be asked for: some of this comes from other people's computers.
 		const auto Item = [this](int Which) { return Which >= 0 && Which < static_cast<int>(Rules.Gear.Items.size()); };
 		switch (What.What)
 		{
-		case Order::SpendPoint: if (What.A >= 0 && What.A < AttributeCount) { SpendPoint(static_cast<Attribute>(What.A)); } break;
-		case Order::ChooseClass: ChooseClass(What.A); break;
-		case Order::TurnBrawler: TurnBrawler(); break;
-		case Order::BuyWare: if (AtKeeper()) { BuyWare(What.A); } break;
-		case Order::BuyBack: if (AtKeeper()) { BuyBack(What.A); } break;
-		case Order::BuyFromKeeper: if (AtKeeper() && Item(What.A)) { BuyFromKeeper(What.A); } break;
-		case Order::SellFromBag: if (AtKeeper()) { SellFromBag(What.A); } break;
-		case Order::SellWeapon: if (AtKeeper()) { SellWeapon(What.A); } break;
-		case Order::EquipFromBag: EquipFromBag(What.A); break;
-		case Order::ReadBook: ReadBook(What.A); break;
-		case Order::HoldWeapon: HoldWeapon(What.A); break;
-		case Order::MoveThing:
-			if (What.A >= 0 && What.A <= static_cast<int>(Place::Drink) && What.C >= 0 && What.C <= static_cast<int>(Place::Drink))
+		case Order::SpendPoint: return What.A >= 0 && What.A < AttributeCount && SpendPoint(static_cast<Attribute>(What.A));
+		case Order::ChooseClass: return ChooseClass(What.A);
+		case Order::TurnBrawler: return TurnBrawler();
+		case Order::BuyWare: return (HasShop && (AtKeeper() || WareAt() >= 0)) && BuyWare(What.A);
+		case Order::BuyBack: return AtKeeper() && BuyBack(What.A);
+		case Order::BuyFromKeeper: return AtKeeper() && Item(What.A) && BuyFromKeeper(What.A);
+		case Order::SellFromBag:
+			if (AtKeeper())
 			{
-				MoveThing({static_cast<Place>(What.A), What.B}, {static_cast<Place>(What.C), What.D});
+				SellFromBag(What.A);
 			}
-			break;
-		case Order::Lay: if (AtForge() && Item(What.A)) { Lay(What.A); } break;
-		case Order::ClearAnvil: Anvil.clear(); Welded = -1; break;
-		case Order::Weld: if (AtForge()) { Weld(); } break;
-		case Order::Hone: if (AtForge() && Item(What.A)) { Hone(What.A); } break;
-		case Order::Team: Team(); break;
-		case Order::LeaveTeam: LeaveTeam(); break;
+			return true;
+		case Order::SellWeapon:
+			if (AtKeeper())
+			{
+				SellWeapon(What.A);
+			}
+			return true;
+		case Order::EquipFromBag: EquipFromBag(What.A); return true;
+		case Order::ReadBook: return ReadBook(What.A);
+		case Order::HoldWeapon: HoldWeapon(What.A); return true;
+		case Order::MoveThing:
+			return What.A >= 0 && What.A <= static_cast<int>(Place::Drink) && What.C >= 0 && What.C <= static_cast<int>(Place::Drink) &&
+				MoveThing({static_cast<Place>(What.A), What.B}, {static_cast<Place>(What.C), What.D});
+		case Order::Lay: return AtForge() && Item(What.A) && Lay(What.A);
+		case Order::ClearAnvil: Anvil.clear(); Welded = -1; return true;
+		case Order::Weld: return AtForge() && Weld();
+		case Order::Hone: return AtForge() && Item(What.A) && Hone(What.A);
+		case Order::Team: return Team();
+		case Order::LeaveTeam: LeaveTeam(); return true;
 		case Order::Quit:
 			Units[Controlled].Alive = false;
 			Perish(Units[Controlled], "You went home.");
 			TellAll(NameOfHero(Controlled) + " has gone home", 4.f);
-			break;
-		case Order::None: break;
+			return true;
+		default: return false;
 		}
 	}
 }

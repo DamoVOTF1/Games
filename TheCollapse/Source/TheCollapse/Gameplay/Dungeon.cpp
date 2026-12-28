@@ -50,7 +50,7 @@ namespace collapse
 			At[P] = At[P] == Where::Below && Inputs[P].Wants.What == Order::Quit ? Where::Dead : At[P];
 		}
 		Floor.Step(Dt, Inputs, Players());
-		for (const int Who : Floor.Gone)
+		for (const int Who : Floor.Through)
 		{
 			const Simulation::Traveller Leaves = Floor.Depart(Who);
 			if (Floor.Plan.Number >= Floor.FloorCount)
@@ -74,7 +74,7 @@ namespace collapse
 		if (CaveOpen)
 		{
 			Cave.Step(Dt, Inputs, Players());
-			for (const int Who : Cave.Gone)
+			for (const int Who : Cave.Through)
 			{
 				Down[Who] = Cave.Depart(Who);
 				At[Who] = Where::Below;

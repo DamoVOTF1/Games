@@ -43,7 +43,7 @@ const TArray<FCollapseAction>& FCollapseOptions::Actions()
 		{"SlotFive", TEXT("Fifth slot")}, {"SlotSix", TEXT("Sixth slot")}, {"Use", TEXT("Buy and talk")}, {"Stand", TEXT("Stand still")},
 		{"Sprint", TEXT("Sprint")}, {"Jump", TEXT("Jump")},
 		{"Potion", TEXT("Drink health potion")}, {"ManaPotion", TEXT("Drink mana potion")},
-		{"Character", TEXT("Character and bag")}, {"Map", TEXT("Map")}, {"Pause", TEXT("Pause")}};
+		{"Character", TEXT("Character and bag")}, {"Map", TEXT("Map")}, {"Team", TEXT("Join up with somebody")}, {"Chat", TEXT("Say something")}, {"Pause", TEXT("Pause")}};
 	return All;
 }
 
@@ -99,6 +99,8 @@ void FCollapseOptions::Load()
 	GConfig->GetBool(Section, TEXT("Mist"), bMist, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Lights"), Lights, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Shares"), bShares, GGameUserSettingsIni);
+	GConfig->GetString(Section, TEXT("Name"), CalledName, GGameUserSettingsIni);
+	GConfig->GetString(Section, TEXT("Address"), Address, GGameUserSettingsIni);
 	Brightness = FMath::Clamp(Brightness, 0.5f, 2.5f);
 	Sounds = FMath::Clamp(Sounds, 0.f, 1.f);
 	Music = FMath::Clamp(Music, 0.f, 1.f);
@@ -183,6 +185,8 @@ void FCollapseOptions::Save() const
 	GConfig->SetBool(Section, TEXT("Mist"), bMist, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Lights"), Lights, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Shares"), bShares, GGameUserSettingsIni);
+	GConfig->SetString(Section, TEXT("Name"), *CalledName, GGameUserSettingsIni);
+	GConfig->SetString(Section, TEXT("Address"), *Address, GGameUserSettingsIni);
 	GConfig->EmptySection(KeySection, GGameUserSettingsIni);
 	for (const TPair<FString, FString>& Entry : Keys)
 	{

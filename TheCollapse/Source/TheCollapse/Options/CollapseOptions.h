@@ -51,6 +51,9 @@ public:
 	void ResetKeys() { Keys.Empty(); }
 	/** Whether their runs go on the leaderboard that everybody sees, with their name. */
 	bool SharesRuns() const { return bShares; }
+	/** What to be called when playing with others, if Steam does not say, and where they were last time. */
+	FString CalledName;
+	FString Address;
 
 private:
 	void ApplyScreen() const;

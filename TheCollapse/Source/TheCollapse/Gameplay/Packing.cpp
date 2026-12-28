@@ -220,7 +220,7 @@ namespace collapse
 			Do(&Simulation::Kept);
 			Do(&Simulation::Together);
 			Do(&Simulation::Fallen);
-			Do(&Simulation::Gone);
+			Do(&Simulation::Through);
 			Do(&Simulation::Parties);
 			Do(&Simulation::HasForge);
 			Do(&Simulation::ForgeAt);
