@@ -1229,6 +1229,12 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 			continue; // made when it is first seen
 		}
 		ACollapseCharacterModel* Body = Known ? Known->Get() : nullptr;
+		if (Body && bHero && Unit.Alive && Body->IsDead())
+		{
+			// Back on their feet, in a body that has not been lying about.
+			Body->Destroy();
+			Body = nullptr;
+		}
 		if (!Body)
 		{
 			Body = GetWorld()->SpawnActor<ACollapseCharacterModel>();
@@ -1285,8 +1291,14 @@ void ACollapseWorldModel::DressHero(ACollapseCharacterModel& Body, const collaps
 	{
 		Clothing = HashCombine(Clothing, GetTypeHash(Item));
 	}
+	Clothing = HashCombine(Clothing, GetTypeHash(Sim.Together ? Unit.Type + 1 : 0));
 	if (Body.HasChanged(Clothing))
 	{
+		if (Sim.Together)
+		{
+			// Everybody's clothes have a little of their own colour in them.
+			Body.SetDye(Tune, FMath::Lerp(FLinearColor::White, CollapseStyle::OfPlayer(Tune, Unit.Type) * 1.5f, Tune.Number("Models", "Worn", "PlayerColour")));
+		}
 		TArray<FString> Things;
 		for (const int Item : Sheet.Worn)
 		{
@@ -1648,7 +1660,7 @@ void ACollapseWorldModel::ShowItem(const collapse::Tuning& Tune, const collapse:
 	TObjectPtr<UStaticMeshComponent>& Body = LootBodies.FindOrAdd(Id);
 	if (!Body)
 	{
-		const FString Model = !Item ? FString(TEXT("Item_Map")) : (bWeapon ? TEXT("Weapon_") : TEXT("Item_")) + CollapseStyle::ToFString(Item->Look);
+		const FString Model = Which == collapse::Loot::Money ? FString(TEXT("Item_Purse")) : !Item ? FString(TEXT("Item_Map")) : (bWeapon ? TEXT("Weapon_") : TEXT("Item_")) + CollapseStyle::ToFString(Item->Look);
 		Body = NewObject<UStaticMeshComponent>(this);
 		Body->SetupAttachment(RootComponent);
 		Body->SetMobility(EComponentMobility::Movable);
@@ -1659,7 +1671,7 @@ void ACollapseWorldModel::ShowItem(const collapse::Tuning& Tune, const collapse:
 	}
 	// Hangs there turning, over a pool of light in the colour of its tier.
 	Body->SetRelativeTransform(FTransform(FRotator(bWeapon ? 32.f : 0.f, Clock * 80.f, 0.f), At + FVector(0.f, 0.f, Up), FVector(bWeapon ? 0.75f : 1.25f)));
-	const FLinearColor Tint = Item ? CollapseStyle::Colour(Tune, "UI", "Colours", collapse::TierName(Item->Rank)) : ExitColour;
+	const FLinearColor Tint = Item ? CollapseStyle::Colour(Tune, "UI", "Colours", collapse::TierName(Item->Rank)) : Which == collapse::Loot::Money ? CollapseStyle::Colour(Tune, "UI", "Colours", "Gold") : ExitColour;
 	DrawHaze(Soft, At + FVector(0.f, 0.f, 5.f), FQuat::Identity, 170.f, Tint * 0.7f);
 	DrawHaze(Soft, At + FVector(0.f, 0.f, Up), FacingCamera, 130.f + 14.f * FMath::Sin(Clock * 4.f), Tint * 0.45f);
 	Lamps.Add(FLamp{At + FVector(0.f, 0.f, Up + 33.f), Tint, Light, 320.f});
@@ -1905,6 +1917,23 @@ void ACollapseWorldModel::FollowShots(const collapse::Tuning& Tune, const collap
 		{
 			// Everybody has brought a torch.
 			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 150.f), CollapseStyle::Colour(Tune, "Models", Shared, "TorchColour"), 5.f, 700.f});
+		}
+		if (Sim.Together && Unit.Kind == collapse::UnitKind::Hero && !Unit.Away && (Unit.Type == Sim.Controlled || Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen))
+		{
+			// Whose feet these are.
+			const FLinearColor Own = CollapseStyle::OfPlayer(Tune, Unit.Type);
+			DrawHaze(Ring, At + FVector(0.f, 0.f, 3.f), FQuat::Identity, Unit.Alive ? 92.f : 120.f + 10.f * FMath::Sin(Clock * 3.f), Own * (Unit.Alive ? 0.35f : 0.7f));
+			if (Unit.Helped > 0.f)
+			{
+				// It closes in on them until they are up.
+				const float Share = FMath::Clamp(Unit.Helped / FMath::Max(0.1f, Tune.Number("Gameplay", "Together", "RescueTime")), 0.f, 1.f);
+				DrawHaze(Ring, At + FVector(0.f, 0.f, 6.f), FQuat::Identity, FMath::Lerp(330.f, 110.f, Share), FLinearColor(0.35f, 1.2f, 0.55f) * (0.6f + 0.6f * Share));
+				Lamps.Add(FLamp{At + FVector(0.f, 0.f, 60.f), FLinearColor(0.4f, 1.f, 0.55f), 1.f + 3.f * Share, 420.f});
+				if (FMath::FRand() < DeltaSeconds * (8.f + 24.f * Share))
+				{
+					Puff(At + FVector(FMath::FRandRange(-45.f, 45.f), FMath::FRandRange(-45.f, 45.f), 5.f), FVector(0.f, 0.f, 90.f), FLinearColor(0.35f, 1.2f, 0.55f) * 1.6f, 0.9f, 9.f, -3.f, 0.f, Soft);
+				}
+			}
 		}
 		if (Unit.Alive && Unit.Kind == collapse::UnitKind::Hero && IsBlessed(Sim, Unit))
 		{

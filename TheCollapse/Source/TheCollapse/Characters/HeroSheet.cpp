@@ -153,7 +153,12 @@ namespace collapse
 		Now.Interval = Weapon.Interval;
 		Now.Projectile = Weapon.Projectile;
 		Now.Blast = Weapon.Blast;
-		if (Empty)
+		if (Empty && Weapon.Kind == WeaponKind::Bow)
+		{
+			// Out of breath, so it takes a good while to pull it back.
+			Now.Interval *= Tune.Number("Weapons", "Empty", "Tired");
+		}
+		else if (Empty)
 		{
 			// Nothing left to shoot with, but it is still a stick.
 			const char* Club = "Empty";

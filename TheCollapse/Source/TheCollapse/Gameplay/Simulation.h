@@ -25,7 +25,8 @@ namespace collapse
 	/** Things done with the mouse on a screen, or that need more than a key. They go to the simulation like any other key, so that everybody's
 	    game does the same. */
 	enum class Order : uint8_t { None, SpendPoint, ChooseClass, TurnBrawler, BuyWare, BuyBack, BuyFromKeeper, SellFromBag, SellWeapon, EquipFromBag, ReadBook,
-		HoldWeapon, MoveThing, Lay, ClearAnvil, Weld, Hone, Team, LeaveTeam, Quit };
+		HoldWeapon, MoveThing, Lay, ClearAnvil, Weld, Hone, Team, LeaveTeam, Quit,
+		Trade, TradeItem, TradeBack, TradeGold, TradeGems, TradeAgree, TradeStop };
 
 	struct Wish
 	{
@@ -127,6 +128,8 @@ namespace collapse
 		bool Away = false;    // a hero who is somewhere else, or was dead before this floor
 		int After = 0;        // which hero a monster is minding, or lately hurt it
 		int BurntBy = 0;
+		float Helped = 0.f;   // seconds that somebody has been bringing a dead hero round, and who
+		int HelpedBy = -1;
 		int Guest = -1;       // dead, and only here to talk: which of Simulation::Late
 		int Swag = -1;        // an item it has taken off you
 		float ClampFor = 0.f; // a hero with something on their boot
@@ -219,8 +222,12 @@ namespace collapse
 	{
 		int Id = 0;
 		Vec Pos;
-		int Item = -1; // an index into GearRules::Items, or -1 for a map of the floor
+		int Item = -1; // an index into GearRules::Items, -1 for a map of the floor, or Money
 		float Age = 0.f;
+		static constexpr int Money = -2;
+		int Gold = 0;  // what somebody had on them when they died
+		int Gems = 0;
+		int Whose = -1;
 	};
 
 	/** Something for sale on a shop table. */
@@ -264,6 +271,7 @@ namespace collapse
 		Welded, Ascended, Honed, // on the anvil; Amount is the item, and the second is for one from above
 		GuestSpoke,  // Amount is the id of whoever it was
 		Asked, TeamedUp, // Amount is the other player
+		Helping, Revived, Traded,
 		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
 	};
 
@@ -355,6 +363,12 @@ namespace collapse
 		int Party = -1;       // the same number as everybody you are with, or -1
 		int Asked = -1;       // who has asked you to be in theirs, and how long that is good for
 		float AskedFor = 0.f;
+		int TradeWith = -1;     // who you have opened your bag to, in the rest area
+		std::vector<int> Puts;  // what you would give them, indexes into GearRules::Items. A potion can be in there more than once
+		int PutsGold = 0;
+		int PutsGems = 0;
+		bool Agreed = false;
+		int PutsChanged = 0;    // goes up every time what you would give does
 	};
 
 	class Simulation : public Personal
@@ -554,6 +568,22 @@ namespace collapse
 		/** Asks whoever is nearest to join up, or says yes to somebody who has asked. */
 		bool Team();
 		void LeaveTeam();
+
+		// ---- Swapping things, where nothing can hurt you. Both have to open up to each other, and both have to agree to what is there.
+		/** Whoever is near enough to trade with, or -1. Somebody who has opened up to you comes first. */
+		int Trader() const;
+		bool StartTrade(int Who);
+		/** Whether the other one has opened up as well. */
+		bool IsTrading() const { return TradeWith >= 0 && Of(TradeWith).TradeWith == Controlled; }
+		/** Whether there is another of these to put in. */
+		bool CanPut(int Item) const;
+		bool PutIn(int Item);
+		bool TakeBack(int Index);
+		void PutMoney(int Gold, int Gems);
+		/** Says yes, or takes it back. Seen is the PutsChanged of the other one that you were looking at. */
+		bool Agree(int Seen);
+		void StopTrade();
+		static constexpr int MostPuts = 8;
 		/** Somebody near who is not with you already, or -1. */
 		int Stranger() const;
 		bool SameTeam(int A, int B) const { return A == B || (Of(A).Party >= 0 && Of(A).Party == Of(B).Party); }
@@ -667,6 +697,12 @@ namespace collapse
 		void Tick(float Dt, bool Waiting, bool Resting);
 		void Perish(Unit& U, const std::string& Reason);
 		void Reset(int Room);
+		/** Brings the dead round, where one of their own is standing over them. */
+		void RunRescues(float Dt, int Ring);
+		void DropPurse(const Unit& U);
+		bool Swap();
+		bool Holds(const HeroSheet& Hero, int Item, int Many) const;
+		void MindTrades();
 		void Warm(float Dt);
 		void Show(int CellIndex, int Hero);
 		const Tuning& Tune;

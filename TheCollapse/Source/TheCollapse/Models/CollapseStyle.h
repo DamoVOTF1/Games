@@ -32,6 +32,8 @@ namespace CollapseStyle
 	UMaterialInstanceDynamic* Paint(UObject* Owner, const collapse::Tuning& Tune, const FLinearColor& Colour, float Glow = 0.f);
 	/** One of the materials named in Models.ini: Model, Tile, Flow or Haze. Null if the build has not made it. */
 	UMaterialInstanceDynamic* Special(UObject* Owner, const collapse::Tuning& Tune, const char* Which);
+	/** The colour that goes with a player, from 0, when there is more than one of them. */
+	FLinearColor OfPlayer(const collapse::Tuning& Tune, int32 Player);
 	/** For the sculpted models, which bring their own colours. Tint is laid over them. */
 	UMaterialInstanceDynamic* Sculpted(UObject* Owner, const collapse::Tuning& Tune, float Glow, const FLinearColor& Tint = FLinearColor::White);
 }

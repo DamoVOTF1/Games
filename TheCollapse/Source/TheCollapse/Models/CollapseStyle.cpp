@@ -126,6 +126,11 @@ namespace CollapseStyle
 		return Base ? UMaterialInstanceDynamic::Create(Base, Owner) : nullptr;
 	}
 
+	FLinearColor OfPlayer(const collapse::Tuning& Tune, int32 Player)
+	{
+		return Colour(Tune, "UI", "PlayerColours", std::to_string(Player + 1).c_str());
+	}
+
 	UMaterialInstanceDynamic* Sculpted(UObject* Owner, const collapse::Tuning& Tune, float Glow, const FLinearColor& Tint)
 	{
 		UMaterialInstanceDynamic* Material = Special(Owner, Tune, "Model");

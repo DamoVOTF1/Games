@@ -23,6 +23,8 @@ public:
 	ACollapseCharacterModel();
 
 	void Build(const collapse::Tuning& Tune, const collapse::Stats& Stats);
+	/** A colour to lay over the clothes, so that one player can be told from another. It counts from the next Wear on. */
+	void SetDye(const collapse::Tuning& Tune, const FLinearColor& Colour);
 	/** Puts on a set of clothes: the models called Outfit_head, Outfit_pelvis and so on. Things go over them, or in place
 	    of what is there: the models called Worn_Thing_Male_head, or Worn_Thing_head if everyone wears the same one. */
 	void Wear(const collapse::Tuning& Tune, const FString& Outfit, const TArray<FString>& Things = TArray<FString>());
@@ -38,6 +40,7 @@ public:
 	void SetPace(float Pace);
 	/** Falls down and stays down. */
 	void Die();
+	bool IsDead() const { return bDead; }
 
 private:
 	enum EMotion { Idle, Forward, Back, Left, Right, Jump, Attack, AttackTwo, AttackThree, Charged, Hurt, Death, WalkForward, WalkBack, WalkLeft, WalkRight, MotionCount };
@@ -151,6 +154,9 @@ private:
 	/** Shared by every sculpted part, so the whole body can flash and go dark together. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Skin;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Dye;
 
 	FString Holding;
 	FString Wearing;

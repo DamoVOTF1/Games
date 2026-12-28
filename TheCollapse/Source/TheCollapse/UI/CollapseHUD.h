@@ -29,6 +29,11 @@ public:
 	static constexpr int32 HotWare = 150;
 	static constexpr int32 HotSold = 180;
 	static constexpr int32 HotNext = 200;
+	static constexpr int32 HotPut = 210;
+	static constexpr int32 HotMoney = 220;
+	/** What the buttons for money put in: three for gold, and three for gems. */
+	static constexpr int32 Piles[6] = {-10, 10, 100, -1, 1, 5};
+	static constexpr int32 HotAgree = 230;
 	static constexpr int32 HotStat = 300;
 	static constexpr int32 HotPortrait = 350;
 	static constexpr int32 HotBrawl = 360;
@@ -135,6 +140,17 @@ private:
 	void DrawAnvil(const collapse::Simulation& Sim, float X, float Y, float W, float Tall, int32& Over, FString& About);
 	bool Press(const FString& Text, float X, float Y, float W, bool bCan, const FLinearColor& Tint, int32 Id);
 	bool bAnvil = false; // whether that is what is on the screen
+	/** What you would give another player, and what they would give you. */
+	void DrawSwap(const collapse::Simulation& Sim, float X, float Y, float W, int32& Over, FString& About);
+	/** What somebody says over their head, with an arrow down to them. */
+	void Beckon(const FString& Text, const FVector& At, const FLinearColor& Tint);
+	/** Whoever is lying about waiting for help, and how it is going. */
+	void DrawRescues(const collapse::Simulation& Sim, const FCollapseParty& Party);
+	/** A friend on Steam who wants you to come along. */
+	void DrawInvite();
+	void DrawFriends(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows);
+	/** The colour of a player, from 0. */
+	FLinearColor Player(int32 Which) const;
 	/** The four stats to put points into, or the classes to choose from. */
 	void DrawPoints(const collapse::Simulation& Sim, float X, float Y, float W);
 	/** What something fetches, in the corner of its square. */

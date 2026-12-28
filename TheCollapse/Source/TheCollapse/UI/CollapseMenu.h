@@ -8,10 +8,10 @@
 
 class FCollapseParty;
 
-enum class EMenuPage : uint8 { None, Main, Heroes, Scores, Help, Options, Controls, Paused, Credits, Together, Lobby };
+enum class EMenuPage : uint8 { None, Main, Heroes, Scores, Help, Options, Controls, Paused, Credits, Together, Lobby, Friends };
 
 /** What happens when a row is chosen. */
-enum class EMenuDoes : uint8 { Nothing, Start, Heroes, Lesson, Scores, Help, Options, Controls, Setting, Rebind, ResetKeys, Resume, LeaveRun, QuitGame, Back, Credits, Together, Host, Join, EditName, EditAddress, PickHero, Fighting, Ready, Begin, LeaveParty };
+enum class EMenuDoes : uint8 { Nothing, Start, Heroes, Lesson, Scores, Help, Options, Controls, Setting, Rebind, ResetKeys, Resume, LeaveRun, QuitGame, Back, Credits, Together, Host, Join, EditName, EditAddress, PickHero, Fighting, Ready, Begin, LeaveParty, Friends, AskAlong, Follow };
 
 struct FMenuRow
 {
@@ -42,6 +42,8 @@ public:
 	/** Shuts everything, or starts again from one page. */
 	void Reset(EMenuPage First);
 	void Move(int32 Step, int32 RowCount);
+	/** How many friends there is room for on a page. */
+	static constexpr int32 MostFriends = 14;
 
 	TArray<FMenuRow> Rows(const collapse::Tuning& Tune, const collapse::Simulation& Sim, const FCollapseOptions& Options, const FCollapseParty* Party = nullptr) const;
 	FString Title() const;

@@ -15,6 +15,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Models/CollapseStyle.h"
+#include "Party/CollapseSteam.h"
 #include "Party/CollapseParty.h"
 #include "Rendering/SlateRenderer.h"
 #include "UI/CollapseMenu.h"
@@ -1101,8 +1102,9 @@ void ACollapseHUD::DrawAnvil(const collapse::Simulation& Sim, float X, float Y, 
 
 void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 Dragging)
 {
-	bAnvil = bShop && Sim.AtForge();
-	bShop = bShop && !bAnvil;
+	const bool bSwap = bShop && GetWorld()->GetAuthGameMode<ACollapseGameMode>()->IsSwapping();
+	bAnvil = bShop && !bSwap && Sim.AtForge();
+	bShop = bShop && !bAnvil && !bSwap;
 	const collapse::HeroSheet& Sheet = Sim.Sheet();
 	const collapse::GearRules& Gear = Sim.Rules.Gear;
 	const float Middle = Wide * 0.5f;
@@ -1120,6 +1122,10 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 	if (bAnvil)
 	{
 		DrawAnvil(Sim, Left + 24.f, Top, W - 48.f, Tall, Over, About);
+	}
+	else if (bSwap)
+	{
+		DrawSwap(Sim, Left + 24.f, Top, W - 48.f, Over, About);
 	}
 	else if (bShop)
 	{
@@ -1197,6 +1203,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 	}
 
 	const bool bHis = Over >= 0; // it is not yours to sell
+	const auto OnTable = [&Sim](int32 Item) { return Sim.CanPut(Item) ? FString(TEXT("Click to offer it")) : Sim.IsTrading() ? FString(TEXT("They can't use another, or it's in there already")) : FString(TEXT("They haven't said yes yet")); };
 	const auto OnAnvil = [&Sim](int32 Item)
 	{
 		return std::find(Sim.Anvil.begin(), Sim.Anvil.end(), Item) != Sim.Anvil.end() ? FString(TEXT("Click to take it off the anvil")) : Sim.Workable(Item) ? FString(TEXT("Click to put it on the anvil")) : FString(TEXT("No use to Dave"));
@@ -1212,7 +1219,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 		if (ItemSquare(Sim, Sheet.Worn[Place], X, Y, 96.f, HotWorn + Place))
 		{
 			Over = Sheet.Worn[Place];
-			About = bAnvil ? OnAnvil(Over) : bShop ? FString(TEXT("You are wearing it")) : FString(TEXT("Click to put it in your bag"));
+			About = bSwap ? OnTable(Over) : bAnvil ? OnAnvil(Over) : bShop ? FString(TEXT("You are wearing it")) : FString(TEXT("Click to put it in your bag"));
 		}
 		const char* const Slot = collapse::SlotName(collapse::SlotOfPlace(Place));
 		if (Sheet.Worn[Place] < 0)
@@ -1249,7 +1256,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 	}
 	else
 	{
-		Write(bShop ? FString::Printf(TEXT("Click to sell, at %.0f%% of its worth"), Sim.SellShare() * 100.f) : bAnvil ? FString(TEXT("Click to put it on the anvil")) : FString(TEXT("Click to use, or drag")), Right + W - 28.f, Top + 80.f, "Tiny", Colour("Dim"), EAlign::Right);
+		Write(bShop ? FString::Printf(TEXT("Click to sell, at %.0f%% of its worth"), Sim.SellShare() * 100.f) : bAnvil ? FString(TEXT("Click to put it on the anvil")) : bSwap ? FString(TEXT("Click to offer it")) : FString(TEXT("Click to use, or drag")), Right + W - 28.f, Top + 80.f, "Tiny", Colour("Dim"), EAlign::Right);
 	}
 	TArray<int32> Book;
 	for (int32 I = 0; I < static_cast<int32>(Sheet.Known.size()); ++I)
@@ -1268,7 +1275,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 	if (const int32 Which = DrawBag(Sim, Right + 28.f, Top + 122.f, W - 48.f, Tall - 146.f - BookTall, bShop); Which >= 0)
 	{
 		Over = Sheet.Bag[Which];
-		About = bAnvil ? OnAnvil(Over) : bShop ? FString::Printf(TEXT("Click to sell it for %d gold"), Sim.SellPrice(Over)) : Sheet.CanLearn(Sim.Rules, Over) ? FString(TEXT("Click to learn it")) : Beyond(Sim, Over);
+		About = bSwap ? OnTable(Over) : bAnvil ? OnAnvil(Over) : bShop ? FString::Printf(TEXT("Click to sell it for %d gold"), Sim.SellPrice(Over)) : Sheet.CanLearn(Sim.Rules, Over) ? FString(TEXT("Click to learn it")) : Beyond(Sim, Over);
 	}
 	int32 Sells = Over >= 0 && !bHis ? Sim.SellPrice(Over) : -1; // whatever of yours the mouse is on
 	if (bSold)
@@ -1297,7 +1304,7 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 		if (I == 0)
 		{
 			Section(TEXT("Spells"), Right + 24.f, Y - 62.f, W - 48.f);
-			Write(TEXT("Drag to a key"), Right + W - 28.f, Y - 52.f, "Tiny", Colour("Dim"), EAlign::Right);
+			Write(bSwap ? TEXT("Click a scroll to offer it") : TEXT("Drag to a key"), Right + W - 28.f, Y - 52.f, "Tiny", Colour("Dim"), EAlign::Right);
 		}
 		Panel(X, Y, 60.f, 60.f, Colour(collapse::TierName(Def.Rank)));
 		Icon(CollapseStyle::ToFString(Def.Id), X + 3.f, Y + 3.f, 54.f);
@@ -1316,11 +1323,11 @@ void ACollapseHUD::DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 
 		{
 			Over = Gear.Weapons[Sheet.Weapons[I]].Item;
 			Sells = Sim.SellPrice(Over);
-			About = bAnvil ? OnAnvil(Over) : bShop ? FString::Printf(TEXT("Click to sell it for %d gold"), Sim.SellPrice(Over)) : I == Sheet.Held ? FString(TEXT("In your hand")) : FString(TEXT("Click to take it in your hand"));
+			About = bSwap ? OnTable(Over) : bAnvil ? OnAnvil(Over) : bShop ? FString::Printf(TEXT("Click to sell it for %d gold"), Sim.SellPrice(Over)) : I == Sheet.Held ? FString(TEXT("In your hand")) : FString(TEXT("Click to take it in your hand"));
 		}
 	}
-	Next(bShop || bAnvil ? FString::Printf(TEXT("Done (%s)"), *KeyName("Use")) : FString::Printf(TEXT("Carry on (%s)"), *KeyName("Character")), High - 44.f);
-	if (!bShop && !bAnvil)
+	Next(bShop || bAnvil || bSwap ? FString::Printf(TEXT("Done (%s)"), *KeyName("Use")) : FString::Printf(TEXT("Carry on (%s)"), *KeyName("Character")), High - 44.f);
+	if (!bShop && !bAnvil && !bSwap)
 	{
 		DrawStatNote(Sim, Left + 24.f, Top + 146.f, W - 48.f);
 		if (!Sim.CanChooseClass())
@@ -1427,6 +1434,10 @@ void ACollapseHUD::DrawHUD()
 		{
 			DrawLobby(*Party, Menu, Rows);
 		}
+		else if (Menu.Page == EMenuPage::Friends)
+		{
+			DrawFriends(Menu, Rows);
+		}
 		else if (Menu.Page == EMenuPage::Together)
 		{
 			DrawTogether(Menu, Rows);
@@ -1502,6 +1513,8 @@ void ACollapseHUD::DrawHUD()
 		DrawEnd(Sim, Mode->GetBest(), Mode->GetPlace());
 		break;
 	}
+	Fit(1.f);
+	DrawInvite();
 	// Everything comes up out of the dark.
 	const float Dark = 1.f - Mode->SinceShown() / FMath::Max(0.05f, Layout("FadeTime"));
 	if (Dark > 0.f)
@@ -1673,6 +1686,14 @@ void ACollapseHUD::DrawHero(const collapse::Simulation& Sim)
 		Bar(Left, Mana, W, 11.f, Sheet.MaxMana > 0.f ? Sheet.Mana / Sheet.MaxMana : 0.f, Colour("Mana"));
 	}
 	Bar(Left, Stamina, W, 10.f, Sheet.SprintLeft / Sheet.MaxSprint, Sheet.Winded ? Colour("Dim") : Colour("Sprint"));
+	if (Sheet.Empty && Sheet.HeldKind(Sim.Rules) == collapse::WeaponKind::Bow)
+	{
+		// Said right where it has run out, for as long as it lasts.
+		const FLinearColor Alarm = FMath::Lerp(Colour("Warning"), Colour("Text"), Pulse());
+		Box(Left - 2.f, Stamina - 2.f, W + 4.f, 2.f, Alarm);
+		Box(Left - 2.f, Stamina + 10.f, W + 4.f, 2.f, Alarm);
+		Write(TEXT("Out of breath: slow shots"), Left + W + 14.f, Stamina - 10.f, "Small", Alarm);
+	}
 	for (float Jump = Sheet.JumpCost; Jump < Sheet.MaxSprint; Jump += FMath::Max(0.1f, Sheet.JumpCost))
 	{
 		// A notch for each jump there is in it.
@@ -1803,7 +1824,7 @@ float ACollapseHUD::DrawHands(const collapse::Simulation& Sim, float X, float To
 		{
 			// Still in your hand, but it will not shoot until some of it comes back.
 			Box(Left, Top + Size * 0.5f - 15.f, Size, 30.f, FLinearColor(0.f, 0.f, 0.f, 0.75f));
-			Write(Sheet.HeldKind(Sim.Rules) == collapse::WeaponKind::Staff ? TEXT("NO MANA") : TEXT("TIRED"), Middle, Top + Size * 0.5f - 13.f, "Tiny", FMath::Lerp(Colour("Warning"), Colour("Text"), Pulse()), EAlign::Centre);
+			Write(Sheet.HeldKind(Sim.Rules) == collapse::WeaponKind::Staff ? TEXT("NO MANA") : TEXT("SLOW"), Middle, Top + Size * 0.5f - 13.f, "Tiny", FMath::Lerp(Colour("Warning"), Colour("Text"), Pulse()), EAlign::Centre);
 		}
 		if ((bRight ? Hero.SinceSwing : Hero.SinceDig) < 0.25f && (!bRight || Hero.SinceDig > Hero.SinceSwing + 0.01f))
 		{
@@ -1816,7 +1837,7 @@ float ACollapseHUD::DrawHands(const collapse::Simulation& Sim, float X, float To
 		}
 		Write(Button, Middle - W * 0.5f + 30.f, Top - 36.f, "Tiny", Colour("Gold"));
 		const float Damage = bRight ? Sheet.Now.Damage : Sheet.WeaponDamage(Sim.Rules, Sim.Rules.Gear.Pickaxe);
-		Write(!bRight ? FString(TEXT("Ethereal pickaxe")) : Weapon < 0 ? FString(TEXT("Unarmed")) : Sheet.Empty ? FString::Printf(TEXT("%s, as a stick"), *Neat(Damage)) : FString::Printf(TEXT("%s damage"), *Neat(Damage)), Middle, Top + Size + 5.f, "Tiny", bRight && Weapon >= 0 && Sheet.Empty ? Colour("Warning") : Colour("Text"), EAlign::Centre);
+		Write(!bRight ? FString(TEXT("Ethereal pickaxe")) : Weapon < 0 ? FString(TEXT("Unarmed")) : Sheet.Empty && Sheet.HeldKind(Sim.Rules) == collapse::WeaponKind::Bow ? FString(TEXT("out of breath")) : Sheet.Empty ? FString::Printf(TEXT("%s, as a stick"), *Neat(Damage)) : FString::Printf(TEXT("%s damage"), *Neat(Damage)), Middle, Top + Size + 5.f, "Tiny", bRight && Weapon >= 0 && Sheet.Empty ? Colour("Warning") : Colour("Text"), EAlign::Centre);
 	}
 	return Step * 2.f;
 }
@@ -2228,12 +2249,48 @@ void ACollapseHUD::DrawLate(const collapse::Simulation& Sim)
 	}
 }
 
+void ACollapseHUD::Beckon(const FString& Text, const FVector& At, const FLinearColor& Tint)
+{
+	const FVector Spot = Project(At);
+	if (Spot.Z <= 0.0)
+	{
+		return;
+	}
+	const float Bob = 7.f * FMath::Sin(GetWorld()->GetTimeSeconds() * 4.f);
+	const float X = static_cast<float>(Spot.X) / U;
+	const float Y = FMath::Max(static_cast<float>(Spot.Y) / U, 215.f) + Bob;
+	const float W = WidthOf(Text, "Small") + 28.f;
+	Shine(TEXT("Soft"), X, Y - 6.f, W * 1.1f, 120.f, Tint * 0.25f);
+	Panel(X - W * 0.5f, Y - 72.f, W, 38.f, Tint);
+	Write(Text, X, Y - 67.f, "Small", Colour("Text"), EAlign::Centre);
+	for (int32 I = 0; I < 15; ++I)
+	{
+		// Wide at the top, and down to a point.
+		const float Half = 17.f - static_cast<float>(I) * 1.15f;
+		Box(X - Half, Y - 28.f + 2.f * static_cast<float>(I), Half * 2.f, 2.f, Tint);
+	}
+}
+
 void ACollapseHUD::DrawWares(const collapse::Simulation& Sim)
 {
 	const auto Price = [&Sim](const collapse::Ware& Ware)
 	{
 		return Ware.Gems > 0 ? FString::Printf(TEXT("%d gold + %s"), Sim.Cost(Ware.Gold), *HowMany(Ware.Gems, TEXT("gem"))) : FString::Printf(TEXT("%d gold"), Sim.Cost(Ware.Gold));
 	};
+	if (Sim.State == collapse::Phase::Rest && Sim.HasForge && !Sim.AtForge())
+	{
+		for (const collapse::Unit& Unit : Sim.Units)
+		{
+			if (Unit.Kind == collapse::UnitKind::Friend && Sim.StatsOf(Unit).Id == "Smith")
+			{
+				Beckon(TEXT("Talk to me for more upgrade options"), CollapseStyle::ToWorld(Unit.Pos, 2.45f), FLinearColor(1.f, 0.42f, 0.10f));
+			}
+		}
+	}
+	if (Sim.HasShop && !Sim.AtKeeper() && (Sim.ShopAt - Sim.Leader().Pos).Length() < 9.f && Sim.Map.Cells[Sim.Map.IndexAt(Sim.ShopAt)].Seen)
+	{
+		Beckon(TEXT("Talk to me to buy and sell"), CollapseStyle::ToWorld(Sim.ShopAt, 2.45f), Colour("Gold"));
+	}
 	const int32 Here = Sim.WareAt();
 	for (int32 I = 0; I < static_cast<int32>(Sim.Wares.size()); ++I)
 	{
@@ -2398,19 +2455,22 @@ void ACollapseHUD::DrawMap(const collapse::Simulation& Sim, float Left, float To
 	}
 	for (const collapse::Loot& Loot : Sim.Drops)
 	{
-		Mark(Loot.Pos, 6.f, Colour("Heal"));
+		Mark(Loot.Pos, 6.f, Loot.Item == collapse::Loot::Money ? Colour("Gold") : Colour("Heal"));
 	}
 	for (const collapse::Unit& Unit : Sim.Units)
 	{
 		if (Unit.Kind == collapse::UnitKind::Hero)
 		{
-			if (&Unit == &Sim.Leader())
+			const bool bUs = &Unit == &Sim.Leader();
+			if (bUs && !Sim.Together)
 			{
 				Mark(Unit.Pos, 8.f, Colour("Text"));
 			}
-			else if (Unit.Alive && Sim.SameTeam(Unit.Type, Sim.Controlled))
+			else if (!Unit.Away && (bUs || Sim.SameTeam(Unit.Type, Sim.Controlled)))
 			{
-				Mark(Unit.Pos, 7.f, Colour("Heal")); // the rest have to be found
+				// The rest have to be found. White round the edge is you, and somebody lying about blinks.
+				Mark(Unit.Pos, bUs ? 13.f : 11.f, bUs ? Colour("Text") : FLinearColor(0.f, 0.f, 0.f, 0.8f));
+				Mark(Unit.Pos, bUs ? 9.f : 8.f, Player(Unit.Type) * (Unit.Alive ? 1.f : 0.25f + 0.75f * Pulse()));
 			}
 		}
 		else if (Unit.Kind == collapse::UnitKind::Boss && Unit.Awake && !Unit.Hidden && Map.Cells[Map.IndexAt(Unit.Pos)].Seen)
@@ -2914,6 +2974,190 @@ void ACollapseHUD::Likeness(const collapse::Simulation& Sim, const collapse::Her
 	Icon(Picture, X + Size * 0.08f, Y + Size * 0.08f, Size * 0.84f, bDead ? FLinearColor(0.25f, 0.25f, 0.25f, 0.7f) : FLinearColor::White);
 }
 
+FLinearColor ACollapseHUD::Player(int32 Which) const
+{
+	return CollapseStyle::OfPlayer(*Tune, Which);
+}
+
+void ACollapseHUD::DrawRescues(const collapse::Simulation& Sim, const FCollapseParty& Party)
+{
+	const float Whole = Tune->Number("Gameplay", "Together", "RescueTime");
+	const auto Going = [&](const FString& Text, float Y, float Helped)
+	{
+		const float W = FMath::Max(360.f, WidthOf(Text, "Medium") + 60.f);
+		const float X = Wide * 0.5f - W * 0.5f;
+		Panel(X, Y, W, 74.f, Colour("Heal"));
+		Write(Text, Wide * 0.5f, Y + 9.f, "Medium", Colour("Text"), EAlign::Centre);
+		Bar(X + 20.f, Y + 50.f, W - 40.f, 12.f, Helped / Whole, Colour("Heal"));
+	};
+	const auto Left = [Whole](float Helped) { return FMath::Max(1, FMath::CeilToInt32(Whole - Helped)); };
+	if (Party.IsWatching())
+	{
+		// Somebody may be doing something about us.
+		const int32 Me = Party.Get().Me();
+		const collapse::Unit& Us = Party.Get().Shown().BodyOf(Me);
+		if (!Us.Alive && !Us.Away && Us.HelpedBy >= 0)
+		{
+			Going(FString::Printf(TEXT("%s is bringing you round: %d"), *Party.NameOf(Us.HelpedBy), Left(Us.Helped)), 236.f, Us.Helped);
+		}
+		return;
+	}
+	for (int32 P = 0; P < Sim.HeroCount(); ++P)
+	{
+		const collapse::Unit& Body = Sim.Units[P];
+		if (Body.Alive || Body.Away || P == Sim.Controlled || !Sim.Map.Cells[Sim.Map.IndexAt(Body.Pos)].Seen)
+		{
+			continue;
+		}
+		const bool bOurs = Sim.SameTeam(P, Sim.Controlled);
+		const FVector Spot = Project(CollapseStyle::ToWorld(Body.Pos, 0.6f));
+		if (Spot.Z > 0.0)
+		{
+			const float X = static_cast<float>(Spot.X) / U;
+			const float Y = static_cast<float>(Spot.Y) / U;
+			Write(Party.NameOf(P), X, Y - 74.f, "Small", Player(P), EAlign::Centre);
+			Write(!bOurs ? TEXT("dead, and not one of yours") : Body.HelpedBy >= 0 ? TEXT("coming round") : TEXT("stand here to bring them round"), X, Y - 50.f, "Tiny", bOurs ? FMath::Lerp(Colour("Heal"), Colour("Text"), Pulse()) : Colour("Dim"), EAlign::Centre);
+			if (Body.HelpedBy >= 0)
+			{
+				Bar(X - 60.f, Y - 24.f, 120.f, 8.f, Body.Helped / Whole, Colour("Heal"));
+			}
+		}
+		if (Body.HelpedBy == Sim.Controlled)
+		{
+			Going(Sim.Leader().SinceHurt < 1.f && Body.Helped < 1.f ? FString(TEXT("You were hit. Starting again")) : FString::Printf(TEXT("Bringing %s round: %d. Don't get hit"), *Party.NameOf(P), Left(Body.Helped)), 620.f, Body.Helped);
+		}
+	}
+}
+
+void ACollapseHUD::DrawSwap(const collapse::Simulation& Sim, float X, float Y, float W, int32& Over, FString& About)
+{
+	const FCollapseParty* const Party = GetWorld()->GetAuthGameMode<ACollapseGameMode>()->GetParty();
+	const int32 Who = Sim.TradeWith;
+	const float Middle = X + W * 0.5f;
+	if (!Party || Who < 0)
+	{
+		Section(TEXT("Trade"), X, Y + 20.f, W);
+		return;
+	}
+	const FString Name = Party->NameOf(Who);
+	const collapse::Personal& Them = Sim.Of(Who);
+	const bool bOpen = Sim.IsTrading();
+	const float Size = 84.f;
+	const float Step = (W - Size) / 3.f;
+	const auto Table = [&](const std::vector<int>& Puts, float Top, int32 Id, const FLinearColor& Edge)
+	{
+		for (int32 I = 0; I < collapse::Simulation::MostPuts; ++I)
+		{
+			const float Left = X + Step * static_cast<float>(I % 4);
+			const float Row = Top + 92.f * static_cast<float>(I / 4);
+			const bool bThere = I < static_cast<int32>(Puts.size());
+			if (ItemSquare(Sim, bThere ? Puts[I] : -1, Left, Row, Size, -1))
+			{
+				Over = Puts[I];
+				About = Id < 0 ? FString::Printf(TEXT("%s would give you this"), *Name) : FString(TEXT("Click to take it back"));
+			}
+			if (Id >= 0)
+			{
+				Hot(Id + I, Left, Row, Size, Size);
+			}
+			if (bThere)
+			{
+				Box(Left, Row + Size - 4.f, Size, 4.f, Edge);
+			}
+		}
+	};
+
+	// ---- Yours.
+	Section(TEXT("You give"), X, Y + 20.f, W);
+	Table(Sim.Puts, Y + 74.f, HotPut, Player(Sim.Controlled));
+	float At = Y + 264.f;
+	for (int32 Sort = 0; Sort < 2; ++Sort)
+	{
+		Sign(Sort == 0 ? "Coin" : "Gem", X, At + 4.f, 34.f, 34.f);
+		Write(FString::FromInt(Sort == 0 ? Sim.PutsGold : Sim.PutsGems), X + 46.f, At + 4.f, "Medium", Colour(Sort == 0 ? "Gold" : "Gems"));
+		for (int32 I = 0; I < 3; ++I)
+		{
+			const int32 Which = Sort * 3 + I;
+			const float Left = X + W - 252.f + 86.f * static_cast<float>(I);
+			const bool bLit = bOpen && IsUnderCursor(Left, At, 80.f, 42.f);
+			Panel(Left, At, 80.f, 42.f, bLit ? Colour("Gold") : Colour("Empty"));
+			Write(FString::Printf(TEXT("%+d"), Piles[Which]), Left + 40.f, At + 7.f, "Small", bOpen ? Colour("Text") : Colour("Dim"), EAlign::Centre);
+			Hot(HotMoney + Which, Left, At, 80.f, 42.f);
+		}
+		At += 50.f;
+	}
+
+	// ---- Theirs.
+	At += 6.f;
+	Section(FString::Printf(TEXT("%s gives"), *Name), X, At, W);
+	Table(Them.Puts, At + 54.f, -1, Player(Who));
+	At += 244.f;
+	Sign("Coin", X, At, 34.f, 34.f);
+	Write(FString::FromInt(Them.PutsGold), X + 46.f, At, "Medium", Colour("Gold"));
+	Sign("Gem", X + W * 0.5f, At, 34.f, 34.f);
+	Write(FString::FromInt(Them.PutsGems), X + W * 0.5f + 46.f, At, "Medium", Colour("Gems"));
+	At += 52.f;
+
+	// ---- And whether that is that.
+	if (!bOpen)
+	{
+		Write(FString::Printf(TEXT("Waiting for %s"), *Name), Middle, At, "Medium", FMath::Lerp(Colour("Warning"), Colour("Text"), Pulse()), EAlign::Centre);
+		Write(FString::Printf(TEXT("They press %s next to you"), *KeyName("Use")), Middle, At + 38.f, "Small", Colour("Dim"), EAlign::Centre);
+		return;
+	}
+	const bool bNothing = Sim.Puts.empty() && Them.Puts.empty() && Sim.PutsGold + Sim.PutsGems + Them.PutsGold + Them.PutsGems == 0;
+	const bool bGift = !bNothing && Them.Puts.empty() && Them.PutsGold + Them.PutsGems == 0;
+	Write(Them.Agreed ? FString::Printf(TEXT("%s has said yes"), *Name) : bNothing ? FString(TEXT("Click your things to offer them")) : bGift ? FString(TEXT("You'd get nothing for that")) : FString::Printf(TEXT("%s hasn't said yes yet"), *Name),
+		Middle, At, "Small", Them.Agreed ? Colour("Heal") : bGift ? Colour("Warning") : Colour("Dim"), EAlign::Centre);
+	Press(Sim.Agreed ? FString(TEXT("On second thoughts")) : FString(TEXT("It's a deal")), X + 50.f, At + 36.f, W - 100.f, !bNothing, Sim.Agreed ? Colour("Warning") : Colour("Heal"), HotAgree);
+	Write(TEXT("Any change takes both answers back"), Middle, At + 104.f, "Tiny", Colour("Dim"), EAlign::Centre);
+}
+
+void ACollapseHUD::DrawInvite()
+{
+	const FCollapseSteam::FInvite* const Asked = FCollapseSteam::Get().Asked();
+	if (!Asked)
+	{
+		return;
+	}
+	const FString Text = FString::Printf(TEXT("%s wants you to come and play. %s: go, %s: not now"), *Asked->From, *KeyName("ComeAlong"), *KeyName("NotNow"));
+	const float W = WidthOf(Text, "Medium") + 60.f;
+	const float X = Wide * 0.5f;
+	Shine(TEXT("Soft"), X, 28.f, W * 1.2f, 130.f, Colour("Heal") * (0.2f + 0.25f * Pulse()));
+	Panel(X - W * 0.5f, 4.f, W, 48.f, Colour("Heal"));
+	Write(Text, X, 11.f, "Medium", Colour("Text"), EAlign::Centre);
+}
+
+void ACollapseHUD::DrawFriends(const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows)
+{
+	const float Middle = Wide * 0.5f;
+	Backdrop();
+	Write(Menu.Title(), Middle, 60.f, "Large", Colour("Title"), EAlign::Centre);
+	Write(TEXT("They need The Collapse open to get the invitation. It comes up at the top of their screen."), Middle, 134.f, "Small", Colour("Dim"), EAlign::Centre);
+	const float Left = Middle - 430.f;
+	float Y = 190.f;
+	for (int32 I = 0; I < Rows.Num(); ++I)
+	{
+		const FMenuRow& Row = Rows[I];
+		const bool bPicked = I == Menu.Selected;
+		if (Row.Does != EMenuDoes::AskAlong)
+		{
+			Choice(Row.Label, Middle, Y + 20.f, 420.f, "Menu", bPicked, I);
+			continue;
+		}
+		Box(Left, Y, 860.f, 46.f, bPicked ? FLinearColor(1.f, 0.75f, 0.35f, 0.13f) : FLinearColor(1.f, 1.f, 1.f, 0.035f));
+		Write(Row.Label, Left + 22.f, Y + 7.f, "Medium", bPicked ? Colour("Gold") : Colour("Text"));
+		const FCollapseSteam::FFriend* const One = FCollapseSteam::Get().Friends().IsValidIndex(Row.Which) ? &FCollapseSteam::Get().Friends()[Row.Which] : nullptr;
+		Write(bPicked && One && !One->bInvited ? FString(TEXT("Invite")) : Row.Value, Left + 838.f, Y + 9.f, "Small", One && One->bInvited ? Colour("Heal") : One && One->bPlaying ? Colour("Gold") : Colour("Dim"), EAlign::Right);
+		Hot(I, Left, Y, 860.f, 46.f);
+		Y += 51.f;
+	}
+	if (Rows.Num() <= 1)
+	{
+		Write(TEXT("Nobody on your friends list is online"), Middle, 200.f + 120.f, "Medium", Colour("Dim"), EAlign::Centre);
+	}
+}
+
 void ACollapseHUD::DrawTeam(const collapse::Simulation& Sim, const FCollapseParty& Party)
 {
 	const collapse::Session& Net = Party.Get();
@@ -2933,9 +3177,11 @@ void ACollapseHUD::DrawTeam(const collapse::Simulation& Sim, const FCollapsePart
 		const collapse::Dungeon::Where Where = All.WhereIs(P);
 		const bool bDead = Where == collapse::Dungeon::Where::Dead;
 		Likeness(Sim, Sheet, X, Y, Size, bDead);
-		Write(Party.NameOf(P), X + Size + 12.f, Y - 5.f, "Small", bDead ? Colour("Dim") : Colour("Text"));
+		Box(X - 7.f, Y, 4.f, Size, Player(P));
+		Write(Party.NameOf(P), X + Size + 12.f, Y - 5.f, "Small", bDead ? Colour("Dim") : Player(P));
 		Write(FString::Printf(TEXT("%s, level %d"), *CollapseStyle::ToFString(Sim.Rules.Classes[Sheet.Class].Label), Sheet.Level), X + Size + 12.f, Y + 19.f, "Tiny", Colour("Dim"));
-		const TCHAR* const Else = bDead ? TEXT("dead") : !Net.Guests()[P].Here ? TEXT("lost touch") : Where == collapse::Dungeon::Where::Below ? TEXT("waiting below") : Where == collapse::Dungeon::Where::Out ? TEXT("got out")
+		const bool bWaits = bDead && !Party.IsWatching() && !Body.Away && Sim.Units.size() > static_cast<size_t>(P) && &All.PlaceOf(P) == &All.PlaceOf(Party.Watched());
+		const TCHAR* const Else = bWaits ? TEXT("dead: go and stand over them") : bDead ? TEXT("dead") : !Net.Guests()[P].Here ? TEXT("lost touch") : Where == collapse::Dungeon::Where::Below ? TEXT("waiting below") : Where == collapse::Dungeon::Where::Out ? TEXT("got out")
 			: Where == All.WhereIs(Party.Watched()) ? nullptr : Where == collapse::Dungeon::Where::Cave ? TEXT("resting") : TEXT("still up there");
 		if (Else)
 		{
@@ -2967,13 +3213,14 @@ void ACollapseHUD::DrawOthers(const collapse::Simulation& Sim, const FCollapsePa
 		const float X = static_cast<float>(Head.X) / U;
 		const float Up = static_cast<float>(Head.Y) / U - 26.f;
 		const bool bFriend = Sim.SameTeam(P, Sim.Controlled);
-		Write(Party.NameOf(P), X, Up - 24.f, "Small", bFriend ? Colour("Heal") : Colour("Text"), EAlign::Centre);
+		Write(Party.NameOf(P), X, Up - 24.f, "Small", Player(P), EAlign::Centre);
 		Write(CollapseStyle::ToFString(Sim.Rules.Classes[Sim.Sheets[P].Class].Label), X, Up, "Tiny", Colour("Dim"), EAlign::Centre);
 		if (bFriend)
 		{
 			Bar(X - 45.f, Up + 24.f, 90.f, 6.f, Unit.Health / FMath::Max(1.f, Unit.MaxHealth), Colour("Health"));
 		}
 	}
+	DrawRescues(Sim, Party);
 	if (Party.IsWatching())
 	{
 		const collapse::Dungeon& All = Party.Get().Shown();
@@ -2984,6 +3231,19 @@ void ACollapseHUD::DrawOthers(const collapse::Simulation& Sim, const FCollapsePa
 		const FString Why = All.WhereIs(Me) == collapse::Dungeon::Where::Dead ? CollapseStyle::ToFString(All.MindOf(Me).LostReason) : All.WhereIs(Me) == collapse::Dungeon::Where::Below ? FString(TEXT("You are down already")) : FString(TEXT("You got out"));
 		Write(bFight ? FString(TEXT("Nothing can happen to you meanwhile")) : FString::Printf(TEXT("%s. %s: somebody else"), *Why.Replace(TEXT("."), TEXT("")), *KeyName("Character")), Middle, 192.f, "Small", Colour("Dim"), EAlign::Centre);
 		return;
+	}
+	// In the rest area, a swap. It goes under joining up, which may well be there too.
+	if (const int32 Near = Sim.Trader(); Near >= 0 && (Sim.Of(Near).TradeWith == Sim.Controlled || !(Sim.AtKeeper() || Sim.AtForge() || Sim.WareAt() >= 0)))
+	{
+		const bool bAsked = Sim.Of(Near).TradeWith == Sim.Controlled;
+		const FString Text = bAsked ? FString::Printf(TEXT("%s wants to trade. %s: have a look"), *Party.NameOf(Near), *KeyName("Use")) : FString::Printf(TEXT("%s: trade with %s"), *KeyName("Use"), *Party.NameOf(Near));
+		const float W = WidthOf(Text, "Medium") + 60.f;
+		if (bAsked)
+		{
+			Shine(TEXT("Soft"), Middle, 388.f, W * 1.2f, 150.f, Colour("Gold") * (0.2f + 0.25f * Pulse()));
+		}
+		Panel(Middle - W * 0.5f, 360.f, W, 56.f, bAsked ? Colour("Gold") : Colour("Empty"));
+		Write(Text, Middle, 371.f, "Medium", Colour("Text"), EAlign::Centre);
 	}
 	const FString Key = KeyName("Team");
 	if (Sim.AskedFor > 0.f && Sim.Asked >= 0 && !Sim.SameTeam(Sim.Asked, Sim.Controlled))
@@ -3043,7 +3303,7 @@ void ACollapseHUD::DrawChat(const FCollapseParty& Party, float X, float Y, float
 			Write(Parts[Part], X + 10.f, Y, "Small", Tint);
 			if (Part == 0 && Line.From >= 0)
 			{
-				FLinearColor Name = Colour("Gold");
+				FLinearColor Name = Player(Line.From);
 				Name.A = Fade;
 				Write(Who, X + 10.f, Y, "Small", Name);
 			}
@@ -3080,14 +3340,25 @@ void ACollapseHUD::DrawTogether(const FCollapseMenu& Menu, const TArray<FMenuRow
 			Y += Row.Does == EMenuDoes::EditName ? 100.f : 78.f;
 			continue;
 		}
+		if (Row.Does == EMenuDoes::Follow)
+		{
+			// Whoever is hosting just now.
+			Panel(Middle - 330.f, Y, 660.f, 54.f, bPicked ? Colour("Gold") : Colour("Heal"));
+			Write(Row.Label, Middle, Y + 10.f, "Medium", bPicked ? Colour("Gold") : Colour("Text"), EAlign::Centre);
+			Hot(I, Middle - 330.f, Y, 660.f, 54.f);
+			Y += 64.f;
+			continue;
+		}
 		Choice(Row.Label, Middle, Y, 520.f, "Menu", bPicked, I);
-		Y += Row.Does == EMenuDoes::Host ? 130.f : 100.f;
+		Y += Row.Does == EMenuDoes::Host ? 118.f : 92.f;
 	}
 	if (!Menu.Note.IsEmpty())
 	{
 		Write(Menu.Note, Middle, Y + 10.f, "Medium", Colour("Warning"), EAlign::Centre);
 	}
-	Write(TEXT("For now this works on the same network, at home or over something that acts like one. Friends anywhere will come with Steam."), Middle, High - 70.f, "Small", Colour("Dim"), EAlign::Centre);
+	const bool bSteam = FCollapseSteam::Get().IsOn();
+	Write(bSteam ? TEXT("Friends on Steam who are hosting come up here by themselves, wherever they are. Addresses are for the same network.")
+		: TEXT("Steam isn't answering, so this only works on the same network. Start Steam first, and friends anywhere can join."), Middle, High - 70.f, "Small", Colour("Dim"), EAlign::Centre);
 }
 
 void ACollapseHUD::DrawLobby(const FCollapseParty& Party, const FCollapseMenu& Menu, const TArray<FMenuRow>& Rows)
@@ -3099,7 +3370,8 @@ void ACollapseHUD::DrawLobby(const FCollapseParty& Party, const FCollapseMenu& M
 	Write(Net.Now() == collapse::Session::Stage::Joining ? FString(TEXT("Knocking")) : Menu.Title(), Middle, 60.f, "Large", Colour("Title"), EAlign::Centre);
 	if (Net.IsHost())
 	{
-		Write(Party.Address.IsEmpty() ? FString(TEXT("Your friends need the address of this PC")) : FString::Printf(TEXT("Tell your friends: %s"), *Party.Address), Middle, 132.f, "Medium", Colour("Gold"), EAlign::Centre);
+		Write(FCollapseSteam::Get().HasRoom() ? (Party.Address.IsEmpty() ? FString(TEXT("Invite your friends, or let them find you under Play together")) : FString::Printf(TEXT("Invite your friends, or on the same network tell them %s"), *Party.Address))
+			: Party.Address.IsEmpty() ? FString(TEXT("Your friends need the address of this PC")) : FString::Printf(TEXT("Tell your friends: %s"), *Party.Address), Middle, 132.f, "Medium", Colour("Gold"), EAlign::Centre);
 	}
 	else if (Net.Now() == collapse::Session::Stage::Joining)
 	{
@@ -3121,16 +3393,23 @@ void ACollapseHUD::DrawLobby(const FCollapseParty& Party, const FCollapseMenu& M
 			continue;
 		}
 		const collapse::Session::Guest& One = All[P];
+		Box(X + 6.f, Top + 6.f, W - 12.f, 5.f, Player(P));
 		Icon(TEXT("EtherealPickaxe"), X + W * 0.5f - 42.f, Top + 14.f, 84.f);
 		Write(CollapseStyle::ToFString(One.Name), X + W * 0.5f, Top + 104.f, "Medium", P == Net.Me() ? Colour("Gold") : Colour("Text"), EAlign::Centre);
 		Write(CollapseStyle::ToFString(Sim.Rules.Starts[FMath::Clamp(One.Start, 0, static_cast<int32>(Sim.Rules.Starts.size()) - 1)].Label), X + W * 0.5f, Top + 140.f, "Small", Colour("Dim"), EAlign::Centre);
 		Write(P == 0 ? TEXT("hosting") : One.Ready ? TEXT("ready") : TEXT("getting dressed"), X + W * 0.5f, Top + 170.f, "Small", One.Ready ? Colour("Heal") : Colour("Warning"), EAlign::Centre);
 	}
-	float Y = 450.f;
+	float Y = 440.f;
 	for (int32 I = 0; I < Rows.Num(); ++I)
 	{
 		const FMenuRow& Row = Rows[I];
 		const bool bPicked = I == Menu.Selected;
+		if (Row.Does == EMenuDoes::Friends)
+		{
+			Choice(Row.Label, Middle, Y, 720.f, "Medium", bPicked, I);
+			Y += 56.f;
+			continue;
+		}
 		if (Row.Does == EMenuDoes::PickHero || Row.Does == EMenuDoes::Fighting)
 		{
 			const float Left = Middle - 430.f;

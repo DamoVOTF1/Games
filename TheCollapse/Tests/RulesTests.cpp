@@ -707,7 +707,7 @@ static void TestSoil(const Tuning& T)
 	EXPECT("it does slow you down", Far[1] > 0.f && Far[1] < Far[0] * 0.62f);
 }
 
-/** Bows take stamina and staffs take mana, and without it they are sticks. */
+/** Bows take stamina and staffs take mana. Without it a bow is slow, and a staff is a stick. */
 static void TestEmpty(const Tuning& T)
 {
 	for (const auto& [Weapon, Bow] : {std::pair<const char*, bool>{"StickWithString", true}, {"LongStick", false}})
@@ -732,10 +732,12 @@ static void TestEmpty(const Tuning& T)
 			S.Step(Dt, In);
 			for (const Event& E : S.TakeEvents()) { Shots += E.Kind == EventKind::Shot; Swings += E.Kind == EventKind::Swung; }
 			Told = Told || S.Banner == T.Text("Weapons", "Empty", Bow ? "SayStamina" : "SayMana");
-			if (Sheet.Empty) EXPECT("a stick in the meantime, by Strength", S.StatsOf(S.Leader()).Projectile <= 0.f && std::fabs(S.StatsOf(S.Leader()).Damage - 0.6f * (Sheet.InHand(S.Rules).Damage + 3.f * Sheet.InHand(S.Rules).DamagePerPoint)) < 0.001f);
+			if (Sheet.Empty && Bow) EXPECT("still a bow, only slower", S.StatsOf(S.Leader()).Projectile > 0.f && std::fabs(S.StatsOf(S.Leader()).Interval - Sheet.InHand(S.Rules).Interval * T.Number("Weapons", "Empty", "Tired")) < 0.001f);
+			if (Sheet.Empty && !Bow) EXPECT("a stick in the meantime, by Strength", S.StatsOf(S.Leader()).Projectile <= 0.f && std::fabs(S.StatsOf(S.Leader()).Damage - 0.6f * (Sheet.InHand(S.Rules).Damage + 3.f * Sheet.InHand(S.Rules).DamagePerPoint)) < 0.001f);
 			EXPECT("never less than nothing", Sheet.Mana >= 0.f && Sheet.SprintLeft >= 0.f);
 		}
-		EXPECT("some shots, then some swings", Shots >= static_cast<int>(Full / Sheet.InHand(S.Rules).Cost) && Swings >= 3 && Told);
+		EXPECT("some shots", Shots >= static_cast<int>(Full / Sheet.InHand(S.Rules).Cost) && Told);
+		EXPECT("then some swings, or fewer shots", Bow ? Swings == 0 && Shots >= 6 && static_cast<float>(Shots) < 14.f / Sheet.InHand(S.Rules).Interval * 0.7f : Swings >= 3);
 		In.Attack = false;
 		for (int I = 0; I < 60 * 20; ++I) { S.TimeLeft = 100.f; S.Step(Dt, In); }
 		EXPECT("and it shoots again after a rest", !Sheet.Empty && S.StatsOf(S.Leader()).Projectile > 0.f);
@@ -4140,6 +4142,16 @@ static void BotDungeon(const Tuning& T, uint32_t Seed, int Many, int Strong, boo
 			else if (S.Sheet().Unspent > 0) In[P].Wants = {Order::SpendPoint, static_cast<int16_t>(S.Sheet().Unspent % 2 ? (P % 3 == 0 ? 0 : P % 3 == 1 ? 3 : 2) : 1)};
 			else if (Book != S.Sheet().Bag.end()) In[P].Wants = {Order::ReadBook, static_cast<int16_t>(Book - S.Sheet().Bag.begin())};
 			if (S.Stranger() >= 0 && Tick % 60 == 0) In[P].Wants.What = Order::Team;
+			if (S.TradeWith >= 0 && Tick % 10 == P) In[P].Wants = S.Agreed ? Wish() : Wish{S.PutsGold < 5 && S.Purse.Gold >= 5 ? Order::TradeGold : Dice.Chance(0.5f) && !S.Sheet().Bag.empty() ? Order::TradeItem : Order::TradeAgree, 0, 0, 0, 0};
+			else if (S.Trader() >= 0 && Tick % 60 == P) In[P].Wants = {Order::Trade, static_cast<int16_t>(S.Trader()), 0, 0, 0};
+			if (In[P].Wants.What == Order::TradeGold) In[P].Wants.A = 5;
+			if (In[P].Wants.What == Order::TradeItem) In[P].Wants.A = static_cast<int16_t>(S.Sheet().Bag[0]);
+			if (In[P].Wants.What == Order::TradeAgree && S.IsTrading()) In[P].Wants.A = static_cast<int16_t>(S.Of(S.TradeWith).PutsChanged);
+			for (int H = 0; H < Many; ++H)
+			{
+				// Anybody who falls down near by gets some help.
+				if (const Vec Way = S.Units[H].Pos - S.Units[P].Pos; H != P && S.IsHere(H) && !S.Units[H].Alive && S.SameTeam(H, P) && Way.Length() < 3.f) In[P].Move = Way.Length() < 0.8f ? Vec{} : Way.Unit(), In[P].Jump = false;
+			}
 			if (S.Watching()) In[P] = PlayerInput();
 			In[P].Skip = true;
 		}
@@ -4214,6 +4226,106 @@ static void TestPacking(const Tuning& T)
 	Triplets Three(T);
 	BotDungeon(T, 21, 3, 12, false, Floors, Out, &Three);
 	EXPECT("checked all the way down", Three.Checked > 100 && Floors >= 2);
+}
+
+/** Dropping everything, being brought round, and swapping things in the rest area. */
+static void TestTrade(const Tuning& T)
+{
+	const auto Number = [&](const char* Key) { return T.Number("Gameplay", "Together", Key); };
+	Dungeon D(T);
+	Simulation& S = D.Floor;
+	PlayerInput In[8];
+	D.Start(3, Friends(3));
+	S.Units.resize(3);
+	const auto Ask = [&](int Who, Order What, int A = 0) { In[Who].Wants = {What, static_cast<int16_t>(A), 0, 0, 0}; D.Step(Dt, In); In[Who].Wants = Wish(); };
+	const auto Wait = [&](float Seconds) { for (int I = 0; I < static_cast<int>(Seconds / Dt); ++I) D.Step(Dt, In); };
+	const auto Kill = [&](int Who) { S.Units[Who].SafeFor = S.Units[Who].ShieldLeft = 0.f; S.Units[Who].Health = 1.f; S.Of(Who).RoomFor = 0.f; Peek::Hurt(S, S.Units[Who], 1e9f); };
+	S.Of(1).Purse.Gold = 40, S.Of(1).Purse.Gems = 3;
+	S.Of(0).Purse.Gold = 5;
+	S.Units[0].Pos = S.Units[1].Pos + Vec{0.8f, 0.f};
+	if (S.Map.SolidAt(S.Units[0].Pos)) S.Units[0].Pos = S.Units[1].Pos + Vec{-0.8f, 0.f};
+	Kill(1);
+	EXPECT("it all falls out", S.Of(1).Purse.Gold == 0 && S.Of(1).Purse.Gems == 0 && S.Drops.size() == 1 && S.Drops[0].Item == Loot::Money && S.Drops[0].Gold == 40 && S.Drops[0].Gems == 3);
+	Wait(1.f);
+	EXPECT("and somebody has it", S.Drops.empty() && S.Of(0).Purse.Gold == 45 && S.Of(0).Purse.Gems == 3);
+	Wait(Number("RescueTime") + 1.f);
+	EXPECT("strangers are left where they are", !S.IsUp(1) && S.Units[1].Helped == 0.f && D.WhereIs(1) == Dungeon::Where::Dead);
+	S.Of(0).Party = S.Of(1).Party = 0;
+	Wait(Number("RescueTime") - 1.f);
+	EXPECT("nearly", !S.IsUp(1) && S.Units[1].Helped > Number("RescueTime") - 1.5f && S.Units[1].HelpedBy == 0);
+	S.Units[0].SafeFor = 0.f, S.Units[0].Health = S.Units[0].MaxHealth;
+	Peek::Hurt(S, S.Units[0], 1.5f);
+	D.Step(Dt, In);
+	EXPECT("being hit means starting again", S.Units[1].Helped < 0.1f && !S.IsUp(1));
+	Wait(Number("RescueTime") - 1.f);
+	EXPECT("not yet", !S.IsUp(1));
+	Wait(1.5f);
+	EXPECT("and up they get", S.IsUp(1) && D.WhereIs(1) == Dungeon::Where::Floor && S.Units[1].Health > 0.f && S.Units[1].Health < S.Units[1].MaxHealth * 0.6f && S.Units[1].Helped == 0.f);
+	EXPECT("the money is whoever's has it", S.Of(1).Purse.Gold == 0 && S.Of(0).Purse.Gold == 45);
+
+	// Trading: not up here.
+	Ask(0, Order::Trade, 1);
+	EXPECT("only where it is safe", S.Of(0).TradeWith < 0 && S.Trader() < 0);
+	const auto Door = [&](int Who)
+	{
+		S.Units[Who].Pos = S.Map.Exit - FloorMap::Inwards * 0.05f;
+		PlayerInput Walk[8];
+		Walk[Who].Move = FloorMap::Inwards;
+		Walk[Who].Aim = S.Map.Exit + FloorMap::Inwards;
+		for (int I = 0; I < 60 && D.WhereIs(Who) == Dungeon::Where::Floor; ++I) D.Step(Dt, Walk);
+	};
+	for (uint32_t Seed = 1; ; ++Seed) { D.Start(Seed, Friends(3)); if (S.Map.Arenas.empty() || S.ExitOpen()) break; }
+	for (int H = 0; H < 3; ++H) Door(H);
+	Simulation& C = D.Cave;
+	EXPECT("all in", C.HowManyUp() == 3 && C.State == Phase::Rest);
+	const auto Item = [&](const char* Id) { for (size_t I = 0; I < C.Rules.Gear.Items.size(); ++I) if (C.Rules.Gear.Items[I].Id == Id) return static_cast<int>(I); return -1; };
+	const int Bow = C.Rules.Gear.Weapons[C.Rules.Gear.FindWeapon("StickWithString")].Item;
+	const int Mug = Item("MugOfFeelingBetter");
+	EXPECT("things to swap", Bow >= 0 && Mug >= 0);
+	for (int H = 0; H < 3; ++H) C.Units[H].Pos = C.Map.Posts[0].Pos + Vec{2.f + static_cast<float>(H) * 0.7f, 2.f}, C.Of(H).Purse.Gold = 100, C.Of(H).Purse.Gems = 10, C.Sheets[H].Potions.assign(C.Rules.Gear.Items.size(), 0), Peek::Refresh1(C, H);
+	C.Sheets[0].Bag = {Bow};
+	C.Sheets[0].Honed[Bow] = 2;
+	C.Sheets[0].Potions[Mug] = 3;
+	C.Sheets[1].Potions[Mug] = 4;
+	Ask(0, Order::Trade, 1);
+	EXPECT("one of them wants to", C.Of(0).TradeWith == 1 && C.Of(1).TradeWith < 0 && C.Of(1).BannerFor > 0.f);
+	Ask(0, Order::TradeItem, Bow);
+	EXPECT("not until the other one does", C.Of(0).Puts.empty());
+	Peek::Turn(C, 1);
+	EXPECT("who to say yes to", C.Trader() == 0);
+	Ask(1, Order::Trade, 0);
+	Ask(0, Order::TradeItem, Bow);
+	Ask(0, Order::TradeItem, Bow);
+	Ask(0, Order::TradeItem, Mug);
+	Ask(0, Order::TradeItem, Mug);
+	EXPECT("one of each, and only as many potions as they have room for", C.Of(0).Puts.size() == 2);
+	Ask(1, Order::TradeItem, Bow);
+	EXPECT("not what you do not have", C.Of(1).Puts.empty());
+	Ask(1, Order::TradeGold, 500);
+	Ask(1, Order::TradeGems, 4);
+	Ask(1, Order::TradeGems, -1);
+	EXPECT("nor money you do not have", C.Of(1).PutsGold == 100 && C.Of(1).PutsGems == 3);
+	Ask(1, Order::TradeGold, -40);
+	const int Saw = C.Of(1).PutsChanged;
+	Ask(1, Order::TradeAgree, C.Of(0).PutsChanged);
+	EXPECT("one yes is not enough", C.Of(1).Agreed && C.Of(0).Purse.Gold == 100);
+	Ask(1, Order::TradeGold, -1);
+	EXPECT("a change takes it back", !C.Of(1).Agreed);
+	Ask(0, Order::TradeAgree, Saw);
+	EXPECT("and nobody says yes to what they have not seen", !C.Of(0).Agreed);
+	Ask(1, Order::TradeAgree, C.Of(0).PutsChanged);
+	Ask(0, Order::TradeAgree, C.Of(1).PutsChanged);
+	EXPECT("a deal", C.Of(0).Purse.Gold == 159 && C.Of(1).Purse.Gold == 41 && C.Of(0).Purse.Gems == 13 && C.Of(1).Purse.Gems == 7);
+	EXPECT("and the bow has changed hands, with its gems", !C.Sheets[0].Carries(C.Rules, Bow) && C.Sheets[1].Carries(C.Rules, Bow) && C.Sheets[1].Honed[Bow] == 2 && C.Sheets[0].Honed[Bow] == 0);
+	EXPECT("and a potion", C.Sheets[0].Potions[Mug] == 2 && C.Sheets[1].Potions[Mug] == 5);
+	EXPECT("still open", C.Of(0).TradeWith == 1 && C.Of(0).Puts.empty() && C.Of(1).PutsGold == 0);
+	Ask(0, Order::TradeGold, 50);
+	C.Of(0).Purse.Gold = 20;
+	D.Step(Dt, In);
+	EXPECT("spent in the meantime", C.Of(0).PutsGold == 20);
+	C.Units[1].Pos = C.Units[1].Pos + Vec{9.f, 0.f};
+	D.Step(Dt, In);
+	EXPECT("walking off is a no", C.Of(0).TradeWith < 0 && C.Of(1).TradeWith < 0 && C.Of(0).PutsGold == 0);
 }
 
 static void TestDungeon(const Tuning& T)
@@ -4451,7 +4563,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate}, {"Together", TestTogether}, {"Dungeon", TestDungeon}, {"Packing", TestPacking}, {"Session", TestSession},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate}, {"Together", TestTogether}, {"Dungeon", TestDungeon}, {"Trade", TestTrade}, {"Packing", TestPacking}, {"Session", TestSession},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;
