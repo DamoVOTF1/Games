@@ -109,6 +109,7 @@ namespace collapse
 		float ShieldLeft = 0.f; // damage it will still take
 
 		float Size = 1.f;     // next to others of its kind
+		int Guest = -1;       // dead, and only here to talk: which of Simulation::Late
 		int Swag = -1;        // an item it has taken off you
 		float ClampFor = 0.f; // a hero with something on their boot
 
@@ -239,6 +240,9 @@ namespace collapse
 		Robbed,      // Amount is how much gold
 		PoorThing,   // something harmless has died; Amount is the kind
 		Shrugged,    // a blow that did nothing, because of who else is there
+		Hammered,    // Dave, at his work
+		Welded, Ascended, Honed, // on the anvil; Amount is the item, and the second is for one from above
+		GuestSpoke,  // Amount is the id of whoever it was
 		Spoke        // one of the lines at the start: 0 is the hero, 1 the narrator
 	};
 
@@ -293,6 +297,37 @@ namespace collapse
 		int WareAt() const;
 		/** Close enough to the shopkeeper to talk business. */
 		bool AtKeeper() const;
+
+		// ---- Dave, who has an anvil. Three things of one tier make one of the next, and gems make one thing better.
+		bool AtForge() const;
+		/** Whether he can do anything with it: anything you have but potions and scrolls. */
+		bool Workable(int Item) const;
+		/** Puts something on the anvil, or takes it off again. No if it is not the same tier as what is there. */
+		bool Lay(int Item);
+		std::vector<int> WeldsInto() const;
+		bool Weld();
+		int HoneCost(int Item) const; // gems
+		bool CanHone(int Item) const;
+		bool Hone(int Item);
+		std::vector<int> Anvil; // indexes into GearRules::Items
+		int Welded = -1;        // what has just come off it
+		bool HasForge = false;
+		Vec ForgeAt;
+
+		// ---- Those you have killed, who come and sit by the fire.
+		struct Departed
+		{
+			bool Boss = false;
+			int Type = 0;
+			int Times = 0;
+			int Said = 0;       // how many of their lines
+			bool Fresh = false; // since the last fire
+		};
+		std::vector<Departed> Late;
+		int Talker = -1; // the id of whoever is speaking
+		std::string Talk;
+		std::string TalkId;
+		float TalkFor = 0.f;
 		bool CanBuyWare(int Which) const;
 		bool BuyWare(int Which);
 		/** Buys an item the shopkeeper always has, an index into GearRules::Items. */
@@ -383,6 +418,7 @@ namespace collapse
 		float LastItemFor = 0.f;
 		int LastSkill = -1; // the latest skill to be learnt or go up
 		float LastSkillFor = 0.f;
+		static constexpr float ForGood = 1e6f; // for things that last until the floor is over
 		float FlareFor = 0.f; // seconds of magical light left
 		float SlowFor = 0.f;  // seconds of everything but the player going slowly
 		bool FoundLockedExit = false;
@@ -465,6 +501,17 @@ namespace collapse
 		void Say(const std::string& Id);
 		/** Says it if nobody else is talking and it has not been heard for a few runs. */
 		bool SayOnce(const std::string& Id);
+		void OpenForge(Vec Where);
+		void Take(HeroSheet& Hero, int Item);
+		void Mourn(const Unit& U);
+		void SeatTheLate(Vec Fire);
+		void HearTheLate(float Dt);
+		std::string LateId(const Departed& D) const;
+		bool Told(const Departed& D, int Which) const;
+		void RunDave(Unit& U, float Dt);
+		float TalkIn = 0.f;
+		float HammerIn = 0.f;
+		int Blows = 0;
 		bool Stale(const std::string& Id) const;
 		std::map<std::string, int> LastHeard; // which run each remark was last made in
 		int Runs = 0;
@@ -474,6 +521,7 @@ namespace collapse
 		void RefreshHero(Unit& U);
 
 	private:
+		friend struct Peek; // the tests, now and then
 		const Tuning& Tune;
 		Random Rng;
 		int Heroes = 0;
@@ -498,6 +546,7 @@ namespace collapse
 		bool SavedHere = false;  // cheated death on this floor already
 		int Swings = 0;          // for items that count them
 		int Shoots = 0;
+		int Pauses = 0;
 		int Counted = 0;         // kills, for the same
 		bool Mild = false; // what is being done right now is, as in Shot
 		int Using = -1; // the skill behind the damage being done right now

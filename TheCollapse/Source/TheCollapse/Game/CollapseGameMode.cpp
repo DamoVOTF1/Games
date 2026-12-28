@@ -281,6 +281,23 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			{
 				bTradeOpen = false;
 			}
+			else if (Sim->AtForge())
+			{
+				if (Hot == ACollapseHUD::HotWeld)
+				{
+					Sim->Weld();
+				}
+				else if (Hot == ACollapseHUD::HotHone && !Sim->Anvil.empty())
+				{
+					Sim->Hone(Sim->Anvil[0]);
+				}
+				else if (const int32 Off = Picked(ACollapseHUD::HotAnvil, 3); Off >= 0 && Off < static_cast<int32>(Sim->Anvil.size()))
+				{
+					Sim->Lay(Sim->Anvil[Off]);
+					Speaker->Click("InBag");
+				}
+				Speaker->Hear(*Sim, Sim->TakeEvents());
+			}
 			else if (Hot >= ACollapseHUD::HotWare && Hot < ACollapseHUD::HotSold)
 			{
 				Sim->BuyWare(Hot - ACollapseHUD::HotWare);
@@ -298,9 +315,11 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			}
 			break;
 		}
-		if (Sim->AtKeeper() && !bCharacterOpen && Player.Pressed(*Tune, "Use"))
+		if ((Sim->AtKeeper() || Sim->AtForge()) && !bCharacterOpen && Player.Pressed(*Tune, "Use"))
 		{
 			bTradeOpen = true;
+			Sim->Anvil.clear();
+			Sim->Welded = -1;
 			bMapOpen = false;
 			Speaker->Click("Pick");
 			break;
@@ -353,6 +372,21 @@ float ACollapseGameMode::IsFalling() const
 
 void ACollapseGameMode::ClickThing(int32 Id)
 {
+	if (bTradeOpen && Sim->AtForge())
+	{
+		const collapse::HeroSheet& Sheet = Sim->Sheet();
+		const int32 Slot = Id - ACollapseHUD::HotWeapon;
+		const int32 Worn = Id - ACollapseHUD::HotWorn;
+		const int32 Which = Id - ACollapseHUD::HotBag;
+		const int32 Item = Which >= 0 ? (Which < static_cast<int32>(Sheet.Bag.size()) ? Sheet.Bag[Which] : -1)
+			: Worn >= 0 ? (Worn < collapse::WornPlaces ? Sheet.Worn[Worn] : -1)
+			: Slot >= 0 && Slot < collapse::QuickSlots && Sheet.Weapons[Slot] >= 0 ? Sim->Rules.Gear.Weapons[Sheet.Weapons[Slot]].Item : -1;
+		if (Item >= 0)
+		{
+			Speaker->Click(Sim->Lay(Item) ? "PutOn" : "TooDear");
+		}
+		return;
+	}
 	if (Id >= ACollapseHUD::HotBag)
 	{
 		const int32 Which = Id - ACollapseHUD::HotBag;
@@ -440,7 +474,8 @@ void ACollapseGameMode::RunSheet(const ACollapsePlayerController& Player, const 
 			: Simulation::ThingAt{Simulation::Place::Quick, Id - ACollapseHUD::HotWeapon};
 	};
 	const int32 Onto = Display.HotAt(Cursor);
-	if (!bDragging)
+	const bool bOntoAnvil = Onto >= ACollapseHUD::HotAnvil && Onto < ACollapseHUD::HotAnvil + 3;
+	if (!bDragging || bOntoAnvil)
 	{
 		ClickThing(Grabbed);
 	}
@@ -633,7 +668,7 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	bWaitingSkip |= Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
 	bWaitingSkip |= Sim->InLesson() && Player.Pressed(*Tune, "Confirm");
-	if (Player.Pressed(*Tune, "Use") && (Sim->WareAt() >= 0 || Sim->AtKeeper()))
+	if (Player.Pressed(*Tune, "Use") && (Sim->WareAt() >= 0 || Sim->AtKeeper() || Sim->AtForge()))
 	{
 		Input.Weapon = Input.Spell = -1; // the same key, but there is shopping to do
 	}

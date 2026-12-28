@@ -753,12 +753,12 @@ static void TestGear(const Tuning& T)
 		if (Item.Spell >= 0) continue;
 		const int Rank = static_cast<int>(Item.Rank);
 		const int Points = Item.Points[0] + Item.Points[1] + Item.Points[2] + Item.Points[3];
-		const int Wanted[TierCount] = {0, 1, 2, 4, 8}, Skills[TierCount] = {0, 0, 0, 1, 2};
+		const int Wanted[TierCount] = {0, 1, 2, 4, 8, 13}, Skills[TierCount] = {0, 0, 0, 1, 2, 2};
 		EXPECT("points and skills by tier", Points == Wanted[Rank] && static_cast<int>(Item.Skills.size()) == Skills[Rank]);
 		EXPECT("nothing gives the same thing twice", Item.Points[1] == 0 || Item.Health == 0);
 		EXPECT("nothing sells for more than it costs", S.SellPrice(S.Rules.Gear.FindItem(Item.Id)) < S.Rules.Gear.GoldPrice(S.Rules.Gear.FindItem(Item.Id)));
 	}
-	EXPECT("two hundred items, 9 of them legendary, and most of them rubbish", Listed == 200 && Tiers[4] == 9 && Tiers[3] == 18 && Tiers[2] == 36 && Tiers[1] == 58 && Tiers[0] == 79);
+	EXPECT("two hundred items, 9 of them legendary, most of them rubbish, and 4 from above", Listed == 204 && Tiers[5] == 4 && Tiers[4] == 9 && Tiers[3] == 18 && Tiers[2] == 36 && Tiers[1] == 58 && Tiers[0] == 79);
 	for (const auto& Kinds : Has) EXPECT("melee, ranged and staff in each tier", Kinds[1] && Kinds[2] && Kinds[3] && !Kinds[0]);
 	std::set<int> Used;
 	for (const ItemDef& Item : S.Rules.Gear.Items) for (const ItemSkill Skill : Item.Skills) EXPECT("a skill is on one item only", Used.insert(static_cast<int>(Skill)).second);
@@ -1761,7 +1761,7 @@ static void TestMovesSpellsAndCompass(const Tuning& T)
 		EXPECT("casting costs mana", S.Sheet().Mana < S.Sheet().MaxMana);
 		const SpellKind Kind = S.Rules.Spells[Spell].Kind;
 		if (Kind == SpellKind::Heal) EXPECT("heal heals", S.Leader().Health > 30.f);
-		if (Kind == SpellKind::Light) EXPECT("flare lights", S.FlareFor > 0.f);
+		if (Kind == SpellKind::Light) EXPECT("flare lights the whole floor", S.FlareFor > 100000.f);
 		In.Spell = -1;
 		const float Shield = S.Leader().ShieldLeft;
 		if (Kind == SpellKind::Shield || Kind == SpellKind::Safe)
@@ -3709,6 +3709,219 @@ static void TestSound(const Tuning& Plain, const char* Path)
 	}
 }
 
+namespace collapse
+{
+	/** Things only the game itself does to a run. */
+	struct Peek
+	{
+		static void Rest(Simulation& S) { S.EnterRest(); S.State = Phase::Rest; }
+		static void Refresh(Simulation& S) { S.RefreshHero(S.Units[0]); }
+		static Unit Make(Simulation& S, UnitKind Kind, int Type, Vec At) { return S.MakeHostile(Kind, Type, At); }
+		static void Mourn(Simulation& S, const Unit& U) { S.Mourn(U); }
+		static void Hurt(Simulation& S, Unit& U, float Amount) { S.Hurt(U, Amount); }
+		static void Hit(Simulation& S, Unit& U, float Damage, bool Shot) { S.AlsoOnHit(U, Damage, Shot); }
+		static void Take(Simulation& S, int Item) { S.Take(S.Sheets[0], Item); }
+		static bool More(const Simulation& S, const Unit& U) { return S.Told(S.Late[U.Guest], S.Late[U.Guest].Said); }
+	};
+}
+
+static void TestForge(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(3, 0);
+	Peek::Rest(S);
+	EXPECT("Dave is in", S.HasForge && !S.AtForge());
+	S.Units[0].Pos = S.ForgeAt + Vec{-0.7f, -0.7f};
+	EXPECT("and can be spoken to", S.AtForge() && !S.AtKeeper());
+	bool Introduced = false;
+	for (int I = 0; I < 60 * 12; ++I) S.Step(Dt, {}), Introduced = Introduced || S.SayingId == T.Text("Gameplay", "Forge", "SayMeet");
+	EXPECT("and is introduced", Introduced);
+	S.Units[0].Pos = S.Map.Start;
+	int Blows = 0;
+	for (int I = 0; I < 60 * 10; ++I)
+	{
+		S.Step(Dt, {});
+		for (const Event& E : S.TakeEvents()) Blows += E.Kind == EventKind::Hammered;
+	}
+	EXPECT("he gets on with it when you are not there", Blows >= 5 && Blows < 12);
+	S.Units[0].Pos = S.ForgeAt + Vec{-0.7f, -0.7f};
+	const GearRules& Gear = S.Rules.Gear;
+	HeroSheet& Hero = S.Sheets[0];
+	const auto Of = [&](Tier Rank, ItemSlot Slot, int Which) { for (int I = 0; I < static_cast<int>(Gear.Items.size()); ++I) if (Gear.Items[I].Rank == Rank && Gear.Items[I].Slot == Slot && Gear.Items[I].Spell < 0 && Which-- == 0) return I; return -1; };
+	const auto Give = [&](std::vector<int> Items) { for (const int I : Items) Hero.Bag.push_back(I); Peek::Refresh(S); };
+
+	// Three of a kind.
+	for (int Rank = 0; Rank < 4; ++Rank)
+	{
+		const std::vector<int> Three = {Of(static_cast<Tier>(Rank), ItemSlot::Boots, 0), Of(static_cast<Tier>(Rank), ItemSlot::Weapon, 0), Of(static_cast<Tier>(Rank), ItemSlot::Weapon, 1)};
+		Give(Three);
+		EXPECT("two is not enough", S.Lay(Three[0]) && S.Lay(Three[1]) && S.WeldsInto().empty() && !S.Weld());
+		EXPECT("the third does it", S.Lay(Three[2]) && !S.WeldsInto().empty());
+		const size_t Before = Hero.Found.size();
+		EXPECT("one of the next tier comes out", S.Weld() && static_cast<int>(Gear.Items[S.Welded].Rank) == Rank + 1 && Hero.Has(S.Rules, S.Welded) && Hero.Found.size() == Before + 1);
+		EXPECT("and the three are gone", S.Anvil.empty() && !Hero.Has(S.Rules, Three[0]) && !Hero.Has(S.Rules, Three[1]) && !Hero.Has(S.Rules, Three[2]));
+		Hero.Bag.clear();
+		std::fill(std::begin(Hero.Worn), std::end(Hero.Worn), -1);
+		std::fill(std::begin(Hero.Weapons), std::end(Hero.Weapons), -1);
+	}
+	const std::vector<int> Boots = {Of(Tier::Common, ItemSlot::Boots, 0), Of(Tier::Common, ItemSlot::Boots, 1), Of(Tier::Common, ItemSlot::Boots, 2)};
+	Give(Boots);
+	for (const int I : Boots) S.Lay(I);
+	const std::vector<int> Next = S.WeldsInto();
+	EXPECT("three boots make boots", !Next.empty() && std::all_of(Next.begin(), Next.end(), [&](int I) { return Gear.Items[I].Slot == ItemSlot::Boots; }));
+	EXPECT("no fourth", !S.Lay(Of(Tier::Common, ItemSlot::Head, 0)) && S.Anvil.size() == 3);
+	EXPECT("off again", S.Lay(Boots[1]) && S.Anvil.size() == 2 && !S.Lay(Of(Tier::Rare, ItemSlot::Head, 0)));
+	S.Anvil.clear();
+	Hero.Bag.clear();
+	EXPECT("no potions, and nothing you have not got", !S.Lay(Gear.FindItem("MugOfFeelingBetter")) && !S.Lay(Boots[0]));
+
+	// From above: which one goes by how you fight, and there is only one of each.
+	for (int Class = 1; Class < static_cast<int>(S.Rules.Classes.size()); ++Class)
+	{
+		S.StartRun(5, 0);
+		Peek::Rest(S);
+		S.Sheets[0].Class = Class;
+		std::set<int> Got;
+		for (int Turn = 0; Turn < 5; ++Turn)
+		{
+			S.Sheets[0].Bag.clear();
+			std::vector<int> Three;
+			for (int I = 0; I < static_cast<int>(Gear.Items.size()) && Three.size() < 3; ++I) if (Gear.Items[I].Rank == Tier::Legendary && !Gear.Items[I].Scroll && Gear.Items[I].Spell < 0 && Gear.Items[I].Gives <= 0.f) Three.push_back(I);
+			Give(Three);
+			for (const int I : Three) S.Lay(I);
+			EXPECT("weld", S.Anvil.size() == 3 && S.Weld());
+			const ItemDef& Made = Gear.Items[S.Welded];
+			EXPECT("one from above", Made.Rank == Tier::God && (Turn == 4 || Got.insert(S.Welded).second));
+			if (Turn == 0) EXPECT("that suits you", Class == S.Rules.Brawler ? Made.Slot == ItemSlot::Gloves : Made.Weapon >= 0 && Gear.Weapons[Made.Weapon].Kind == S.Rules.Classes[Class].Kind);
+			Peek::Take(S, S.Welded);
+		}
+	}
+
+	bool Labelled = false;
+	for (int I = 0; I < 60 * 15; ++I) S.Step(Dt, {}), Labelled = Labelled || S.SayingId == T.Text("Gameplay", "Forge", "SayGodAfter");
+	EXPECT("with a label on", Labelled);
+
+	// Gems.
+	S.StartRun(6, 0);
+	Peek::Rest(S);
+	const int Sword = Of(Tier::Rare, ItemSlot::Weapon, 0), Hat = Of(Tier::Rare, ItemSlot::Head, 0);
+	Hero.Weapons[0] = Gear.Items[Sword].Weapon;
+	Hero.Worn[0] = Hat;
+	Peek::Refresh(S);
+	S.Purse.Gems = Gear.HoneGems[2] - 1;
+	EXPECT("not without gems", !S.CanHone(Sword) && !S.Hone(Sword));
+	S.Purse.Gems = 100;
+	const float Was = Hero.WeaponDamage(S.Rules, Hero.Weapons[0]);
+	EXPECT("a sharper sword", S.Hone(Sword) && std::fabs(Hero.WeaponDamage(S.Rules, Hero.Weapons[0]) - Was * (1.f + Gear.HoneDamage)) < 0.001f && S.Purse.Gems == 100 - Gear.HoneGems[2]);
+	const int Best = Gear.Items[Hat].Best(), Had = Hero.Extra[Best];
+	EXPECT("a better hat", S.Hone(Hat) && Hero.Extra[Best] == Had + 1);
+	S.Purse.Gems = 1000;
+	while (S.Hone(Hat)) {}
+	EXPECT("up to a point", Hero.Honed[Hat] == Gear.HoneMost && Hero.Extra[Best] == Had + Gear.HoneMost);
+	S.StartRun(7, 0);
+	EXPECT("and all gone next time", S.Sheets[0].Honed.empty() || std::all_of(S.Sheets[0].Honed.begin(), S.Sheets[0].Honed.end(), [](int I) { return I == 0; }));
+
+	// What they do.
+	const auto Fight = [&](const char* Item, float Health, float Far) -> Unit&
+	{
+		S.StartRun(8, 0);
+		S.Units.resize(1);
+		S.RoomFor = 0.f;
+		const ItemDef& What = Gear.Items[Gear.FindItem(Item)];
+		if (What.Weapon >= 0) S.Sheets[0].Weapons[0] = What.Weapon; else S.Sheets[0].Worn[static_cast<int>(ItemSlot::Gloves) - static_cast<int>(ItemSlot::Head)] = Gear.FindItem(Item);
+		Peek::Refresh(S);
+		Unit Grub = Peek::Make(S, UnitKind::Enemy, S.Cast.FindEnemy("Grub"), S.Leader().Pos + Vec{Far, 0.f});
+		Grub.Health = Health;
+		Grub.MaxHealth = 1000.f;
+		S.Units.push_back(Grub);
+		return S.Units[1];
+	};
+	Unit& Weak = Fight("NansRollingPin", 310.f, 1.f);
+	S.Units[0].Health = 1.f;
+	Peek::Hurt(S, Weak, 5.f);
+	EXPECT("not yet", Weak.Alive);
+	Peek::Hurt(S, Weak, 6.f);
+	EXPECT("because I said so, and you look thin", !Weak.Alive && S.Units[0].Health > 1.f);
+	Unit Boss = Peek::Make(S, UnitKind::Boss, 0, S.Leader().Pos + Vec{1.f, 0.f});
+	Boss.Awake = true;
+	Boss.MaxHealth = 1000.f;
+	Boss.Health = 200.f;
+	S.Units.push_back(Boss);
+	Peek::Hurt(S, S.Units.back(), 5.f);
+	EXPECT("bosses argue", S.Units.back().Alive);
+	Unit& Pushed = Fight("CupidsRestrainingOrder", 1000.f, 1.f);
+	const float Off = (Pushed.Pos - S.Leader().Pos).Length();
+	S.Units.push_back(S.Units[1]);
+	Peek::Hit(S, S.Units[1], 10.f, true);
+	EXPECT("it goes back, and its friend has one too", (S.Units[1].Pos - S.Leader().Pos).Length() > Off && S.Units[2].Health == 990.f);
+	Fight("TheRemoteControl", 1000.f, 1.f);
+	for (int I = 0; I < 5; ++I) Peek::Hit(S, S.Units[1], 1.f, true);
+	const bool Early = S.Units[1].FrozenFor > 0.f;
+	Peek::Hit(S, S.Units[1], 1.f, true);
+	EXPECT("paused, on the sixth", !Early && S.Units[1].FrozenFor > 1.f);
+	int Spark = 0;
+	while (S.Rules.Spells[Spark].Id != "Spark") ++Spark;
+	S.Sheets[0].Known[Spark] = true;
+	S.Sheets[0].Points[2] = 10;
+	S.Sheets[0].Spells[0] = Spark;
+	Peek::Refresh(S);
+	S.Sheets[0].Mana = S.Sheets[0].MaxMana;
+	PlayerInput Casts;
+	Casts.Spell = 0;
+	S.Step(Dt, Casts);
+	EXPECT("and the boring bits skipped", S.Sheets[0].SpellIn[Spark] > 0.f && S.Sheets[0].SpellIn[Spark] <= S.Rules.Spells[Spark].Wait * 0.61f);
+	Fight("OvenGlovesOfTheAlmighty", 1000.f, 1.f);
+	Peek::Hit(S, S.Units[1], 10.f, false);
+	EXPECT("hot", S.Units[1].BurnFor > 3.f && std::fabs(S.Units[1].BurnHurts - 2.5f) < 0.001f);
+}
+
+static void TestLate(const Tuning& T)
+{
+	Simulation S(T);
+	S.StartRun(11, 0);
+	Peek::Rest(S);
+	const auto Guests = [&] { return static_cast<int>(std::count_if(S.Units.begin(), S.Units.end(), [](const Unit& U) { return U.Guest >= 0; })); };
+	EXPECT("nobody dead, nobody there", Guests() == 0);
+	int Lines = 0;
+	for (const std::string& Section : T.Sections("Afterlife", "Guest."))
+	{
+		const std::string Id = Section.substr(6);
+		EXPECT("somebody real", S.Cast.FindEnemy(Id) >= 0 || std::any_of(S.Cast.Bosses.begin(), S.Cast.Bosses.end(), [&](const Stats& B) { return B.Id == Id; }));
+		for (int I = 1; T.Has("Afterlife", Section, "Say" + std::to_string(I)); ++I) ++Lines, T.Text("Afterlife", Section, "Say" + std::to_string(I));
+	}
+	for (int I = 0; I < static_cast<int>(S.Cast.Bosses.size()); ++I)
+	{
+		EXPECT("every boss comes back", T.Has("Afterlife", "Guest." + S.Cast.Bosses[I].Id, "Say1"));
+		Peek::Mourn(S, Peek::Make(S, UnitKind::Boss, I, Vec{}));
+	}
+	Peek::Mourn(S, Peek::Make(S, UnitKind::Enemy, S.Cast.FindEnemy("Kettle"), Vec{}));
+	Peek::Mourn(S, Peek::Make(S, UnitKind::Enemy, S.Cast.FindEnemy("Grub"), Vec{}));
+	EXPECT("grubs are nobody", S.Late.size() == S.Cast.Bosses.size() + 1);
+	Peek::Rest(S);
+	EXPECT("a full house", Guests() == 4);
+	const std::vector<Unit> Before = S.Units;
+	std::set<std::string> Heard;
+	PlayerInput In;
+	for (int Which = 0; Which < static_cast<int>(S.Units.size()); ++Which)
+	{
+		if (S.Units[Which].Guest < 0) continue;
+		EXPECT("they have room to sit", !S.Map.Solid(S.Map.IndexAt(S.Units[Which].Pos)));
+		Peek::Hurt(S, S.Units[Which], 100.f);
+		for (int I = 0; I < 60 * 60; ++I)
+		{
+			S.Units[0].Pos = S.Units[Which].Pos + (S.Units[Which].Pos - S.Map.Posts[0].Pos).Unit() * -0.9f;
+			S.Step(1.f / 60.f, In);
+			if (S.TalkFor > 0.f) Heard.insert(S.TalkId);
+		}
+		EXPECT("still sitting there, and has done you no harm", S.Units[Which].Alive && (S.Units[Which].Pos - Before[Which].Pos).Length() < 0.8f && S.Units[0].Health == S.Units[0].MaxHealth);
+	}
+	EXPECT("they said all they had to say", Heard.size() >= 14);
+	Peek::Rest(S);
+	EXPECT("so the others came next", Guests() == 4 && std::none_of(S.Units.begin(), S.Units.end(), [&](const Unit& U) { return U.Guest >= 0 && !Peek::More(S, U); }));
+	S.StartRun(12, 0);
+	EXPECT("a new life, and no dead", S.Late.empty());
+}
+
 int main(int Count, char** Args)
 {
 	const Tuning T = LoadTuning();
@@ -3746,7 +3959,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

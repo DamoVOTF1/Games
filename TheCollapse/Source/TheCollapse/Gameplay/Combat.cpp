@@ -470,7 +470,7 @@ namespace collapse
 		{
 			Sheet.UseScroll(Rules, Spell);
 		}
-		Sheet.SpellIn[Spell] = S.Wait;
+		Sheet.SpellIn[Spell] = S.Wait * (Sheet.Can(ItemSkill::SkipTheBoringBits) ? 1.f - SkillNumber(ItemSkill::SkipTheBoringBits, "Share") : 1.f);
 		Sheet.ManaIn = Tune.Number("Characters", "Intelligence", "ManaBackAfter");
 		U.SinceSwing = 0.f;
 		Noise(Tune.Number("Rooms", "Rooms", "SpellNoise"));
@@ -502,7 +502,7 @@ namespace collapse
 			break;
 		case SpellKind::Slow: SlowFor = Power; break;
 		case SpellKind::Light:
-			FlareFor = Power;
+			FlareFor = ForGood; // until the next floor
 			ThinkIn = 0.f;
 			break;
 		case SpellKind::Find:
@@ -872,11 +872,29 @@ namespace collapse
 		{
 			Target.MarkedFor = SkillNumber(ItemSkill::ReadReceipt, "Time");
 		}
+		if (Hero.Can(ItemSkill::ItsNotYou) && Target.Alive && Target.Kind == UnitKind::Enemy)
+		{
+			Slide(Target, (Target.Pos - Leader().Pos).Unit() * SkillNumber(ItemSkill::ItsNotYou, "Back"));
+		}
+		if (Shot && Hero.Can(ItemSkill::PauseLive) && ++Pauses % static_cast<int>(SkillNumber(ItemSkill::PauseLive, "Every")) == 0)
+		{
+			FreezeAround(Leader().Pos, SkillNumber(ItemSkill::PauseLive, "Reach"), SkillNumber(ItemSkill::PauseLive, "Time"));
+		}
+		if (!Shot && Hero.Can(ItemSkill::StraightFromTheOven) && Target.Alive && StatsOf(Target).Burn <= 0.f && StatsOf(Target).Style != BossStyle::Furnace)
+		{
+			Target.BurnHurts = std::max(Target.BurnFor > 0.f ? Target.BurnHurts : 0.f, Damage * SkillNumber(ItemSkill::StraightFromTheOven, "Share"));
+			Target.BurnIn = Target.BurnFor > 0.f ? Target.BurnIn : Tune.Number("Spells", "Effects", "BurnEvery");
+			Target.BurnFor = std::max(Target.BurnFor, SkillNumber(ItemSkill::StraightFromTheOven, "Time"));
+		}
+		if (!Shot && Hero.Can(ItemSkill::SecondHelping) && Target.Alive && Rng.Chance(SkillNumber(ItemSkill::SecondHelping, "Chance")))
+		{
+			Hurt(Target, Damage);
+		}
 		if (Hero.Can(ItemSkill::SnoozeButton) && Rng.Unit() < SkillNumber(ItemSkill::SnoozeButton, "Chance"))
 		{
 			Freeze(Target, SkillNumber(ItemSkill::SnoozeButton, "Time"));
 		}
-		const ItemSkill Spreads = Hero.Can(ItemSkill::ReplyAll) ? ItemSkill::ReplyAll : ItemSkill::ShockingBehaviour;
+		const ItemSkill Spreads = Hero.Can(ItemSkill::ReplyAll) ? ItemSkill::ReplyAll : Hero.Can(ItemSkill::ThreesACrowd) ? ItemSkill::ThreesACrowd : ItemSkill::ShockingBehaviour;
 		if (!Shot || !Hero.Can(Spreads))
 		{
 			return;
@@ -1027,7 +1045,7 @@ namespace collapse
 	void Simulation::Hurt(Unit& U, float Amount, bool Exact)
 	{
 		// Bosses cannot be picked off from outside before the gate seals.
-		if (!U.Alive || U.Hidden || U.Pose == Posture::Down || (U.Kind == UnitKind::Boss && !U.Awake))
+		if (!U.Alive || U.Hidden || U.Guest >= 0 || U.Pose == Posture::Down || (U.Kind == UnitKind::Boss && !U.Awake))
 		{
 			return;
 		}
@@ -1089,6 +1107,11 @@ namespace collapse
 			Amount *= SkillNumber(ItemSkill::FirstImpression, "Times");
 		}
 		U.Health -= Amount;
+		if (U.Kind != UnitKind::Hero && !Exact && Amount > 0.f && Sheet().Can(ItemSkill::BecauseISaidSo) && !InLesson() &&
+			U.Health < U.MaxHealth * SkillNumber(ItemSkill::BecauseISaidSo, U.Kind == UnitKind::Boss ? "BelowBoss" : "Below"))
+		{
+			U.Health = 0.f;
+		}
 		if (U.Kind == UnitKind::Hero)
 		{
 			Sheets[U.Type].HealthIn = Tune.Number("Characters", "Strength", "HealthBackAfter");
@@ -1165,6 +1188,7 @@ namespace collapse
 		}
 		OddDeath(U);
 		Regret(U);
+		Mourn(U);
 		const bool IsBoss = U.Kind == UnitKind::Boss;
 		const bool Counts = IsBoss || U.Arena < 0; // whatever a boss calls in is worth nothing
 		if (Counts)
@@ -1218,6 +1242,10 @@ namespace collapse
 			CountPunched();
 		}
 		Unit& Killer = Units[Controlled];
+		if (Killer.Alive && Counts && Sheet().Can(ItemSkill::YouLookThin))
+		{
+			Killer.Health = std::min(Killer.MaxHealth, Killer.Health + Killer.MaxHealth * SkillNumber(ItemSkill::YouLookThin, "Share"));
+		}
 		if (Killer.Alive && Counts && Sheet().Can(ItemSkill::RushHour))
 		{
 			Killer.Rush = std::min(SkillNumber(ItemSkill::RushHour, "Most"), Killer.Rush + SkillNumber(ItemSkill::RushHour, "Speed"));

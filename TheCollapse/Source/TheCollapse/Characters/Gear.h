@@ -28,8 +28,8 @@ namespace collapse
 		int Item = -1; // the item it is, an index into GearRules::Items
 	};
 
-	enum class Tier : uint8_t { Common, Uncommon, Rare, Unique, Legendary };
-	constexpr int TierCount = 5;
+	enum class Tier : uint8_t { Common, Uncommon, Rare, Unique, Legendary, God }; // God only comes off an anvil
+	constexpr int TierCount = 6;
 	const char* TierName(Tier Which);
 	Tier TierNamed(const std::string& Name);
 
@@ -46,9 +46,10 @@ namespace collapse
 		KnockThrough, CompulsoryPurchase, ReplyAll, ReadReceipt, UnexpectedItem, AssistanceRequired, NotToday, ToldYouSo,
 		FeelTheBenefit, RoomToGrow, EveryTenth, DoublePoints, SnoozeButton, TakesItsCut, GrowFonder, ShockingBehaviour,
 		FiveMoreMinutes, PersonalSpace, KeepDigging, HoldingItAllUp, SlipsOut, Toasty, GetYouBack, BitJittery,
-		TomorrowsProblem, NoRush, Diversion, RushHour, SuctionCup, WasntMe, WorkingFromHome, FirstImpression, GetWellSoon, ForgotToScan
+		TomorrowsProblem, NoRush, Diversion, RushHour, SuctionCup, WasntMe, WorkingFromHome, FirstImpression, GetWellSoon, ForgotToScan,
+		BecauseISaidSo, YouLookThin, ThreesACrowd, ItsNotYou, PauseLive, SkipTheBoringBits, StraightFromTheOven, SecondHelping
 	};
-	constexpr int ItemSkillCount = 34;
+	constexpr int ItemSkillCount = 42;
 	const char* ItemSkillName(ItemSkill Which);
 
 	struct ItemSkillDef
@@ -77,6 +78,8 @@ namespace collapse
 		int Spell = -1;  // index into HeroRules::Spells for a book or a scroll, or -1
 		bool Scroll = false; // casts it once rather than teaching it
 		bool Once = false;   // there is only one of it in a run
+		/** The stat that gets better when it is worked on: whichever it gives most of. */
+		int Best() const;
 	};
 
 	/** Everything in Weapons.ini and Items.ini. */
@@ -89,6 +92,9 @@ namespace collapse
 		float PerFloor[TierCount] = {};
 		int Price[TierCount] = {};    // gold
 		int GemPrice[TierCount] = {};
+		int HoneGems[TierCount] = {}; // what the first improvement costs
+		int HoneMost = 0;             // and how many there can be
+		float HoneDamage = 0.f;       // the share of its damage that each adds to a weapon
 		float ClassWeapon = 1.f; // how much likelier a weapon for your class is
 		float Book = 1.f;        // how likely next to other items of the same tier
 		float Scroll = 1.f;

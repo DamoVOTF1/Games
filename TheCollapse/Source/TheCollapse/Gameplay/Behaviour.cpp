@@ -84,6 +84,11 @@ namespace collapse
 		{
 			return; // a box
 		}
+		if (HasForge && StatsOf(U).Id == "Smith")
+		{
+			RunDave(U, Dt);
+			return;
+		}
 		if (U.Arena < 0)
 		{
 			// The shopkeeper stays put and keeps an eye on you.

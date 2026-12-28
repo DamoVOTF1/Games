@@ -356,6 +356,8 @@ namespace collapse
 		Lesson = -1;
 		LessonOver = false;
 		BossesBeaten = 0;
+		Late.clear();
+		Anvil.clear();
 		RunTime = 0.f;
 		std::fill(std::begin(SpentNow), std::end(SpentNow), 0);
 		Judged.clear();
@@ -439,7 +441,7 @@ namespace collapse
 		FoundLockedExit = false;
 		HasMap = false;
 		GoldFireFor = 0.f;
-		HasShop = false;
+		HasShop = HasForge = false;
 		Sold.clear(); // whatever the last one bought, he has kept
 		FlareFor = 0.f;
 		LastItemFor = 0.f;
@@ -492,7 +494,9 @@ namespace collapse
 		Map.Posts.push_back({Furniture::Fire, Middle - Up * 0.4f, Up * -1.f, 0.55f});
 		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.6f - Right * 1.6f, (Up * 0.8f + Right * 0.6f).Unit(), 0.f});
 		Map.Posts.push_back({Furniture::Bedroll, Middle - Up * 2.9f + Right * 1.2f, (Up * 0.9f - Right * 0.4f).Unit(), 0.f});
-		OpenShop(Middle + Up * 3.4f);
+		OpenShop(Middle + Up * 3.4f + Right * 0.5f);
+		OpenForge(Middle + Up * 2.6f - Right * 3.2f);
+		SeatTheLate(Map.Posts[0].Pos);
 		Map.StandDoor();
 		State = Phase::Rest;
 		Announce("Floor " + std::to_string(Plan.Number) + " cleared. " + std::to_string(static_cast<int>(TimeLeft)) + (static_cast<int>(TimeLeft) == 1 ? " second" : " seconds") + " left: +" + std::to_string(TimeBonus) + " gold", 5.f);
@@ -1290,6 +1294,10 @@ namespace collapse
 			{
 				RunPlayer(U, Input, Pace);
 			}
+			else if (U.Guest >= 0)
+			{
+				U.Vel = Vec{}; // no more of that
+			}
 			else if (U.FrozenFor > 0.f)
 			{
 				U.Vel = Vec{};
@@ -1364,6 +1372,7 @@ namespace collapse
 		}
 		if (Resting)
 		{
+			HearTheLate(Dt);
 			// The fire does you good.
 			Unit& U = Units[Controlled];
 			if ((Map.Posts[0].Pos - U.Pos).Length() < Tune.Number("Gameplay", "Rest", "FireReach"))

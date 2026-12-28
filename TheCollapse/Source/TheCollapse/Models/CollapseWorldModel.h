@@ -153,6 +153,7 @@ private:
 	void ShowEvents(const collapse::Simulation& Sim, const std::vector<collapse::Event>& Events);
 	void FollowTorch(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowUnits(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
+	static bool IsBlessed(const collapse::Simulation& Sim, const collapse::Unit& Hero);
 	void FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	/** Somebody leaves in a burst of light instead of falling down. */
 	void SeeOff(int32 Unit);
@@ -169,7 +170,7 @@ private:
 	void RaiseGate(const collapse::Tuning& Tune, const collapse::Simulation& Sim);
 	/** Works out where things lie about a boss's room, or a walled one. They are there to be seen from the start. */
 	void FurnishRoom(const collapse::Tuning& Tune, const collapse::Simulation& Sim, int32 Room, bool bWalled);
-	void FollowShots(const collapse::Simulation& Sim, float DeltaSeconds);
+	void FollowShots(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds);
 	void FollowAir(const collapse::Simulation& Sim, float DeltaSeconds);
 	void PlaceLamps(const collapse::Simulation& Sim);
 

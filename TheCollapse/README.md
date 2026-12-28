@@ -107,6 +107,10 @@ You can change the keys, screen, graphics and more in the options.
 - There is a shop in the rest area after every floor, with at least one weapon on the table if you have none. What is on the table is rolled from the
   things that can drop. Stand at something and press E to buy it, or talk to the shopkeeper for potions, and click your own things to sell them.
   The price is on each. He has one to three of each potion, and will sell the last seven things back to you for what he paid, but the next one has never heard of them.
+- Dave has an anvil in the rest area. Put three things of one tier on it and he makes one of the next tier, or put on one thing you want to keep
+  and pay him in gems to improve it, up to three times. Three legendaries make something from above, in red, that you cannot get any other way.
+- Bosses and other notable people you have killed come and sit by the fire. Stand next to them and they will tell you what they think. What they
+  say is in `Content/Tuning/Afterlife.ini`, and their voices in `Tools/sounds/guests.py`.
 - In the rest area there is no clock and nothing to fight, and the fire gives you your health back. The gate leads down.
 - Somebody has built houses down here too, one to three on a floor, with a light in the window and smoke coming out of the chimney, and
   you can hear who is at home. Each has a front door with a path up to it and a lantern on both sides. Walk into the door of a red brick house and it opens. A purple one with

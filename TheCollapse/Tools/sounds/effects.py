@@ -2,6 +2,7 @@
 import os
 
 from synth import *
+from guests import CAST, lines
 
 
 def grit(seed):
@@ -642,6 +643,65 @@ def voice(name, wet, seconds, deeper=1.0, body=0.0, loud=-15):
     if body:
         x = x + body * low(x, 220)
     return even(trim(cave(x, wet, seconds, 4200)), loud)
+
+
+def late(name, who):
+    """Somebody dead, sitting quite close, in a cave, who is not entirely there."""
+    from scipy.io import wavfile
+    from scipy.signal import resample
+    rate, x = wavfile.read(os.path.join(VOICES, name + ".wav"))
+    deeper = CAST[who][2]
+    x = high(resample(x.astype(float) / 32768, int(len(x) * SR / rate * deeper)), 80)
+    x = x + (0.35 * low(x, 240) if deeper > 1.1 else 0)
+    at = np.arange(len(x))
+    behind = np.interp(at - 0.021 * SR + 60 * np.sin(2 * np.pi * 0.9 * at / SR), at, x)
+    return even(trim(cave(x + 0.38 * behind, 0.30, 1.9, 5200)), -15)
+
+
+def tink(seed, top=1.0, long=0.6):
+    """A hammer on an anvil, with something soft and hot in between."""
+    r = rng(seed)
+    f = r.uniform(0.985, 1.02) * top
+    ring = ringing([(1210 * f, 0.8, long * 0.55), (2874 * f, 0.7, long * 0.45), (3921 * f, 0.5, long * 0.3), (6033 * f, 0.25, long * 0.16)], long, seed)
+    knock = mix((sine(np.geomspace(210, 90, int(0.1 * SR))) * fall(0.1, 0.035), 1.0), (band(noise(0.05, seed + 1), 700, 3600) * fall(0.05, 0.009), 1.0))
+    return mix((ring, 0.42), (knock, 1.1))
+
+
+def hammer(seed):
+    return even(trim(cave(mix((tink(seed), 1.0), (tink(seed + 5, 1.04, 0.3), 0.22, 0.13)), 0.20, 1.2, 6000)), -21)
+
+
+def weld():
+    """Three things becoming one: a blow for each, and into the bucket with it."""
+    long = 1.1
+    steam = swept(noise(long, 1741), np.geomspace(8000, 1800, int(long * SR)), 0.8) * fall(long, 0.36, 0.02)
+    x = mix((tink(1731, 0.94), 0.8), (tink(1732, 0.94), 0.85, 0.24), (tink(1733, 0.84, 0.9), 1.25, 0.52), (slam(), 0.35, 0.52), (steam, 0.55, 0.95),
+            (bell(587, 0.7), 0.22, 1.32), (bell(880, 1.1), 0.25, 1.44))
+    return level(trim(cave(x, 0.3, 2.0, 7000)), 0.8, 1.2)
+
+
+def hone():
+    """A few turns of the wheel, and a shine."""
+    long = 0.75
+    turn = 0.6 + 0.4 * sine(9, long)
+    wheel = (band(noise(long, 1751), 2600, 6800) + 0.4 * band(saw(410, long), 1200, 4000)) * turn * swell(long, 0.08, 0.2)
+    x = mix((wheel, 0.5), (scatter(grit, long, 26, 1752, 1.0), 0.2), (tink(1753, 1.3, 0.7), 0.5, 0.7), (bell(1568, 0.9), 0.25, 0.78), (bell(2349, 1.1), 0.22, 0.88), (scatter(shard, 0.5, 14, 1754), 0.10, 0.8))
+    return level(trim(cave(x, 0.28, 1.6, 7000)), 0.7)
+
+
+def ascend():
+    """The heavens open. They have not been oiled."""
+    long = 4.2
+    t = t_(long)
+    def sung(f, seed):
+        x = sum((((np.cumsum(f * (1 + d + 0.005 * np.sin(2 * np.pi * (4.7 + 0.4 * k) * t + k + seed))) / SR + 0.23 * k) % 1) * 2 - 1) for k, d in enumerate((-0.006, -0.002, 0.003, 0.007))) / 4
+        return (band(x, 560, 860) + 0.6 * band(x, 980, 1320) + 0.25 * band(x, 2300, 2900)) * swell(long, 0.5, 1.6)
+    chord = mix(*[(sung(f, k), a) for k, (f, a) in enumerate(((146.8, 0.9), (220.0, 0.8), (293.7, 0.8), (370.0, 0.7), (440.0, 0.6), (587.3, 0.55)))])
+    long_creak = 0.7
+    creak = band((np.cumsum(np.interp(t_(long_creak), [0, 0.35, 0.7], [95, 150, 120])) / SR % 1) * 2 - 1, 700, 2400) * swell(long_creak, 0.1, 0.2)
+    x = mix((tink(1761, 0.8, 1.2), 1.0), (explode(), 0.5, 0.05), (creak, 0.16, 0.35), (chord, 1.25, 0.75), (horn(293.7, 1.4), 0.30, 0.85), (horn(440, 1.4), 0.26, 0.85), (horn(587.3, 1.9), 0.26, 1.15),
+            (scatter(shard, 2.6, 70, 1762, 1.0), 0.13, 0.9), *[(bell(f, 1.6), 0.12, 1.1 + 0.16 * k) for k, f in enumerate((587, 740, 880, 1175, 1480, 1760))])
+    return level(trim(cave(x, 0.45, 3.2, 7000)), 0.85, 1.2)
 
 
 def twang(seed, windows=False):
@@ -1602,7 +1662,7 @@ EFFECTS.update({
         "AllStrength", "StrengthThinking", "StrengthWall", "AllConstitution", "ConstitutionPlans", "ConstitutionDodge", "AllIntelligence",
         "IntelligenceHelp", "IntelligenceEnds", "AllDexterity", "DexterityPockets", "DexterityPull", "SpreadBuffet", "SpreadBrave",
         "MoleGlasses", "BatsBirthday", "MimicBox", "SnatcherRent", "DoormanList", "SnowmanNose", "PenguinMate", "YetiHat", "IcicleHang", "SlimeHalf",
-        "MoneyburnerBroke", "KettleTea", "PriestFlock", "MeterAppeal", "GhostTwice", "RivalUnion", "JustABox", "RivalSeen", "GoldFire", "GotAway",
+        "MoneyburnerBroke", "KettleTea", "PriestFlock", "MeterAppeal", "GhostTwice", "RivalUnion", "JustABox", "RivalSeen", "DaveForge", "WeldFirst", "HoneFirst", "GodMade", "GodLabel", "LateFirst", "GoldFire", "GotAway",
         "TenPunched", "CouldBrawl", "NowBrawler", "SpentIt", "UnarmedClass", "Stubborn", "SheepBarbara", "SheepCounting", "SheepJumper", "PuppySit", "PuppyBiscuit", "PuppyBall", "PuppyBowl", "MotherOrphans", "RamFamily",
         "GoblinRetired", "GoblinMortgage", "StewardUnion", "BearAsleep", "DaddyPorridge", "GrubButterfly", "GrubMum", "MobQuiet")},
     "BurnMale": lambda: voice("BurnMale", 0.22, 1.6), "BurnFemale": lambda: voice("BurnFemale", 0.22, 1.6),
@@ -1613,6 +1673,10 @@ EFFECTS.update({
     "DoorOpen": door_open, "Hatch": hatch, "MirrorBreak": mirror_break, "Robbed": robbed, "Sizzle": sizzle, **{f"Snarl_{k}": lambda k=k: snarl(340 + 10 * k) for k in range(3)},
     **{name: lambda name=name: voice(name, 0.5, 3.2, 1.05, 0.5, -14) for name in (
         "Narrator", "NarratorFiver", "NarratorLast", "NarratorPickaxe", "NarratorQuietly")}})
+# The anvil, and the late.
+EFFECTS.update({
+    **{f"Hammer_{k}": lambda k=k: hammer(1700 + 10 * k) for k in range(3)}, "Weld": weld, "Hone": hone, "Ascend": ascend,
+    **{name: lambda name=name, who=who: late(name, who) for name, who, *_ in lines()}})
 # Rooms, and who lives in them.
 EFFECTS.update({
     **{f"BrickHit_{k}": lambda k=k: brick_hit(500 + 20 * k) for k in range(3)},

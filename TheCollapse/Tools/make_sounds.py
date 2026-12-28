@@ -17,7 +17,10 @@ import synth
 def make(name):
     if name in effects.EFFECTS:
         x = effects.EFFECTS[name]()
-        synth.save(name, x)
+        if name.startswith("Guest"):
+            synth.save(name, x.mean(axis=1) if x.ndim == 2 else x, 24000)  # there are a lot of these, and the voices have nothing above that
+        else:
+            synth.save(name, x)
     elif name in effects.LOOPS:
         sound, rate = effects.LOOPS[name]
         synth.save(name, sound(), rate)

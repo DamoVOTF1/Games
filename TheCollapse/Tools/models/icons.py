@@ -395,11 +395,12 @@ TURNS = {"FryingPanOfBreakfast": 66, "TennisRacketOfShoutingAtTheUmpire": 66, "S
          "DartboardOfNearlyATrebleTwenty": -62, "DeskLampOfInterrogation": -40, "WaterPistolOfMildInconvenience": 14,
          "PeashooterPeasNotIncluded": 18, "CoatHangerAndAShoelace": 14, "PaperPlanesOfBoredom": 30, "ClothesPegsFiredInAnger": 20,
          "KaraokeMicrophoneOfMisplacedConfidence": 14, "RemoteForADifferentTelly": 14, "BoomerangOfUnresolvedIssues": 14,
-         "StepladderOfGettingAboveYourself": 24, "BubbleWand": 14, "FishingRodOfTheOneThatGotAway": 10, "LeekOfModestThreat": 14}
+         "StepladderOfGettingAboveYourself": 24, "BubbleWand": 14, "FishingRodOfTheOneThatGotAway": 10, "LeekOfModestThreat": 14,
+         "TheRemoteControl": 14, "CupidsRestrainingOrder": 20, "NansRollingPin": 14}
 # How far to lean the ones that point forwards instead of up.
 LEANS = {"DartboardOfNearlyATrebleTwenty": 0, "WaterPistolOfMildInconvenience": -18, "PeashooterPeasNotIncluded": -32, "CoatHangerAndAShoelace": -62,
          "PaperPlanesOfBoredom": -20, "ClothesPegsFiredInAnger": -32, "FishingRodOfTheOneThatGotAway": 0, "GardenGnomeOfBluntOpinions": 24,
-         "WetTowel": 10, "StepladderOfGettingAboveYourself": 20}
+         "WetTowel": 10, "TheRemoteControl": 34, "StepladderOfGettingAboveYourself": 20}
 
 
 def draw_one(name, size=160):
@@ -438,5 +439,5 @@ def draw_all():
     for name, make in hands.HANDS.items():
         make().save(os.path.join(PICTURES, "Icon_" + name + ".png"))
     for name in [*WEAPONS, *THINGS, *stuff.WEAPONS_FOUND, *stuff.STUFF, *SPELLS, *OTHERS]:
-        if name != "NineIron":
+        if name not in ("NineIron", "LumpHammer"):
             draw_one(name)

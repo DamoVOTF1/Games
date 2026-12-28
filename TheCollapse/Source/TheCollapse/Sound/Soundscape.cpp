@@ -272,6 +272,11 @@ namespace collapse
 			case EventKind::Shrugged: Here("Shrug"); break;
 			case EventKind::RoomEntered: Play("RoomIntro", Out); break;
 			case EventKind::CavedIn: Play("CaveIn", Out); break;
+			case EventKind::Hammered: Here("Hammer"); break;
+			case EventKind::Welded: Here("Weld"); break;
+			case EventKind::Honed: Here("Hone"); break;
+			case EventKind::Ascended: Play("Ascend", Out); break;
+			case EventKind::GuestSpoke: Play(Sim.TalkId, Out); break;
 			case EventKind::Spoke: Play(Sim.SayingId, Out); break;
 			case EventKind::LevelUp: Here("LevelUp"); break;
 			case EventKind::SkillLearnt: Here("SkillLearnt"); break;

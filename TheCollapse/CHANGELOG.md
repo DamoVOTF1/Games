@@ -3,6 +3,15 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.040 - 28 December 2026
+
+- There is a blacksmith in the rest area. It's Dave. Put three things of the same tier on his anvil and he makes one of the next tier up, for nothing. Three of the same sort make another of that sort.
+- Three legendaries make something from a sixth tier, God-Tier, in red. There are four of them, one for each way of fighting, and nothing drops them and nobody sells them.
+- Dave also improves something you want to keep, for gems, up to three times: 15% more damage for a weapon, or a point in its best stat for anything else.
+- Bosses and other notable people you have killed turn up at the next fire, with a halo. Stand next to them and they'll tell you how they feel about it. There are 71 things to hear, all of them spoken.
+- Mana comes back 25% faster.
+- Flare lights you up for the whole floor.
+
 ## v0.039 - 27 December 2026
 
 - The game no longer opens any of Steam's own files to find out your name. It only reads the name that Steam last gave to a game.
