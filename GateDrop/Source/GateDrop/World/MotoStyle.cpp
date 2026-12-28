@@ -28,7 +28,7 @@ namespace
 	static_assert(sizeof(FStoredVertex) == 24, "Must match Mesh.save in Tools/models/kit.py");
 
 	/** What a mesh is made of, whichever way it came. */
-	struct FRawMesh
+	struct FMotoShape
 	{
 		TArray<FVector3f> Points;
 		TArray<FVector3f> Normals;
@@ -38,7 +38,7 @@ namespace
 		TArray<int32> Corners;
 	};
 
-	UStaticMesh* Assemble(const FRawMesh& From)
+	UStaticMesh* Assemble(const FMotoShape& From)
 	{
 		const int32 Count = From.Points.Num();
 		FMeshDescription Description;
@@ -136,7 +136,7 @@ namespace
 		Indexes.SetNumUninitialized(static_cast<int32>(Counts[1] * 3));
 		FMemory::Memcpy(Indexes.GetData(), Bytes.GetData() + HeaderSize + VertexBytes, static_cast<SIZE_T>(IndexBytes));
 
-		FRawMesh Raw;
+		FMotoShape Raw;
 		for (const FStoredVertex& V : Vertices)
 		{
 			const FVector3f Normal = FVector3f(V.Normal[0], V.Normal[1], V.Normal[2]).GetSafeNormal();
@@ -252,7 +252,7 @@ namespace MotoStyle
 
 	UStaticMesh* Build(const moto::Mesh& From)
 	{
-		FRawMesh Raw;
+		FMotoShape Raw;
 		const int32 Count = static_cast<int32>(From.Points.size());
 		for (int32 I = 0; I < Count; ++I)
 		{
