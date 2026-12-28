@@ -57,6 +57,26 @@ namespace collapse
 		}
 	}
 
+	unsigned Tuning::Sum() const
+	{
+		unsigned Out = 2166136261u;
+		for (const std::string& Area : RuleAreas())
+		{
+			for (auto Entry = Values.lower_bound(Area + "/"); Entry != Values.end() && Entry->first.compare(0, Area.size() + 1, Area + "/") == 0; ++Entry)
+			{
+				for (const std::string& Part : {Entry->first, Entry->second})
+				{
+					for (const char C : Part)
+					{
+						Out = (Out ^ static_cast<unsigned char>(C)) * 16777619u;
+					}
+					Out = (Out ^ 1u) * 16777619u;
+				}
+			}
+		}
+		return Out;
+	}
+
 	std::string Tuning::Text(const std::string& Area, const std::string& Section, const std::string& Key) const
 	{
 		const std::string Path = Area + "/" + Section + "/" + Key;

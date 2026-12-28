@@ -456,6 +456,11 @@ namespace collapse
 		case Order::Hone: if (AtForge() && Item(What.A)) { Hone(What.A); } break;
 		case Order::Team: Team(); break;
 		case Order::LeaveTeam: LeaveTeam(); break;
+		case Order::Quit:
+			Units[Controlled].Alive = false;
+			Perish(Units[Controlled], "You went home.");
+			TellAll(NameOfHero(Controlled) + " has gone home", 4.f);
+			break;
 		case Order::None: break;
 		}
 	}

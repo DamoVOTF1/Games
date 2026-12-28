@@ -45,6 +45,10 @@ namespace collapse
 		{
 			return;
 		}
+		for (int P = 0; P < Players(); ++P)
+		{
+			At[P] = At[P] == Where::Below && Inputs[P].Wants.What == Order::Quit ? Where::Dead : At[P];
+		}
 		Floor.Step(Dt, Inputs, Players());
 		for (const int Who : Floor.Gone)
 		{

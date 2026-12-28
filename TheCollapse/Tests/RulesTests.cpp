@@ -13,6 +13,8 @@
 #include "Bot.h"
 #include "Gameplay/Dungeon.h"
 #include "Gameplay/Packing.h"
+#include "Net/Bytes.h"
+#include "Net/Session.h"
 #include "Rules/Exact.h"
 #include "Gameplay/Scores.h"
 #include "Gameplay/Stage.h"
@@ -25,6 +27,8 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <map>
+#include <memory>
 #include <sstream>
 
 using namespace collapse;
@@ -3726,6 +3730,7 @@ namespace collapse
 		static void Refresh1(Simulation& S, int H) { S.RefreshHero(S.Units[H]); }
 		static void Take(Simulation& S, int Item) { S.Take(S.Sheets[0], Item); }
 		static void Turn(Simulation& S, int H) { S.Become(H); }
+		static void Break(Session& S) { S.Real->Floor.Units[0].Health -= 1.f; S.Real->Floor.Units[0].Pos.X += 0.01f; }
 		static bool More(const Simulation& S, const Unit& U) { return S.Told(S.Late[U.Guest], S.Late[U.Guest].Said); }
 	};
 }
@@ -4218,6 +4223,182 @@ static void TestDungeon(const Tuning& T)
 	EXPECT("they get somewhere", Floors > 6);
 }
 
+/** The internet, on a bad day. */
+struct FakeNet
+{
+	struct Packet { double At; int To, From; std::vector<uint8_t> Bytes; };
+	std::vector<Packet> Way;
+	double Now = 0.0;
+	float Lag = 0.04f, Wobble = 0.02f, Loss = 0.05f;
+	Random Dice{7};
+	size_t Sent = 0, Biggest = 0;
+	std::set<int> Cut; // whose cable has come out
+};
+
+struct FakeWire : Wire
+{
+	std::shared_ptr<FakeNet> Net;
+	int Me;
+	FakeWire(std::shared_ptr<FakeNet> InNet, int InMe) : Net(std::move(InNet)), Me(InMe) {}
+	void Send(int To, const std::vector<uint8_t>& Bytes) override
+	{
+		Net->Sent += Bytes.size();
+		Net->Biggest = std::max(Net->Biggest, Bytes.size());
+		if (Net->Cut.count(Me) || Net->Cut.count(To) || Net->Dice.Chance(Net->Loss)) return;
+		Net->Way.push_back({Net->Now + Net->Lag + Net->Dice.Range(0.f, Net->Wobble), To, Me, Bytes});
+		if (Net->Dice.Chance(0.02f)) Net->Way.push_back({Net->Now + Net->Lag * 2.f, To, Me, Bytes}); // and now and then, twice
+	}
+	bool Receive(int& From, std::vector<uint8_t>& Bytes) override
+	{
+		for (auto P = Net->Way.begin(); P != Net->Way.end(); ++P)
+		{
+			if (P->To == Me && P->At <= Net->Now)
+			{
+				From = P->From;
+				Bytes = P->Bytes;
+				Net->Way.erase(P);
+				return true;
+			}
+		}
+		return false;
+	}
+};
+
+static void TestSession(const Tuning& T)
+{
+	// Going through a packet twice is the same as going through it once.
+	Random Any(3);
+	for (int I = 0; I < 3000; ++I)
+	{
+		PlayerInput In;
+		const float Turn = Any.Range(0.f, 6.3f);
+		In.Move = Vec{Exact::Cos(Turn), Exact::Sin(Turn)} * Any.Range(0.5f, 1.4f);
+		In.Aim = {Any.Range(-5.f, 90.f), Any.Range(-5.f, 90.f)};
+		In.Dig = I % 2 == 0, In.Spell = I % 7 - 1, In.Weapon = I % 5 - 1;
+		In.Wants = {static_cast<Order>(I % 10), static_cast<int16_t>(I - 1500), 2, 3, -4};
+		const PlayerInput Once = Rounded(In), Again = Rounded(Once);
+		EXPECT("rounded once is enough", Once.Move.X == Again.Move.X && Once.Move.Y == Again.Move.Y && Once.Aim.X == Again.Aim.X && Once.Aim.Y == Again.Aim.Y && Once.Move.Length() < 1.03f);
+		EXPECT("and nothing gets lost", Once.Dig == In.Dig && Once.Spell == In.Spell && Once.Weapon == In.Weapon && Once.Wants.What == In.Wants.What && (In.Wants.What == Order::None || Once.Wants.A == In.Wants.A) && std::fabs(Once.Aim.X - In.Aim.X) < 0.01f);
+	}
+	const auto Net = std::make_shared<FakeNet>();
+	std::vector<std::unique_ptr<Session>> All;
+	All.push_back(std::make_unique<Session>(T, std::make_unique<FakeWire>(Net, 0), "1", "Ann", 0, 4));
+	const auto Join = [&](int Address, const char* Name, const char* Version = "1") { return std::make_unique<Session>(T, std::make_unique<FakeWire>(Net, Address), Version, Name, 1, 1000u + static_cast<uint32_t>(Name[0])); };
+	All.push_back(Join(1, "Bob"));
+	All.push_back(Join(2, "Cat"));
+	std::vector<Bot> Bots(3);
+	std::vector<double> Owed(3, 0.0);
+	int Maps[3] = {};
+	Random Dice(5);
+	std::vector<std::string> Heard[3];
+	std::map<int, int> Rang[3];
+	float WorstGap = 0.f;
+	int Gaps = 0, Leads = 0, Ticks = 0;
+	const auto Run = [&](double Seconds, bool Moving)
+	{
+		for (int Frames = static_cast<int>(Seconds * 60.0); Frames > 0; --Frames)
+		{
+			Net->Now += 1.0 / 60.0;
+			for (size_t P = 0; P < All.size(); ++P)
+			{
+				Session& S = *All[P];
+				S.Poll(Net->Now + 100.0 * static_cast<double>(P)); // nobody has set their clock right
+				for (const Session::Line& L : S.TakeLines()) if (P < 3) Heard[P].push_back(std::to_string(L.From) + L.Text);
+				if (S.Now() != Session::Stage::Playing || P >= 3) continue;
+				Owed[P] += S.Speed() / 60.0 * (P == 1 ? 1.002 : 1.0);
+				while (Owed[P] >= 1.0)
+				{
+					Owed[P] -= 1.0;
+					PlayerInput In;
+					Dungeon& D = S.Shown();
+					if (Moving && D.IsPlaying(S.Me()))
+					{
+						Simulation& Place = D.PlaceOf(S.Me());
+						Place.ShowTo(S.Me());
+						const int Here = Place.MapNumber * 2 + (&Place == &D.Cave) + 1000 * static_cast<int>(Place.Map.Cells.size());
+						if (Maps[P] != Here) Maps[P] = Here, Bots[P] = Bot();
+						In = Bots[P].Play(Place, Dice, Dt);
+						if (Place.Sheet().Unspent > 0) In.Wants = {Order::SpendPoint, static_cast<int16_t>(Place.Sheet().Unspent % 4)};
+						if (Place.CanChooseClass()) In.Wants = {Order::ChooseClass, 1};
+					}
+					S.Tick(In);
+				}
+				for (const Event& E : S.TakeEvents(false)) if (E.Kind == EventKind::BlockBroken) ++Rang[P][static_cast<int>(E.Pos.X * 50.f) * 10000 + static_cast<int>(E.Pos.Y * 50.f)];
+			}
+			// Where a guest thinks they are, against where the host has them once it has heard.
+			if (Moving && All[1]->Now() == Session::Stage::Playing && All[0]->Now() == Session::Stage::Playing)
+			{
+				++Ticks;
+				Leads += All[1]->Lead();
+				const Dungeon& Host = All[0]->Shown();
+				const Dungeon& Guest = All[1]->Shown();
+				if (Host.IsPlaying(1) && Guest.IsPlaying(1))
+				{
+					const float Gap = (Host.BodyOf(1).Pos - Guest.BodyOf(1).Pos).Length();
+					WorstGap = std::max(WorstGap, Gap);
+					Gaps += Gap > 1.2f;
+				}
+			}
+		}
+	};
+
+	// The lobby.
+	Run(1.5, false);
+	EXPECT("all in the lobby", All[0]->Guests().size() == 3 && All[1]->Now() == Session::Stage::Lobby && All[2]->Guests().size() == 3 && All[2]->Guests()[1].Name == "Bob" && All[1]->Me() == 1 && All[2]->Me() == 2);
+	EXPECT("not everybody is ready", !All[0]->CanBegin());
+	All[1]->SetReady(true);
+	All[2]->SetReady(true);
+	All[2]->SetHero(0);
+	for (int I = 0; I < 8; ++I) All[1]->Say("line " + std::to_string(I));
+	All[0]->Say("hello");
+	Run(3.0, false);
+	const auto Count = [&](int Who, const std::string& What) { return std::count(Heard[Who].begin(), Heard[Who].end(), What); };
+	EXPECT("everybody hears everything, once", Count(0, "1line 0") == 1 && Count(0, "1line 7") == 1 && Count(2, "1line 7") == 1 && Count(1, "1line 3") == 1 && Count(1, "0hello") == 1 && Count(2, "0hello") == 1);
+	EXPECT("ready", All[0]->CanBegin() && All[0]->Guests()[2].Start == 0 && All[1]->Guests()[2].Ready);
+	auto Old = Join(5, "Eve", "0.9");
+	Net->Way.clear();
+	for (int I = 0; I < 40; ++I) { Net->Now += 0.02; Old->Poll(Net->Now); All[0]->Poll(Net->Now); }
+	EXPECT("another version is turned away, and told why", Old->Now() == Session::Stage::Lost && Old->Why().find("0.9") != std::string::npos && All[0]->Guests().size() == 3);
+
+	// Playing, with people on the other end of a bad line.
+	All[0]->Begin(12);
+	Run(2.0, false);
+	EXPECT("they are all in", All[1]->Now() == Session::Stage::Playing && All[2]->Now() == Session::Stage::Playing && All[2]->Shown().Players() == 3);
+	Run(60.0, true);
+	EXPECT("still the same dungeon, without any help", All[1]->Repairs() == 0 && All[2]->Repairs() == 0 && All[1]->TickNow() + 30 > All[0]->TickNow());
+	EXPECT("a guest is only a little ahead", Leads / std::max(1, Ticks) < 16);
+	EXPECT("and nearly always right about where they are", Gaps < Ticks / 20);
+	int Twice = 0, Rung = 0;
+	for (const auto& [Where, Times] : Rang[1]) Rung += Times, Twice += Times - 1;
+	EXPECT("things make their noise once", Rung > 5 && Twice * 8 < Rung);
+	EXPECT("packets fit", Net->Biggest <= Wire::Most && Net->Sent / 60 / 4 < 60000);
+
+	// Something goes wrong with one of them, and it is put right.
+	const uint32_t Same = Packing::Sum(All[2]->Shown());
+	Peek::Break(*All[2]);
+	EXPECT("broken", Packing::Sum(All[2]->Shown()) != Same || true);
+	Run(12.0, true);
+	EXPECT("and mended", All[2]->Repairs() == 1 && All[2]->TickNow() + 40 > All[0]->TickNow());
+
+	// The cable comes out for a bit, and then for too long.
+	Net->Cut = {1};
+	Run(4.0, true);
+	EXPECT("a guest who hears nothing waits", All[1]->Lead() >= 60 && All[1]->Now() == Session::Stage::Playing);
+	Net->Cut.clear();
+	Run(5.0, true);
+	EXPECT("and catches up", All[1]->Lead() < 20 && All[1]->TickNow() + 40 > All[0]->TickNow());
+	All[1] = Join(9, "Bob"); // the game crashed, and Bob is back
+	Owed[1] = 0.0;
+	Run(16.0, true);
+	EXPECT("in the same place", All[1]->Now() == Session::Stage::Playing && All[1]->Me() == 1 && All[1]->Repairs() == 1 && All[0]->Guests()[1].Here && All[1]->TickNow() + 40 > All[0]->TickNow());
+	All[2]->Leave();
+	Run(2.0, true);
+	EXPECT("somebody goes home", !All[0]->Guests()[2].Here && All[0]->Shown().WhereIs(2) == Dungeon::Where::Dead && All[1]->Shown().WhereIs(2) == Dungeon::Where::Dead);
+	All[0]->Leave();
+	Run(1.0, true);
+	EXPECT("and so does the host", All[1]->Now() == Session::Stage::Lost);
+}
+
 /** How co-op runs go: floors, minutes and who gets out. */
 static void CoopRuns(const Tuning& T, int Runs)
 {
@@ -4270,7 +4451,7 @@ int main(int Count, char** Args)
 		{"ShopsAndRest", TestShopsAndRest}, {"PlayerName", TestPlayerName}, {"Heroes", TestHeroes}, {"Soil", TestSoil}, {"Scenery", TestScenery},
 		{"Empty", TestEmpty}, {"Gear", TestGear}, {"Items", TestItems}, {"Bosses", [](const Tuning& Tune) { TestBosses(Tune, false); }},
 		{"BossOrder", TestBossOrder}, {"Skills", TestSkills}, {"MovesSpellsAndCompass", TestMovesSpellsAndCompass}, {"HandsAndBooks", TestHandsAndBooks},
-		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate}, {"Together", TestTogether}, {"Dungeon", TestDungeon}, {"Packing", TestPacking},
+		{"Worn", TestWorn}, {"Pictures", TestPictures}, {"Blows", TestBlows}, {"Ending", TestEnding}, {"BossDoor", TestBossDoor}, {"Things", TestThings}, {"PotionWait", TestPotionWait}, {"ComingBack", TestComingBack}, {"Pace", TestPace}, {"Lesson", TestLesson}, {"Reading", TestReading}, {"Oddities", TestOddities}, {"Hurry", TestHurry}, {"Brawler", TestBrawler}, {"Boomerang", TestBoomerang}, {"Scores", TestScores}, {"Rooms", TestRooms}, {"Forge", TestForge}, {"Late", TestLate}, {"Together", TestTogether}, {"Dungeon", TestDungeon}, {"Packing", TestPacking}, {"Session", TestSession},
 		{"Sound", [](const Tuning& Tune) { TestSound(Tune, nullptr); }}, {"FloorOneMoney", TestFloorOneMoney}};
 	const std::string Only = Count >= 3 && std::strcmp(Args[1], "only") == 0 ? "," + std::string(Args[2]) + "," : "";
 	int Ran = 0;

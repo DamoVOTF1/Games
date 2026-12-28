@@ -25,7 +25,7 @@ namespace collapse
 	/** Things done with the mouse on a screen, or that need more than a key. They go to the simulation like any other key, so that everybody's
 	    game does the same. */
 	enum class Order : uint8_t { None, SpendPoint, ChooseClass, TurnBrawler, BuyWare, BuyBack, BuyFromKeeper, SellFromBag, SellWeapon, EquipFromBag, ReadBook,
-		HoldWeapon, MoveThing, Lay, ClearAnvil, Weld, Hone, Team, LeaveTeam };
+		HoldWeapon, MoveThing, Lay, ClearAnvil, Weld, Hone, Team, LeaveTeam, Quit };
 
 	struct Wish
 	{
