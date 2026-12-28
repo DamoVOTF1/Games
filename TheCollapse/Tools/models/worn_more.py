@@ -1,6 +1,7 @@
 """The things in stuff_worn.py, put on. The same rules as in worn.py."""
 from worn import *
 import worn
+import stuff_god as sg
 import stuff_worn as sw
 from stuff_worn import BARE, INK, any_of, dot, shifted, sq, splat, stroke
 
@@ -27,7 +28,7 @@ class Crisp(Sculpt):
 ROOM = {"spine_05": 1900, "spine_03": 650, "pelvis": 1500, "hand_l": 800, "hand_r": 800, "lowerarm_l": 850, "foot_l": 1150, "foot_r": 1150}
 
 
-MORE_ROOM = {"SleevesNoShirt": dict(upperarm_l=1500, lowerarm_l=1500)}
+MORE_ROOM = {"OvenGlovesOfTheAlmighty": dict(hand_l=1100), "SleevesNoShirt": dict(upperarm_l=1500, lowerarm_l=1500)}
 
 
 def crisp(name, make):
@@ -411,6 +412,42 @@ def goalie(o):
     s.add(moved(box((0, 0, 0), (4.6, 4.0, 1.4), soft=0.8), (o.j["hand"] + k * 2) / 3 + n * 4.6, rot), sw.KEEPER)
     wrist(o, 0.5, 9.5, 4.4, INK)
     wrist(o, 3.4, 6.4, 5.0, sw.KEEPER)
+
+
+def almighty(o):
+    """Oven gloves with the oven still in them."""
+    s = glove(o, sg.QUILT, 3.3, 1.1, None, 1.4)
+    a, b = (V(*q) for q in FINGERS[o.sex][1])
+    s.add(rod(a, b, 6.0, 5.8), sg.QUILT, 2.0)
+    k, tips, rot = grasp(o)
+    w = o.j["hand"]
+    s.add(moved(ball((0, 0, 0), (7.6, 9.4, 6.0)), (w + k * 1.6) / 2.6, rot), sg.QUILT, 3.0)
+    # Stitched across the back, with the sun over the knuckles.
+    whole = Sculpt()
+    whole.parts = list(s.parts)
+    at = (w + k * 1.8) / 2.8
+    flat = lambda p: ((p - at) @ rot)[:, :2]
+
+    def seams(p):
+        q = flat(p)
+        a, b = (q[:, 0] + q[:, 1]) / 1.414 / 5.6, (q[:, 0] - q[:, 1]) / 1.414 / 5.6
+        return np.minimum(np.abs(a - np.round(a)), np.abs(b - np.round(b))) * 5.6 - 0.45
+    s.add(both(lambda p: whole.field(p) - 0.25, seams), sg.SEAM)
+    back = lambda p: -((p - at) @ rot)[:, 2]
+    s.add(both(lambda p: whole.field(p) - 0.8, lambda p: np.maximum(sg.sunburst(0, 0, 6.4)(flat(p)), back(p))), sg.RAY)
+    s.add(both(lambda p: whole.field(p) - 1.3, lambda p: np.maximum(dot(0, 0, 2.0)(flat(p)), back(p))), sg.HALO)
+    wrist(o, 5.6, 9.0, 5.0, sg.TRIM)
+    way = o.j["lowerarm"] - w
+    way /= np.linalg.norm(way)
+    one = np.cross(way, (0, 1, 0))
+    one /= np.linalg.norm(one)
+    two = np.cross(way, one)
+    r = o.r["lowerarm"][2] + 5.0
+    for j in range(7):
+        c, d = np.cos(2 * np.pi * j / 7), np.sin(2 * np.pi * j / 7)
+        out = one * c + two * d
+        foot, long = w + way * 8 + out * (r - 0.6), 9.0 if j % 2 == 0 else 6.5
+        s.add(path([foot, foot + out * 2.0 + way * 1.5, foot + out * 2.6 + way * long * 0.6, foot + out * 1.4 + way * long], [1.5, 2.1, 1.5, 0.3]), sg.FLAMES)
 
 
 def nitrile(o):
@@ -902,6 +939,7 @@ CLOTHES = {name: crisp(name, make) for name, make in {
     "BibForMessyEaters": bib,
     "BoxingGlovesOfConflictResolution": boxing, "MagiciansGlovesOfObviousPalming": magician, "GoalkeeperGlovesOfLettingOneIn": goalie,
     "GlovesOfAskingYouToCough": nitrile, "FoamFingerOfBlindSupport": foam, "SandwichBagsOnePerHand": bags, "MittensOnAString": mittens,
+    "OvenGlovesOfTheAlmighty": almighty,
     "SockPuppetsOfPoorCompany": puppets, "GardeningGlovesWithAHole": gardener,
     "PlasterCastEverybodySigned": cast, "ElbowPadsOfAMidlifeCrisis": pads_on_elbows, "ElbowPatchesOfTenure": tenure,
     "SausageRollsStrappedOn": rolls, "HairBobblesSeveral": bobbles, "StickyTapeAppliedGenerously": taped,

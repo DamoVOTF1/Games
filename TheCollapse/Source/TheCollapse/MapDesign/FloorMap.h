@@ -65,7 +65,7 @@ namespace collapse
 		bool Entered = false;
 	};
 
-	enum class Furniture : uint8_t { Sofa, Telly, Fire, Table, Bedroll, Space }; // Space is only in the way
+	enum class Furniture : uint8_t { Sofa, Telly, Fire, Table, Bedroll, Anvil, Forge, Space }; // Space is only in the way
 
 	/** Something standing on the floor that has to be walked around. */
 	struct Post

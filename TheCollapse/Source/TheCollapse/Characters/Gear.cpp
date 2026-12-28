@@ -1,6 +1,7 @@
 #include "Characters/Gear.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <sstream>
 
@@ -8,7 +9,7 @@ namespace collapse
 {
 	const char* TierName(Tier Which)
 	{
-		static const char* const Names[TierCount] = {"Common", "Uncommon", "Rare", "Unique", "Legendary"};
+		static const char* const Names[TierCount] = {"Common", "Uncommon", "Rare", "Unique", "Legendary", "God-Tier"};
 		return Names[static_cast<int>(Which)];
 	}
 
@@ -46,7 +47,8 @@ namespace collapse
 			"KnockThrough", "CompulsoryPurchase", "ReplyAll", "ReadReceipt", "UnexpectedItem", "AssistanceRequired", "NotToday", "ToldYouSo",
 			"FeelTheBenefit", "RoomToGrow", "EveryTenth", "DoublePoints", "SnoozeButton", "TakesItsCut", "GrowFonder", "ShockingBehaviour",
 			"FiveMoreMinutes", "PersonalSpace", "KeepDigging", "HoldingItAllUp", "SlipsOut", "Toasty", "GetYouBack", "BitJittery",
-			"TomorrowsProblem", "NoRush", "Diversion", "RushHour", "SuctionCup", "WasntMe", "WorkingFromHome", "FirstImpression", "GetWellSoon", "ForgotToScan"};
+			"TomorrowsProblem", "NoRush", "Diversion", "RushHour", "SuctionCup", "WasntMe", "WorkingFromHome", "FirstImpression", "GetWellSoon", "ForgotToScan",
+			"BecauseISaidSo", "YouLookThin", "ThreesACrowd", "ItsNotYou", "PauseLive", "SkipTheBoringBits", "StraightFromTheOven", "SecondHelping"};
 		return Names[static_cast<int>(Which)];
 	}
 
@@ -78,6 +80,8 @@ namespace collapse
 		R.Scroll = Tune.Number("Items", "Drops", "Scroll");
 		R.Potion = Tune.Number("Items", "Drops", "Potion");
 		R.ScrollPrice = Tune.Number("Items", "Shop", "ScrollPrice");
+		R.HoneMost = Tune.Whole("Items", "Forge", "Most");
+		R.HoneDamage = Tune.Number("Items", "Forge", "Damage");
 		for (int I = 0; I < ItemSkillCount; ++I)
 		{
 			const std::string Section = std::string("ItemSkill.") + ItemSkillName(static_cast<ItemSkill>(I));
@@ -91,6 +95,7 @@ namespace collapse
 			R.PerFloor[I] = Tune.Number("Items", Section, "PerFloor");
 			R.Price[I] = Tune.Whole("Items", Section, "Price");
 			R.GemPrice[I] = Tune.Whole("Items", Section, "GemPrice");
+			R.HoneGems[I] = Tune.Whole("Items", Section, "Hone");
 		}
 		for (const std::string& Section : Tune.Sections("Items", "Item."))
 		{
@@ -156,6 +161,12 @@ namespace collapse
 			R.Items.push_back(Item);
 		}
 		return R;
+	}
+
+	int ItemDef::Best() const
+	{
+		const int* const Most = std::max_element(std::begin(Points), std::end(Points));
+		return *Most > 0 ? static_cast<int>(Most - std::begin(Points)) : 1; // Constitution, if it has nothing better to do
 	}
 
 	int GearRules::FindWeapon(const std::string& Id) const

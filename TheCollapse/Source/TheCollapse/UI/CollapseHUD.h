@@ -31,6 +31,9 @@ public:
 	static constexpr int32 HotStat = 300;
 	static constexpr int32 HotPortrait = 350;
 	static constexpr int32 HotBrawl = 360;
+	static constexpr int32 HotAnvil = 370;
+	static constexpr int32 HotWeld = 380;
+	static constexpr int32 HotHone = 381;
 	// From here on, things that can be picked up and dropped somewhere else.
 	static constexpr int32 HotWeapon = 400;
 	static constexpr int32 HotWorn = 500;
@@ -82,6 +85,8 @@ private:
 	/** A skill just learnt, or gone up. */
 	/** Prices over a shop table, and what you are standing at. */
 	void DrawWares(const collapse::Simulation& Sim);
+	void DrawLate(const collapse::Simulation& Sim);
+	static FString HonesTo(const collapse::Simulation& Sim, const collapse::ItemDef& Item, int32 Times);
 	/** Over a front door that you are standing at: whether it is locked, and what would open it. */
 	void DrawDoors(const collapse::Simulation& Sim);
 	void DrawSkill(const collapse::Simulation& Sim);
@@ -110,6 +115,9 @@ private:
 	/** The one screen for everything of yours: stats, what you wear, your bag and your slots. In a shop, what there is to buy
 	    takes the place of the stats. Dragging is what the mouse is holding, or -1. */
 	void DrawSheet(const collapse::Simulation& Sim, bool bShop, int32 Dragging);
+	void DrawAnvil(const collapse::Simulation& Sim, float X, float Y, float W, float Tall, int32& Over, FString& About);
+	bool Press(const FString& Text, float X, float Y, float W, bool bCan, const FLinearColor& Tint, int32 Id);
+	bool bAnvil = false; // whether that is what is on the screen
 	/** The four stats to put points into, or the classes to choose from. */
 	void DrawPoints(const collapse::Simulation& Sim, float X, float Y, float W);
 	/** What something fetches, in the corner of its square. */

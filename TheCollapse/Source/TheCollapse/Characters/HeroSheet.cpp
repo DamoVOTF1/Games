@@ -112,6 +112,7 @@ namespace collapse
 		const char* Area = "Characters";
 		const HeroStart& Body = Rules.Starts[Start];
 		const ClassDef& Job = Rules.Classes[Class];
+		Honed.resize(Rules.Gear.Items.size(), 0);
 		ItemSkills = 0;
 		int PlainHealth = 0;
 		std::fill(Extra, Extra + AttributeCount, 0);
@@ -127,6 +128,7 @@ namespace collapse
 			{
 				Extra[I] += What.Points[I];
 			}
+			Extra[What.Best()] += What.Weapon < 0 ? Honed[Item] : 0;
 			for (const ItemSkill Own : What.Skills)
 			{
 				ItemSkills |= uint64_t{1} << static_cast<int>(Own);
@@ -212,7 +214,8 @@ namespace collapse
 		const Attribute Behind = W.Kind == WeaponKind::Bow ? Attribute::Dexterity : W.Kind == WeaponKind::Staff ? Attribute::Intelligence : Attribute::Strength;
 		const ClassDef& Job = Rules.Classes[Class];
 		return (W.Damage + W.DamagePerPoint * static_cast<float>(Get(Behind))) *
-			(1.f + (Job.Kind == W.Kind ? Job.Mastery : 0.f));
+			(1.f + (Job.Kind == W.Kind ? Job.Mastery : 0.f)) *
+			(1.f + (W.Item >= 0 && W.Item < static_cast<int>(Honed.size()) ? Rules.Gear.HoneDamage * static_cast<float>(Honed[W.Item]) : 0.f));
 	}
 
 	float HeroSheet::Worth(const HeroRules& Rules, int Slot) const
@@ -230,6 +233,13 @@ namespace collapse
 		return Weapons[Old] < 0 || (Suits && Worth(Rules, New) > Worth(Rules, Old));
 	}
 
+	bool HeroSheet::Carries(const HeroRules& Rules, int Item) const
+	{
+		const int Weapon = Rules.Gear.Items[Item].Weapon;
+		return (Weapon >= 0 && std::find(Weapons, Weapons + QuickSlots, Weapon) != Weapons + QuickSlots) ||
+			std::find(Worn, Worn + WornPlaces, Item) != Worn + WornPlaces || std::find(Bag.begin(), Bag.end(), Item) != Bag.end();
+	}
+
 	bool HeroSheet::Has(const HeroRules& Rules, int Item) const
 	{
 		const ItemDef& What = Rules.Gear.Items[Item];
@@ -237,8 +247,7 @@ namespace collapse
 		{
 			return !What.Scroll && (Known[What.Spell] || std::find(Bag.begin(), Bag.end(), Item) != Bag.end()); // there is always a use for another scroll
 		}
-		return (What.Weapon >= 0 && std::find(Weapons, Weapons + QuickSlots, What.Weapon) != Weapons + QuickSlots) ||
-			std::find(Worn, Worn + WornPlaces, Item) != Worn + WornPlaces || std::find(Bag.begin(), Bag.end(), Item) != Bag.end();
+		return Carries(Rules, Item);
 	}
 
 	int HeroSheet::FreeSlot() const

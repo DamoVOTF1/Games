@@ -13,6 +13,15 @@ For a new version, download it again and delete the old folder.
 
 # What is new
 
+## v0.040 - 28 December 2026
+
+- There is a blacksmith in the rest area. It's Dave. Put three things of the same tier on his anvil and he makes one of the next tier up, for nothing. Three of the same sort make another of that sort.
+- Three legendaries make something from a sixth tier, God-Tier, in red. There are four of them, one for each way of fighting, and nothing drops them and nobody sells them.
+- Dave also improves something you want to keep, for gems, up to three times: 15% more damage for a weapon, or a point in its best stat for anything else.
+- Bosses and other notable people you have killed turn up at the next fire, with a halo. Stand next to them and they'll tell you how they feel about it. There are 71 things to hear, all of them spoken.
+- Mana comes back 25% faster.
+- Flare lights you up for the whole floor.
+
 ## v0.039 - 27 December 2026
 
 - The game no longer opens any of Steam's own files to find out your name. It only reads the name that Steam last gave to a game.
@@ -86,14 +95,4 @@ For a new version, download it again and delete the old folder.
 
 - The build script compiles eight files at a time. One for every processor needed more memory than Windows had, which stopped v0.030 from
   being built. The game is the same as v0.030.
-
-## v0.030 - 27 December 2026
-
-- Weapons no longer go through whoever is holding them. The arm moves out, and each weapon is held clear of the body, standing, running
-  and mid-swing.
-- Movement is smooth: one animation turns into the next instead of jumping to it, legs mix the directions you walk in, and they keep
-  walking while you swing or get hit.
-- Turning starts and stops softly, for you and for monsters.
-- Bows are held up to shoot.
-- The download is smaller: the raw voice recordings are only in the repository.
 

@@ -939,6 +939,10 @@ void ACollapseWorldModel::ShowEvents(const collapse::Simulation& Sim, const std:
 				Sparks(End, 0.6f, MagicColour, 16, 0.9f);
 			}
 			break;
+		case EventKind::Hammered:
+			Sparks(Event.Pos, 0.95f, Shine, 12, 0.9f);
+			Flash(CollapseStyle::ToWorld(Event.Pos, 1.f), FLinearColor(1.f, 0.55f, 0.2f), 2.4f, 320.f, 0.14f);
+			break;
 		case EventKind::Blocked:
 			Sparks(Event.Pos, 0.7f, MagicColour, 8, 0.9f);
 			Flash(CollapseStyle::ToWorld(Event.Pos, 0.7f), MagicColour, 2.f, 300.f, 0.15f);
@@ -1215,7 +1219,7 @@ void ACollapseWorldModel::FollowUnits(const collapse::Tuning& Tune, const collap
 		const bool bHero = Unit.Kind == collapse::UnitKind::Hero;
 		// Eyes can be seen beyond the torchlight, but nothing shows in caves not yet reached,
 		// and a boss stays out of sight until its gate shuts.
-		const bool bLurking = Unit.Kind == collapse::UnitKind::Boss && !Unit.Awake;
+		const bool bLurking = Unit.Kind == collapse::UnitKind::Boss && !Unit.Awake && Unit.Guest < 0;
 		const bool bShown = bHero || (Unit.MarkedFor > 0.f && !Unit.Hidden) || !(bLurking || !Sim.OnShow(Unit) || !Sim.Map.Cells[Sim.Map.IndexAt(Unit.Pos)].Seen);
 		TObjectPtr<ACollapseCharacterModel>* Known = Bodies.Find(Unit.Id);
 		if (!Known && !bShown)
@@ -1540,6 +1544,14 @@ void ACollapseWorldModel::SeeOff(int32 Unit)
 	Bodies.Remove(Unit);
 }
 
+/** Whether a hero has anything in their hand or on them that came down from above. */
+bool ACollapseWorldModel::IsBlessed(const collapse::Simulation& Sim, const collapse::Unit& Hero)
+{
+	const collapse::HeroSheet& Sheet = Sim.Sheets[Hero.Type];
+	const auto Holy = [&Sim](int Item) { return Item >= 0 && Sim.Rules.Gear.Items[Item].Rank == collapse::Tier::God; };
+	return Holy(Sheet.InHand(Sim.Rules).Item) || std::any_of(std::begin(Sheet.Worn), std::end(Sheet.Worn), Holy);
+}
+
 void ACollapseWorldModel::FollowFurniture(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
 {
 	using collapse::Furniture;
@@ -1550,7 +1562,8 @@ void ACollapseWorldModel::FollowFurniture(const collapse::Tuning& Tune, const co
 		if (I >= Furnishings.Num())
 		{
 			const TCHAR* Model = Post.Kind == Furniture::Sofa ? TEXT("Prop_Sofa") : Post.Kind == Furniture::Telly ? TEXT("Prop_Telly")
-				: Post.Kind == Furniture::Fire ? TEXT("Prop_Fire") : Post.Kind == Furniture::Table ? TEXT("Prop_Table") : TEXT("Prop_Bedroll");
+				: Post.Kind == Furniture::Fire ? TEXT("Prop_Fire") : Post.Kind == Furniture::Table ? TEXT("Prop_Table")
+				: Post.Kind == Furniture::Anvil ? TEXT("Prop_Anvil") : Post.Kind == Furniture::Forge ? TEXT("Prop_Forge") : TEXT("Prop_Bedroll");
 			UStaticMeshComponent* Piece = nullptr;
 			if (Post.Kind != Furniture::Space)
 			{
@@ -1596,6 +1609,23 @@ void ACollapseWorldModel::FollowFurniture(const collapse::Tuning& Tune, const co
 			{
 				Puff(At, Scatter(35.f, 190.f), Flame * 3.f, FMath::FRandRange(0.8f, 1.8f), 6.f, -2.f, -30.f, Soft);
 				Puff(At + FVector(0.f, 0.f, 60.f), FVector(FMath::FRandRange(-12.f, 12.f), FMath::FRandRange(-12.f, 12.f), 70.f), FLinearColor(0.10f, 0.09f, 0.08f), 1.9f, 50.f, 45.f, 0.f, Smoke);
+			}
+		}
+		else if (Post.Kind == Furniture::Forge)
+		{
+			// The bellows go in and out by themselves. Nobody has asked.
+			const float Breath = 0.5f + 0.5f * FMath::Sin(Clock * 1.7f);
+			const FLinearColor Coal(1.f, 0.30f, 0.05f);
+			const FVector Mouth = CollapseStyle::ToWorld(Post.Pos + Post.Facing * 0.35f, 0.62f);
+			Lamps.Add(FLamp{Mouth + FVector(0.f, 0.f, 20.f), FLinearColor(1.f, 0.42f, 0.12f), 4.f + 3.f * Breath + Flicker, 700.f});
+			DrawHaze(Soft, Mouth, FacingCamera, 90.f + 26.f * Breath, Coal * (0.5f + 0.6f * Breath));
+			if (FMath::FRand() < DeltaSeconds * (6.f + 16.f * Breath))
+			{
+				Puff(Mouth, Scatter(30.f, 120.f), Coal * 3.f, FMath::FRandRange(0.6f, 1.4f), 5.f, -2.f, -30.f, Soft);
+			}
+			if (FMath::FRand() < DeltaSeconds * 5.f)
+			{
+				Puff(CollapseStyle::ToWorld(Post.Pos, 1.7f), FVector(FMath::FRandRange(-10.f, 10.f), FMath::FRandRange(-10.f, 10.f), 60.f), FLinearColor(0.10f, 0.09f, 0.08f), 2.2f, 40.f, 45.f, 0.f, Smoke);
 			}
 		}
 		else if (Post.Kind == Furniture::Table)
@@ -1665,7 +1695,7 @@ void ACollapseWorldModel::FollowLoot(const collapse::Tuning& Tune, const collaps
 	}
 }
 
-void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float DeltaSeconds)
+void ACollapseWorldModel::FollowShots(const collapse::Tuning& Tune, const collapse::Simulation& Sim, float DeltaSeconds)
 {
 	for (const collapse::Shot& Shot : Sim.Shots)
 	{
@@ -1854,6 +1884,32 @@ void ACollapseWorldModel::FollowShots(const collapse::Simulation& Sim, float Del
 			if ((Trait.Burn > 0.f || Trait.Burst > 0.f || Trait.Chill > 0.f) && FMath::FRand() < DeltaSeconds * 22.f)
 			{
 				Puff(At + FVector(FMath::FRandRange(-26.f, 26.f), FMath::FRandRange(-26.f, 26.f), FMath::FRandRange(15.f, 90.f)), FVector(0.f, 0.f, FMath::FRandRange(40.f, 110.f)), Odd * 0.9f, 0.6f, 28.f, Trait.Burst > 0.f ? 20.f : -30.f, 0.f, Soft);
+			}
+		}
+		if (Unit.Guest >= 0)
+		{
+			// They have all been given a halo. There was some discussion about it.
+			const float Top = Tune.Number("Models", "Character." + Sim.StatsOf(Unit).Id, "Height") * Unit.Size;
+			const FVector Over = CollapseStyle::ToWorld(Unit.Pos, Top + 0.12f + 0.03f * FMath::Sin(Clock * 1.9f + static_cast<float>(Unit.Id)));
+			DrawHaze(Ring, Over, FQuat::Identity, 46.f + 22.f * Sim.StatsOf(Unit).Radius * Unit.Size, FLinearColor(1.f, 0.82f, 0.35f) * 1.5f);
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 6.f), FQuat::Identity, 150.f, FLinearColor(0.25f, 0.45f, 0.75f) * 0.45f);
+			Lamps.Add(FLamp{Over + FVector(0.f, 0.f, 25.f), FLinearColor(0.65f, 0.80f, 1.f), 1.4f, 300.f});
+			if (FMath::FRand() < DeltaSeconds * 4.f)
+			{
+				Puff(At + FVector(FMath::FRandRange(-28.f, 28.f), FMath::FRandRange(-28.f, 28.f), 10.f), FVector(0.f, 0.f, 45.f), FLinearColor(0.30f, 0.45f, 0.70f) * 0.7f, 1.6f, 22.f, 12.f, 0.f, Soft);
+			}
+		}
+		if (Unit.Alive && Unit.Kind == collapse::UnitKind::Hero && IsBlessed(Sim, Unit))
+		{
+			// Whatever it is, it is not from here.
+			const FLinearColor Holy = CollapseStyle::Colour(Tune, "UI", "Colours", collapse::TierName(collapse::Tier::God));
+			const float Beat = 0.5f + 0.5f * FMath::Sin(Clock * 3.2f);
+			DrawHaze(Ring, At + FVector(0.f, 0.f, 4.f), FQuat::Identity, 135.f + 22.f * Beat, Holy * (0.5f + 0.4f * Beat));
+			DrawHaze(Soft, At + FVector(0.f, 0.f, 55.f), FacingCamera, 170.f, Holy * (0.14f + 0.10f * Beat));
+			Lamps.Add(FLamp{At + FVector(0.f, 0.f, 70.f), Holy, 1.6f + 1.2f * Beat, 380.f});
+			if (FMath::FRand() < DeltaSeconds * 16.f)
+			{
+				Puff(At + FVector(FMath::FRandRange(-32.f, 32.f), FMath::FRandRange(-32.f, 32.f), FMath::FRandRange(5.f, 60.f)), FVector(0.f, 0.f, FMath::FRandRange(50.f, 120.f)), Holy * 2.4f, FMath::FRandRange(0.6f, 1.2f), 7.f, -3.f, 0.f, Soft);
 			}
 		}
 		if (Unit.SafeFor > 0.f || Unit.ShieldLeft > 0.f)
@@ -2107,7 +2163,7 @@ void ACollapseWorldModel::Follow(const collapse::Tuning& Tune, const collapse::S
 	FollowUnits(Tune, Sim, DeltaSeconds);
 	FollowTorch(Tune, Sim, DeltaSeconds);
 	FollowLoot(Tune, Sim);
-	FollowShots(Sim, DeltaSeconds);
+	FollowShots(Tune, Sim, DeltaSeconds);
 	ShowEvents(Sim, Events);
 	FollowRoof(Tune, Sim, DeltaSeconds);
 	FollowAir(Sim, DeltaSeconds);

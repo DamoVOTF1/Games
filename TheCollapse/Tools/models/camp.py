@@ -114,5 +114,218 @@ def keeper(sex):
     return o
 
 
+def smith(sex):
+    """Dave. He will be with you in a minute. He was out last night."""
+    o = Outfit(sex)
+    j = o.j
+    skin = Finish("DE9474", 0.55, second="B8604A", grain=7, amount=0.6)
+    dark = Finish("3A2C26", 0.9, second="1A1210", grain=2.4, amount=0.8)
+    shirt = Finish("9A4434", 0.95, second="5E241C", grain=8)
+    vest_ = Finish("E6DFCC", 0.95, second="A89C80", grain=10, amount=0.7)
+    hide = Finish("7A4A28", 0.7, second="3A2010", grain=9, amount=0.8)
+    edge = Finish("B07840", 0.7, second="6E4420", grain=5)
+    soot = Finish("17110E", 0.95, second="2E211A", grain=3)
+    jeans = Finish("3E424C", 0.95, second="22252C", grain=7)
+    h = o.on("head")
+    face(h, sex, skin)
+    h.add(ball((0, 5, 156.5), (10.6, 9.6, 7.6)), skin, 3)
+    h.add(ball((0, -3, 154), (11.5, 10.5, 8)), skin, 4)
+    h.add(ball((0, 1.0, 172.5), (10.8, 13.0, 11.8)), skin, 2)
+    h.add(ball((0, 17.6, 163.8), (3.3, 2.7, 2.9)), Finish("E0604C", 0.5, second="C04438", grain=3), 0.8)
+    # Eyes at half past three, and what is under them.
+    for x, low in ((-1, 0.2), (1, -0.9)):
+        h.add(both(ball((x * 4.1, 13.9, 168.4), (3.3, 2.7, 2.9)), lambda p, low=low: 168.6 + low - p[:, 2]), Finish("C87860", 0.6, amount=0))
+        h.add(ball((x * 4.4, 13.6, 164.8), (3.2, 1.9, 1.6)), Finish("8A5468", 0.7, amount=0.2), 0.4)
+        h.add(path([(x * 1.8, 15.4, 172.4), (x * 7.6, 13.0, 171.6 + x * 0.8)], [1.6, 1.1]), dark)
+        h.add(rough(path([(x * 0.6, 18.2, 160.6), (x * 5.6, 16.6, 158.6), (x * 8.0, 14.0, 153)], [2.3, 2.3, 1.2]), 2, 0.5, 4), dark)
+        # What hair there is goes round the sides.
+        h.add(rough(ball((x * 9.4, -4.5, 167.5), (2.8, 7.4, 5.6)), 2.4, 0.7, 5), dark)
+    h.add(rough(both(ball((0, -8.6, 166), (10.2, 5.6, 8)), lambda p: p[:, 2] - 172.5), 2.4, 0.7, 6), dark)
+    # Goggles, where they are no use to anybody.
+    up = turn((1, 0, 0), 38)
+    h.add(moved(ring((0, 0, 0), 11.7, 1.5, squash=(1, 1.18)), (0, 0.6, 175.4), turn((1, 0, 0), 12)), LEATHER)
+    for x in (-1, 1):
+        at = (x * 5.5, 12.4, 179.0)
+        h.add(moved(disc((0, 0, 0), 5.4, 2.8, axis=1, soft=0.7), at, up), GOLD)
+        h.add(moved(disc((0, 2.6, 0), 4.0, 0.9, axis=1, soft=0.4), at, up), Finish("2EA06A", 0.12, glow=0.25, second="0E4A34", grain=5))
+    h.add(moved(rod((-2, 0.6, 0), (2, 0.6, 0), 1.4), (0, 12.6, 179.0), up), LEATHER)
+    # A pencil, for the quote.
+    a, b = V(13.2, -9.5, 171.5), V(12.6, 13.5, 174.8)
+    way = (b - a) / np.linalg.norm(b - a)
+    h.add(rod(a, b, 1.35), Finish("FFC420", 0.5, glow=0.08, amount=0))
+    h.add(rod(a - way * 3.2, a, 1.5), Finish("F07A8A", 0.8, amount=0))
+    h.add(rod(b, b + way * 3.6, 1.35, 0.3), Finish("E8C898", 0.8, amount=0))
+    h.add(ball(b + way * 3.6, 0.7), DARK)
+
+    c, m, p = o.on("spine_05"), o.on("spine_03"), o.on("pelvis")
+    c.add(rod((0, -2, 144), (0, 1, 158), 10.4, 9.4), skin)
+    chest = melt(trunk(sex, 4.6, 118, 152), ball((0, -2, 140), (26, 17, 12)), 4)
+    c.add(rough(chest, 7, 0.6, 2), shirt)
+    c.add(both(lambda q: chest(q) - 0.7, lambda q: np.maximum(np.abs(q[:, 0]) - 0.52 * (q[:, 2] - 126), -q[:, 1])), vest_)
+    belly = melt(trunk(sex, 4.6, 99, 122), ball((0, 8.0, 109), (18.5, 16.5, 14)), 5)
+    m.add(rough(both(belly, lambda q: np.maximum(98 - q[:, 2], q[:, 2] - 123)), 7, 0.6, 3), shirt)
+    # The apron, and a few things that landed on it.
+    bib = lambda q: np.maximum(np.abs(q[:, 0]) - np.interp(q[:, 2], [100, 128, 143], [19, 15, 9.5]), np.maximum(q[:, 2] - 143, 2 - q[:, 1]))
+    c.add(both(lambda q: chest(q) - 2.2, bib), hide)
+    c.add(both(lambda q: chest(q) - 2.7, lambda q: np.maximum(bib(q), 140.4 - q[:, 2])), edge)
+    m.add(both(both(lambda q: belly(q) - 2.2, lambda q: np.maximum(98 - q[:, 2], q[:, 2] - 123)), bib), hide)
+    for x in (-1, 1):
+        c.add(path(curve([(x * 8.4, 18.6, 141), (x * 9.6, 14.5, 150), (x * 10, 2, 156), (x * 8, -13, 151), (0, -21.5, 134), (-x * 6, -20.5, 124)], 16), [1.9] * 16), hide)
+        c.add(ball((x * 8.4, 20.4, 140), 1.9), GOLD)
+    # It is split to the belt, and each half goes with its own leg.
+    top_ = both(trunk(sex, 7.0, 82, 104, flare=2.0), lambda q: np.maximum(np.abs(q[:, 0]) - 20, 1 - q[:, 1]))
+    p.add(trunk(sex, 3.0, 82, 104), jeans)
+    p.add(top_, hide)
+    l = o.on("thigh_l")
+    l.add(rough(o.limb("thigh", "calf", 2.6, 0.0, 1.0), 7, 0.6, 3), jeans)
+    half = both(o.limb("thigh", "calf", 6.6, 0.0, 0.86, (0, 1.6)), lambda q: np.maximum(j["thigh"][1] + 1.5 - q[:, 1], 1.0 - q[:, 0]))
+    l.add(half, hide)
+    l.add(both(lambda q: half(q) - 0.5, lambda q: q[:, 2] - 60 - 1.4 * np.sin(q[:, 0])), soot)
+    for x, z, r in ((15, 70, 4.2), (7, 80, 3.0)):
+        l.add(both(lambda q: half(q) - 0.6, lambda q, x=x, z=z, r=r: rough(lambda w: np.hypot(w[:, 0] - x, w[:, 2] - z) - r, 3, 1.2, 5)(q)), soot)
+    for s_, f_, x, z, r in ((c, chest, 6, 129, 3.6), (m, belly, -8, 114, 4.4)):
+        s_.add(both(lambda q, f_=f_: f_(q) - 2.8, lambda q, x=x, z=z, r=r: np.maximum(rough(lambda w: np.hypot(w[:, 0] - x, w[:, 2] - z) - r, 3, 1.2, 7)(q), -q[:, 1])), soot)
+    p.add(trunk(sex, 8.2, 99, 103.5), LEATHER)
+    p.add(ring((0, -19.5, 101), 3.4, 1.1, axis=1), IRON)
+    # A rag that used to be a different colour, and a pair of tongs.
+    p.add(rough(path([(-22, 9, 101), (-24.5, 10.5, 92), (-23.5, 11, 80)], [3.4, 4.2, 2.6]), 4, 1.0, 6), Finish("4E6E86", 0.95, second="1E2226", grain=5, amount=0.9))
+    for k in (-1, 1):
+        p.add(path([(23.6, 3 + 2.6 * k, 106), (24.6, 3 + 1.0 * k, 92), (24.6, 3 - 2.4 * k, 80), (24.6, 3 - 0.8 * k, 72)], [1.3, 1.5, 1.4, 1.1]), IRON)
+
+    u = o.on("upperarm_l")
+    u.add(rough(melt(ball(j["upperarm"] + V(1, 0, 0), (13.4, 12.6, 12)), o.limb("upperarm", "lowerarm", 4.4, 0.0, 0.72), 4), 6, 0.6, 2), shirt)
+    u.add(rough(o.limb("upperarm", "lowerarm", 6.2, 0.58, 0.80), 3, 0.7, 5), Finish("B85A46", 0.95, second="7A3226", grain=4))
+    u.add(o.limb("upperarm", "lowerarm", 3.0, 0.7, 1.0), skin)
+    w = o.on("lowerarm_l")
+    w.add(melt(o.limb("lowerarm", "hand", 3.6, 0.0, 0.98), ball(j["lowerarm"], 9.4), 3), skin)
+    w.add(o.limb("lowerarm", "hand", 5.0, 0.68, 0.95), LEATHER)
+    w.add(o.limb("lowerarm", "hand", 5.6, 0.79, 0.84), GOLD)
+    o.on("calf_l").add(rough(o.limb("calf", "foot", 2.4, 0.0, 1.0), 7, 0.6, 3), jeans)
+    boots(o, Finish("4A3020", 0.7, second="20120A", grain=5), LEATHER)
+    f, b = o.on("foot_l"), j["ball"]
+    f.add(ball((b[0] - 0.4, b[1] + 3.5, 5.0), (8.0, 8.0, 6.0)), IRON)  # his toes have had enough
+    # Lenses, scorch marks and straps want clean edges.
+    for bone in ("head", "spine_05", "spine_03", "pelvis", "thigh_l", "lowerarm_l"):
+        s = o.pieces[bone]
+        s.mesh = lambda low, high, step, triangles, crease=38.0, weather=0.35, s=s: s.carve(low, high, step * 0.9, triangles, crease, weather)
+    return o
+
+
+def lump_hammer():
+    s = Sculpt()
+    s.add(rough(path([(0, 0, -22), (0, 0, 6), (0, 0, 40)], [3.3, 2.7, 2.9]), 8, 0.4, 2), WOOD)
+    s.add(box((0, 0, 42), (15, 7.4, 7.4), soft=1.8), IRON)
+    for x in (-1, 1):
+        s.add(disc((x * 15, 0, 42), 8.4, 2.6, axis=0, soft=1.0), STEEL)
+    s.add(box((0, 0, 50), (3.4, 2.4, 1.6), soft=0.5), WOOD)
+    grip(s, -18, 4, 2.7, LEATHER)
+    return s, (-22, -12, -28), (22, 12, 56)
+
+
+# ---- What he works at --------------------------------------------------------------------------------------------
+
+HOT = Finish("FF5A12", 0.4, glow=1.0, second="FFC050", grain=6, amount=0.9)
+COAL = Finish("FF4208", 0.4, glow=0.9, second="FF9A28", grain=5, amount=0.8)
+
+
+def anvil():
+    """Sixty wide, seventy high, and nobody has ever got it up the stairs on their own."""
+    s = Sculpt()
+    bark, sawn = Finish("5A3A22", 0.95, second="24140A", grain=5, amount=0.9), Finish("C89A62", 0.9, second="8E6234", grain=4)
+    steel = Finish("6E7680", 0.35, 0.8, second="3A3E46", grain=8, amount=0.7)
+    bright = Finish("D8E0E8", 0.22, 0.85, second="98A2AE", grain=9, amount=0.5)
+
+    def log(p):
+        a = np.arctan2(p[:, 1], p[:, 0])
+        r = 25.5 + 1.5 * np.cos(3 * a + 1) + 0.5 * np.cos(11 * a) + 5.5 * np.clip(1 - p[:, 2] / 14, 0, 1) ** 2 * (0.6 + 0.4 * np.cos(5 * a))
+        return np.maximum(np.hypot(p[:, 0], p[:, 1]) - r, np.maximum(p[:, 2] - 40, -p[:, 2])) * 0.85
+    s.add(log, bark)
+    s.add(disc((0, 0, 40), 23.4, 0.9), sawn)
+    for r in (20, 23):
+        s.add(ring((0, 0, 40.8), r, 0.45), bark)
+    for z in (11, 31):
+        s.add(disc((0, 0, z), 27.6 if z > 20 else 28.6, 2.2, soft=0.6), IRON)
+    # Foot, waist, body, and the horn off to one side.
+    s.add(box((0, 0, 43.4), (19, 12, 3), soft=1), steel)
+    s.add(lambda p: np.maximum(np.maximum(np.abs(p[:, 0]) - 10 - 0.09 * (p[:, 2] - 51) ** 2, np.abs(p[:, 1]) - 7.2 - 0.04 * (p[:, 2] - 51) ** 2), np.abs(p[:, 2] - 51) - 8) * 0.6, steel)
+    s.add(box((3, 0, 63.4), (20, 9.4, 5.4), soft=0.8), steel)
+    s.add(box((4, 0, 69.2), (19.6, 9.8, 1.4), soft=0.5), bright)
+    s.add(path([(-15, 0, 64.6), (-25, 0, 65.6), (-35, 0, 68.6)], [7.0, 4.6, 1.2]), bright)
+    s.add(box((19, 0, 70.5), (1.5, 1.5, 0.5)), BLACK)
+    # Somebody's best spoon, straight out of the fire.
+    s.add(path([(-6, -3, 71.8), (4, 0, 71.6), (12, 2.4, 71.6)], [1.7, 1.3, 1.4]), HOT)
+    s.add(ball((-10, -4.2, 71.8), (6.0, 4.4, 1.9)), HOT)
+    # The other hammer, leaning on the front.
+    s.add(rod((14, 39, 2), (9.6, 24, 45), 2.3, 2.0), WOOD)
+    lean = turn((1, 0, 0), 19)
+    s.add(moved(box((0, 0, 0), (12.5, 5.6, 5.6), soft=1.4), (13.6, 37.6, 6.6), lean), IRON)
+    for x in (-1, 1):
+        s.add(moved(disc((x * 12, 0, 0), 6.4, 2.0, axis=0, soft=0.8), (13.6, 37.6, 6.6), lean), STEEL)
+    return s.carve((-42, -36, -2), (36, 50, 78), 0.9, 2600)
+
+
+def bricks(f, long=17.0, high=8.4, gap=0.9):
+    """f as brickwork: the joints cut in, every other row half a brick along. Works on walls that face along X or Y."""
+    def g(p):
+        row = np.floor(p[:, 2] / high)
+        up = (0.5 - np.abs(p[:, 2] / high - row - 0.5)) * high
+        shift = np.where(row % 2 == 0, 0, long / 2)
+        side = lambda v: (0.5 - np.abs(((v + shift) / long) % 1 - 0.5)) * long
+        e = 0.6
+        d = f(p)
+        faces_x = np.abs(f(p + V(e, 0, 0)) - f(p - V(e, 0, 0))) > np.abs(f(p + V(0, e, 0)) - f(p - V(0, e, 0)))
+        joint = np.minimum(up, np.where(faces_x, side(p[:, 1]), side(p[:, 0])))
+        return np.maximum(d, gap - joint)
+    return g
+
+
+def forge():
+    """Low, wide, open at the front, and going since Tuesday."""
+    s = Sculpt()
+    brick, mortar = Finish("9A4630", 0.95, second="4E2016", grain=11, amount=0.9), Finish("6E665C", 1.0, second="3E3832", grain=6)
+    slab, black = Finish("8E857A", 0.9, second="4A443C", grain=9), Finish("2A2624", 0.95, second="0E0C0B", grain=6)
+    copper = Finish("C0703A", 0.32, 0.8, second="5E2E18", grain=12, amount=0.8)
+    pit = box((0, 9, 52), (39, 25, 18), soft=3)
+    # An arch at the front, for the ash.
+    arch = lambda p: np.maximum(np.minimum(np.hypot(p[:, 0], p[:, 2] - 17) - 14, np.maximum(np.abs(p[:, 0]) - 14, np.abs(p[:, 2] - 8) - 9)), 22 - p[:, 1])
+    base = cut(box((0, 0, 19), (52, 38, 19.5)), arch)
+    s.add(moved(base, scale=0.985), mortar)
+    s.add(bricks(base), brick)
+    s.add(both(box((0, 0, 14), (15, 35, 14)), lambda p: p[:, 1] - 26), black)
+    s.add(rough(ball((0, 30, 1), (12, 7, 6)), 4, 1.4, 3), Finish("FF7A1E", 0.5, glow=0.7, second="4A1408", grain=4, amount=1.0))
+    s.add(cut(box((0, 0, 42), (55, 41, 4.4), soft=1.4), pit), slab)
+    s.add(both(box((0, 9, 35), (40, 26, 4)), lambda p: p[:, 2] - 40), black)
+    # The coals, heaped, hottest in the middle.
+    rng = np.random.default_rng(12)
+    s.add(rough(ball((0, 9, 38), (36, 23, 17)), 9, 2.0, 4), COAL)
+    for k in range(52):
+        a, r = rng.uniform(0, 2 * np.pi), np.sqrt(rng.uniform(0.05, 1))
+        x, y = 36 * r * np.cos(a), 9 + 23 * r * np.sin(a)
+        z = 38 + 17 * np.sqrt(max(1 - r * r, 0)) + 1.0
+        size = rng.uniform(3.4, 5.6)
+        hot = rng.uniform() > 0.42 + 0.5 * r
+        s.add(chiselled(ball((x, y, z), (size, size * 0.9, size * 0.8)), 5, 1.2, k), COAL if hot else black)
+    # The back wall, the hood and the chimney keep to the back, so that the fire shows from above.
+    wall = box((0, -31, 66), (44, 7.5, 24))
+    s.add(moved(wall, (0, -0.5, 1), scale=0.985), mortar)
+    s.add(bricks(wall), brick)
+    hood = lambda p: np.maximum(np.maximum(np.abs(p[:, 0]) - np.interp(p[:, 2], [86, 91, 118], [48, 48, 15]), np.maximum(-41 - p[:, 1], p[:, 1] - np.interp(p[:, 2], [86, 91, 118], [-4, -4, -20]))), np.abs(p[:, 2] - 102) - 16) * 0.72
+    s.add(cut(hood, box((0, -20, 86), (42, 14, 6))), copper)
+    s.add(both(lambda p: hood(p) - 0.9, lambda p: np.abs(p[:, 2] - 88.6) - 2.6), GOLD)
+    s.add(box((0, -30, 131), (13, 10.5, 15), soft=0.6), copper)
+    s.add(box((0, -30, 145), (15.5, 13, 2.6), soft=0.8), GOLD)
+    s.add(box((0, -30, 147.4), (10, 7.5, 1.0)), black)
+    # Tongs and a poker, on the end where he can find them.
+    s.add(rod((-53, 24, 34), (-57, 24, 34), 1.4), IRON)
+    s.add(rod((-53, 8, 34), (-57, 8, 34), 1.4), IRON)
+    for y in (22.6, 25.4):
+        s.add(path([(-57, y, 35), (-57, 48 - y, 20), (-57, 24 + (y - 24) * 0.6, 8)], [1.4, 1.4, 1.2]), IRON)
+    s.add(rod((-57, 8, 36), (-57, 8, 6), 1.3), IRON)
+    s.add(ring((-57, 8, 37), 2.6, 1.0, axis=0), IRON)
+    return s.carve((-60, -48, -2), (60, 46, 152), 1.5, 5200)
+
+
 MONSTERS["Keeper"] = ("Male", keeper, ("3A4456", "D8967A"))
-SCENERY.update({"Prop_Fire": fire, "Prop_Table": table, "Prop_Bedroll": bedroll})
+MONSTERS["Smith"] = ("Male", smith, ("3E424C", "D48A6C"))
+WEAPONS["LumpHammer"] = lump_hammer
+SCENERY.update({"Prop_Fire": fire, "Prop_Table": table, "Prop_Bedroll": bedroll, "Prop_Anvil": anvil, "Prop_Forge": forge})

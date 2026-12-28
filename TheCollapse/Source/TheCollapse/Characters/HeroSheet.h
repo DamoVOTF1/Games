@@ -111,6 +111,7 @@ namespace collapse
 		int Worn[WornPlaces] = {-1, -1, -1, -1, -1, -1, -1, -1, -1}; // indexes into GearRules::Items
 		std::vector<int> Bag;                        // the same, for what is carried but not in use
 		std::vector<int> Potions;                    // how many of each item, if it is a potion
+		std::vector<int> Honed;                      // how many times each item has been improved
 		std::vector<int> Found;                      // every item so far, even ones since replaced
 
 		std::vector<SkillProgress> Skills;           // one for each of SkillRules::All
@@ -171,6 +172,8 @@ namespace collapse
 		/** True if the weapon in New is one to swap to by yourself from the one in Old: more damage a second, and of the sort your
 		    class is for, once you have one. Anything is better than your fists. */
 		bool Beats(const HeroRules& Rules, int New, int Old) const;
+		/** True if they have the thing itself: worn, in the bag or on a key. A book that has been read is gone. */
+		bool Carries(const HeroRules& Rules, int Item) const;
 		/** True if this exact item is carried now. */
 		bool Has(const HeroRules& Rules, int Item) const;
 		/** Puts a weapon in a free slot, or in place of the weakest one if it is better, which goes in the bag. Returns the

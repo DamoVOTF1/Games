@@ -76,6 +76,13 @@ LINES = {
     "RivalUnion": ("He had a better pickaxe. And better prospects.", NARRATOR, 0.88),
     "JustABox": ("Relax. That one was just a box.", NARRATOR, 0.88),
     "RivalSeen": ("Ah. A professional. Watch, and learn.", NARRATOR, 0.88),
+    # Dave, and who comes to sit by the fire.
+    "DaveForge": ("That's Dave. Yes. That, Dave. He does the metalwork now.", NARRATOR, 0.88),
+    "WeldFirst": ("Three things go in, and one comes out. Nobody asks, where the other two went.", NARRATOR, 0.90),
+    "HoneFirst": ("He's polished it. With your gems. He says, that's what they're for.", NARRATOR, 0.88),
+    "GodMade": ("Behold! A weapon of the gods. They'd like it back when you've finished.", NARRATOR, 0.82),
+    "GodLabel": ("There's a label on it. It says, do not tumble dry.", NARRATOR, 0.88),
+    "LateFirst": ("You might know some of these faces. You're the reason they're here.", NARRATOR, 0.88),
     "GoldFire": ("Your money's on fire. I wouldn't normally say anything.", NARRATOR, 0.88),
     "GotAway": ("And he's gone. With your things.", NARRATOR, 0.88),
     # What you have done with your points.
@@ -121,16 +128,30 @@ LINES = {
     "TutorDoor": ("That's everything I know. Out there, there's a clock, and the roof is coming down. Mind your head.", NARRATOR, 0.92),
     "Lost": ("God, you're bad. Here, I'll give you a hand.", NARRATOR, 0.90)}
 
+
+def guests():
+    """Everything in Afterlife.ini, in the voices of sounds/guests.py. What is in brackets is the narrator's."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds"))
+    from guests import lines
+    for name, who, words, voice, speed in lines():
+        said = [(part.strip(" )"), NARRATOR if k else voice, 0.92 if k else speed) for k, part in enumerate(words.split("("))]
+        yield name, [part for part in said if part[0]]
+
+
 if __name__ == "__main__":
     folder = sys.argv[1]
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds", "voices")
     os.makedirs(out, exist_ok=True)
     speaker = Kokoro(os.path.join(folder, "kokoro-v1.0.onnx"), os.path.join(folder, "voices-v1.0.bin"))
-    for name, (words, voice, speed) in LINES.items():
+    for name, parts in [(name, [line]) for name, line in LINES.items()] + list(guests()):
         if len(sys.argv) > 2 and not name.startswith(sys.argv[2]):
             continue
-        sound, rate = speaker.create(words, voice=voice, speed=speed, lang="en-gb")
-        loud = np.nonzero(np.abs(sound) > 0.01)[0]
-        sound = sound[max(0, loud[0] - 600):loud[-1] + 2400]
+        said = []
+        for words, voice, speed in parts:
+            sound, rate = speaker.create(words, voice=voice, speed=speed, lang="en-gb")
+            loud = np.nonzero(np.abs(sound) > 0.01)[0]
+            sound = sound[max(0, loud[0] - 600):loud[-1] + 2400]
+            said += [sound / np.abs(sound).max(), np.zeros(int(rate * 0.18))]
+        sound = np.concatenate(said[:-1])
         soundfile.write(os.path.join(out, name + ".wav"), sound / np.abs(sound).max() * 0.9, rate, subtype="PCM_16")
         print(name, round(len(sound) / rate, 2), "seconds")

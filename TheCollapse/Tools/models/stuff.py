@@ -1197,10 +1197,13 @@ STUFF = {
 # The second hundred. Each of these files takes what it needs from here, so they have to come last.
 import stuff_held  # noqa: E402  weapons, hats, rings, and what hangs round a neck
 import stuff_worn  # noqa: E402  everything made of cloth, and shoes
+import stuff_god  # noqa: E402  the top tier
 
 WEAPONS_FOUND.update(stuff_held.WEAPONS_FOUND)
+WEAPONS_FOUND.update(stuff_god.WEAPONS_FOUND)
 STUFF.update(stuff_held.STUFF)
 STUFF.update(stuff_worn.STUFF)
+STUFF.update(stuff_god.STUFF)
 
 
 def make(name):
