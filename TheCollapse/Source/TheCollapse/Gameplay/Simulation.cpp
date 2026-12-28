@@ -499,7 +499,10 @@ namespace collapse
 		Guided = SeenArrow = Warmed = SavedHere = false;
 		Anvil.clear();
 		Welded = -1;
+		StopTrade();
 		Unit& U = Units[Hero];
+		U.Helped = 0.f;
+		U.HelpedBy = -1;
 		if (U.Away)
 		{
 			return;
@@ -1465,6 +1468,11 @@ namespace collapse
 		}
 		LandStrikes(Dt);
 		PickUpLoot(Dt);
+		if (Together)
+		{
+			RunRescues(Dt, Ring);
+			MindTrades();
+		}
 		if (!Walking())
 		{
 			return;

@@ -2,6 +2,7 @@
 
 #include "Models/CollapseStyle.h"
 #include "Party/CollapseParty.h"
+#include "Party/CollapseSteam.h"
 
 void FCollapseMenu::Open(EMenuPage Next)
 {
@@ -55,6 +56,7 @@ FString FCollapseMenu::Title() const
 	case EMenuPage::Credits: return TEXT("Credits");
 	case EMenuPage::Together: return TEXT("Play together");
 	case EMenuPage::Lobby: return TEXT("Who is coming?");
+	case EMenuPage::Friends: return TEXT("Who else is about?");
 	default: return FString();
 	}
 }
@@ -87,11 +89,31 @@ TArray<FMenuRow> FCollapseMenu::Rows(const collapse::Tuning& Tune, const collaps
 		Add(EMenuDoes::Host, TEXT("Host a dungeon"));
 		Add(EMenuDoes::EditAddress, TEXT("Address of a friend who is hosting")).Value = Typing == 2 ? Typed : Options.Address;
 		Add(EMenuDoes::Join, TEXT("Join them"));
+		for (int32 I = 0, Shown = 0; I < FCollapseSteam::Get().Friends().Num() && Shown < 4; ++I)
+		{
+			if (const FCollapseSteam::FFriend& One = FCollapseSteam::Get().Friends()[I]; One.Hosts != 0)
+			{
+				Add(EMenuDoes::Follow, FString::Printf(TEXT("Join %s"), *One.Name), I);
+				++Shown;
+			}
+		}
+		Add(EMenuDoes::Back, TEXT("Back"));
+		break;
+	case EMenuPage::Friends:
+		for (int32 I = 0; I < FMath::Min(MostFriends, FCollapseSteam::Get().Friends().Num()); ++I)
+		{
+			const FCollapseSteam::FFriend& One = FCollapseSteam::Get().Friends()[I];
+			Add(EMenuDoes::AskAlong, One.Name, I).Value = One.bInvited ? TEXT("Invited") : One.bPlaying ? TEXT("Has the game open") : TEXT("Online");
+		}
 		Add(EMenuDoes::Back, TEXT("Back"));
 		break;
 	case EMenuPage::Lobby:
 		if (Party)
 		{
+			if (FCollapseSteam::Get().HasRoom())
+			{
+				Add(EMenuDoes::Friends, TEXT("Invite friends on Steam"));
+			}
 			const collapse::Session& Net = Party->Get();
 			const collapse::Session::Guest& Me = Net.Guests()[Net.Me()];
 			Add(EMenuDoes::PickHero, TEXT("Your hero")).Value = CollapseStyle::ToFString(Sim.Rules.Starts[FMath::Clamp(Me.Start, 0, static_cast<int32>(Sim.Rules.Starts.size()) - 1)].Label);

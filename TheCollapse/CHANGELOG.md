@@ -3,6 +3,17 @@
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for
 each update. The commit that starts a version names it.
 
+## v0.042 - 28 December 2026
+
+- Play with friends anywhere, through Steam. Host a dungeon and choose Invite friends on Steam, and the invitation comes up at the top of their screen: Y to go, N for not now. A friend who is hosting also shows up under Play together by themselves. Nobody needs an address, but typing one in still works on the same network.
+- Until the game has its own number on Steam it borrows the one Valve gives everybody for testing, so Steam says you are playing Spacewar. Steam has to be running, and everybody has to have the game open.
+- Stand over a dead member of your party for ten seconds to bring them round, with 40% of their health. If you are hit, you start again.
+- When you die in co-op, all your gold and gems fall out in a bag. Anybody can pick it up.
+- In the rest area, press E beside another player to trade gold, gems and items. You both see both sides, you both have to say yes, and any change takes both answers back. Whatever Dave has done to an item goes with it.
+- Every player has a colour: on the map, over their head, round their feet, in the chat and a little in their clothes.
+- A bow with no stamina left still shoots, but takes three times as long over it, and says so by your stamina and on the bow. Before, you had to hit things with it. Stamina does not come back at full speed until you stop shooting.
+- Dave and the shopkeeper have an arrow over them saying what they are for.
+
 ## v0.041 - 28 December 2026
 
 - Play together. One of you hosts and up to three more join. Everybody wakes up alone somewhere else in the same dungeon, with their own money, items and level.

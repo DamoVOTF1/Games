@@ -52,6 +52,8 @@ public:
 	bool IsAsking() const { return bAsking; }
 	/** Talking business with a shopkeeper. */
 	bool IsTradeOpen() const { return bTradeOpen; }
+	/** Swapping things with another player. */
+	bool IsSwapping() const { return bTradeOpen && bSwapping; }
 	/** The best runs so far, and where the last one came in, from 0, or -1. */
 	/** Everybody's best runs if there is word of them, and otherwise the ones on this PC. */
 	const std::vector<collapse::RunScore>& GetBest() const { return Board.How() == EBoard::Here ? Board.Best() : Best; }
@@ -99,7 +101,11 @@ private:
 	bool RunParty(const ACollapsePlayerController& Player);
 	void RunTyping(const ACollapsePlayerController& Player);
 	void LeaveParty(const FString& Why);
-	void OpenParty(bool bHost);
+	void OpenParty(bool bHost, uint64 SteamHost = 0);
+	/** Whatever Steam has to say: somebody asking us along, and whether we got in. */
+	void RunSteam(const ACollapsePlayerController& Player);
+	bool bSwapping = false;
+	double SwapFrom = 0.0; // when that was asked for: the answer takes a moment
 	bool bPartyStarted = false;
 	bool bTyping = false;
 	int32 TypingFor = 0; // frames

@@ -1,17 +1,18 @@
 #include "Game/CollapsePlayerName.h"
 
 #include "HAL/PlatformMisc.h"
+#include "Party/CollapseSteam.h"
 
 FString CollapsePlayerName::OnSteam()
 {
 	FString Name;
 #if PLATFORM_WINDOWS
+	FString Shown = FCollapseSteam::Get().Name();
 	// A game added to Steam by hand cannot ask Steam itself. Steam writes down the name it last gave to a game, and that is all this
-	// looks at: nothing about the account behind it. A game that is on Steam properly should ask Steam instead.
+	// looks at when Steam does not answer: nothing about the account behind it.
 	// The number is HKEY_CURRENT_USER, spelt out so that none of Windows' own headers are needed.
 	const Windows::HKEY User = reinterpret_cast<Windows::HKEY>(static_cast<PTRINT>(static_cast<int32>(0x80000001)));
-	FString Shown;
-	if (!FWindowsPlatformMisc::QueryRegKey(User, TEXT("Software\\Valve\\Steam"), TEXT("LastGameNameUsed"), Shown))
+	if (Shown.IsEmpty() && !FWindowsPlatformMisc::QueryRegKey(User, TEXT("Software\\Valve\\Steam"), TEXT("LastGameNameUsed"), Shown))
 	{
 		return Name;
 	}

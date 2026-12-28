@@ -11,7 +11,7 @@ class FCollapseParty
 public:
 	/** Null, and why, if it cannot be done. */
 	static TUniquePtr<FCollapseParty> Host(const collapse::Tuning& Tune, const FString& Name, int32 Start, FString& Why);
-	static TUniquePtr<FCollapseParty> Join(const collapse::Tuning& Tune, const FString& Address, const FString& Name, int32 Start, FString& Why);
+	static TUniquePtr<FCollapseParty> Join(const collapse::Tuning& Tune, const FString& Address, const FString& Name, int32 Start, FString& Why, uint64 SteamHost = 0);
 	~FCollapseParty();
 
 	/** Once a frame, before anything else. */

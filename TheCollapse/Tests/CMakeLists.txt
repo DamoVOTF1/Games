@@ -28,6 +28,7 @@ add_executable(collapse_tests
   ${GAME}/Gameplay/Rest.cpp
   ${GAME}/Gameplay/Together.cpp
   ${GAME}/Gameplay/Dungeon.cpp
+  ${GAME}/Gameplay/Trade.cpp
   ${GAME}/Gameplay/Packing.cpp
   ${GAME}/Net/Bytes.cpp
   ${GAME}/Net/Session.cpp

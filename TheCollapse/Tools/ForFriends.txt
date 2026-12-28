@@ -14,3 +14,7 @@ To move, use W A S D. The left mouse button digs and the right one attacks. Tab 
 Escape has the options, where you can see and change the other keys.
 
 For a new version, download it again and delete the old folder.
+
+To play together, have Steam running and everybody on the same version. One of you picks Play together, then Host a dungeon, then invites
+the others. It comes up at the top of their screen, or they find it under Play together. Steam will say you are playing Spacewar: that is
+the name it uses for games that are not in its shop yet.

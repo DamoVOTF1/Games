@@ -72,6 +72,12 @@ namespace collapse
 			Do(&Personal::Party);
 			Do(&Personal::Asked);
 			Do(&Personal::AskedFor);
+			Do(&Personal::TradeWith);
+			Do(&Personal::Puts);
+			Do(&Personal::PutsGold);
+			Do(&Personal::PutsGems);
+			Do(&Personal::Agreed);
+			Do(&Personal::PutsChanged);
 		}
 		template <class F> static void Each(F&& Do, const HeroSheet*)
 		{
@@ -492,6 +498,9 @@ namespace collapse
 			All.Add(Mind.Purse.Gold);
 			All.Add(Mind.Purse.Gems);
 			All.Add(Mind.SayingFor);
+			All.Add(Mind.TradeWith);
+			All.Add(Mind.PutsChanged);
+			All.Add(Body.Helped);
 		}
 		for (const Simulation* const Place : {&Of.Floor, &Of.Cave})
 		{

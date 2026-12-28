@@ -98,6 +98,7 @@ namespace collapse
 		}
 		for (int P = 0; P < Players(); ++P)
 		{
+			At[P] = At[P] == Where::Dead && Floor.IsUp(P) ? Where::Floor : At[P]; // somebody has brought them round
 			At[P] = IsPlaying(P) && !PlaceOf(P).IsUp(P) ? Where::Dead : At[P];
 		}
 		if (Count(Where::Floor) + Count(Where::Cave) == 0)

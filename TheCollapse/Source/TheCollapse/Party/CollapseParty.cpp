@@ -4,6 +4,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Guid.h"
 #include "Models/CollapseStyle.h"
+#include "Party/CollapseSteam.h"
 #include "Party/CollapseWire.h"
 
 std::string FCollapseParty::Version()
@@ -17,18 +18,25 @@ TUniquePtr<FCollapseParty> FCollapseParty::Host(const collapse::Tuning& Tune, co
 {
 	const int32 Port = Tune.Whole("Online", "Together", "Port");
 	std::unique_ptr<collapse::Wire> Wire = FCollapseWire::Host(Port, Why);
+	const bool bAddress = Wire != nullptr;
+	if (std::unique_ptr<collapse::Wire> Steam = FCollapseSteam::Wire(0))
+	{
+		// By address and by invitation, whichever suits whom. Either will do on its own.
+		Wire = bAddress ? std::make_unique<FCollapseBoth>(std::move(Wire), std::move(Steam)) : std::move(Steam);
+		FCollapseSteam::Get().OpenRoom(Tune.Whole("Online", "Together", "Players"), FString(UTF8_TO_TCHAR(Version().c_str())));
+	}
 	if (!Wire)
 	{
 		return nullptr;
 	}
 	TUniquePtr<FCollapseParty> Out(new FCollapseParty(std::make_unique<collapse::Session>(Tune, std::move(Wire), Version(), std::string(TCHAR_TO_UTF8(*Name)), Start, Tune.Whole("Online", "Together", "Players"))));
-	Out->Address = FCollapseWire::Here();
+	Out->Address = bAddress ? FCollapseWire::Here() : FString();
 	return Out;
 }
 
-TUniquePtr<FCollapseParty> FCollapseParty::Join(const collapse::Tuning& Tune, const FString& Address, const FString& Name, int32 Start, FString& Why)
+TUniquePtr<FCollapseParty> FCollapseParty::Join(const collapse::Tuning& Tune, const FString& Address, const FString& Name, int32 Start, FString& Why, uint64 SteamHost)
 {
-	std::unique_ptr<collapse::Wire> Wire = FCollapseWire::Join(Address, Tune.Whole("Online", "Together", "Port"), Why);
+	std::unique_ptr<collapse::Wire> Wire = SteamHost != 0 ? FCollapseSteam::Wire(SteamHost) : FCollapseWire::Join(Address, Tune.Whole("Online", "Together", "Port"), Why);
 	if (!Wire)
 	{
 		return nullptr;
@@ -44,6 +52,7 @@ FCollapseParty::~FCollapseParty()
 	{
 		Net->Leave();
 	}
+	FCollapseSteam::Get().LeaveRoom();
 }
 
 void FCollapseParty::Poll()
@@ -141,11 +150,12 @@ std::vector<collapse::Event> FCollapseParty::TakeEvents()
 		{
 		case EventKind::Asked:
 		case EventKind::TeamedUp:
+		case EventKind::Helping:
 			bOurs = bOurs || Event.Amount == Watching;
 			break;
 		case EventKind::TooDear: case EventKind::Bought: case EventKind::ItemFound: case EventKind::MapFound: case EventKind::LevelUp: case EventKind::SkillLearnt: case EventKind::SkillGrew:
 		case EventKind::XpGained: case EventKind::GoldFound: case EventKind::GemFound: case EventKind::Spoke: case EventKind::RoomEntered: case EventKind::Ticketed: case EventKind::Robbed:
-		case EventKind::GoldBurnt: case EventKind::Welded: case EventKind::Honed: case EventKind::Ascended: case EventKind::Swung: case EventKind::Shot: case EventKind::Unleashed: case EventKind::Refilled:
+		case EventKind::Traded: case EventKind::GoldBurnt: case EventKind::Welded: case EventKind::Honed: case EventKind::Ascended: case EventKind::Swung: case EventKind::Shot: case EventKind::Unleashed: case EventKind::Refilled:
 			break;
 		default:
 			bOurs = true; // there for anybody to see

@@ -222,6 +222,10 @@ namespace collapse
 	{
 		U.Vel = Vec{};
 		LostReason = Reason;
+		U.Helped = 0.f;
+		U.HelpedBy = -1;
+		StopTrade();
+		DropPurse(U);
 		Emit(EventKind::HeroDown, U.Pos);
 		TellAll(NameOfHero(U.Type) + " is dead", 4.f);
 	}
@@ -325,6 +329,88 @@ namespace collapse
 			}
 		}
 		Party = -1;
+	}
+
+	/** Everything they had on them, in a heap. */
+	void Simulation::DropPurse(const Unit& U)
+	{
+		if (Purse.Gold <= 0 && Purse.Gems <= 0)
+		{
+			return;
+		}
+		Loot Heap;
+		Heap.Id = NextId++;
+		Heap.Pos = U.Pos;
+		Heap.Item = Loot::Money;
+		Heap.Gold = Purse.Gold;
+		Heap.Gems = Purse.Gems;
+		Heap.Whose = Controlled;
+		Drops.push_back(Heap);
+		Purse.Gold = Purse.Gems = 0;
+	}
+
+	void Simulation::RunRescues(float Dt, int Ring)
+	{
+		const float Reach = Tune.Number("Gameplay", "Together", "RescueReach");
+		const float Whole = Tune.Number("Gameplay", "Together", "RescueTime");
+		for (int D = 0; D < Heroes; ++D)
+		{
+			Unit& Dead = Units[D];
+			if (Dead.Away || Dead.Alive || (Ring >= 0 && Map.ArenaAt(Dead.Pos) != Ring))
+			{
+				continue;
+			}
+			// Whoever has begun carries on, and otherwise the nearest.
+			int Best = -1;
+			float Nearest = Reach;
+			for (int H = 0; H < Heroes; ++H)
+			{
+				const float Far = (Units[H].Pos - Dead.Pos).Length() * (H == Dead.HelpedBy ? 0.5f : 1.f);
+				if (H != D && IsUp(H) && SameTeam(H, D) && (Units[H].Pos - Dead.Pos).Length() < Reach && Far < Nearest)
+				{
+					Nearest = Far;
+					Best = H;
+				}
+			}
+			if (Best < 0 || Best != Dead.HelpedBy)
+			{
+				Dead.HelpedBy = Best;
+				Dead.Helped = 0.f;
+				if (Best >= 0)
+				{
+					const Turn Theirs(*this, Best);
+					Emit(EventKind::Helping, Dead.Pos, D);
+				}
+			}
+			if (Best < 0)
+			{
+				continue;
+			}
+			Unit& Friend = Units[Best];
+			Dead.Helped = Friend.SinceHurt <= Dt * 1.5f ? 0.f : Dead.Helped + Dt; // being hit means starting again
+			if (Dead.Helped < Whole)
+			{
+				continue;
+			}
+			const Turn Theirs(*this, D);
+			Dead.Alive = true;
+			Dead.Helped = 0.f;
+			Dead.HelpedBy = -1;
+			const int Under = Map.IndexAt(Dead.Pos);
+			Dead.Pos = Map.Solid(Under) || Map.Cells[Under].Kind == Tile::Pool ? Friend.Pos : Dead.Pos;
+			Dead.Vel = Vec{};
+			RefreshHero(Dead);
+			Dead.Health = Dead.MaxHealth * Tune.Number("Gameplay", "Together", "RescueHealth");
+			Dead.AttackIn = Dead.JumpFor = Dead.HeldFor = Dead.StillFor = 0.f;
+			Dead.ChillFor = Dead.BurnFor = Dead.ClampFor = Dead.FrozenFor = Dead.Owed = Dead.Mending = 0.f;
+			Dead.Holding = Dead.Wants = false;
+			Dead.SafeFor = Tune.Number("Gameplay", "Together", "RescueSafe");
+			LostReason.clear();
+			Emit(EventKind::Revived, Dead.Pos, Best);
+			const char* const After[4] = {"It was the smell that did it.", "Nobody mention the crying.", "Drinks are on them.", "Death has kept the receipt."};
+			TellAll(NameOfHero(D) + " is back, thanks to " + NameOfHero(Best) + ". " + After[(D + Best * 3 + Plan.Number) % 4], 4.f);
+			ThinkIn = 0.f;
+		}
 	}
 
 	// ---- What monsters make of it --------------------------------------------------------
@@ -463,6 +549,13 @@ namespace collapse
 		case Order::Hone: return AtForge() && Item(What.A) && Hone(What.A);
 		case Order::Team: return Team();
 		case Order::LeaveTeam: LeaveTeam(); return true;
+		case Order::Trade: return StartTrade(What.A);
+		case Order::TradeItem: return Item(What.A) && PutIn(What.A);
+		case Order::TradeBack: return TakeBack(What.A);
+		case Order::TradeGold: PutMoney(What.A, 0); return true;
+		case Order::TradeGems: PutMoney(0, What.A); return true;
+		case Order::TradeAgree: return Agree(What.A);
+		case Order::TradeStop: StopTrade(); return true;
 		case Order::Quit:
 			Units[Controlled].Alive = false;
 			Perish(Units[Controlled], "You went home.");

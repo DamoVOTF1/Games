@@ -11,6 +11,7 @@
 #include "Misc/Paths.h"
 #include "Models/CollapseStyle.h"
 #include "Models/CollapseWorldModel.h"
+#include "Party/CollapseSteam.h"
 #include "Sound/CollapseSpeaker.h"
 #include "UI/CollapseHUD.h"
 #include "UI/CollapseViewport.h"
@@ -64,6 +65,7 @@ void ACollapseGameMode::LoadTuning()
 	Board.Setup(*Tune, Options.SharesRuns());
 	Alone = MakeUnique<collapse::Simulation>(*Tune);
 	Sim = Alone.Get();
+	FCollapseSteam::Get().Start(*Tune);
 	Sim->PlayerName = std::string(TCHAR_TO_UTF8(*CollapsePlayerName::OnSteam()));
 	if (Options.CalledName.IsEmpty())
 	{
@@ -160,7 +162,22 @@ void ACollapseGameMode::Choose(const FMenuRow& Row, int32 Step)
 		KeepScore("Gave up and went home");
 		ShowStage();
 		break;
-	case EMenuDoes::Together: Menu.Open(EMenuPage::Together); break;
+	case EMenuDoes::Together:
+		FCollapseSteam::Get().LookRound(true);
+		Menu.Open(EMenuPage::Together);
+		break;
+	case EMenuDoes::Friends:
+		FCollapseSteam::Get().LookRound(true);
+		Menu.Open(EMenuPage::Friends);
+		break;
+	case EMenuDoes::AskAlong: FCollapseSteam::Get().Invite(Row.Which); break;
+	case EMenuDoes::Follow:
+		if (FCollapseSteam::Get().Friends().IsValidIndex(Row.Which))
+		{
+			Menu.Note = FString::Printf(TEXT("Knocking on %s's door"), *FCollapseSteam::Get().Friends()[Row.Which].Name);
+			FCollapseSteam::Get().Enter(FCollapseSteam::Get().Friends()[Row.Which].Hosts);
+		}
+		break;
 	case EMenuDoes::EditName:
 	case EMenuDoes::EditAddress:
 		Menu.Typing = Menu.Selected;
@@ -359,7 +376,15 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 		{
 			Do(collapse::Order::Team);
 		}
-		bTradeOpen = bTradeOpen && (Sim->AtKeeper() || Sim->AtForge());
+		const bool bWaited = FPlatformTime::Seconds() - SwapFrom > 1.0;
+		bTradeOpen = bTradeOpen && (bSwapping ? !bWaited || Sim->TradeWith >= 0 : Sim->AtKeeper() || Sim->AtForge());
+		if (!IsSwapping() && Sim->TradeWith >= 0 && bWaited)
+		{
+			// They have put it away, one way or another.
+			bSwapping = false;
+			SwapFrom = FPlatformTime::Seconds();
+			Do(collapse::Order::TradeStop);
+		}
 	}
 	switch (Sim->State)
 	{
@@ -377,6 +402,29 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			if (bNext || Player.Pressed(*Tune, "Use") || Player.Pressed(*Tune, "Character"))
 			{
 				bTradeOpen = false;
+				SwapFrom = 0.0;
+			}
+			else if (bSwapping)
+			{
+				if (!Sim->IsTrading())
+				{
+					break;
+				}
+				if (const int32 Mine = Hot - ACollapseHUD::HotPut; Mine >= 0 && Mine < static_cast<int32>(Sim->Puts.size()))
+				{
+					Do(collapse::Order::TradeBack, Mine);
+					Speaker->Click("InBag");
+				}
+				else if (const int32 Pile = Hot - ACollapseHUD::HotMoney; Pile >= 0 && Pile < 6)
+				{
+					Do(Pile < 3 ? collapse::Order::TradeGold : collapse::Order::TradeGems, ACollapseHUD::Piles[Pile]);
+					Speaker->Click("Tick");
+				}
+				else if (Hot == ACollapseHUD::HotAgree)
+				{
+					Do(collapse::Order::TradeAgree, Sim->Of(Sim->TradeWith).PutsChanged & 0x7FFF);
+					Speaker->Click("Pick");
+				}
 			}
 			else if (Sim->AtForge())
 			{
@@ -412,9 +460,20 @@ void ACollapseGameMode::RunScreens(const ACollapsePlayerController& Player, int3
 			}
 			break;
 		}
+		if (const int32 Who = Sim->Trader(); Who >= 0 && !bCharacterOpen && Player.Pressed(*Tune, "Use") &&
+			(Sim->Of(Who).TradeWith == Sim->Controlled || !(Sim->AtKeeper() || Sim->AtForge() || Sim->WareAt() >= 0)))
+		{
+			bTradeOpen = bSwapping = true;
+			SwapFrom = FPlatformTime::Seconds();
+			Do(collapse::Order::Trade, Who);
+			bMapOpen = false;
+			Speaker->Click("Pick");
+			break;
+		}
 		if ((Sim->AtKeeper() || Sim->AtForge()) && !bCharacterOpen && Player.Pressed(*Tune, "Use"))
 		{
 			bTradeOpen = true;
+			bSwapping = false;
 			Do(collapse::Order::ClearAnvil);
 			bMapOpen = false;
 			Speaker->Click("Pick");
@@ -492,6 +551,61 @@ float ACollapseGameMode::IsFalling() const
 
 void ACollapseGameMode::ClickThing(int32 Id)
 {
+	if (IsSwapping())
+	{
+		// Whatever it is, wherever it is, it goes on the table.
+		const collapse::HeroSheet& Sheet = Sim->Sheet();
+		const std::vector<collapse::ItemDef>& Items = Sim->Rules.Gear.Items;
+		const auto Potion = [&](int32 Sort) -> int32
+		{
+			for (int32 I = 0; I < static_cast<int32>(Items.size()); ++I)
+			{
+				if (Items[I].Slot == (Sort == 0 ? collapse::ItemSlot::HealthPotion : collapse::ItemSlot::ManaPotion) && Sim->CanPut(I))
+				{
+					return I;
+				}
+			}
+			return -1;
+		};
+		const auto Scroll = [&](int32 Spell) -> int32
+		{
+			for (int32 I = 0; I < static_cast<int32>(Items.size()); ++I)
+			{
+				if (Spell >= 0 && Items[I].Spell == Spell && Items[I].Scroll)
+				{
+					return I;
+				}
+			}
+			return -1;
+		};
+		int32 Item = -1;
+		if (Id >= ACollapseHUD::HotBag)
+		{
+			Item = Id - ACollapseHUD::HotBag < static_cast<int32>(Sheet.Bag.size()) ? Sheet.Bag[Id - ACollapseHUD::HotBag] : -1;
+		}
+		else if (Id >= ACollapseHUD::HotBook)
+		{
+			Item = Scroll(Id - ACollapseHUD::HotBook);
+		}
+		else if (Id >= ACollapseHUD::HotDrink)
+		{
+			Item = Potion(Id - ACollapseHUD::HotDrink);
+		}
+		else if (Id >= ACollapseHUD::HotSpell)
+		{
+			Item = Id - ACollapseHUD::HotSpell < collapse::SpellSlots ? Scroll(Sheet.Spells[Id - ACollapseHUD::HotSpell]) : -1;
+		}
+		else if (Id >= ACollapseHUD::HotWorn)
+		{
+			Item = Id - ACollapseHUD::HotWorn < collapse::WornPlaces ? Sheet.Worn[Id - ACollapseHUD::HotWorn] : -1;
+		}
+		else if (const int32 Slot = Id - ACollapseHUD::HotWeapon; Slot >= 0 && Slot < collapse::QuickSlots)
+		{
+			Item = Sheet.Weapons[Slot] >= 0 ? Sim->Rules.Gear.Weapons[Sheet.Weapons[Slot]].Item : Sheet.Drinks[Slot] >= 0 ? Potion(Sheet.Drinks[Slot]) : Scroll(Sheet.SpellAt(Slot));
+		}
+		Speaker->Click(Item >= 0 && Sim->CanPut(Item) && Do(collapse::Order::TradeItem, Item) ? "PutOn" : "TooDear");
+		return;
+	}
 	if (bTradeOpen && Sim->AtForge())
 	{
 		const collapse::HeroSheet& Sheet = Sim->Sheet();
@@ -594,7 +708,7 @@ void ACollapseGameMode::RunSheet(const ACollapsePlayerController& Player, const 
 			: Simulation::ThingAt{Simulation::Place::Quick, Id - ACollapseHUD::HotWeapon};
 	};
 	const int32 Onto = Display.HotAt(Cursor);
-	const bool bOntoAnvil = Onto >= ACollapseHUD::HotAnvil && Onto < ACollapseHUD::HotAnvil + 3;
+	const bool bOntoAnvil = (Onto >= ACollapseHUD::HotAnvil && Onto < ACollapseHUD::HotAnvil + 3) || (Onto >= ACollapseHUD::HotPut && Onto < ACollapseHUD::HotPut + collapse::Simulation::MostPuts);
 	if (!bDragging || bOntoAnvil)
 	{
 		ClickThing(Grabbed);
@@ -627,6 +741,7 @@ void ACollapseGameMode::Tick(float DeltaSeconds)
 		Player->SetViewTarget(Camera);
 	}
 	Shown += DeltaSeconds;
+	RunSteam(*Player);
 	if (Party && !RunParty(*Player))
 	{
 		return;
@@ -819,7 +934,7 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 	bWaitingSkip |= bHands && Sim->CardFor > 0.f && Sim->CardFor < Tune->Number("Gameplay", "Boss", "CardTime") - 0.7f &&
 		(Player.Pressed(*Tune, "Confirm") || Input.Jump || Player.WasInputKeyJustPressed(EKeys::LeftMouseButton));
 	bWaitingSkip |= Sim->InLesson() && Player.Pressed(*Tune, "Confirm");
-	if (Player.Pressed(*Tune, "Use") && (Sim->WareAt() >= 0 || Sim->AtKeeper() || Sim->AtForge()))
+	if (Player.Pressed(*Tune, "Use") && (Sim->WareAt() >= 0 || Sim->AtKeeper() || Sim->AtForge() || Sim->Trader() >= 0))
 	{
 		Input.Weapon = Input.Spell = -1; // the same key, but there is shopping to do
 	}
@@ -902,16 +1017,64 @@ void ACollapseGameMode::Play(const ACollapsePlayerController& Player, ACollapseH
 
 // ---- Other people ------------------------------------------------------------------------------
 
-void ACollapseGameMode::OpenParty(bool bHost)
+void ACollapseGameMode::RunSteam(const ACollapsePlayerController& Player)
+{
+	FCollapseSteam& Steam = FCollapseSteam::Get();
+	Steam.Poll();
+	if (Menu.Page == EMenuPage::Together || Menu.Page == EMenuPage::Friends)
+	{
+		Steam.LookRound(false);
+	}
+	if (Steam.Asked() && !bTyping && Menu.Typing < 0 && Menu.Waiting < 0)
+	{
+		if (Player.Pressed(*Tune, "ComeAlong"))
+		{
+			Steam.Answer(true);
+			Speaker->Click("Pick");
+		}
+		else if (Player.Pressed(*Tune, "NotNow"))
+		{
+			Steam.Answer(false);
+			Speaker->Click("Tick");
+		}
+	}
+	if (const FString Why = Steam.TakeWhy(); !Why.IsEmpty())
+	{
+		Menu.Note = Why;
+	}
+	if (const uint64 Host = Steam.TakeHost(); Host != 0)
+	{
+		// Whatever we were doing, we are doing this now.
+		if (!Party && !Stage && Sim->Walking())
+		{
+			KeepScore("Went off to play with friends");
+		}
+		OpenParty(false, Host);
+	}
+}
+
+void ACollapseGameMode::OpenParty(bool bHost, uint64 SteamHost)
 {
 	const FString Name = Options.CalledName.IsEmpty() ? CollapseStyle::ToFString(Alone->Rules.Starts[PickedHero].Name) : Options.CalledName;
 	FString Why;
-	if (!bHost && Options.Address.IsEmpty())
+	if (!bHost && SteamHost == 0 && Options.Address.IsEmpty())
 	{
 		Menu.Note = TEXT("Type in where they are first. They can see it on their screen.");
 		return;
 	}
-	Party = bHost ? FCollapseParty::Host(*Tune, Name, PickedHero, Why) : FCollapseParty::Join(*Tune, Options.Address, Name, PickedHero, Why);
+	if (SteamHost != 0 && (Party || !Stage || Menu.Page != EMenuPage::Together))
+	{
+		Sim = Alone.Get();
+		if (Party)
+		{
+			FCollapseSteam::Get().KeepRoom(); // the one we have just gone into, not the one we are leaving
+			Party.Reset();
+		}
+		bTyping = false;
+		ShowStage();
+		Menu.Open(EMenuPage::Together);
+	}
+	Party = bHost ? FCollapseParty::Host(*Tune, Name, PickedHero, Why) : FCollapseParty::Join(*Tune, Options.Address, Name, PickedHero, Why, SteamHost);
 	bPartyStarted = false;
 	if (!Party)
 	{

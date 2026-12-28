@@ -371,6 +371,12 @@ bool ACollapseCharacterModel::HasChanged(uint32 Clothing)
 	return bChanged;
 }
 
+void ACollapseCharacterModel::SetDye(const collapse::Tuning& Tune, const FLinearColor& Colour)
+{
+	Dye = CollapseStyle::Sculpted(this, Tune, Glow, Colour);
+	Wearing.Reset(); // all of it again
+}
+
 void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& Outfit, const TArray<FString>& Things)
 {
 	const FString Everything = Outfit + TEXT(" ") + FString::Join(Things, TEXT(" "));
@@ -434,6 +440,10 @@ void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& 
 				}
 			}
 			Clothes.Add(AddPart(Person, Model, Where, FName(Bone)));
+			if (Dye)
+			{
+				Clothes.Last()->SetMaterial(0, Dye);
+			}
 			bCovered = bCovered || !Over.Contains(Thing);
 		}
 		// Under a hat there is still a head.
@@ -444,6 +454,10 @@ void ACollapseCharacterModel::Wear(const collapse::Tuning& Tune, const FString& 
 		if ((!bCovered || bHead) && CollapseMesh::Exists(Model))
 		{
 			Clothes.Add(AddPart(Person, Model, Where, FName(Bone)));
+			if (Dye && !bHead)
+			{
+				Clothes.Last()->SetMaterial(0, Dye); // nobody has a face that colour
+			}
 		}
 	}
 }
@@ -658,6 +672,11 @@ void ACollapseCharacterModel::Die()
 		Skin->SetScalarParameterValue(TEXT("Glow"), 0.f);
 		Skin->SetScalarParameterValue(TEXT("Flash"), 0.f);
 	}
+	if (Dye)
+	{
+		Dye->SetScalarParameterValue(TEXT("Glow"), 0.f);
+		Dye->SetScalarParameterValue(TEXT("Flash"), 0.f);
+	}
 	if (Person)
 	{
 		if (Mixer)
@@ -724,6 +743,10 @@ void ACollapseCharacterModel::Follow(const collapse::Unit& Unit, const collapse:
 	if (Skin)
 	{
 		Skin->SetScalarParameterValue(TEXT("Flash"), Flash);
+	}
+	if (Dye)
+	{
+		Dye->SetScalarParameterValue(TEXT("Flash"), Flash);
 	}
 	FindLegSpeed(Unit, bSnap, DeltaSeconds);
 	if (!Settle(Unit))

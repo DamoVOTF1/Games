@@ -196,7 +196,19 @@ namespace collapse
 		HeroSheet& Sheet = Sheets[U.Type];
 		U.Wants = false;
 		Noise(Tune.Number("Rooms", "Rooms", "SwingNoise"));
-		if (StatsOf(U).Projectile > 0.f)
+		if (Sheet.Empty)
+		{
+			if (Sheet.HeldKind(Rules) == WeaponKind::Bow)
+			{
+				Sheet.BreathIn = Tune.Number("Characters", "Dexterity", "AfterShot"); // it comes back when you stop
+			}
+			if (EmptyIn <= 0.f)
+			{
+				EmptyIn = Tune.Number("Weapons", "Empty", "SayEvery");
+				Announce(Tune.Text("Weapons", "Empty", Sheet.HeldKind(Rules) == WeaponKind::Staff ? "SayMana" : "SayStamina"), Tune.Number("Weapons", "Empty", "SayFor"));
+			}
+		}
+		else if (StatsOf(U).Projectile > 0.f)
 		{
 			Sheet.PoolOf(Sheet.HeldKind(Rules)) -= Sheet.InHand(Rules).Cost;
 			if (Sheet.HeldKind(Rules) == WeaponKind::Staff)
@@ -207,11 +219,6 @@ namespace collapse
 			{
 				Sheet.BreathIn = Tune.Number("Characters", "Dexterity", "AfterShot");
 			}
-		}
-		else if (Sheet.Empty && EmptyIn <= 0.f)
-		{
-			EmptyIn = Tune.Number("Weapons", "Empty", "SayEvery");
-			Announce(Tune.Text("Weapons", "Empty", Sheet.HeldKind(Rules) == WeaponKind::Staff ? "SayMana" : "SayStamina"), Tune.Number("Weapons", "Empty", "SayFor"));
 		}
 		U.Skill = Skill;
 		U.SkillLook = Skill >= 0 && Sheet.Skills[Skill].Level > 0 ? Rules.Skills.Look(Sheet.Skills[Skill].Level) : -1;
@@ -1387,6 +1394,20 @@ namespace collapse
 			if (Found.Item >= 0)
 			{
 				GiveItem(*Finder, Found.Item);
+			}
+			else if (Found.Item == Loot::Money)
+			{
+				Purse.Gold += Found.Gold;
+				Purse.Gems += Found.Gems;
+				if (Found.Gold > 0)
+				{
+					Emit(EventKind::GoldFound, Found.Pos, Found.Gold);
+				}
+				if (Found.Gems > 0)
+				{
+					Emit(EventKind::GemFound, Found.Pos + Vec{0.5f, 0.5f}, Found.Gems);
+				}
+				Announce(Found.Whose == Controlled ? std::string("You have your money back") : "You have picked up everything " + NameOfHero(Found.Whose) + " had", 4.f);
 			}
 			else
 			{
