@@ -58,7 +58,7 @@ by itself, to `Career.txt` in `AppData\Local\FullCircuit\Saved`. New career in S
 
 Two to eight people, each on their own PC, over the internet.
 
-1. Everybody needs Steam running and signed in, and has to be a friend of whoever invites them. Everybody needs the same version of the game: the build puts a zip to give away in `Games`, next to the game, and `Share Full Circuit.bat` puts that on GitHub.
+1. Everybody needs Steam running and signed in, and has to be a friend of whoever invites them. Everybody needs the same version of the game: the build puts a zip to give away in `Games`, next to the game, and then asks whether to put it on GitHub for them.
 2. Everybody opens the game and chooses Multiplayer.
 3. One invites the others from the list, and they pick Join. More can be invited from the garage.
 4. Whoever made the room picks the class, the money, the circuit, the laps and how many karts the computer drives. Everybody fits whatever parts they like, and it starts once all of them are ready.

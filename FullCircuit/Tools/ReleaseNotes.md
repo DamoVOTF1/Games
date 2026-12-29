@@ -22,7 +22,6 @@ Keyboard: W and S for gas and brake, A and D to steer. Controller: A and B, or t
 - When somebody leaves, the computer takes over their kart and the race goes on. When the host leaves, the next person in the room becomes the host.
 - If your own connection drops, you can finish the race against the computer and join the next one.
 - Changing the race now always means saying ready again.
-- `Share Full Circuit.bat` puts the finished game on GitHub for friends to download.
 - Everybody needs this version to race each other.
 
 ## v0.010 - 29 December 2026

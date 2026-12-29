@@ -99,6 +99,15 @@ echo.
 echo Done. Full Circuit v%FC_VERSION% is here: %FC_SHOW%
 if defined FC_ZIP echo To give to a friend: %FC_ZIP%
 start "" explorer /select,"%FC_SHOW%"
+if not defined FC_ZIP goto :finished
+echo.
+rem Friends can only race you with the same version, so this comes up every time.
+choice /c YN /m "Put v%FC_VERSION% on GitHub for friends"
+rem Only a yes is 1. No is 2, and anything that goes wrong is something else.
+if %ERRORLEVEL% EQU 1 call "%~dp0ShareWindows.bat"
+exit /b 0
+
+:finished
 pause
 exit /b 0
 
