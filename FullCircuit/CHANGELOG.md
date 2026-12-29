@@ -12,7 +12,7 @@ Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.0
 - When somebody leaves, the computer takes over their kart and the race goes on. When the host leaves, the next person in the room becomes the host.
 - If your own connection drops, you can finish the race against the computer and join the next one.
 - Changing the race now always means saying ready again.
-- `Share Full Circuit.bat` puts the finished game on GitHub for friends to download.
+- The build ends by asking whether to put the new version on GitHub for friends. `Share Full Circuit.bat` does the same at any other time.
 - Everybody needs this version to race each other.
 
 ## v0.010 - 29 December 2026
