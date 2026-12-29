@@ -1102,22 +1102,34 @@ namespace circuit
 
 	void Race::TakeOver()
 	{
-		bFollows = false;
-		for (Entrant& E : Cars)
+		for (int I = 0; I < static_cast<int>(Cars.size()); ++I)
 		{
-			if (E.bFar)
-			{
-				E.bFar = false;
-				E.Astray = {};
-				E.Twisted = 0.f;
-				E.Machine.At = Road.Find(E.Machine.Where, E.Machine.At.S);
-			}
+			TakeOver(I);
 		}
-		if (Now == Stage::Lights)
+		Lead();
+	}
+
+	void Race::TakeOver(int Who)
+	{
+		Entrant& E = Cars[static_cast<size_t>(Who)];
+		if (E.bFar)
+		{
+			E.bFar = false;
+			E.Astray = {};
+			E.Twisted = 0.f;
+			E.Machine.At = Road.Find(E.Machine.Where, E.Machine.At.S);
+		}
+	}
+
+	void Race::Lead()
+	{
+		if (bFollows && Now == Stage::Lights)
 		{
 			Wait = std::max(Wait, 0.3f);
 		}
+		bFollows = false;
 	}
+
 
 	void Race::Rank()
 	{

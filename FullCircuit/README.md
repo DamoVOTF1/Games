@@ -4,7 +4,7 @@ Kart racing seen from above, close up or with the whole circuit on the screen. B
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-**Status:** v0.010, with four circuits, three of them with a bridge, a career through three classes of kart, and multiplayer for two through Steam. The physics, circuits, rivals, race, pit stops, damage, career and sound are also tested without Unreal.
+**Status:** v0.011, with four circuits, three of them with a bridge, a career through three classes of kart, and multiplayer for up to eight through Steam. The physics, circuits, rivals, race, pit stops, damage, career and sound are also tested without Unreal.
 
 ## Build it
 
@@ -56,18 +56,19 @@ by itself, to `Career.txt` in `AppData\Local\FullCircuit\Saved`. New career in S
 
 ## Multiplayer
 
-Two people on two PCs, over the internet.
+Two to eight people, each on their own PC, over the internet.
 
-1. Both need Steam running, signed in, and each other as friends. Both need the same version of the game: the build puts a zip to give away in `Games`, next to the game.
-2. Both open the game and choose Multiplayer.
-3. One picks the other from the list, and the other picks Join.
-4. Whoever invited picks the class, the money, the circuit, the laps and how many karts the computer drives. Both fit whatever parts they like, and it starts once both are ready.
+1. Everybody needs Steam running and signed in, and has to be a friend of whoever invites them. Everybody needs the same version of the game: the build puts a zip to give away in `Games`, next to the game, and `Share Full Circuit.bat` puts that on GitHub.
+2. Everybody opens the game and chooses Multiplayer.
+3. One invites the others from the list, and they pick Join. More can be invited from the garage.
+4. Whoever made the room picks the class, the money, the circuit, the laps and how many karts the computer drives. Everybody fits whatever parts they like, and it starts once all of them are ready.
 
 Steam shows you as playing Spacewar. The game has no number of its own on Steam, so it borrows the one Valve lends out for trying things. With a number of
 its own, change it under `[Online]` in `Race.ini`. While Multiplayer is open Steam may use its own controller layout for Spacewar. If a Steam Controller stops
 working there, give Spacewar a gamepad layout in Steam.
 
-Each PC drives its own player's kart and tells the other where it is thirty times a second. The host's also drives the computer's karts.
+Each PC drives its own player's kart and tells all the others where it is thirty times a second. The host's also drives the computer's karts, and those of
+anybody who has left. If the host leaves, the next in the room takes over.
 
 ## Change it
 
@@ -78,7 +79,7 @@ packed inside, so build again.
 |---|---|---|
 | Weight, engine, tyres, suspension, wear and damage | `Karts.ini`, and `Cars.ini` for a later season | `Cars/Car.cpp` |
 | The career: money, prices, seasons, parts, people, and everything anybody says | `Career.ini` | `Career/` |
-| Playing with a friend | `[Online]` in `Race.ini` | `Net/Together.cpp`, and `Net/SteamLine.cpp` for Steam itself |
+| Playing with friends | `[Online]` in `Race.ini` | `Net/Together.cpp`, and `Net/SteamLine.cpp` for Steam itself |
 | Hitting each other | `[Bodies]` in `Karts.ini` | `Race/Race.cpp`, `Cars/Car.cpp` |
 | How the others drive, and how often they get it wrong | `[Rookie]`, `[Pro]` and `[Ace]` in `Race.ini` | `Cars/Driver.cpp` |
 | Marshals, flags and debris | | `Race/Marshals.cpp`, `Look/Trackside.cpp` |

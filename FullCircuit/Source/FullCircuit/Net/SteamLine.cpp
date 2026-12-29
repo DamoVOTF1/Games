@@ -37,19 +37,29 @@ struct FSteamLine::FInside
 	{
 	}
 
-	/** The other one in the room. */
-	CSteamID FindOther() const
+	/** Everybody else in the room, as Steam has it now. */
+	void LookRound()
 	{
+		TArray<CSteamID> Now;
 		const int32 Many = Room.IsValid() ? SteamMatchmaking()->GetNumLobbyMembers(Room) : 0;
 		for (int32 I = 0; I < Many; ++I)
 		{
 			const CSteamID One = SteamMatchmaking()->GetLobbyMemberByIndex(Room, I);
 			if (One != SteamUser()->GetSteamID())
 			{
-				return One;
+				Now.Add(One);
 			}
 		}
-		return CSteamID();
+		for (const CSteamID& One : Others)
+		{
+			if (!Now.Contains(One))
+			{
+				SteamNetworkingMessages()->CloseSessionWithUser(Of(One));
+				// Can be asked again
+				Invited.Remove(One.ConvertToUint64());
+			}
+		}
+		Others = Now;
 	}
 
 	void Join(const CSteamID& Which)
@@ -61,16 +71,16 @@ struct FSteamLine::FInside
 
 	void Leave()
 	{
-		if (Other.IsValid())
+		for (const CSteamID& One : Others)
 		{
-			SteamNetworkingMessages()->CloseSessionWithUser(Of(Other));
+			SteamNetworkingMessages()->CloseSessionWithUser(Of(One));
 		}
+		Others.Reset();
 		if (Room.IsValid())
 		{
 			SteamMatchmaking()->LeaveLobby(Room);
 		}
-		Room = Other = CSteamID();
-		bHost = false;
+		Room = CSteamID();
 		bBusy = false;
 		Waiting.Reset();
 	}
@@ -87,7 +97,6 @@ struct FSteamLine::FInside
 			return;
 		}
 		Room = CSteamID(What->m_ulSteamIDLobby);
-		bHost = true;
 		SteamMatchmaking()->SetLobbyData(Room, "Game", GameKey);
 		for (const uint64 Friend : Waiting)
 		{
@@ -105,7 +114,6 @@ struct FSteamLine::FInside
 			return;
 		}
 		Room = CSteamID(What->m_ulSteamIDLobby);
-		bHost = false;
 		// Other people are trying things under the same number.
 		const char* const Game = SteamMatchmaking()->GetLobbyData(Room, "Game");
 		if (!Game || FCStringAnsi::Strcmp(Game, GameKey) != 0)
@@ -114,7 +122,7 @@ struct FSteamLine::FInside
 			Leave();
 			return;
 		}
-		Other = FindOther();
+		LookRound();
 	}
 
 	/** Both have the game open, and one has asked the other. */
@@ -137,26 +145,27 @@ struct FSteamLine::FInside
 		{
 			return;
 		}
-		Other = FindOther();
+		LookRound();
 	}
 
 	/** The first message from somebody has to be let in. */
 	void HearKnocked(SteamNetworkingMessagesSessionRequest_t* What)
 	{
-		if (Other.IsValid() && What->m_identityRemote.GetSteamID() == Other)
+		// This can come before Steam has said that they are in the room.
+		LookRound();
+		if (Others.Contains(What->m_identityRemote.GetSteamID()))
 		{
 			SteamNetworkingMessages()->AcceptSessionWithUser(What->m_identityRemote);
 		}
 	}
 
 	CSteamID Room;
-	CSteamID Other;
+	TArray<CSteamID> Others;
 	CSteamID Asked;
 	CSteamID AskedBy;
 	TArray<uint64> Waiting; // to be invited once there is a room
 	TArray<uint64> Invited;
 	FString Trouble;
-	bool bHost = false;
 	bool bBusy = false;
 
 	CCallResult<FInside, LobbyCreated_t> Made;
@@ -279,6 +288,7 @@ void FSteamLine::Look()
 		FriendGameInfo_t Playing;
 		One.bHere = SteamFriends()->GetFriendGamePlayed(Who, &Playing) && Playing.m_gameID.AppID() == Mine;
 		One.bInvited = Inside->Invited.Contains(One.Id);
+		One.bIn = Inside->Others.Contains(Who);
 		Known.Add(One);
 	}
 	Known.Sort([](const FSteamFriend& A, const FSteamFriend& B) { return A.bHere != B.bHere ? A.bHere : A.Name < B.Name; });
@@ -302,7 +312,7 @@ void FSteamLine::Invite(uint64 Friend)
 	if (!Inside->bBusy)
 	{
 		Inside->bBusy = true;
-		Inside->Made.Set(SteamMatchmaking()->CreateLobby(k_ELobbyTypeFriendsOnly, 2), Inside.Get(), &FInside::HearMade);
+		Inside->Made.Set(SteamMatchmaking()->CreateLobby(k_ELobbyTypeFriendsOnly, circuit::Together::Most), Inside.Get(), &FInside::HearMade);
 	}
 }
 
@@ -337,12 +347,12 @@ void FSteamLine::Refuse()
 
 bool FSteamLine::IsTogether() const
 {
-	return Inside && Inside->Room.IsValid() && Inside->Other.IsValid();
+	return Inside && Inside->Room.IsValid() && !Inside->Others.IsEmpty();
 }
 
-bool FSteamLine::IsHost() const
+bool FSteamLine::IsInRoom() const
 {
-	return Inside && Inside->bHost;
+	return Inside && Inside->Room.IsValid();
 }
 
 bool FSteamLine::IsBusy() const
@@ -360,16 +370,39 @@ void FSteamLine::LeaveRoom()
 	}
 }
 
-void FSteamLine::Send(const circuit::Bytes& What, bool bSure)
+uint64_t FSteamLine::Me() const
 {
-	if (IsTogether() && !What.empty())
+	return Inside ? SteamUser()->GetSteamID().ConvertToUint64() : 0;
+}
+
+uint64_t FSteamLine::Maker() const
+{
+	return IsInRoom() ? SteamMatchmaking()->GetLobbyOwner(Inside->Room).ConvertToUint64() : 0;
+}
+
+std::vector<uint64_t> FSteamLine::Others() const
+{
+	std::vector<uint64_t> All;
+	if (Inside)
+	{
+		for (const CSteamID& One : Inside->Others)
+		{
+			All.push_back(One.ConvertToUint64());
+		}
+	}
+	return All;
+}
+
+void FSteamLine::Send(uint64_t To, const circuit::Bytes& What, bool bSure)
+{
+	if (Inside && !What.empty() && Inside->Others.Contains(CSteamID(static_cast<uint64>(To))))
 	{
 		const int32 How = (bSure ? k_nSteamNetworkingSend_Reliable : k_nSteamNetworkingSend_UnreliableNoNagle) | k_nSteamNetworkingSend_AutoRestartBrokenSession;
-		SteamNetworkingMessages()->SendMessageToUser(Of(Inside->Other), What.data(), static_cast<uint32>(What.size()), How, Channel);
+		SteamNetworkingMessages()->SendMessageToUser(Of(CSteamID(static_cast<uint64>(To))), What.data(), static_cast<uint32>(What.size()), How, Channel);
 	}
 }
 
-bool FSteamLine::Next(circuit::Bytes& What)
+bool FSteamLine::Next(uint64_t& From, circuit::Bytes& What)
 {
 	if (!Inside)
 	{
@@ -378,11 +411,13 @@ bool FSteamLine::Next(circuit::Bytes& What)
 	SteamNetworkingMessage_t* Come = nullptr;
 	while (SteamNetworkingMessages()->ReceiveMessagesOnChannel(Channel, &Come, 1) == 1 && Come)
 	{
-		const bool bTheirs = Inside->Other.IsValid() && Come->m_identityPeer.GetSteamID() == Inside->Other;
+		const CSteamID Who = Come->m_identityPeer.GetSteamID();
+		const bool bTheirs = Inside->Others.Contains(Who);
 		if (bTheirs)
 		{
-			const uint8* const From = static_cast<const uint8*>(Come->m_pData);
-			What.assign(From, From + Come->m_cbSize);
+			From = Who.ConvertToUint64();
+			const uint8* const Start = static_cast<const uint8*>(Come->m_pData);
+			What.assign(Start, Start + Come->m_cbSize);
 		}
 		Come->Release();
 		Come = nullptr;
@@ -414,10 +449,13 @@ FString FSteamLine::InvitedBy() const { return FString(); }
 void FSteamLine::Accept() {}
 void FSteamLine::Refuse() {}
 bool FSteamLine::IsTogether() const { return false; }
-bool FSteamLine::IsHost() const { return false; }
+bool FSteamLine::IsInRoom() const { return false; }
 bool FSteamLine::IsBusy() const { return false; }
 void FSteamLine::LeaveRoom() {}
-void FSteamLine::Send(const circuit::Bytes&, bool) {}
-bool FSteamLine::Next(circuit::Bytes&) { return false; }
+uint64_t FSteamLine::Me() const { return 0; }
+uint64_t FSteamLine::Maker() const { return 0; }
+std::vector<uint64_t> FSteamLine::Others() const { return {}; }
+void FSteamLine::Send(uint64_t, const circuit::Bytes&, bool) {}
+bool FSteamLine::Next(uint64_t&, circuit::Bytes&) { return false; }
 
 #endif

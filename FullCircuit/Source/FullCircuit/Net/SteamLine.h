@@ -1,4 +1,4 @@
-// Finding a friend on Steam, inviting them, and carrying messages between the two of you.
+// Finding friends on Steam, inviting them, and carrying messages between all of you.
 //
 // Steam only lets a game with a number of its own do this. Full Circuit has none, so it borrows 480, which Valve hands out for trying things and which
 // everybody's Steam calls Spacewar. That is what your friends see you playing. A number of its own would go in Race.ini.
@@ -15,6 +15,7 @@ struct FSteamFriend
 	FString Name;
 	bool bHere = false; // has this game open, so an invitation comes up in it
 	bool bInvited = false;
+	bool bIn = false; // in the room already
 };
 
 class FSteamLine : public circuit::Wire
@@ -45,14 +46,17 @@ public:
 
 	/** In a room with somebody. */
 	bool IsTogether() const;
-	/** Made the room, and so picks what you race. */
-	bool IsHost() const;
+	/** In a room, if only by yourself. */
+	bool IsInRoom() const;
 	/** On the way in to somebody's room, or making one. */
 	bool IsBusy() const;
 	void LeaveRoom();
 
-	virtual void Send(const circuit::Bytes& What, bool bSure) override;
-	virtual bool Next(circuit::Bytes& What) override;
+	virtual uint64_t Me() const override;
+	virtual uint64_t Maker() const override;
+	virtual std::vector<uint64_t> Others() const override;
+	virtual void Send(uint64_t To, const circuit::Bytes& What, bool bSure) override;
+	virtual bool Next(uint64_t& From, circuit::Bytes& What) override;
 
 private:
 	void Look();

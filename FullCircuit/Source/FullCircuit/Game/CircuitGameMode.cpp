@@ -45,10 +45,10 @@ ACircuitGameMode::ACircuitGameMode()
 
 void ACircuitGameMode::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (Pair)
+	if (Group)
 	{
-		Pair->Leave();
-		Pair.Reset();
+		Group->Leave();
+		Group.Reset();
 	}
 	Steam.Reset();
 	Super::EndPlay(Reason);
@@ -150,6 +150,7 @@ void ACircuitGameMode::Show(ECircuitScreen What)
 	Screen = What;
 	Shown = 0.f;
 	Selected = 0;
+	Held = -1;
 }
 
 void ACircuitGameMode::ShowTitle()
@@ -261,6 +262,12 @@ bool ACircuitGameMode::GoBack()
 	{
 	case ECircuitScreen::Single: ShowAt(ECircuitScreen::Title, 1); break;
 	case ECircuitScreen::Friends:
+		if (Group)
+		{
+			// Only looking for more
+			ShowAt(ECircuitScreen::Garage, 1);
+			break;
+		}
 		// Steam goes back to how it was, controller and all.
 		Steam.Reset();
 		ShowAt(ECircuitScreen::Title, 2);
@@ -285,9 +292,9 @@ bool ACircuitGameMode::GoBack()
 void ACircuitGameMode::ShowKart()
 {
 	circuit::Car& Mine = Race->Cars[0].Machine;
-	if (Pair)
+	if (Group)
 	{
-		Mine.Made = circuit::Spec(*Tune, Pair->Mine.Fitted);
+		Mine.Made = circuit::Spec(*Tune, Group->Mine.Fitted);
 		return;
 	}
 	Mine.Made = circuit::Spec(*Tune, Career->Fitted);
@@ -321,7 +328,7 @@ void ACircuitGameMode::Save() const
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
-// ---- With a friend -------------------------------------------------------------------------
+// ---- With friends --------------------------------------------------------------------------
 
 void ACircuitGameMode::Say(const FString& What)
 {
@@ -341,6 +348,11 @@ void ACircuitGameMode::OpenFriends()
 	Show(ECircuitScreen::Friends);
 }
 
+bool ACircuitGameMode::IsLinked() const
+{
+	return Group && RaceOn > 0 && !bStanding && !bAlone && Group->Number == RaceOn && Group->AmIRacing();
+}
+
 void ACircuitGameMode::KeepUp(float Seconds)
 {
 	NoticeAge += Seconds;
@@ -354,48 +366,79 @@ void ACircuitGameMode::KeepUp(float Seconds)
 		Say(Steam->Trouble);
 		Steam->Trouble.Reset();
 	}
-	if (!Pair)
+	if (!Group)
 	{
 		if (Steam->IsTogether() && Screen == ECircuitScreen::Friends)
 		{
-			Pair = MakeUnique<circuit::Together>(*Tune, *Steam, Steam->IsHost(), std::string(TCHAR_TO_UTF8(*Steam->MyName())));
+			Group = MakeUnique<circuit::Together>(*Tune, *Steam, std::string(TCHAR_TO_UTF8(*Steam->MyName())));
 			RaceOn = 0;
+			bWarned = false;
 			circuit::RoomRules First;
 			First.Class = League;
 			First.Circuit = Circuit;
 			First.Laps = Laps;
 			First.Level = Level;
-			Pair->Pick(First);
+			Group->Pick(First);
 			GoToGarage();
 		}
 		return;
 	}
-	Pair->Tick(Seconds);
-	const FString Them = Pair->bMet ? Bridge::ToFString(Pair->Theirs.Name) : FString(TEXT("Your friend"));
-	if (Pair->bOtherVersion && !Pair->bMet)
+	const std::string Before_ = Group->HostName();
+	const bool bWasHost = Group->IsHost();
+	const bool bWasLinked = IsLinked();
+	Group->Tick(Seconds);
+	if (Group->bOtherVersion && !Group->bMet)
 	{
-		PartWays(TEXT("You need the same version of the game. Copy the folder from one of you to the other."));
+		PartWays(TEXT("Everybody needs the same version of the game. Get the latest one from whoever made the room."));
 		return;
 	}
-	if (Pair->bGone || !Steam->IsTogether())
+	if (Group->bGone || !Steam->IsTogether())
 	{
-		PartWays(Them + TEXT(" has gone"));
+		PartWays(TEXT("Everybody else has gone"));
 		return;
 	}
-	if (Pair->Number > RaceOn)
+	if (Group->bOtherVersion && !bWarned)
 	{
-		LineUpTogether();
+		bWarned = true;
+		Say(TEXT("Somebody has a different version of the game, and cannot join in"));
 	}
-	else if (Screen == ECircuitScreen::Garage && Circuit != Pair->Rules().Circuit)
+	if (Group->IsHost() && !bWasHost)
 	{
-		// Whatever the host picks is what you both stand in.
+		Say(Bridge::ToFString(Before_) + TEXT(" has gone. You choose the race now."));
+	}
+	Group->SayRacing(!bStanding);
+	if (Group->Number > RaceOn)
+	{
+		RaceOn = Group->Number;
+		bAlone = false;
+		if (Group->AmIRacing())
+		{
+			LineUpTogether();
+			return;
+		}
+	}
+	RaceOn = Group->Number;
+	if (bWasLinked && !IsLinked())
+	{
+		// The others are carrying on without you, so finish this by yourself.
+		bAlone = true;
+		Race->TakeOver();
+		if (Race->Now == circuit::Stage::Grid && Screen == ECircuitScreen::Racing)
+		{
+			Race->Begin();
+		}
+		Say(TEXT("The connection dropped, so the computer has the other karts. You can join the next race."));
+	}
+	if (Screen == ECircuitScreen::Garage && (Circuit != Group->Rules().Circuit || Seat != Group->Seat()))
+	{
+		// Whatever the host picks is what you all stand in.
 		const int32 Row = Selected;
 		GoToGarage();
 		Selected = Row;
 	}
-	else if (Screen == ECircuitScreen::Garage && League != Pair->Rules().Class)
+	else if (Screen == ECircuitScreen::Garage && League != Group->Rules().Class)
 	{
-		League = Pair->Rules().Class;
+		League = Group->Rules().Class;
 		ShowKart();
 	}
 }
@@ -403,15 +446,16 @@ void ACircuitGameMode::KeepUp(float Seconds)
 void ACircuitGameMode::GoToGarage()
 {
 	bCareer = false;
-	League = Pair->Rules().Class;
-	const int32 Wanted = FMath::Clamp(Pair->Rules().Circuit, 0, CircuitCount - 1);
+	League = Group->Rules().Class;
+	Seat = Group->Seat();
+	const int32 Wanted = FMath::Clamp(Group->Rules().Circuit, 0, CircuitCount - 1);
 	if (Circuit != Wanted)
 	{
 		Circuit = Wanted;
 		LoadCircuit();
 	}
 	Race->bWatching = false;
-	Race->Line(Levels[Level], Pair->Rules().Laps, 1, Pair->Grid());
+	Race->Line(Levels[Level], Group->Rules().Laps, 1, Group->NextGrid());
 	Race->Events.clear();
 	circuit::Car& Mine = Race->Cars[0].Machine;
 	Mine.Place(*Track, Track->PitBox(Race->Cars[0].Brain.Box));
@@ -424,21 +468,21 @@ void ACircuitGameMode::GoToGarage()
 
 void ACircuitGameMode::LineUpTogether()
 {
-	RaceOn = Pair->Number;
 	bCareer = false;
-	League = Pair->Rules().Class;
-	const int32 Wanted = FMath::Clamp(Pair->Rules().Circuit, 0, CircuitCount - 1);
+	League = Group->Rules().Class;
+	const int32 Wanted = FMath::Clamp(Group->Rules().Circuit, 0, CircuitCount - 1);
 	if (Circuit != Wanted)
 	{
 		Circuit = Wanted;
 		LoadCircuit();
 	}
 	Race->bWatching = false;
-	Race->Line(Levels[FMath::Clamp(Pair->Rules().Level, 0, 2)], Pair->Rules().Laps, Pair->Seed(), Pair->Grid());
+	Race->Line(Levels[FMath::Clamp(Group->Rules().Level, 0, 2)], Group->Rules().Laps, Group->Seed(), Group->Grid());
 	Record = 0.f;
 	GConfig->GetFloat(Section, *RecordKey(), Record, GGameUserSettingsIni);
 	bStanding = false;
 	bNewRecord = false;
+	Group->SayRacing(true);
 	Speaker->Pause(false);
 	Models->Dress(*Race);
 	Dirt->Clear();
@@ -452,14 +496,28 @@ bool ACircuitGameMode::IsOver() const
 	{
 		return true;
 	}
-	// The computer's karts can finish without anybody watching.
-	return Race->Cars.size() > 1 && Race->Cars[0].HasFinished() && Race->Cars[1].HasFinished() && Race->Clock > FMath::Max(Race->Cars[0].FinishTime, Race->Cars[1].FinishTime) + 15.f;
+	// The computer's karts can finish without anybody watching, and somebody who has wandered off should not keep everybody else waiting.
+	float First = 0.f;
+	float Last = 0.f;
+	bool bAll = true;
+	for (int32 I = 0; I < static_cast<int32>(Race->Cars.size()); ++I)
+	{
+		const circuit::Entrant& One = Race->Cars[I];
+		if (I == 0 || (IsLinked() && Group->IsSomebody(I)))
+		{
+			bAll = bAll && One.HasFinished();
+			First = One.HasFinished() && (First <= 0.f || One.FinishTime < First) ? One.FinishTime : First;
+			Last = FMath::Max(Last, One.FinishTime);
+		}
+	}
+	return Race->Cars[0].HasFinished() && ((bAll && Race->Clock > Last + 15.f) || Race->Clock > First + 90.f);
 }
 
 void ACircuitGameMode::PartWays(const FString& Why)
 {
-	Pair->Leave();
-	Pair.Reset();
+	const bool bWasLinked = IsLinked();
+	Group->Leave();
+	Group.Reset();
 	RaceOn = 0;
 	Steam->LeaveRoom();
 	if (!Why.IsEmpty())
@@ -468,7 +526,10 @@ void ACircuitGameMode::PartWays(const FString& Why)
 		// The computer brings the other karts home, and you can finish.
 		if (!bStanding && (Screen == ECircuitScreen::Racing || Screen == ECircuitScreen::Results || Screen == ECircuitScreen::Paused || Screen == ECircuitScreen::Arrive))
 		{
-			Race->TakeOver();
+			if (bWasLinked || !bAlone)
+			{
+				Race->TakeOver();
+			}
 			if (Race->Now == circuit::Stage::Grid && Screen == ECircuitScreen::Racing)
 			{
 				Race->Begin();
@@ -511,7 +572,7 @@ TArray<FCircuitRow> ACircuitGameMode::GetRows() const
 		break;
 	case ECircuitScreen::Paused:
 		Rows.Add({ECircuitRow::Resume, TEXT("Continue"), FString()});
-		if (Pair)
+		if (Group)
 		{
 			Rows.Add({ECircuitRow::Leave, TEXT("Leave"), FString()});
 			break;
@@ -531,7 +592,7 @@ TArray<FCircuitRow> ACircuitGameMode::GetRows() const
 			Rows.Add({ECircuitRow::Next, TEXT("Continue"), FString()});
 			break;
 		}
-		if (Pair)
+		if (Group)
 		{
 			Rows.Add({ECircuitRow::Garage, TEXT("Garage"), FString(), IsOver() ? FString() : FString(TEXT("Race still on")), 0, !IsOver()});
 			Rows.Add({ECircuitRow::Leave, TEXT("Leave"), FString()});
@@ -580,7 +641,7 @@ TArray<FCircuitRow> ACircuitGameMode::GetRows() const
 	case ECircuitScreen::Friends:
 		if (Steam && Steam->IsOpen())
 		{
-			if (Steam->IsInvited())
+			if (Steam->IsInvited() && !Group)
 			{
 				Rows.Add({ECircuitRow::Join, TEXT("Join ") + Steam->InvitedBy(), FString(), FString()});
 			}
@@ -588,7 +649,7 @@ TArray<FCircuitRow> ACircuitGameMode::GetRows() const
 			for (int32 I = 0; I < FMath::Min(Known.Num(), 10); ++I)
 			{
 				const FSteamFriend& One = Known[I];
-				Rows.Add({ECircuitRow::Friend, One.Name.Left(18), FString(), One.bInvited ? FString(TEXT("Invited")) : One.bHere ? FString(TEXT("Ready to play")) : FString(TEXT("Online")), I});
+				Rows.Add({ECircuitRow::Friend, One.Name.Left(18), FString(), One.bIn ? FString(TEXT("In the room")) : One.bInvited ? FString(TEXT("Invited")) : One.bHere ? FString(TEXT("Ready to play")) : FString(TEXT("Online")), I, One.bIn});
 			}
 		}
 		else
@@ -599,24 +660,35 @@ TArray<FCircuitRow> ACircuitGameMode::GetRows() const
 		break;
 	case ECircuitScreen::Garage:
 	{
-		if (!Pair)
+		if (!Group)
 		{
 			break;
 		}
-		const circuit::RoomRules& Now = Pair->Rules();
+		const circuit::RoomRules& Now = Group->Rules();
+		const bool bHost = Group->IsHost();
 		// Only the host's go left and right.
-		const auto Rule = [this, &Rows](ECircuitRow Does, const TCHAR* Name, const FString& Value) {
-			Rows.Add({Does, Name, Pair->bHost ? Value : FString(), Pair->bHost ? FString() : Value, 0, !Pair->bHost});
+		const auto Rule = [bHost, &Rows](ECircuitRow Does, const TCHAR* Name, const FString& Value) {
+			Rows.Add({Does, Name, bHost ? Value : FString(), bHost ? FString() : Value, 0, !bHost});
 		};
-		Rows.Add({ECircuitRow::Ready, Pair->Mine.bReady ? TEXT("Not ready") : TEXT("Ready"), FString(), Pair->Mine.bReady ? FString(TEXT("Waiting")) : Pair->Theirs.bReady ? FString(TEXT("They are ready")) : FString(), 0, !Pair->bMet});
+		const int32 Many = static_cast<int32>(Group->Everybody().size());
+		const int32 Waiting = Group->NotReady();
+		Rows.Add({ECircuitRow::Ready, Group->Mine.bReady ? TEXT("Not ready") : TEXT("Ready"), FString(), Group->bMet ? FString::Printf(TEXT("%d of %d ready"), Many - Waiting, Many) : FString(), 0, !Group->bMet});
+		if (Many < circuit::Together::Most)
+		{
+			Rows.Add({ECircuitRow::Friends, TEXT("Invite")});
+		}
+		if (bHost && Group->Mine.bReady && Many > 1)
+		{
+			Rows.Add({ECircuitRow::StartNow, TEXT("Start without the rest")});
+		}
 		Rule(ECircuitRow::Class, TEXT("Class"), Bridge::ToFString(circuit::League::Read(*Tune, Now.Class).Name));
-		Rule(ECircuitRow::Money, TEXT("Money"), Pair->Money() > 0 ? Pounds(Pair->Money()) : FString(TEXT("None")));
+		Rule(ECircuitRow::Money, TEXT("Money"), Group->Money() > 0 ? Pounds(Group->Money()) : FString(TEXT("None")));
 		Rule(ECircuitRow::Circuit, TEXT("Circuit"), CircuitNames[FMath::Clamp(Now.Circuit, 0, CircuitCount - 1)]);
 		Rule(ECircuitRow::Laps, TEXT("Laps"), FString::FromInt(Now.Laps));
-		Rule(ECircuitRow::Karts, TEXT("Computer karts"), Now.Rivals > 0 ? FString::FromInt(Now.Rivals) : FString(TEXT("None")));
+		Rule(ECircuitRow::Karts, TEXT("Computer karts"), Group->Rivals() > 0 ? FString::FromInt(Group->Rivals()) : FString(TEXT("None")));
 		for (int32 I = 0; I < circuit::Parts::Many; ++I)
 		{
-			const int32 Tenths = Pair->Mine.Fitted[I];
+			const int32 Tenths = Group->Mine.Fitted[I];
 			Rows.Add({ECircuitRow::Fit, Bridge::ToFString(circuit::Shop::NameOf(I)), FString::Printf(TEXT("%d.%d"), Tenths / 10, Tenths % 10), FString(), I});
 		}
 		Rows.Add({ECircuitRow::Leave, TEXT("Leave"), FString()});
@@ -638,25 +710,27 @@ void ACircuitGameMode::Choose(const FCircuitRow& Row, int32 Step)
 	{
 		return;
 	}
-	if (Screen == ECircuitScreen::Garage && Pair)
+	if (Screen == ECircuitScreen::Garage && Group)
 	{
-		circuit::RoomRules New = Pair->Rules();
+		circuit::RoomRules New = Group->Rules();
 		switch (Row.Does)
 		{
-		case ECircuitRow::Ready: Pair->SayReady(!Pair->Mine.bReady); return;
+		case ECircuitRow::Ready: Group->SayReady(!Group->Mine.bReady); return;
+		case ECircuitRow::StartNow: Group->StartNow(); return;
+		case ECircuitRow::Friends: Show(ECircuitScreen::Friends); return;
 		case ECircuitRow::Class: New.Class = Turn(New.Class + Step, circuit::League::Many); break;
 		case ECircuitRow::Money: New.Budget = Turn(New.Budget + Step, circuit::RoomRules::Budgets); break;
 		case ECircuitRow::Circuit: New.Circuit = Turn(New.Circuit + Step, CircuitCount); break;
 		case ECircuitRow::Laps: New.Laps = Turn(New.Laps - 1 + Step, MostLaps) + 1; break;
-		case ECircuitRow::Karts: New.Rivals = Turn(New.Rivals + Step, 7); break;
+		case ECircuitRow::Karts: New.Rivals = Turn(Group->Rivals() + Step, circuit::Together::Most - static_cast<int32>(Group->Everybody().size()) + 1); break;
 		case ECircuitRow::Fit:
-			if (Pair->Mine.bReady)
+			if (Group->Mine.bReady)
 			{
 				Say(TEXT("Say you are not ready to change your kart"));
 			}
-			else if (!Pair->Fit(Row.Index, Step))
+			else if (!Group->Fit(Row.Index, Step))
 			{
-				Say(Step > 0 && Pair->Mine.Fitted[Row.Index] < circuit::League::Read(*Tune, New.Class).High ? TEXT("Not enough money left") : TEXT("As far as it goes in this class"));
+				Say(Step > 0 && Group->Mine.Fitted[Row.Index] < circuit::League::Read(*Tune, New.Class).High ? TEXT("Not enough money left") : TEXT("As far as it goes in this class"));
 			}
 			ShowKart();
 			return;
@@ -665,7 +739,7 @@ void ACircuitGameMode::Choose(const FCircuitRow& Row, int32 Step)
 			return;
 		default: return;
 		}
-		Pair->Pick(New);
+		Group->Pick(New);
 		return;
 	}
 	switch (Row.Does)
@@ -730,7 +804,7 @@ void ACircuitGameMode::Choose(const FCircuitRow& Row, int32 Step)
 		break;
 	case ECircuitRow::Leave:
 		Speaker->Pause(false);
-		if (Pair)
+		if (Group)
 		{
 			PartWays(FString());
 			break;
@@ -843,6 +917,12 @@ void ACircuitGameMode::RunMenu(const ACircuitController& Player, const ACircuitH
 		const int32 Same = Rows.IndexOfByPredicate([this](const FCircuitRow& One) { return One.Does == ECircuitRow::Friend && Steam->GetFriends()[One.Index].Id == Picked; });
 		Selected = Picked != 0 && Same >= 0 ? Same : Selected;
 	}
+	const auto Which = [](const FCircuitRow& One) { return static_cast<int32>(One.Does) * 100 + One.Index; };
+	if (Screen == ECircuitScreen::Garage && Held >= 0)
+	{
+		const int32 Same = Rows.IndexOfByPredicate([this, &Which](const FCircuitRow& One) { return Which(One) == Held; });
+		Selected = Same >= 0 ? Same : Selected;
+	}
 	const FVector2D Cursor = Player.Cursor();
 	const int32 Under = Display.RowAt(Cursor);
 	const int32 Was = Selected;
@@ -865,6 +945,7 @@ void ACircuitGameMode::RunMenu(const ACircuitController& Player, const ACircuitH
 		Speaker->Play(circuit::Noise::Tick);
 	}
 	const FCircuitRow Row = Rows[Selected];
+	Held = Which(Row);
 	Picked = Row.Does == ECircuitRow::Friend ? Steam->GetFriends()[Row.Index].Id : 0;
 	const int32 Sideways = Any({EKeys::Right, EKeys::D, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_LeftStick_Right}) ? 1
 		: Any({EKeys::Left, EKeys::A, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_LeftStick_Left}) ? -1 : 0;
@@ -900,7 +981,7 @@ void ACircuitGameMode::Tick(float DeltaSeconds)
 	Player->bShowMouseCursor = Screen != ECircuitScreen::Racing && Screen != ECircuitScreen::Arrive;
 
 	KeepUp(DeltaSeconds);
-	if (Player->Pressed(*Tune, "Reload") && !Pair)
+	if (Player->Pressed(*Tune, "Reload") && !Group)
 	{
 		Speaker->Pause(false);
 		Load();
@@ -912,7 +993,7 @@ void ACircuitGameMode::Tick(float DeltaSeconds)
 		{
 			Before = Screen;
 			Show(ECircuitScreen::Paused);
-			Speaker->Pause(!Pair);
+			Speaker->Pause(!Group);
 			return;
 		}
 		if (Screen == ECircuitScreen::Paused)
@@ -940,30 +1021,30 @@ void ACircuitGameMode::Tick(float DeltaSeconds)
 	}
 	RunMenu(*Player, *Display);
 	// Nobody can stop a race that somebody else is in.
-	if (Screen == ECircuitScreen::Paused && !Pair)
+	if (Screen == ECircuitScreen::Paused && !Group)
 	{
 		return;
 	}
 
 	// ---- The race
 	Race->Events.clear();
-	const bool bLinked = Pair && RaceOn > 0 && !bStanding;
+	const bool bLinked = IsLinked();
 	if (bLinked)
 	{
-		Pair->Hear(*Race);
+		Group->Hear(*Race);
 	}
 	const float ArriveFor = Tune->Number("Camera", "Arrival", "Seconds");
 	float Share = 1.f;
 	if (Screen == ECircuitScreen::Arrive)
 	{
 		Share = ArriveFor > 0.01f ? FMath::Clamp(Shown / ArriveFor, 0.f, 1.f) : 1.f;
-		const bool bSkip = !Pair && Shown > 0.3f && (Player->WasInputKeyJustPressed(EKeys::SpaceBar) || Player->WasInputKeyJustPressed(EKeys::Enter) || Player->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom));
+		const bool bSkip = !Group && Shown > 0.3f && (Player->WasInputKeyJustPressed(EKeys::SpaceBar) || Player->WasInputKeyJustPressed(EKeys::Enter) || Player->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom));
 		if (Share >= 1.f || bSkip)
 		{
 			Share = 1.f;
-			if (Pair)
+			if (bLinked)
 			{
-				Pair->OnGrid();
+				Group->OnGrid();
 			}
 			else
 			{
@@ -972,7 +1053,7 @@ void ACircuitGameMode::Tick(float DeltaSeconds)
 			Show(ECircuitScreen::Racing);
 		}
 	}
-	if (bLinked && Pair->bHost && Race->Now == circuit::Stage::Grid && Pair->AreBothOnGrid())
+	if (bLinked && Group->IsHost() && Race->Now == circuit::Stage::Grid && Group->IsEverybodyOnGrid())
 	{
 		Race->Begin();
 	}
@@ -985,7 +1066,7 @@ void ACircuitGameMode::Tick(float DeltaSeconds)
 	Race->Advance(Gone, Screen == ECircuitScreen::Racing || Screen == ECircuitScreen::Arrive ? Hands : circuit::Controls());
 	if (bLinked)
 	{
-		Pair->Tell(*Race, DeltaSeconds);
+		Group->Tell(*Race, DeltaSeconds);
 	}
 
 	if (Screen == ECircuitScreen::Racing)
@@ -1031,14 +1112,19 @@ void ACircuitGameMode::Tick(float DeltaSeconds)
 	Camera->Look(Shot);
 	Place->Sharpen(Shot.Climbed);
 	Place->ShowWalls(*Around, Race->Walls);
-	if (Pair && Screen == ECircuitScreen::Results && !bCounted && Race->Cars.size() > 1 && (Race->Cars[1].HasFinished() || IsOver()))
+	if (Group && Screen == ECircuitScreen::Results && !bCounted)
 	{
-		// Kept by each for themselves, and it comes to the same
+		// Kept by each for themselves, and it comes to the same. Whoever was quicker finished before this page came up.
 		bCounted = true;
-		const circuit::Entrant& Friend = Race->Cars[1];
-		Pair->Mine.Won += !Friend.HasFinished() || Race->Cars[0].FinishTime < Friend.FinishTime ? 1 : 0;
+		bool bFirst = bLinked;
+		for (int32 I = 1; bLinked && I < static_cast<int32>(Race->Cars.size()); ++I)
+		{
+			const circuit::Entrant& One = Race->Cars[I];
+			bFirst = bFirst && !(Group->IsSomebody(I) && One.HasFinished() && One.FinishTime < Race->Cars[0].FinishTime);
+		}
+		Group->Mine.Won += bFirst ? 1 : 0;
 	}
-	const bool bRacing = (Screen == ECircuitScreen::Paused && Pair) || Screen == ECircuitScreen::Racing || Screen == ECircuitScreen::Prizes || Screen == ECircuitScreen::Arrive || Screen == ECircuitScreen::Results;
+	const bool bRacing = (Screen == ECircuitScreen::Paused && Group) || Screen == ECircuitScreen::Racing || Screen == ECircuitScreen::Prizes || Screen == ECircuitScreen::Arrive || Screen == ECircuitScreen::Results;
 	Models->Show(*Tune, *Race, Gone, Screen == ECircuitScreen::Racing, bStanding);
 	Dirt->Show(*Race, Gone);
 	Speaker->Hear(*Race, bRacing, bStanding);

@@ -180,8 +180,12 @@ namespace circuit
 		void Keep(const Timing& Theirs, float Ago);
 		/** Something about a kart that is driven there, which was right this many seconds ago. */
 		void Heard(int Who, const Word& What, float Ago);
-		/** The computer drives everything that was driven there from now on. */
+		/** The computer drives everything that was driven somewhere else from now on, here. */
 		void TakeOver();
+		/** Only that one. */
+		void TakeOver(int Who);
+		/** The lights and the clock are worked here from now on. */
+		void Lead();
 		/** Walls that karts driven here have run into since somebody last emptied this. */
 		struct Knock
 		{

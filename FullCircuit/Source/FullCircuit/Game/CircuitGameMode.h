@@ -36,7 +36,7 @@ enum class ECircuitScreen : uint8
 	Standings,
 	Prizes, // what came of the last race
 	StartAgain,
-	// With a friend
+	// With friends
 	Friends, // who to ask
 	Garage // what to race, and the karts to do it in
 };
@@ -78,6 +78,7 @@ enum class ECircuitRow : uint8
 	Money,
 	Karts, // driven by the computer
 	Fit, // Index is which of circuit::Parts
+	StartNow, // without the ones who are not ready
 	Garage
 };
 
@@ -105,13 +106,13 @@ public:
 	const circuit::Career* GetCareer() const { return Career.Get(); }
 	/** In a race that is part of the career, or between two of them. */
 	bool IsCareer() const { return bCareer; }
-	/** Racing somebody on another computer, or null. */
-	const circuit::Together* GetPair() const { return Pair.Get(); }
+	/** Racing people on other computers, or null. */
+	const circuit::Together* GetGroup() const { return Group.Get(); }
 	const FSteamLine* GetSteam() const { return Steam.Get(); }
 	/** Something to tell the player about being online. */
 	const FString& GetNotice() const { return Notice; }
 	float GetNoticeAge() const { return NoticeAge; }
-	/** Parts of the class both are racing in. */
+	/** Parts of the class everybody is racing in. */
 	const circuit::Shop& Prices() const { return Career->Prices(); }
 	static FString NameOfCircuit(const std::string& Area);
 	static FString Pounds(int32 Many);
@@ -155,7 +156,7 @@ private:
 	void ShowKart();
 	FString RecordKey() const;
 
-	// ---- With a friend
+	// ---- With friends
 	void OpenFriends();
 	void KeepUp(float Seconds);
 	void GoToGarage();
@@ -163,6 +164,8 @@ private:
 	void PartWays(const FString& Why);
 	/** Whether everything that matters about the last race has happened. */
 	bool IsOver() const;
+	/** In a race with the others, and not just in the same room. */
+	bool IsLinked() const;
 	void Say(const FString& What);
 
 	// Order matters: each of these holds on to the ones before it.
@@ -173,7 +176,7 @@ private:
 	TUniquePtr<circuit::Scenery> Around;
 	TUniquePtr<circuit::Chase> Chase;
 	TUniquePtr<FSteamLine> Steam;
-	TUniquePtr<circuit::Together> Pair;
+	TUniquePtr<circuit::Together> Group;
 	circuit::Shot Shot;
 	float Zoomed = 0.f; // 0 close and 1 the whole circuit
 
@@ -191,15 +194,19 @@ private:
 	ECircuitScreen Screen = ECircuitScreen::Title;
 	ECircuitScreen Before = ECircuitScreen::Racing; // what was paused
 	int32 Selected = 0;
+	int32 Held = -1; // which line that was, so that one coming or going above it does not matter
 	FVector2D LastCursor = FVector2D::ZeroVector;
 	float Shown = 0.f;
 	float Record = 0.f;
 	bool bNewRecord = false;
-	bool bCounted = true; // who won the last race against a friend
+	bool bCounted = true; // who won the last race against friends
+	bool bAlone = false; // the others lost you in the middle of a race
+	bool bWarned = false; // about somebody who has another version
+	int32 Seat = 0; // your place in the room, which decides your colours
 	bool bCareer = false;
 	bool bStanding = false; // beside the kart, in the pits
 	float Clock = 0.f; // seconds spent doing that
-	int32 RaceOn = 0; // which of the races with a friend this is
+	int32 RaceOn = 0; // which of the races with friends this is
 	uint64 Picked = 0; // friend, so that the list can change its order without changing who it is
 	FString Notice;
 	float NoticeAge = 100.f;
