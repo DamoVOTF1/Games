@@ -2,6 +2,19 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.011 - 29 December 2026
+
+- Multiplayer for up to eight. Invite as many as you like from the list, and more from the garage at any time. Anybody in the room can invite.
+- The computer drives whatever karts are left over, up to eight on the track altogether.
+- The garage shows everybody in the room: whether they are ready, how good their kart is, races won, and how far away their connection is.
+- The race starts when everybody is ready. The host can also start without waiting for the rest.
+- Somebody who joins in the middle of a race waits in the garage for the next one.
+- When somebody leaves, the computer takes over their kart and the race goes on. When the host leaves, the next person in the room becomes the host.
+- If your own connection drops, you can finish the race against the computer and join the next one.
+- Changing the race now always means saying ready again.
+- `Share Full Circuit.bat` puts the finished game on GitHub for friends to download.
+- Everybody needs this version to race each other.
+
 ## v0.010 - 29 December 2026
 
 - Faster. A starting kart does 80 km/h, and the others go up from there to 138. Off the line they pull harder: 0 to 50 in 6.2 seconds instead of 8.4. They still lag for a moment first.

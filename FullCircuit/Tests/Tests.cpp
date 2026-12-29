@@ -1247,84 +1247,143 @@ namespace
 namespace
 {
 	/** The internet, more or less: late, never by the same amount, and it loses things. */
-	class Slow : public Wire
+	class Internet
 	{
 	public:
-		Slow(uint32_t Seed, float Late_, float Loses_) : Dice(Seed), Late(Late_), Loses(Loses_) {}
-
-		void Send(const Bytes& What, bool bSure) override
+		struct Message
 		{
-			Many += static_cast<int>(What.size());
-			Longest = std::max(Longest, static_cast<int>(What.size()));
-			if (bCut || (!bSure && Dice.Next() < Loses))
-			{
-				return;
-			}
-			float When = Clock + Late * Dice.In(0.7f, 1.5f);
-			if (bSure)
-			{
-				When = SureUntil = std::max(When + (Dice.Next() < Loses ? 0.2f : 0.f), SureUntil);
-			}
-			Other->Coming.push_back({When, What});
-		}
-		bool Next(Bytes& What) override
+			float When;
+			uint64_t From;
+			Bytes What;
+		};
+		class End : public Wire
 		{
-			const auto First = std::min_element(Coming.begin(), Coming.end(), [](const auto& A, const auto& B) { return A.first < B.first; });
-			if (First == Coming.end() || First->first > Clock)
+		public:
+			End(Internet& Net_, uint64_t Id_) : Net(Net_), Id(Id_) {}
+
+			uint64_t Me() const override { return Id; }
+			uint64_t Maker() const override { return Net.Ends.front()->Id; }
+			std::vector<uint64_t> Others() const override
 			{
-				return false;
+				std::vector<uint64_t> All;
+				for (const auto& One : Net.Ends)
+				{
+					if (One->Id != Id && One->bHere)
+					{
+						All.push_back(One->Id);
+					}
+				}
+				return All;
 			}
-			What = First->second;
-			Coming.erase(First);
-			return true;
+			void Send(uint64_t To, const Bytes& What, bool bSure) override
+			{
+				Many += static_cast<int>(What.size());
+				Longest = bSure ? Longest : std::max(Longest, static_cast<int>(What.size()));
+				End* const Them = Net.Find(To);
+				if (!Them || bCut || Them->bCut || (!bSure && Net.Dice.Next() < Net.Loses))
+				{
+					return;
+				}
+				float When = Net.Clock + Net.Late * Net.Dice.In(0.7f, 1.5f);
+				if (bSure)
+				{
+					float& Until = SureUntil[To];
+					When = Until = std::max(When + (Net.Dice.Next() < Net.Loses ? 0.2f : 0.f), Until);
+				}
+				Them->Coming.push_back({When, Id, What});
+			}
+			bool Next(uint64_t& From, Bytes& What) override
+			{
+				const auto First = std::min_element(Coming.begin(), Coming.end(), [](const auto& A, const auto& B) { return A.When < B.When; });
+				if (First == Coming.end() || First->When > Net.Clock)
+				{
+					return false;
+				}
+				From = First->From;
+				What = First->What;
+				Coming.erase(First);
+				return true;
+			}
+
+			Internet& Net;
+			const uint64_t Id;
+			bool bHere = true;
+			bool bCut = false;
+			int Many = 0;
+			int Longest = 0; // of the ones that have to fit in a packet
+			std::vector<Message> Coming;
+			std::map<uint64_t, float> SureUntil;
+		};
+
+		Internet(uint32_t Seed, float Late_, float Loses_) : Late(Late_), Loses(Loses_), Dice(Seed) {}
+		End& Join()
+		{
+			Ends.push_back(std::make_unique<End>(*this, 1000 + Ends.size() * 7));
+			return *Ends.back();
+		}
+		End* Find(uint64_t Id)
+		{
+			for (const auto& One : Ends)
+			{
+				if (One->Id == Id && One->bHere)
+				{
+					return One.get();
+				}
+			}
+			return nullptr;
 		}
 
-		Slow* Other = nullptr;
 		float Clock = 0.f;
-		bool bCut = false;
-		int Many = 0;
-		int Longest = 0;
-		std::vector<std::pair<float, Bytes>> Coming;
-
-	private:
-		Random Dice;
 		float Late;
 		float Loses;
-		float SureUntil = 0.f;
+		Random Dice;
+		std::vector<std::unique_ptr<End>> Ends;
 	};
 
-	/** One of the two computers. */
+	/** One of the computers. */
 	struct Side
 	{
-		Side(const Tuning& Tune_, const Track& On_, Wire& Line, bool bHost, const char* Name) : Tune(Tune_), On(On_), Link(Tune_, Line, bHost, Name), R(Tune_, "AlderPark", On_) {}
+		Side(const Tuning& Tune_, const Track& On_, Internet::End& Line_, const std::string& Name, int Which_)
+			: Tune(Tune_), On(On_), Wire_(Line_), Link(Tune_, Line_, Name), R(Tune_, "AlderPark", On_), Which(Which_), Every(1.f / (62.f - 5.f * static_cast<float>(Which_ % 5)))
+		{
+		}
 
 		void Line()
 		{
-			R.Line("Pro", Link.Rules().Laps, Link.Seed(), Link.Grid());
-			Hands = std::make_unique<Driver>(On, R.Cars[0].Machine.Made, Link.bHost ? 0.92f : 0.86f, 0.2f, Link.bHost ? 5u : 6u);
-			Hands->Box = Link.bHost ? 0 : 1;
 			Racing = Link.Number;
+			bAlone = false;
+			if (!Link.AmIRacing())
+			{
+				return;
+			}
+			R.Line("Pro", Link.Rules().Laps, Link.Seed(), Link.Grid());
+			R.bWatching = bCareful;
+			Hands = std::make_unique<Driver>(On, R.Cars[0].Machine.Made, 0.92f - 0.012f * static_cast<float>(Which), 0.2f, 5u + static_cast<uint32_t>(Which));
+			Hands->Box = Link.Seat();
 			Link.OnGrid();
+			Link.SayRacing(true);
+			bLined = true;
 		}
-		void Frame(float Seconds)
+		void Frame()
 		{
+			const float Seconds = Every;
 			Link.Tick(Seconds);
 			if (Racing != Link.Number)
 			{
 				Line();
 			}
-			if (Racing == 0)
+			if (!bLined)
 			{
 				return;
 			}
 			R.Events.clear();
 			Link.Hear(R);
-			if (Link.bGone && !bAlone)
+			if ((Link.bGone || !Link.AmIRacing()) && !bAlone)
 			{
 				bAlone = true;
 				R.TakeOver();
 			}
-			if (Link.bHost && R.Now == Stage::Grid && Link.AreBothOnGrid())
+			if (Link.IsHost() && Link.AmIRacing() && R.Now == Stage::Grid && Link.IsEverybodyOnGrid())
 			{
 				R.Begin();
 			}
@@ -1332,7 +1391,6 @@ namespace
 			Still = R.Now == Stage::Racing && R.Cars[0].Machine.Speed() < 1.f && R.Clock > 4.f ? Still + Seconds : 0.f;
 			if (Still > 2.5f)
 			{
-				// As anybody would
 				R.PutBack(0);
 				Still = 0.f;
 			}
@@ -1343,60 +1401,138 @@ namespace
 				Knocks += One.What == Happening::Hit ? 1 : 0;
 			}
 		}
+		/** Which kart on this screen is somebody else's. */
+		int KartOf(const Side& Who) const
+		{
+			for (int I = 0; I < static_cast<int>(R.Cars.size()); ++I)
+			{
+				if (R.Cars[static_cast<size_t>(I)].Name == Who.Link.Mine.Name)
+				{
+					return I;
+				}
+			}
+			return -1;
+		}
 
 		const Tuning& Tune;
 		const Track& On;
+		Internet::End& Wire_;
 		Together Link;
 		Race R;
 		std::unique_ptr<Driver> Hands;
 		Controls Doing;
+		const int Which;
+		const float Every; // they do not all draw at the same rate
+		float Next = 0.f;
 		int Racing = 0;
 		int Knocks = 0;
 		float Still = 0.f;
+		bool bLined = false;
 		bool bAlone = false;
+		bool bShut = false; // the game has been closed
+		bool bCareful = false; // looks out for the others, as anybody would
 	};
 
-	void Online(const Tuning& Tune)
+	/** Some computers and what is between them. */
+	struct Party
 	{
-		const Track On(Tune, "AlderPark");
-		for (const float Late : {0.02f, 0.06f, 0.13f})
+		Party(const Tuning& Tune_, const Track& On_, int Many, float Late, float Loses, bool bCareful_ = false) : Tune(Tune_), On(On_), Net(3, Late, Loses), bCareful(bCareful_)
 		{
-			Slow Here(1, Late, 0.03f);
-			Slow There(2, Late, 0.03f);
-			Here.Other = &There;
-			There.Other = &Here;
-			Side A(Tune, On, Here, true, "Damien");
-			Side B(Tune, On, There, false, "Nephew");
-			float Clock = 0.f;
-			float DueA = 0.f;
-			float DueB = 0.f;
-			// The two do not draw at the same rate.
-			const auto Run = [&](float For) {
-				const float End = Clock + For;
-				while (Clock < End)
+			for (int I = 0; I < Many; ++I)
+			{
+				Add();
+			}
+		}
+		Side& Add()
+		{
+			const int Which = static_cast<int>(Sides.size());
+			Sides.push_back(std::make_unique<Side>(Tune, On, Net.Join(), "Player" + std::to_string(Which + 1), Which));
+			Sides.back()->Next = Net.Clock;
+			Sides.back()->bCareful = bCareful;
+			return *Sides.back();
+		}
+		Side& operator[](int I) { return *Sides[static_cast<size_t>(I)]; }
+		void Run(float For)
+		{
+			const float End = Net.Clock + For;
+			while (true)
+			{
+				Side* First = nullptr;
+				for (const auto& One : Sides)
 				{
-					Clock = std::min(DueA, DueB);
-					Here.Clock = There.Clock = Clock;
-					if (DueA <= DueB)
+					if (!One->bShut && (!First || One->Next < First->Next))
 					{
-						A.Frame(1.f / 60.f);
-						DueA += 1.f / 60.f;
-					}
-					else
-					{
-						B.Frame(1.f / 47.f);
-						DueB += 1.f / 47.f;
+						First = One.get();
 					}
 				}
-			};
-			Run(2.f);
-			Check(A.Link.bMet && B.Link.bMet && B.Link.Theirs.Name == "Damien" && A.Link.Theirs.Name == "Nephew", "They have met");
-			RoomRules Want;
-			Want.Class = 1;
-			Want.Budget = 2;
-			Want.Laps = 3;
+				if (!First || First->Next > End)
+				{
+					break;
+				}
+				Net.Clock = First->Next;
+				First->Frame();
+				First->Next += First->Every;
+			}
+			Net.Clock = End;
+		}
+		void Ready()
+		{
+			for (const auto& One : Sides)
+			{
+				if (!One->bShut)
+				{
+					One->Link.SayRacing(false);
+					One->Link.SayReady(true);
+				}
+			}
+		}
+		template <class What>
+		bool All(What Is)
+		{
+			return std::all_of(Sides.begin(), Sides.end(), [&](const auto& One) { return One->bShut || Is(*One); });
+		}
+		/** Everybody has the same karts in the same places, with the same times. */
+		void Agree(Side& A, Side& B, float Within = 0.01f)
+		{
+			for (size_t I = 0; I < A.R.Order.size(); ++I)
+			{
+				const Entrant& One = A.R.Cars[static_cast<size_t>(A.R.Order[I])];
+				const Entrant& Two = B.R.Cars[static_cast<size_t>(B.R.Order[I])];
+				Check(One.Name == Two.Name, "The same result for everybody");
+				Check(std::fabs(One.FinishTime - Two.FinishTime) < Within, "And the same times");
+			}
+		}
+
+		const Tuning& Tune;
+		const Track& On;
+		Internet Net;
+		const bool bCareful;
+		std::vector<std::unique_ptr<Side>> Sides;
+	};
+
+	RoomRules Picks(int Class, int Laps, int Rivals)
+	{
+		RoomRules Want;
+		Want.Class = Class;
+		Want.Budget = 2;
+		Want.Laps = Laps;
+		Want.Rivals = Rivals;
+		return Want;
+	}
+
+	void OnlineTwo(const Tuning& Tune, const Track& On)
+	{
+		for (const float Late : {0.02f, 0.06f, 0.13f})
+		{
+			Party All(Tune, On, 2, Late, 0.03f);
+			Side& A = All[0];
+			Side& B = All[1];
+			All.Run(2.f);
+			Check(A.Link.bMet && B.Link.bMet && A.Link.IsHost() && !B.Link.IsHost(), "They have met");
+			Check(A.Link.Everybody().size() == 2 && B.Link.Everybody()[0].Name == "Player1" && B.Link.Everybody()[1].Name == "Player2" && B.Link.Seat() == 1, "And have the same list");
+			const RoomRules Want = Picks(1, 3, 6);
 			A.Link.Pick(Want);
-			Run(1.5f);
+			All.Run(1.5f);
 			Check(B.Link.Rules() == Want && B.Link.Money() == A.Link.Money() && A.Link.Money() > 0, "What the host picks is what they both get");
 			Check(B.Link.Mine.Fitted.Engine == 8, "And they start from the bottom of that class");
 			int Bought = 0;
@@ -1410,10 +1546,18 @@ namespace
 			Check(Bought > 0 && A.Link.Left() >= 0 && B.Link.Left() >= 0, "They buy what they can and no more");
 			Check(A.Link.Fit(0, -1) && A.Link.Fit(0, 1), "And can change their minds");
 			B.Link.SayReady(true);
-			Run(1.f);
-			Check(A.Link.Number == 0 && A.Link.Theirs.bReady, "Nothing starts until both are ready");
+			All.Run(1.f);
+			Check(A.Link.Number == 0 && A.Link.Everybody()[1].bReady && A.Link.NotReady() == 1, "Nothing starts until both are ready");
+			// The host changes something at the last moment, and that yes was for something else.
+			A.Link.Pick(Picks(1, 4, 6));
 			A.Link.SayReady(true);
-			Run(2.f);
+			All.Run(1.f);
+			Check(A.Link.Number == 0, "Nor when it is not what they said yes to");
+			A.Link.Pick(Want);
+			All.Run(1.f);
+			A.Link.SayReady(true);
+			B.Link.SayReady(true);
+			All.Run(2.f);
 			Check(A.Link.Number == 1 && B.Link.Number == 1 && A.R.Cars.size() == 8, "And then it does");
 			Check(A.R.Cars[1].Machine.Made.Grip == B.R.Cars[0].Machine.Made.Grip && A.R.Cars[0].Machine.Made.Power == B.R.Cars[1].Machine.Made.Power, "With the karts they made");
 			// Round they go, comparing where each kart is with where the other one sees it
@@ -1425,7 +1569,7 @@ namespace
 			V2 Last = A.R.Cars[1].Machine.Where;
 			for (int I = 0; I < 60 * 240 && !(A.R.HaveAllFinished() && B.R.HaveAllFinished()); ++I)
 			{
-				Run(1.f / 60.f);
+				All.Run(1.f / 60.f);
 				if (A.R.Now == Stage::Racing && B.R.Now == Stage::Racing)
 				{
 					Apart = Apart < 0.f ? std::fabs(A.R.Clock - B.R.Clock) : Apart;
@@ -1439,22 +1583,16 @@ namespace
 				Last = A.R.Cars[1].Machine.Where;
 			}
 			std::printf("   %3.0f ms each way: yours is seen %.2f m out on average and %.2f at worst, jumps %.2f m at most; %d and %d knocks; %.1f KB/s from the host, %d bytes at most\n", Late * 1000.f,
-				Sum / static_cast<float>(std::max(1, Counted)), Worst, Jump, A.Knocks, B.Knocks, static_cast<float>(Here.Many) / Clock / 1024.f, Here.Longest);
-			std::printf("      lights %.0f ms apart, lag measured as %.0f ms\n", Apart * 1000.f, B.Link.Lag * 1000.f);
+				Sum / static_cast<float>(std::max(1, Counted)), Worst, Jump, A.Knocks, B.Knocks, static_cast<float>(A.Wire_.Many) / All.Net.Clock / 1024.f, A.Wire_.Longest);
+			std::printf("      lights %.0f ms apart, lag measured as %.0f ms\n", Apart * 1000.f, B.Link.LagTo(A.Link.Mine.Id) * 1000.f);
 			Check(A.R.HaveAllFinished() && B.R.HaveAllFinished(), "Everybody finishes, on both");
-			Run(1.f);
+			All.Run(1.f);
 			Check(Sum / static_cast<float>(std::max(1, Counted)) < 0.8f, "They see each other where they are");
-			Check(Here.Longest < 1150, "Each message fits in one packet");
-			for (size_t I = 0; I < A.R.Order.size(); ++I)
-			{
-				const int Who = B.R.Order[I] == 0 ? 1 : B.R.Order[I] == 1 ? 0 : B.R.Order[I];
-				Check(A.R.Order[I] == Who, "The same result for both");
-				Check(std::fabs(A.R.Cars[static_cast<size_t>(A.R.Order[I])].FinishTime - B.R.Cars[static_cast<size_t>(B.R.Order[I])].FinishTime) < 0.01f, "And the same times");
-			}
+			Check(A.Wire_.Longest < 1150, "Each message fits in one packet");
+			All.Agree(A, B);
 			// One runs into the back of the other, and it is the other one's computer that has to feel it.
-			A.Link.SayReady(true);
-			B.Link.SayReady(true);
-			Run(12.f);
+			All.Ready();
+			All.Run(12.f);
 			Check(A.R.Now == Stage::Racing && B.R.Now == Stage::Racing, "Off they go again");
 			for (Side* One : {&A, &B})
 			{
@@ -1473,30 +1611,161 @@ namespace
 			float Slowest = 100.f;
 			for (int I = 0; I < 90; ++I)
 			{
-				Run(1.f / 60.f);
+				All.Run(1.f / 60.f);
 				Fastest = std::max(Fastest, B.R.Cars[0].Machine.Going.Dot(Along));
 				Slowest = std::min(Slowest, A.R.Cars[0].Machine.Going.Dot(Along));
 			}
 			std::printf("      20 m/s into the back of 12 across the line: %.1f and %.1f\n", Slowest, Fastest);
 			Check(Fastest > 14.8f && Slowest < 17.5f, "A hit is felt on the other computer");
 			// And then one of them loses the connection
-			Here.bCut = There.bCut = true;
-			Run(16.f);
+			A.Wire_.bCut = B.Wire_.bCut = true;
+			All.Run(16.f);
 			Check(A.Link.bGone && B.Link.bGone, "Both notice");
 			for (int I = 0; I < 200 && !(A.R.HaveAllFinished() && B.R.HaveAllFinished()); ++I)
 			{
-				Run(1.f);
+				All.Run(1.f);
 			}
 			Check(A.R.HaveAllFinished() && B.R.HaveAllFinished(), "And both can finish the race by themselves");
 		}
+	}
+
+	void OnlineEight(const Tuning& Tune, const Track& On)
+	{
+		// ---- As many as there can be
+		Party All(Tune, On, 8, 0.05f, 0.02f, true);
+		All.Run(3.f);
+		Check(All.All([](Side& One) { return One.Link.bMet && One.Link.Everybody().size() == 8; }), "All eight have met");
+		Check(All.All([&](Side& One) {
+			for (int I = 0; I < 8; ++I)
+			{
+				if (One.Link.Everybody()[static_cast<size_t>(I)].Id != All[0].Link.Everybody()[static_cast<size_t>(I)].Id)
+				{
+					return false;
+				}
+			}
+			return true;
+		}), "And have the same list, in the same order");
+		All[0].Link.Pick(Picks(0, 2, 6));
+		All.Run(1.f);
+		Check(All[3].Link.Rivals() == 0, "Which leaves no room for the computer's karts");
+		All[5].Link.Fit(0, 1);
+		for (int I = 0; I < 7; ++I)
+		{
+			All[I].Link.SayReady(true);
+		}
+		All.Run(1.f);
+		Check(All[0].Link.Number == 0 && All[4].Link.NotReady() == 1, "Seven are waiting for the eighth");
+		All[0].Link.StartNow();
+		All.Run(2.5f);
+		Check(All.All([](Side& One) { return One.Link.Number == 1 && One.Link.AmIRacing() && One.R.Cars.size() == 8; }), "The host can start without them");
+		Check(All[2].R.Cars[static_cast<size_t>(All[2].KartOf(All[5]))].Machine.Made.Power == All[5].R.Cars[0].Machine.Made.Power, "Everybody knows what is on whose kart");
+		Check(All[2].R.Cars[static_cast<size_t>(All[2].KartOf(All[5]))].Body.X == All[7].R.Cars[static_cast<size_t>(All[7].KartOf(All[5]))].Body.X, "And what colour it is");
+		std::map<std::string, int> Places;
+		for (int I = 0; I < 8; ++I)
+		{
+			Places[All[4].R.Cars[static_cast<size_t>(All[4].R.Order[static_cast<size_t>(I)])].Name] = I;
+		}
+		Check(Places.size() == 8 && All.All([&](Side& One) { return Places[One.Link.Mine.Name] == One.R.Cars[0].Place - 1; }), "And where it starts");
+		double Sum = 0.0;
+		float Worst = 0.f;
+		int Counted = 0;
+		int Bytes_ = 0;
+		const float From = All.Net.Clock;
+		const int Before = All[0].Wire_.Many;
+		for (int I = 0; I < 30 * 200 && !All.All([](Side& One) { return One.R.HaveAllFinished(); }); ++I)
+		{
+			All.Run(1.f / 30.f);
+			if (!All.All([](Side& One) { return One.R.Now == Stage::Racing; }))
+			{
+				continue;
+			}
+			for (int A = 0; A < 8; ++A)
+			{
+				for (int B = 0; B < 8; ++B)
+				{
+					if (A != B)
+					{
+						const float Off = (All[A].R.Cars[static_cast<size_t>(All[A].KartOf(All[B]))].Machine.Where - All[B].R.Cars[0].Machine.Where).Length();
+						Sum += Off;
+						Worst = std::max(Worst, Off);
+						++Counted;
+					}
+				}
+			}
+			Bytes_ = All[0].Wire_.Many - Before;
+		}
+		std::printf("   eight people, 50 ms apart: karts are seen %.2f m out on average and %.2f at worst; %.1f KB/s from each\n", Sum / std::max(1, Counted), Worst, static_cast<float>(Bytes_) / (All.Net.Clock - From) / 1024.f);
+		Check(All.All([](Side& One) { return One.R.HaveAllFinished(); }), "All eight finish, for everybody");
+		Check(Sum / std::max(1, Counted) < 0.8, "And see each other where they are");
+		All.Run(1.f);
+		for (int I = 1; I < 8; ++I)
+		{
+			All.Agree(All[0], All[I]);
+		}
+
+		// ---- One of them switches off, and then the host does
+		All.Ready();
+		All.Run(14.f);
+		Check(All.All([](Side& One) { return One.Link.Number == 2 && One.R.Now == Stage::Racing; }), "Off they go again");
+		All[6].bShut = true;
+		All[6].Link.Leave();
+		All[6].Wire_.bHere = false;
+		All.Run(1.f);
+		Check(All.All([](Side& One) { return One.Link.Everybody().size() == 7 && One.Link.AmIRacing() && !One.bAlone; }), "Seven go on when one leaves");
+		const int Left = All[0].KartOf(All[6]);
+		Check(!All[0].R.Cars[static_cast<size_t>(Left)].bFar && All[3].R.Cars[static_cast<size_t>(All[3].KartOf(All[6]))].bFar && !All[3].Link.IsSomebody(All[3].KartOf(All[6])), "And the host drives that kart");
+		All.Run(3.f);
+		const float Off = (All[0].R.Cars[static_cast<size_t>(Left)].Machine.Where - All[3].R.Cars[static_cast<size_t>(All[3].KartOf(All[6]))].Machine.Where).Length();
+		Check(Off < 5.f && All[0].R.Cars[static_cast<size_t>(Left)].Machine.Speed() > 3.f, "Where everybody can see it");
+		// The host does not say goodbye. Its lights just go out.
+		All[0].bShut = true;
+		All[0].Wire_.bCut = true;
+		All.Run(14.f);
+		Check(All.All([](Side& One) { return !One.Link.bGone && One.Link.HostName() == "Player2" && One.Link.AmIRacing() && !One.bAlone; }), "Somebody else is the host when the host has gone");
+		Check(All[1].Link.IsHost() && !All[1].R.Cars[static_cast<size_t>(All[1].KartOf(All[0]))].bFar && !All[1].R.Cars[static_cast<size_t>(All[1].KartOf(All[6]))].bFar, "And drives both of those karts");
+		for (int I = 0; I < 200 && !All.All([](Side& One) { return One.R.HaveAllFinished(); }); ++I)
+		{
+			All.Run(1.f);
+		}
+		Check(All.All([](Side& One) { return One.R.HaveAllFinished(); }), "Everybody left finishes");
+		All.Run(1.f);
+		All.Agree(All[1], All[4], 0.05f);
+		All.Agree(All[2], All[7], 0.05f);
+		// ---- And they can go on without them, with somebody new who comes in the middle
+		All[1].Link.Pick(Picks(1, 2, 6));
+		All.Run(1.f);
+		Check(All[7].Link.Rules().Class == 1 && All[7].Link.Rivals() == 2, "The new host picks");
+		All.Ready();
+		All.Run(10.f);
+		Check(All.All([](Side& One) { return One.Link.Number == 3 && One.R.Now == Stage::Racing && One.R.Cars.size() == 8; }), "And there is another race");
+		Side& New = All.Add();
+		New.Link.Pick(Picks(2, 9, 1));
+		All.Run(3.f);
+		// Whoever made the room has gone, so a newcomer has to be told who the host is.
+		Check(New.Link.bMet && New.Link.HostName() == "Player2" && New.Link.Everybody().size() == 7 && !New.Link.AmIRacing() && !New.bLined, "Somebody who comes late waits for the next one");
+		Check(New.Link.Everybody()[0].bRacing && All.All([&](Side& One) { return &One == &New || (One.Link.AmIRacing() && !One.bAlone); }), "And does not get in the way of this one");
+		for (int I = 0; I < 200 && !All.All([&](Side& One) { return &One == &New || One.R.HaveAllFinished(); }); ++I)
+		{
+			All.Run(1.f);
+		}
+		All.Ready();
+		All.Run(4.f);
+		Check(All.All([](Side& One) { return One.Link.Number == 4 && One.Link.AmIRacing() && One.R.Cars.size() == 8; }), "Which they are in");
+		// ---- One loses the others, but only for a while
+		New.Wire_.bCut = true;
+		All.Run(14.f);
+		Check(New.Link.bGone && New.bAlone && All[4].Link.Everybody().size() == 6 && All[4].Link.AmIRacing(), "Losing the connection only spoils it for whoever does");
+	}
+
+	void Online(const Tuning& Tune)
+	{
+		const Track On(Tune, "AlderPark");
+		OnlineTwo(Tune, On);
+		OnlineEight(Tune, On);
 		// Rubbish on the line
-		Slow Here(1, 0.f, 0.f);
-		Slow There(2, 0.f, 0.f);
-		Here.Other = &There;
-		There.Other = &Here;
-		Side A(Tune, On, Here, true, "A");
+		Party All(Tune, On, 2, 0.f, 0.f);
 		Random Dice(9);
-		for (int I = 0; I < 3000; ++I)
+		for (int I = 0; I < 4000; ++I)
 		{
 			Bytes Junk(static_cast<size_t>(Dice.In(0.f, 300.f)));
 			for (uint8_t& One : Junk)
@@ -1508,14 +1777,15 @@ namespace
 				Junk[0] = 'F';
 				Junk[1] = 'C';
 				Junk[2] = Together::Version;
-				Junk[3] = static_cast<uint8_t>(1 + I % 5);
+				Junk[3] = static_cast<uint8_t>(1 + I % 8);
 			}
-			There.Send(Junk, true);
+			All[1].Wire_.Send(All[0].Link.Mine.Id, Junk, true);
+			All[0].Wire_.Send(All[1].Link.Mine.Id, Junk, true);
 		}
-		A.Frame(1.f);
-		A.Racing = 1;
-		A.Frame(1.f / 60.f);
-		Check(A.Link.Number == 0, "Nonsense does nothing");
+		All[0].Racing = All[1].Racing = 1;
+		All[0].Frame();
+		All[1].Frame();
+		Check(All[0].Link.Number == 0 && All[1].Link.Number == 0 && All[0].Link.IsHost(), "Nonsense does nothing");
 	}
 }
 

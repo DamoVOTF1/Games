@@ -506,7 +506,7 @@ void ACircuitHUD::DrawMap(const ACircuitGameMode& Game)
 	{
 		const FVector2D At = Place(Race.Cars[I].Machine.Where);
 		const float Size = I == 0 ? 15.f : 11.f;
-		if (I == 0 || (I == 1 && Game.GetPair()))
+		if (I == 0 || (Game.GetGroup() && Game.GetGroup()->IsSomebody(I)))
 		{
 			Round(TEXT("UI_Dot"), static_cast<float>(At.X), static_cast<float>(At.Y), Size + 6.f, Paper);
 		}
@@ -565,10 +565,13 @@ void ACircuitHUD::DrawLabel(const ACircuitGameMode& Game)
 	const float Until = Game.GetTuning()->Number("Camera", "Cars", "Label");
 	const circuit::Car& Mine = Race.Cars[0].Machine;
 	// At the start, and whenever there is a bridge in the way
-	if (Game.GetPair() && Race.Cars.size() > 1)
+	// Your friends can always be found.
+	for (int32 I = static_cast<int32>(Race.Cars.size()) - 1; Game.GetGroup() && I > 0; --I)
 	{
-		// Your friend can always be found.
-		DrawTag(Race.Cars[1].Machine, Bridge::ToFString(Race.Cars[1].Name).Left(14), Bright(Bridge::ToColour(Race.Cars[1].Body), 1.6f), 0.85f, 0.f);
+		if (Game.GetGroup()->IsSomebody(I))
+		{
+			DrawTag(Race.Cars[I].Machine, Bridge::ToFString(Race.Cars[I].Name).Left(14), Bright(Bridge::ToColour(Race.Cars[I].Body), 1.6f), 0.85f, 0.f);
+		}
 	}
 	const float A = Race.Now != circuit::Stage::Racing || Race.On().IsUnder(Mine.Where, Mine.At.S) ? 1.f : FMath::Clamp((Until - Race.Clock) * 1.5f, 0.f, 1.f);
 	if (A <= 0.f)
@@ -602,7 +605,7 @@ void ACircuitHUD::DrawArrival(const ACircuitGameMode& Game)
 		Write(Bridge::ToFString(Race.On().Name()), 56.f, High - 190.f, 92.f, Fade(Paper, A), EAlign::Left, true, true);
 		Write(FString::Printf(TEXT("%d laps, starting %d%s"), Race.Laps, Me.Place, Ending(Me.Place)), 60.f, High - 98.f, 34.f, Fade(Paper, A), EAlign::Left, false, true);
 	}
-	Write(Game.GetPair() ? TEXT("") : TEXT("A or Space to skip"), Wide - 56.f, High - 92.f, 27.f, Fade(Paper, 0.8f), EAlign::Right, false, true);
+	Write(Game.GetGroup() ? TEXT("") : TEXT("A or Space to skip"), Wide - 56.f, High - 92.f, 27.f, Fade(Paper, 0.8f), EAlign::Right, false, true);
 }
 
 // ---- Menus --------------------------------------------------------------------------------------
@@ -632,14 +635,16 @@ namespace
 void ACircuitHUD::DrawRows(const ACircuitGameMode& Game, float X, float Y, float W)
 {
 	const TArray<FCircuitRow> Menu = Game.GetRows();
+	// The long ones are closer together.
+	const float Line = Menu.Num() > 11 ? 52.f : ListLine;
 	for (int32 I = 0; I < Menu.Num(); ++I)
 	{
 		const bool bOn = I == Game.GetSelected();
-		const float Top = Y + ListLine * static_cast<float>(I);
+		const float Top = Y + Line * static_cast<float>(I);
 		const FLinearColor Text = Menu[I].bOff ? Bright(Grey, bOn ? 1.3f : 0.9f) : bOn ? Paper : Quiet;
 		if (bOn)
 		{
-			Box(X - 24.f, Top + 9.f, 6.f, ListLine - 22.f, Signal);
+			Box(X - 24.f, Top + 9.f, 6.f, Line - 18.f, Signal);
 		}
 		Write(Menu[I].Text, X, Top + 2.f, 42.f, Text);
 		if (!Menu[I].Value.IsEmpty())
@@ -650,7 +655,7 @@ void ACircuitHUD::DrawRows(const ACircuitGameMode& Game, float X, float Y, float
 		{
 			Write(Menu[I].Note, X + W, Top + 8.f, 32.f, Text, EAlign::Right, false);
 		}
-		Rows.Add(FBox2D(FVector2D((X - 24.f) * U, Top * U), FVector2D((X + W) * U, (Top + ListLine) * U)));
+		Rows.Add(FBox2D(FVector2D((X - 24.f) * U, Top * U), FVector2D((X + W) * U, (Top + Line) * U)));
 	}
 }
 
@@ -738,7 +743,7 @@ void ACircuitHUD::DrawPlain(const ACircuitGameMode& Game)
 	{
 	case ECircuitScreen::Single: DrawBand(Game, TEXT("Single race"), Game.GetRecord() > 0.f ? FString(TEXT("Your best lap  ")) + Clock(Game.GetRecord()) : FString()); break;
 	case ECircuitScreen::Settings: DrawBand(Game, TEXT("Settings"), FString()); break;
-	case ECircuitScreen::Paused: DrawBand(Game, Game.GetPair() ? TEXT("Menu") : TEXT("Paused"), Game.GetPair() ? TEXT("The race carries on") : TEXT("")); break;
+	case ECircuitScreen::Paused: DrawBand(Game, Game.GetGroup() ? TEXT("Menu") : TEXT("Paused"), Game.GetGroup() ? TEXT("The race carries on") : TEXT("")); break;
 	case ECircuitScreen::StartAgain: DrawBand(Game, TEXT("New career"), TEXT("This replaces the career you have.")); break;
 	default: break;
 	}
@@ -947,14 +952,15 @@ void ACircuitHUD::DrawPrizes(const ACircuitGameMode& Game)
 	}
 }
 
-// ---- With a friend ------------------------------------------------------------------------------
+// ---- With friends -------------------------------------------------------------------------------
 
 void ACircuitHUD::DrawFriends(const ACircuitGameMode& Game)
 {
 	const FSteamLine* Steam = Game.GetSteam();
 	const bool bOpen = Steam && Steam->IsOpen();
-	DrawBand(Game, TEXT("Multiplayer"), bOpen ? TEXT("Friends on Steam now") : TEXT("Steam"));
-	const float X = DrawSide(bOpen ? TEXT("How it works") : TEXT("Not connected"), bOpen ? 470.f : 230.f);
+	const circuit::Together* Group = Game.GetGroup();
+	DrawBand(Game, Group ? TEXT("Invite") : TEXT("Multiplayer"), bOpen ? TEXT("Friends on Steam now") : TEXT("Steam"));
+	const float X = DrawSide(bOpen ? TEXT("How it works") : TEXT("Not connected"), bOpen ? 540.f : 230.f);
 	constexpr float W = SideWide - 72.f;
 	if (!bOpen)
 	{
@@ -962,59 +968,75 @@ void ACircuitHUD::DrawFriends(const ACircuitGameMode& Game)
 		return;
 	}
 	float Y = 184.f;
-	for (const char* const Line : {"Both of you open the game and come to this page.", "One of you picks the other from the list. The other picks Join.", "Whoever does the inviting chooses the class, the money and the circuit.",
-		"Steam says you are playing Spacewar. That is only the number the game borrows."})
+	for (const char* const Line : {"Up to eight of you can race. Everybody opens the game and comes to this page.", "One of you invites the others from the list. They pick Join.", "More can join later, and anybody in the room can invite.",
+		"Whoever made the room chooses the class, the money and the circuit.", "Steam says you are playing Spacewar. That is only the number the game borrows."})
 	{
-		Y = Paragraph(Line, X, Y, W, 31.f, Paper) + 14.f;
+		Y = Paragraph(Line, X, Y, W, 31.f, Paper) + 12.f;
 	}
-	const bool bAsked = Steam->IsInvited();
-	const FString Doing = bAsked ? Steam->InvitedBy() + TEXT(" wants to race") : Steam->IsBusy() ? FString(TEXT("Connecting")) : Steam->IsHost() ? FString(TEXT("Waiting for them to join")) : Steam->GetFriends().IsEmpty() ? FString(TEXT("None of your friends are online")) : FString();
-	Write(Doing, X, 500.f, 36.f, bAsked ? Signal : Quiet, EAlign::Left, false);
+	const bool bAsked = Steam->IsInvited() && !Group;
+	const FString Doing = bAsked ? Steam->InvitedBy() + TEXT(" wants to race")
+		: Group ? FString::Printf(TEXT("%d in the room, and space for %d more"), static_cast<int32>(Group->Everybody().size()), circuit::Together::Most - static_cast<int32>(Group->Everybody().size()))
+		: Steam->IsBusy() ? FString(TEXT("Connecting"))
+		: Steam->IsInRoom() ? FString(TEXT("Waiting for somebody to join"))
+		: Steam->GetFriends().IsEmpty() ? FString(TEXT("None of your friends are online")) : FString();
+	Write(Doing, X, 576.f, 34.f, bAsked ? Signal : Quiet, EAlign::Left, false);
 }
 
 void ACircuitHUD::DrawGarage(const ACircuitGameMode& Game)
 {
-	const circuit::Together* Pair = Game.GetPair();
-	if (!Pair)
+	const circuit::Together* Group = Game.GetGroup();
+	if (!Group)
 	{
 		return;
 	}
 	const TArray<FCircuitRow> Menu = Game.GetRows();
 	const FCircuitRow& On = Menu[FMath::Clamp(Game.GetSelected(), 0, Menu.Num() - 1)];
-	const FString Them = Pair->bMet ? Bridge::ToFString(Pair->Theirs.Name).Left(20) : FString(TEXT("Your friend"));
-	DrawBand(Game, TEXT("Garage"), Pair->bHost ? FString(TEXT("You choose the race")) : Them + TEXT(" chooses the race"));
+	DrawBand(Game, TEXT("Garage"), !Group->bMet ? FString(TEXT("Connecting")) : Group->IsHost() ? FString(TEXT("You choose the race")) : Bridge::ToFString(Group->HostName()).Left(20) + TEXT(" chooses the race"));
 
-	const circuit::League In = circuit::League::Read(*Game.GetTuning(), Pair->Rules().Class);
+	const circuit::League In = circuit::League::Read(*Game.GetTuning(), Group->Rules().Class);
 	const bool bPart = On.Does == ECircuitRow::Fit;
-	const bool bMore = bPart && Pair->Mine.Fitted[On.Index] < In.High;
-	const float X = DrawSide(TEXT("Your kart"), 584.f);
+	const bool bMore = bPart && Group->Mine.Fitted[On.Index] < In.High;
+	const float X = DrawSide(TEXT("Your kart"), 564.f);
 	constexpr float W = SideWide - 72.f;
-	Write(ACircuitGameMode::Pounds(Pair->Left()), X + W, 116.f, 44.f, Signal, EAlign::Right);
-	Write(TEXT("left"), X + W - WidthOf(ACircuitGameMode::Pounds(Pair->Left()), 44.f, true) - 14.f, 126.f, 28.f, Quiet, EAlign::Right, false);
-	DrawRatings(Pair->Mine.Fitted, In, bPart ? On.Index : -1, X, 164.f, W);
-	Write(TEXT("Top speed"), X, 540.f, 28.f, Quiet, EAlign::Left, false);
-	Write(FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(Game.GetRace()->Cars[0].Machine.Made.Top() * 3.6f)), X + W, 534.f, 40.f, Paper, EAlign::Right);
+	Write(ACircuitGameMode::Pounds(Group->Left()), X + W, 116.f, 44.f, Signal, EAlign::Right);
+	Write(TEXT("left"), X + W - WidthOf(ACircuitGameMode::Pounds(Group->Left()), 44.f, true) - 14.f, 126.f, 28.f, Quiet, EAlign::Right, false);
+	DrawRatings(Group->Mine.Fitted, In, bPart ? On.Index : -1, X, 164.f, W);
+	Write(TEXT("Top speed"), X, 536.f, 28.f, Quiet, EAlign::Left, false);
+	Write(FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(Game.GetRace()->Cars[0].Machine.Made.Top() * 3.6f)), X + W, 530.f, 40.f, Paper, EAlign::Right);
 	if (bPart)
 	{
-		Write(bMore ? Bridge::ToFString(Game.Prices().Change(Pair->Mine.Fitted, On.Index)) : FString(TEXT("As good as this class allows")), X, 590.f, 32.f, Signal, EAlign::Left, false);
-		Write(bMore ? ACircuitGameMode::Pounds(Game.Prices().Price(On.Index, Pair->Mine.Fitted[On.Index] + 1)) : FString(), X + W, 586.f, 38.f, Paper, EAlign::Right);
-		Write(TEXT("Right to fit, left to take off for a full refund"), X, 630.f, 26.f, Quiet, EAlign::Left, false);
+		Write(bMore ? Bridge::ToFString(Game.Prices().Change(Group->Mine.Fitted, On.Index)) : FString(TEXT("As good as this class allows")), X, 580.f, 32.f, Signal, EAlign::Left, false);
+		Write(bMore ? ACircuitGameMode::Pounds(Game.Prices().Price(On.Index, Group->Mine.Fitted[On.Index] + 1)) : FString(), X + W, 576.f, 38.f, Paper, EAlign::Right);
+		Write(TEXT("Right to fit, left to take off for a full refund"), X, 620.f, 26.f, Quiet, EAlign::Left, false);
 	}
 
-	// ---- And theirs
-	const float Left = X - 36.f;
-	Sheet(Left, 704.f, SideWide, 170.f, Panel);
-	Box(X, 732.f, 6.f, 34.f, Bridge::ToColour(Game.GetRace()->Cars[1].Body));
-	Write(Them, X + 22.f, 726.f, 40.f, Paper);
-	Write(Pair->bMet ? FString::Printf(TEXT("%.2f"), Pair->Theirs.Fitted.Overall()) : FString(), X + W, 720.f, 50.f, Paper, EAlign::Right);
-	Write(!Pair->bMet ? TEXT("Connecting") : Pair->Theirs.bReady ? TEXT("Ready") : TEXT("Working on their kart"), X, 790.f, 31.f, Pair->Theirs.bReady ? Bright(Green, 1.7f) : Quiet, EAlign::Left, false);
-	if (Pair->Number > 0)
+	// ---- And everybody in the room
+	const std::vector<circuit::Racer>& All = Group->Everybody();
+	constexpr float Line = 39.f;
+	constexpr float From = 676.f;
+	Sheet(X - 36.f, From, SideWide, 56.f + Line * static_cast<float>(All.size()), Panel);
+	Write(TEXT("Lag"), X + W - 142.f, From + 10.f, 23.f, Quiet, EAlign::Right, false);
+	Write(TEXT("Wins"), X + W - 70.f, From + 10.f, 23.f, Quiet, EAlign::Right, false);
+	Write(TEXT("Kart"), X + W, From + 10.f, 23.f, Quiet, EAlign::Right, false);
+	for (int32 I = 0; I < static_cast<int32>(All.size()); ++I)
 	{
-		Write(FString::Printf(TEXT("Races won: you %d, them %d"), Pair->Mine.Won, Pair->Theirs.Won), X + W, 790.f, 31.f, Quiet, EAlign::Right, false);
-	}
-	if (Pair->Lag > 0.f)
-	{
-		Write(FString::Printf(TEXT("%d ms"), FMath::RoundToInt32(Pair->Lag * 1000.f)), X + W, 830.f, 26.f, Pair->Lag > 0.25f ? Signal : Grey, EAlign::Right, false);
+		const circuit::Racer& One = All[I];
+		const bool bYou = One.Id == Group->Mine.Id;
+		const float Top = From + 42.f + Line * static_cast<float>(I);
+		const std::vector<float> Paint = Game.GetTuning()->Numbers("Race", "Colours", "Body" + std::to_string(I + 1));
+		Box(X, Top + 5.f, 6.f, 26.f, Paint.size() == 3 ? Bridge::ToColour({Paint[0] / 255.f, Paint[1] / 255.f, Paint[2] / 255.f}) : Paper);
+		// As much of the name as there is room for
+		FString Name = Bridge::ToFString(One.Name);
+		while (Name.Len() > 1 && WidthOf(Name, 29.f, false) > 196.f)
+		{
+			Name = Name.Left(Name.Len() - 1);
+		}
+		Write(Name, X + 18.f, Top, 29.f, bYou ? Signal : Paper, EAlign::Left, false);
+		Write(One.bReady ? TEXT("Ready") : One.bRacing ? TEXT("Racing") : TEXT("In the garage"), X + 224.f, Top + 2.f, 26.f, One.bReady ? Bright(Green, 1.7f) : Quiet, EAlign::Left, false);
+		const int32 Lag = FMath::RoundToInt32(Group->LagTo(One.Id) * 1000.f);
+		Write(Lag > 0 ? FString::FromInt(Lag) : FString(), X + W - 142.f, Top + 2.f, 26.f, Lag > 250 ? Bright(Red, 1.6f) : Quiet, EAlign::Right, false);
+		Write(FString::FromInt(One.Won), X + W - 70.f, Top + 2.f, 26.f, Quiet, EAlign::Right, false);
+		Write(FString::Printf(TEXT("%.1f"), One.Fitted.Overall()), X + W, Top, 30.f, Paper, EAlign::Right);
 	}
 }
 
@@ -1027,7 +1049,7 @@ void ACircuitHUD::DrawNotice(const ACircuitGameMode& Game)
 	}
 	const float W = WidthOf(Game.GetNotice(), 32.f, false) + 56.f;
 	// Clear of the band at the left
-	const float Middle = Game.GetScreen() == ECircuitScreen::Racing ? Wide * 0.5f : (Band + Wide) * 0.5f;
+	const float Middle = Game.GetScreen() == ECircuitScreen::Racing ? Wide * 0.5f : Game.GetScreen() == ECircuitScreen::Garage ? (Band + Wide - SideWide - Edge) * 0.5f : (Band + Wide) * 0.5f;
 	Sheet(Middle - W * 0.5f, High - 118.f, W, 54.f, Fade(Panel, A));
 	Write(Game.GetNotice(), Middle, High - 110.f, 32.f, Fade(Signal, A), EAlign::Centre, false);
 }
@@ -1071,9 +1093,11 @@ void ACircuitHUD::DrawHUD()
 		DrawLabel(*Game);
 		DrawLights(*Game->GetRace());
 		DrawNews();
-		if (Game->GetPair() && Game->GetRace()->Now == circuit::Stage::Grid)
+		if (Game->GetGroup() && Game->GetRace()->Now == circuit::Stage::Grid)
 		{
-			Write(TEXT("Waiting for ") + Bridge::ToFString(Game->GetPair()->Theirs.Name), Wide * 0.5f, High * 0.42f, 52.f, Paper, EAlign::Centre, true, true);
+			const std::vector<std::string> Late = Game->GetGroup()->LateForGrid();
+			const FString Who = Late.empty() ? FString(TEXT("the lights")) : Bridge::ToFString(Late.front()) + (Late.size() > 1 ? FString::Printf(TEXT(" and %d more"), static_cast<int32>(Late.size()) - 1) : FString());
+			Write(TEXT("Waiting for ") + Who, Wide * 0.5f, High * 0.20f, 52.f, Paper, EAlign::Centre, true, true);
 		}
 		break;
 	case ECircuitScreen::Friends: DrawFriends(*Game); break;
