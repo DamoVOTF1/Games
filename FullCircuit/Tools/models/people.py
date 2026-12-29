@@ -412,8 +412,131 @@ def crew():
     m.save()
 
 
+# ---- The marshals. They face the track, which is +Y in here and +X once they are done.
+
+ORANGE, SILVER, NAVY = (0.96, 0.36, 0.06), (0.86, 0.88, 0.88), (0.10, 0.13, 0.22)
+HANGS = ((0.272, -0.030, 1.150), (0.262, 0.070, 0.905))
+MARSHALS = {
+    # Elbow and wrist on the right and then the left, and knee and ankle on the right and then the left
+    "Marshal": (HANGS, HANGS, ((0.105, 0.022, 0.490), (0.115, -0.010, 0.110)), ((0.105, 0.022, 0.490), (0.115, -0.010, 0.110))),
+    "Marshal_Waves": (((0.400, 0.060, 1.500), (0.460, 0.140, 1.745)), HANGS, ((0.120, 0.050, 0.490), (0.150, 0.030, 0.110)), ((0.120, -0.010, 0.490), (0.150, -0.070, 0.110))),
+    "Marshal_Runs": (((0.250, -0.250, 1.190), (0.215, -0.060, 1.020)), ((0.250, 0.170, 1.190), (0.170, 0.330, 1.330)), ((0.100, 0.330, 0.640), (0.105, 0.250, 0.250)), ((0.100, -0.040, 0.480), (0.105, -0.400, 0.390))),
+}
+
+
+def marshal_shape(P, pose):
+    right, left, leg_right, leg_left = pose
+    Q = P.copy()
+    Q[..., 0] = np.abs(Q[..., 0])
+    d = join(ball(P, (0, -0.010, 1.300), (0.186, 0.124, 0.215)), ball(P, (0, 0.012, 1.090), (0.168, 0.134, 0.170)), 0.08)
+    d = join(d, ball(P, (0, 0.0, 0.960), (0.172, 0.124, 0.110)), 0.06)
+    d = d + 0.004 * np.exp(-((P[..., 2] - 1.02) / 0.07) ** 2) * np.sin(P[..., 2] * 110 + 2.0 * noise(P, 0.09))
+    yoke, _ = limb(Q, (0.02, -0.012, 1.450), (0.170, -0.012, 1.420), 0.055, 0.060)
+    d = join(d, yoke, 0.06)
+    for side, (knee, ankle), (elbow, wrist) in ((1, leg_right, right), (-1, leg_left, left)):
+        S = P * v(side, 1, 1)
+        leg, t = limb(S, (0.088, 0.0, 0.900), knee, 0.094, 0.066)
+        d = join(d, leg + folds(P, t, 0.9, 0.004, 0.05, 0.25), 0.04)
+        shin, t = limb(S, knee, ankle, 0.064, 0.050, 0.008)
+        d = join(d, shin + folds(P, t, 0.9, 0.005, 0.95, 0.25), 0.03)
+        # The foot carries on square to the shin, or flat on the ground
+        down = v(*ankle) - v(*knee)
+        down /= np.linalg.norm(down)
+        ahead = v(0, -down[2], down[1])
+        heel = v(*ankle) + down * 0.055 - ahead * 0.010
+        toe = heel + ahead * 0.165
+        if ankle[2] < 0.15:
+            toe[2] = heel[2] - 0.012
+        shoe, _ = limb(S, tuple(heel), tuple(toe), 0.048, 0.040)
+        d = join(d, np.maximum(shoe, 0.004 - P[..., 2]), 0.03)
+        upper, t = limb(S, (0.200, -0.010, 1.410), elbow, 0.062, 0.050, 0.006)
+        d = join(d, upper + folds(P, t, 0.9, 0.0035, 0.95, 0.3), 0.04)
+        lower, t = limb(S, elbow, wrist, 0.049, 0.036, 0.006, 0.25)
+        d = join(d, lower + folds(P, t, 0.9, 0.003, 0.05, 0.3), 0.02)
+        way = v(*wrist) - v(*elbow)
+        way /= np.linalg.norm(way)
+        d = join(d, ball(S, tuple(v(*wrist) + way * 0.045), (0.036, 0.038, 0.040)), 0.018)
+    neck, _ = limb(P, (0, -0.012, 1.45), (0, 0.004, 1.56), 0.054, 0.052)
+    return join(d, neck, 0.02)
+
+
+def marshal(name):
+    pose = MARSHALS[name]
+    ankles = [(v(*a) * v(s, 1, 1), v(*k) * v(s, 1, 1)) for s, (k, a) in ((1, pose[2]), (-1, pose[3]))]
+    hands = [(v(*w) * v(s, 1, 1), v(*e) * v(s, 1, 1)) for s, (e, w) in ((1, pose[0]), (-1, pose[1]))]
+
+    def look(p, w):
+        x, y, z = p
+        for a, k in ankles:
+            down = (a - k) / np.linalg.norm(a - k)
+            along = float((v(*p) - a) @ down)
+            if along > 0.010 and np.linalg.norm(v(*p) - a) < 0.26:
+                return BLACK, 0.6
+            # A reflective band round each shin
+            if -0.20 < along < -0.155 and np.linalg.norm(v(*p) - a - down * along) < 0.09:
+                return SILVER, 0.25
+        for a, e in hands:
+            way = (a - e) / np.linalg.norm(a - e)
+            along = float((v(*p) - a) @ way)
+            if along > 0.004 and np.linalg.norm(v(*p) - a - way * 0.045) < 0.052:
+                return NAVY, 0.8
+        if z > 1.500 and abs(x) < 0.12 and math.hypot(x, y) < 0.12:
+            return SKIN, 0.65
+        if abs(x) < 0.215 and (1.075 < z < 1.125 or (1.125 <= z < 1.44 and 0.085 < abs(x) < 0.125 and abs(y) > 0.05)):
+            return SILVER, 0.25
+        if 0.955 < z < 0.985 and abs(x) < 0.19:
+            return NAVY, 0.8
+        return ORANGE, 0.75
+
+    turned = lambda q, only_turn: np.stack([q[:, 1], -q[:, 0], q[:, 2]], -1)
+    m = Model(name)
+    dress(m, grow(lambda P: marshal_shape(P, pose), (-0.62, -0.62, -0.01), (0.62, 0.50, 1.90), 0.0105, 5200), look, turned)
+    head(None, SKIN, (0.24, 0.16, 0.10), at=(0.012, 0, 1.535), size=0.98, model=m, short=True)
+    # A cap, with a peak
+    m.ball((-0.012, 0, 1.722), (0.126, 0.106, 0.088), ORANGE, detail=3, rough=0.7)
+    m.box((0.118, 0, 1.714), (0.095, 0.125, 0.010), NAVY, bevel=0.004, rough=0.7)
+    m.save()
+
+
+def flags():
+    """Held at the bottom of the pole, which goes straight up. The cloth goes out along -X in here."""
+    for name in ("Flag", "Flag_Chequered"):
+        m = Model(name)
+        m.tube((0, 0, -0.10), (0, 0, 1.10), 0.013, (0.80, 0.78, 0.70), sides=8, rough=0.5)
+        nx, nz, wide, tall = 24, 16, 0.86, 0.62
+        def at(i, k):
+            a, b = i / nx, k / nz
+            return v(-0.012 - wide * a, 0.075 * math.sin(a * 6.4 + b * 0.9) * a ** 0.6, 1.09 - tall * b - 0.07 * a * a)
+        places = np.array([at(i, k) for i in range(nx + 1) for k in range(nz + 1)])
+        normals = []
+        for i in range(nx + 1):
+            for k in range(nz + 1):
+                n = np.cross(at(i + 0.5, k) - at(max(0, i - 0.5), k), at(i, k + 0.5) - at(i, k - 0.5))
+                normals.append(n / np.linalg.norm(n))
+        normals = np.array(normals)
+        faces, colours = [], []
+        for i in range(nx):
+            for k in range(nz):
+                a, b, c, d = i * (nz + 1) + k, (i + 1) * (nz + 1) + k, (i + 1) * (nz + 1) + k + 1, i * (nz + 1) + k + 1
+                colour = MAIN if name == "Flag" else ((0.95, 0.95, 0.93) if (i // 4 + k // 4) % 2 else (0.03, 0.03, 0.035))
+                faces += [(a, b, c), (a, c, d)]
+                colours += [colour, colour]
+        # Both sides of it, a hair apart
+        for side in (1, -1):
+            shifted = places + normals * 0.002 * side
+            tris = []
+            for t in faces:
+                p, q, r = (shifted[j] for j in t)
+                tris.append(t if np.dot(np.cross(q - p, r - p), normals[t[0]] * side) > 0 else t[::-1])
+            m.skin(shifted, normals * side, tris, colours, 0.8)
+        m.save()
+
+
 def make():
     driver()
     helmet()
     head("Kart_Head", (0.86, 0.66, 0.54), (0.33, 0.21, 0.12))
     crew()
+    for name in MARSHALS:
+        marshal(name)
+    flags()

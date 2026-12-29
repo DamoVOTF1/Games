@@ -13,7 +13,7 @@ namespace circuit
 			// Held on by less and less, so it shakes when moving.
 			const float Shake = Smooth(0.35f, 0.85f, D) * std::min(1.f, Which.Speed() * 0.08f) * std::sin(Clock * (31.f + 5.f * static_cast<float>(I)));
 			P.Shade = 1.f - 0.62f * Smooth(0.f, 0.8f, D);
-			P.bGone = D >= FallsOff;
+			P.bGone = D >= Car::FallsOff;
 			switch (static_cast<Zone>(I))
 			{
 			case Zone::Front:

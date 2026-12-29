@@ -19,6 +19,8 @@ namespace circuit
 			State = 1,
 			Karts,
 			Knock,
+			Shove,
+			Litter,
 			Ping,
 			Pong,
 			Bye
@@ -456,6 +458,8 @@ namespace circuit
 		}
 		case Kind::Karts:
 		case Kind::Knock:
+		case Kind::Shove:
+		case Kind::Litter:
 			if (Waiting.size() < 400)
 			{
 				Waiting.push_back(What);
@@ -497,6 +501,31 @@ namespace circuit
 			Line.Send(Out.Out, true);
 		}
 		In.Knocks.clear();
+		for (const Race::Shove& One : In.Shoves)
+		{
+			Writer Out(Kind::Shove);
+			Out.Whole(Number);
+			Out.Byte(static_cast<uint8_t>(One.Who));
+			Out.Point(One.Local);
+			Out.Point(One.Impulse);
+			Out.Real(One.In);
+			Line.Send(Out.Out, true);
+		}
+		In.Shoves.clear();
+		for (const Litter& One : In.Fallen)
+		{
+			Writer Out(Kind::Litter);
+			Out.Whole(Number);
+			Out.Byte(static_cast<uint8_t>(One.Of));
+			Out.Byte(static_cast<uint8_t>(One.Which));
+			Out.Point(One.At);
+			Out.Point(One.Going);
+			Out.Real(One.Rise);
+			Out.Real(One.Yaw);
+			Out.Real(One.Spin);
+			Line.Send(Out.Out, true);
+		}
+		In.Fallen.clear();
 		KartsDue -= Seconds;
 		if (KartsDue > 0.f || bGone)
 		{
@@ -587,6 +616,37 @@ namespace circuit
 				if (In.bGood && S >= 0.f && S <= Race_.On().Lap())
 				{
 					Race_.Walls.Hit(S, D, Speed, Heavy);
+				}
+				continue;
+			}
+			if (Which == Kind::Shove)
+			{
+				Race::Shove One;
+				One.Who = Swap(In.Byte());
+				One.Local = In.Point();
+				One.Impulse = In.Point();
+				One.In = In.Real();
+				if (In.bGood)
+				{
+					Race_.HeardShove(One);
+				}
+				continue;
+			}
+			if (Which == Kind::Litter)
+			{
+				Litter One;
+				One.Of = Swap(In.Byte());
+				One.Which = In.Byte();
+				One.At = In.Point();
+				One.Going = In.Point();
+				One.Rise = Clamp(In.Real(), 0.f, 6.f);
+				One.Yaw = In.Real();
+				One.Spin = Clamp(In.Real(), -20.f, 20.f);
+				One.Up = 0.25f;
+				One.Hidden = 0.9f;
+				if (In.bGood && std::fabs(One.At.X) < 400.f && std::fabs(One.At.Y) < 400.f && One.Going.Length() < 80.f)
+				{
+					Race_.HeardLitter(One);
 				}
 				continue;
 			}

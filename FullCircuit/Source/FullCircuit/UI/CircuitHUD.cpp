@@ -9,6 +9,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Game/CircuitGameMode.h"
 #include "Look/Panels.h"
+#include "Look/Trackside.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Rendering/SlateRenderer.h"
@@ -413,7 +414,15 @@ void ACircuitHUD::DrawKart(const ACircuitGameMode& Game)
 	DrawCondition(Me, X + 14.f, Y + 10.f, 150.f, Beat);
 	const float Rx = X + W - 20.f;
 	Write(FString::FromInt(FMath::RoundToInt32(Car.Speed() * 3.6f)), Rx, Y + 6.f, 96.f, Paper, EAlign::Right);
-	Write(TEXT("km/h"), Rx, Y + 100.f, 25.f, Quiet, EAlign::Right, false);
+	const int32 Towed = FMath::RoundToInt32((Car.Made.TopWith(Car.Tow) - Car.Made.Top()) * 3.6f);
+	if (Car.Tow > 0.25f && Towed > 0 && Car.Speed() > 10.f)
+	{
+		Write(FString::Printf(TEXT("Draft +%d"), Towed), Rx, Y + 98.f, 28.f, Signal, EAlign::Right);
+	}
+	else
+	{
+		Write(TEXT("km/h"), Rx, Y + 100.f, 25.f, Quiet, EAlign::Right, false);
+	}
 	if (Car.Made.Gears.size() > 1)
 	{
 		Write(Car.bReverse ? FString(TEXT("R")) : FString::FromInt(Car.Gear + 1), X + 152.f, Y + 92.f, 38.f, Signal);
@@ -442,6 +451,32 @@ void ACircuitHUD::DrawKart(const ACircuitGameMode& Game)
 	{
 		Tell(Car.Worn() > 0.72f ? TEXT("Tyres worn") : TEXT("Kart damaged"), Fade(Red, 0.70f + 0.30f * Beat), Paper);
 	}
+	else if (!Game.IsClose())
+	{
+		DrawFlag(Race, X, Foot, W);
+	}
+	if (Game.IsClose())
+	{
+		DrawFlag(Race, Wide * 0.5f - 145.f, 112.f, 290.f);
+	}
+}
+
+void ACircuitHUD::DrawFlag(const circuit::Race& Race, float X, float Y, float W)
+{
+	const circuit::Entrant& Me = Race.Cars[0];
+	if (Me.HasFinished() || Race.Now != circuit::Stage::Racing || Race.On().InPits(Me.Machine.At))
+	{
+		return;
+	}
+	const float Far = Race.Crew.TroubleAhead(Me.Machine.At.S);
+	const bool bYellow = Far < 85.f && Far > 3.f;
+	if (!bYellow && !Race.Crew.IsBlue(0))
+	{
+		return;
+	}
+	const FLinearColor Cloth = Bridge::ToColour(circuit::ColourOf(bYellow ? circuit::Flag::Yellow : circuit::Flag::Blue));
+	Sheet(X, Y, W, 42.f, Cloth);
+	Write(bYellow ? FString::Printf(TEXT("Yellow flag  %d m"), FMath::RoundToInt32(Far)) : FString(TEXT("Blue flag: let them by")), X + W * 0.5f, Y + 5.f, 30.f, bYellow ? Night : Paper, EAlign::Centre);
 }
 
 void ACircuitHUD::DrawMap(const ACircuitGameMode& Game)

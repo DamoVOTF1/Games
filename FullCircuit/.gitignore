@@ -11,5 +11,7 @@ Saved/
 *.VC.db
 # Made in Unreal by Tools/PackageWindows.bat
 Content/Materials/
+Content/Collections/
+Content/Developers/
 __pycache__/
 Tests/build/

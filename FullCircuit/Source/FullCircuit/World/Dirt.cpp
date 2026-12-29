@@ -4,6 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Look/Trackside.h"
 #include "World/Bridge.h"
 
 ADirt::ADirt()
@@ -56,6 +57,12 @@ void ADirt::Setup()
 		UInstancedStaticMeshComponent* Solid = AddCopies(Bridge::Model(Model), TEXT("Prop"), nullptr, 6, 0);
 		Solid->SetCastShadow(true);
 		Specks.Add(Solid);
+	}
+	for (int32 I = 0; I < static_cast<int32>(circuit::Prop::Count); ++I)
+	{
+		UInstancedStaticMeshComponent* Copies = AddCopies(Bridge::Model(Bridge::ToFString(circuit::ModelOf(static_cast<circuit::Prop>(I)))), TEXT("Prop"), nullptr, 6, 0);
+		Copies->SetCastShadow(true);
+		Props.Add(Copies);
 	}
 }
 
@@ -121,6 +128,26 @@ void ADirt::Show(const circuit::Race& Race, float DeltaSeconds)
 		}
 	}
 	for (const TObjectPtr<UInstancedStaticMeshComponent>& Kind : Specks)
+	{
+		Kind->MarkRenderStateDirty();
+	}
+
+	Clock += DeltaSeconds;
+	for (const TObjectPtr<UInstancedStaticMeshComponent>& Kind : Props)
+	{
+		Kind->ClearInstances();
+	}
+	for (const circuit::Figure& One : circuit::Trackside(Race, Clock))
+	{
+		UInstancedStaticMeshComponent* Kind = Props[static_cast<int32>(One.Which)];
+		const FRotator Turn(Bridge::Degrees(One.Pitch), Bridge::Degrees(One.Yaw), Bridge::Degrees(One.Roll));
+		const int32 At = Kind->AddInstance(FTransform(Turn, Bridge::ToWorld(One.At), FVector(One.Size, One.bMirror ? -One.Size : One.Size, One.Size)), true);
+		const FLinearColor Main = Bridge::ToColour(One.Main);
+		const FLinearColor Second = Bridge::ToColour(One.Second);
+		const float Data[6] = {Main.R, Main.G, Main.B, Second.R, Second.G, Second.B};
+		Kind->SetCustomData(At, MakeArrayView(Data, 6), false);
+	}
+	for (const TObjectPtr<UInstancedStaticMeshComponent>& Kind : Props)
 	{
 		Kind->MarkRenderStateDirty();
 	}

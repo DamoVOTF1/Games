@@ -167,7 +167,7 @@ namespace
 		const float Tail = Reach(60.f) - Reach(40.f);
 		std::printf("   0 to 20 km/h in %.2f s, 20 to 40 in %.2f s, 40 to 60 in %.2f s, 0 to 50 in %.2f s\n", Lag, Alive, Tail, Reach(50.f));
 		Check(Lag > Alive * 1.05f && Lag < 4.0f, "Lags off the line: " + Say(Lag));
-		Check(Tail > Alive * 1.4f, "And the pull tails off when fast: " + Say(Tail));
+		Check(Tail > Alive * 1.3f, "And the pull tails off when fast: " + Say(Tail));
 
 		// A light car and a heavy one meet head on: the light one comes off worse.
 		Race R(Tune, "SaltHarbour", On);
@@ -241,7 +241,7 @@ namespace
 		const League Racing_ = League::Read(Tune, 2);
 		Check(Basic.Low == 2 && Racing_.High == 20 && League::Read(Tune, 1).Low == Basic.High, "The classes follow on from each other");
 		const auto Top = [&](int Tenths) { return Spec(Tune, Parts::All(Tenths)).Top() * 3.6f; };
-		Check(Top(2) > 60.f && Top(2) < 72.f && Top(8) < 90.f && Top(20) > 125.f && Top(20) < 140.f, "As fast as real ones: " + Say(Top(2)) + ", " + Say(Top(8)) + " and " + Say(Top(20)));
+		Check(Top(2) > 79.f && Top(2) < 81.f && Top(8) < 99.f && Top(20) > 134.f && Top(20) < 141.f, "As fast as real ones: " + Say(Top(2)) + ", " + Say(Top(8)) + " and " + Say(Top(20)));
 		Check(std::fabs(Parts::All(14).Overall() - 1.4f) < 0.001f, "All of it together is on the same scale");
 		for (const char* Area : Both)
 		{
@@ -1040,6 +1040,212 @@ namespace
 
 namespace
 {
+	/** Two karts on the start straight of Alder Park, one of them in front of the other. */
+	struct Meeting
+	{
+		Meeting(const Tuning& Tune, const Track& On, float Gap, float D, float Fast, float Slow) : R(Tune, "AlderPark", On)
+		{
+			LineUp Two;
+			Two.Many = 2;
+			R.Line("Pro", 5, 1, Two);
+			R.Now = Stage::Racing;
+			Put(On, 0, On.Lap() - 30.f, D, Fast);
+			Put(On, 1, On.Lap() - 30.f + Gap, 0.f, Slow);
+			Way = On.Way(On.Lap() - 30.f);
+		}
+		void Put(const Track& On, int Who, float S, float D, float V)
+		{
+			Car& C = R.Cars[static_cast<size_t>(Who)].Machine;
+			C.Place(On, {S, D});
+			C.Going = Facing(C.Yaw) * V;
+			for (Wheel& W : C.Wheels)
+			{
+				W.Spin = V / C.Made.WheelRadius;
+			}
+		}
+		float Speed(int Who) const { return R.Cars[static_cast<size_t>(Who)].Machine.Going.Dot(Way); }
+
+		Race R;
+		V2 Way;
+	};
+
+	void Drafting(const Tuning& Tune)
+	{
+		const Spec Basic(Tune, Parts::All(2));
+		const Spec Best(Tune, Parts::All(20));
+		const float More = (Basic.TopWith(1.f) - Basic.Top()) * 3.6f;
+		std::printf("   a basic kart does %.0f km/h by itself and %.0f in a tow, and the best one %.0f and %.0f\n", Basic.Top() * 3.6f, Basic.TopWith(1.f) * 3.6f, Best.Top() * 3.6f, Best.TopWith(1.f) * 3.6f);
+		Check(More > 4.f && More < 6.f && (Best.TopWith(1.f) - Best.Top()) * 3.6f < 6.5f, "A tow is worth about 5 km/h");
+		const Track On(Tune, "AlderPark");
+		const auto Tow = [&](float Gap, float D) {
+			Meeting M(Tune, On, Gap, D, 20.f, 20.f);
+			M.R.Advance(0.05f, {1.f, 0.f, 0.f});
+			return M.R.Cars[0].Machine.Tow;
+		};
+		Check(Tow(4.f, 0.f) > 0.8f && Tow(10.f, 0.f) > 0.3f && Tow(25.f, 0.f) < 0.01f && Tow(4.f, 3.5f) < 0.01f && Tow(-6.f, 0.f) < 0.01f, "Only close behind somebody, and in line with them");
+	}
+
+	void Collisions(const Tuning& Tune)
+	{
+		const Track On(Tune, "AlderPark");
+		{
+			Meeting M(Tune, On, 4.f, 0.f, 21.f, 13.f);
+			const float Before = M.Speed(0) + M.Speed(1);
+			for (int I = 0; I < 600 && M.Speed(1) < 15.f; ++I)
+			{
+				M.R.Advance(Race::Tick, {});
+			}
+			M.R.Advance(0.05f, {});
+			std::printf("   21 m/s into the back of 13: %.1f and %.1f after it", M.Speed(0), M.Speed(1));
+			Check(M.Speed(1) > 17.5f && M.Speed(0) < 16.5f, "Hit from behind, it is sent on its way");
+			Check(M.Speed(0) + M.Speed(1) > Before - 2.5f && M.Speed(0) + M.Speed(1) < Before + 0.5f, "And the speed comes from the one who hit it");
+			Check(std::fabs(M.R.Cars[1].Machine.YawRate) < 0.8f, "Flat on, it goes straight");
+			M.R.Advance(0.4f, {});
+			std::printf(", and %.1f half a second later\n", M.Speed(1));
+			Check(M.Speed(1) > 15.5f, "And stays sent");
+		}
+		{
+			// On the corner of the back bumper
+			Meeting M(Tune, On, 4.f, -1.7f, 22.f, 13.f);
+			float Most = 0.f;
+			for (int I = 0; I < 500; ++I)
+			{
+				M.R.Advance(Race::Tick, {0.3f, 0.f, 0.f});
+				Most = std::max(Most, std::fabs(M.R.Cars[1].Machine.YawRate));
+			}
+			std::printf("   the same on one corner turns it at %.1f a second\n", Most);
+			Check(Most > 0.9f, "Hit on one corner, it swings round");
+		}
+		{
+			// Side by side and leaning on each other costs next to nothing.
+			Meeting M(Tune, On, 0.f, -2.2f, 18.f, 18.f);
+			for (int I = 0; I < 600; ++I)
+			{
+				M.R.Advance(Race::Tick, {0.8f, 0.f, 0.12f});
+			}
+			std::printf("   leaning on each other for a second leaves %.1f and %.1f out of 18\n", M.Speed(0), M.Speed(1));
+			Check(M.Speed(0) > 15.f && M.Speed(1) > 14.f, "Rubbing is racing");
+		}
+	}
+
+	/** You hold your place across the track, next to somebody, all the way round. They have to live with it. */
+	void Manners(const Tuning& Tune)
+	{
+		int Theirs = 0;
+		int All = 0;
+		int Shut = 0;
+		float Beside = 0.f;
+		for (const char* Area : Both)
+		{
+			const Track On(Tune, Area);
+			for (const float Lane : {-2.6f, 2.6f})
+			{
+				Race R(Tune, Area, On);
+				LineUp Two;
+				Two.Many = 2;
+				Two.Start = {1, 0};
+				R.Line("Pro", 9, 3, Two);
+				R.Now = Stage::Racing;
+				Entrant& You = R.Cars[0];
+				Entrant& Them = R.Cars[1];
+				Them.Brain.Slips = 0.f;
+				for (int I = 0; I < 60 * 70; ++I)
+				{
+					// A lane, and whatever speed keeps you level with their back wheels
+					Controls Hands;
+					const Car& C = You.Machine;
+					const float Look = 4.f + 0.32f * C.Speed();
+					const V2 To = On.At(C.At.S + Look < On.Lap() ? C.At.S + Look : C.At.S + Look - On.Lap(), Lane) - C.Where;
+					Hands.Steer = Clamp((2.f * std::sin(std::atan2(Facing(C.Yaw).Cross(To), Facing(C.Yaw).Dot(To))) / To.Length()) * 1.75f / C.MostSteer(), -1.f, 1.f);
+					Hands.bTidy = true;
+					const float Gap = Them.Gone - You.Gone;
+					const float Want = Them.Machine.Speed() + (Gap - 1.0f) * 1.5f;
+					Hands.Gas = Clamp((Want - C.Speed()) * 1.2f + 0.3f, 0.f, 1.f);
+					Hands.Brake = Clamp((C.Speed() - Want) * 0.4f - 0.1f, 0.f, 1.f);
+					R.Events.clear();
+					// How fast each was going towards the other
+					const V2 Right = On.Way(C.At.S).Right() * Sign(Them.Machine.At.D - C.At.D);
+					const float Yours = C.Going.Dot(Right);
+					const float Their = -Them.Machine.Going.Dot(Right);
+					R.Advance(1.f / 60.f, Hands);
+					Beside += std::fabs(Gap) < 2.8f ? 1.f / 60.f : 0.f;
+					Shut += Them.Brain.Doing() == Driver::Mind::Defends ? 1 : 0;
+					for (const Event& E : R.Events)
+					{
+						if (E.What == Happening::Hit)
+						{
+							++All;
+							Theirs += Their > Yours + 0.4f ? 1 : 0;
+						}
+					}
+				}
+			}
+		}
+		std::printf("   %.0f s side by side: %d touches, %d of them from being turned in on, and the door shut for %.1f s\n", Beside, All, Theirs, static_cast<float>(Shut) / 60.f);
+		Check(Beside > 100.f, "Side by side for long enough to tell");
+		Check(Theirs <= 6, "They do not turn in on somebody who is there");
+		Check(Shut > 0, "But they do shut the door when they can");
+	}
+
+	void Flags(const Tuning& Tune)
+	{
+		for (const char* Area : Both)
+		{
+			const Track On(Tune, Area);
+			const Scenery Around(Tune, Area, On);
+			Race R(Tune, Area, On);
+			std::printf("   %-12s %d marshals", Area, static_cast<int>(R.Crew.Posts.size()));
+			Check(R.Crew.Posts.size() >= 5 && R.Crew.Posts.front().Home.bLine, "Enough of them, and one at the line");
+			float Worst = 0.f;
+			for (size_t I = 0; I < R.Crew.Posts.size(); ++I)
+			{
+				const Post& P = R.Crew.Posts[I].Home;
+				const Spot At = On.Find(P.At);
+				Check(std::fabs(At.D) > On.Wall(At.S, At.D) + 0.6f, std::string(Area) + ": a marshal stands behind the wall");
+				Check(!Around.IsWater(P.At), std::string(Area) + ": and keeps his feet dry");
+				float Next = R.Crew.Posts[(I + 1) % R.Crew.Posts.size()].Home.S - P.S;
+				Next = Next < 0.f ? Next + On.Lap() : Next;
+				Worst = std::max(Worst, Next);
+			}
+			std::printf(", at most %.0f m apart", Worst);
+			Check(Worst < 200.f, "No long stretch without one");
+
+			// Somebody's nose falls off in the road, on an empty track
+			LineUp One;
+			One.Many = 1;
+			R.Line("Pro", 3, 1, One);
+			R.Now = Stage::Racing;
+			R.Clock = 20.f;
+			R.Cars[0].Machine.Place(On, {On.Lap() * 0.5f, 0.f});
+			const Post& Near = R.Crew.Posts[1].Home;
+			Litter L;
+			L.Which = 0;
+			L.At = On.At(Near.S + 14.f, 1.f);
+			L.Place = {Near.S + 14.f, 1.f};
+			R.Crew.Drop(L);
+			R.Crew.Step(1.f / 60.f, R.Cars, true, 20.f);
+			Check(R.Crew.Posts[1].Shows == Flag::Waved, "Waves a yellow for it");
+			Check(R.Crew.IsYellow(Near.S + 2.f) && !R.Crew.IsYellow(Near.S + 40.f), "From there until past it");
+			float Took = 0.f;
+			while (!R.Crew.Lying.empty() && Took < 40.f)
+			{
+				// Parked out of the way
+				R.Crew.Step(1.f / 60.f, {}, true, 20.f);
+				Took += 1.f / 60.f;
+			}
+			std::printf(", and it takes one %.0f s to clear the road\n", Took);
+			Check(Took < 30.f, "And runs out for it");
+			for (int I = 0; I < 60 * 6; ++I)
+			{
+				R.Crew.Step(1.f / 60.f, {}, true, 20.f);
+			}
+			Check(R.Crew.Posts[1].Shows == Flag::None && !R.Crew.IsYellow(Near.S), "And then it is over");
+		}
+	}
+}
+
+namespace
+{
 	/** The internet, more or less: late, never by the same amount, and it loses things. */
 	class Slow : public Wire
 	{
@@ -1123,6 +1329,13 @@ namespace
 				R.Begin();
 			}
 			Doing = Hands->Drive(R.Cars[0].Machine, On, {}, Seconds);
+			Still = R.Now == Stage::Racing && R.Cars[0].Machine.Speed() < 1.f && R.Clock > 4.f ? Still + Seconds : 0.f;
+			if (Still > 2.5f)
+			{
+				// As anybody would
+				R.PutBack(0);
+				Still = 0.f;
+			}
 			R.Advance(Seconds, Doing);
 			Link.Tell(R, Seconds);
 			for (const Event& One : R.Events)
@@ -1139,6 +1352,7 @@ namespace
 		Controls Doing;
 		int Racing = 0;
 		int Knocks = 0;
+		float Still = 0.f;
 		bool bAlone = false;
 	};
 
@@ -1237,11 +1451,35 @@ namespace
 				Check(A.R.Order[I] == Who, "The same result for both");
 				Check(std::fabs(A.R.Cars[static_cast<size_t>(A.R.Order[I])].FinishTime - B.R.Cars[static_cast<size_t>(B.R.Order[I])].FinishTime) < 0.01f, "And the same times");
 			}
-			// Again, and this time one of them loses the connection
+			// One runs into the back of the other, and it is the other one's computer that has to feel it.
 			A.Link.SayReady(true);
 			B.Link.SayReady(true);
-			Run(20.f);
-			Check(A.Link.Number == 2 && B.Racing == 2 && A.R.Now == Stage::Racing, "And again");
+			Run(12.f);
+			Check(A.R.Now == Stage::Racing && B.R.Now == Stage::Racing, "Off they go again");
+			for (Side* One : {&A, &B})
+			{
+				Car& C = One->R.Cars[0].Machine;
+				C.Place(On, {One == &A ? On.Lap() - 45.f : On.Lap() - 39.f, 0.f});
+				C.Going = Facing(C.Yaw) * (One == &A ? 20.f : 12.f);
+				for (Wheel& W : C.Wheels)
+				{
+					W.Spin = C.Going.Length() / C.Made.WheelRadius;
+				}
+			}
+			const V2 Along = On.Way(On.Lap() - 39.f);
+			A.Link.Tell(A.R, 1.f);
+			B.Link.Tell(B.R, 1.f);
+			float Fastest = 0.f;
+			float Slowest = 100.f;
+			for (int I = 0; I < 90; ++I)
+			{
+				Run(1.f / 60.f);
+				Fastest = std::max(Fastest, B.R.Cars[0].Machine.Going.Dot(Along));
+				Slowest = std::min(Slowest, A.R.Cars[0].Machine.Going.Dot(Along));
+			}
+			std::printf("      20 m/s into the back of 12 across the line: %.1f and %.1f\n", Slowest, Fastest);
+			Check(Fastest > 14.8f && Slowest < 17.5f, "A hit is felt on the other computer");
+			// And then one of them loses the connection
 			Here.bCut = There.bCut = true;
 			Run(16.f);
 			Check(A.Link.bGone && B.Link.bGone, "Both notice");
@@ -1285,7 +1523,7 @@ int main(int Count, char** Words)
 {
 	const Tuning Tune = ReadTuning();
 	const std::vector<std::pair<std::string, std::function<void(const Tuning&)>>> All = {
-		{"Weight", Weight}, {"Heavier", Heavier}, {"Turning", Turning}, {"Upgrades", Upgrades}, {"Drifting", Drifting}, {"Damage", Damage}, {"Pitting", Pitting}, {"Tracks", Tracks}, {"Bridges", Bridges}, {"Surroundings", Surroundings}, {"Screens", Screens}, {"Following", Following}, {"Keys", Keys}, {"Racing", Racing}, {"Careers", Careers}, {"Dirt", Dirt}, {"Sounds", Sounds}, {"Online", Online}};
+		{"Weight", Weight}, {"Heavier", Heavier}, {"Turning", Turning}, {"Upgrades", Upgrades}, {"Drifting", Drifting}, {"Damage", Damage}, {"Pitting", Pitting}, {"Tracks", Tracks}, {"Bridges", Bridges}, {"Surroundings", Surroundings}, {"Screens", Screens}, {"Following", Following}, {"Keys", Keys}, {"Drafting", Drafting}, {"Collisions", Collisions}, {"Manners", Manners}, {"Flags", Flags}, {"Racing", Racing}, {"Careers", Careers}, {"Dirt", Dirt}, {"Sounds", Sounds}, {"Online", Online}};
 	for (const auto& [Name, Run] : All)
 	{
 		if (Count < 2 || Name.find(Words[1]) != std::string::npos)

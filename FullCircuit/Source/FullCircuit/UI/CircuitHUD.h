@@ -26,6 +26,8 @@ private:
 	void DrawPlaces(const ACircuitGameMode& Game);
 	void DrawClock(const ACircuitGameMode& Game);
 	void DrawKart(const ACircuitGameMode& Game);
+	/** What the marshals are telling you, if anything. */
+	void DrawFlag(const circuit::Race& Race, float X, float Y, float W);
 	void DrawMap(const ACircuitGameMode& Game);
 	void DrawBox(const ACircuitGameMode& Game);
 	void DrawArrival(const ACircuitGameMode& Game);

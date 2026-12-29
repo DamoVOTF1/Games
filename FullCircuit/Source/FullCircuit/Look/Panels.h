@@ -20,6 +20,4 @@ namespace circuit
 
 	/** One for each Zone, in the same order. Clock makes the loose ones rattle. */
 	std::array<Panel, static_cast<size_t>(Zone::Count)> Panels(const Car& Which, float Clock);
-	/** A panel this broken falls off. */
-	constexpr float FallsOff = 0.90f;
 }

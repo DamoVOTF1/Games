@@ -6,7 +6,7 @@
 
 **[Download Gate Drop v0.001](https://github.com/DamoVOTF1/Games/raw/downloads-gate-drop/GateDrop-v0.001.zip)**: motocross, forty bikes at a time. Unzip it and run `Tools/PackageWindows.bat`.
 
-**[Download Full Circuit v0.009](https://github.com/DamoVOTF1/Games/raw/downloads-full-circuit/FullCircuit-v0.009.zip)**: kart racing with a career, bridges, and multiplayer for two through Steam. Unzip it and run `Tools/PackageWindows.bat`.
+**[Download Full Circuit v0.010](https://github.com/DamoVOTF1/Games/raw/downloads-full-circuit/FullCircuit-v0.010.zip)**: kart racing with a career, bridges, and multiplayer for two through Steam. Unzip it and run `Tools/PackageWindows.bat`.
 
 One folder per game. Each game is developed on its own branch and merged here when it is ready.
 
