@@ -1,0 +1,105 @@
+# Full Circuit
+
+Kart racing seen from above, close up or with the whole circuit on the screen. Built for Unreal Engine 5.9 in C++.
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
+**Status:** v0.009, with four circuits, three of them with a bridge, a career through three classes of kart, and multiplayer for two through Steam. The physics, circuits, rivals, race, pit stops, damage, career and sound are also tested without Unreal.
+
+## Build it
+
+Double-click `Build Full Circuit.bat` in `Games\FullCircuitBuilder`. It compiles the game with your Unreal 5.9 and puts it in `Games\Full Circuit`
+in your user folder. To work on it in the editor, build it once first, because that makes the materials. Then open `FullCircuit.uproject` and press Play.
+The level looks empty until you do: the game builds everything when it starts.
+
+This game shares nothing with any other: its code, art, folder and settings are its own.
+
+## Drive
+
+| | Keyboard | Controller |
+|---|---|---|
+| Gas, brake | W and S, or Up and Down | A and B, or the triggers |
+| Steer | A and D, or Left and Right | Left stick |
+| Back on the track | R | Y |
+| Close view or whole circuit | V | X |
+| Pause | Escape or P | Menu |
+
+Brake in a straight line, because a tyre that is braking has less left for turning. The panel at the bottom right is your kart
+from above. Parts and tyres turn orange and then red as they break and wear, and a tyre goes pale while it slides.
+
+For new tyres and repairs, keep to the pit side after the last corner, go in behind the wall, and stop in box 1. The speed limit works by itself.
+
+**Controllers.** Xbox controllers work as they are. A Steam Controller only does when Steam turns it into one: in Steam choose Games, Add a Non-Steam Game,
+pick `FullCircuit.exe`, choose a gamepad layout for it, and start the game from Steam.
+
+Hold too much lock and the back steps out. Ease off to gather it up. Drifting costs speed and rubber.
+
+## Karts
+
+Every part of every kart is on one scale from 0 to 10, and so is the kart, which is the average of them. An upgrade is one tenth.
+
+| Class | From | To | Power | Top speed |
+|---|---|---|---|---|
+| Basic | 0.2 | 0.8 | 10 to 15 hp | 66 to 82 km/h |
+| Intermediate | 0.8 | 1.4 | 15 to 25 hp | 82 to 104 km/h |
+| Racing | 1.4 | 2.0 | 25 to 45 hp | 104 to 134 km/h |
+
+## Career
+
+Eight races a year. The top three move up a class. Damage and wear carry over from race to race, and everybody spends what they win on their karts. It saves
+by itself, to `Career.txt` in `AppData\Local\FullCircuit\Saved`. New career in Settings goes back to the beginning.
+
+## Multiplayer
+
+Two people on two PCs, over the internet.
+
+1. Both need Steam running, signed in, and each other as friends. Both need the same version of the game: the build puts a zip to give away in `Games`, next to the game.
+2. Both open the game and choose Multiplayer.
+3. One picks the other from the list, and the other picks Join.
+4. Whoever invited picks the class, the money, the circuit, the laps and how many karts the computer drives. Both fit whatever parts they like, and it starts once both are ready.
+
+Steam shows you as playing Spacewar. The game has no number of its own on Steam, so it borrows the one Valve lends out for trying things. With a number of
+its own, change it under `[Online]` in `Race.ini`. While Multiplayer is open Steam may use its own controller layout for Spacewar. If a Steam Controller stops
+working there, give Spacewar a gamepad layout in Steam.
+
+Each PC drives its own player's kart and tells the other where it is thirty times a second. The host's also drives the computer's karts.
+
+## Change it
+
+Numbers, colours and names are in `Content/Tuning`. Edit, save, and press F5 in the game when playing from the editor. In a finished build they are
+packed inside, so build again.
+
+| Area | Tuning file | Code |
+|---|---|---|
+| Weight, engine, tyres, suspension, wear and damage | `Karts.ini`, and `Cars.ini` for a later season | `Cars/Car.cpp` |
+| The career: money, prices, seasons, parts, people, and everything anybody says | `Career.ini` | `Career/` |
+| Playing with a friend | `[Online]` in `Race.ini` | `Net/Together.cpp`, and `Net/SteamLine.cpp` for Steam itself |
+| Pit stops, and how far walls give | `Race.ini`, and `[Pits]` in each circuit's file | `Race/Race.cpp`, `Track/Barriers.cpp` |
+| How damage looks | | `Look/Panels.cpp`, `World/CarModels.cpp` |
+| How fast the game runs, rivals, colours | `Race.ini` | `Race/`, `Cars/Driver.cpp` |
+| Where a circuit goes, how high it is and what is beside it | `AlderPark.ini`, `SaltHarbour.ini`, `CopperCanyon.ini`, `FrostHollow.ini` | `Track/`, `Look/Scenery.cpp` |
+| Bridges. They are made wherever a circuit crosses itself, with the higher road on top | `[Layout]` in each circuit's file | `Track/Track.cpp`, `Look/Bridges.cpp` |
+| The camera, the shots before a race, and how much karts seem to lean | `Camera.ini` | `Look/Chase.cpp`, `Look/Framing.cpp`, `Look/Arrival.cpp`, `World/CarModels.cpp` |
+| Keys | `Controls.ini` | `Controls/` |
+| Volumes | `Sounds.ini` | `Sound/Engines.cpp`, which makes every sound as it is played |
+| Smoke, marks, sparks, wreckage | | `Look/Effects.cpp`, `World/Dirt.cpp` |
+| Menus and the display | | `UI/CircuitHUD.cpp`, `Game/CircuitGameMode.cpp` |
+| Models | files in `Content/Models` | `python Tools/make_models.py` (needs `pip install bpy scikit-image`) |
+| Your kart in the display | `UI_Kart_*.png` in `Content/Textures` | `python Tools/make_ui.py`, after changing the kart's model |
+| Painted ground | files in `Content/Textures` | `python Tools/make_ground.py` (needs numpy, scipy, Pillow, and the tests built) |
+| Materials | | `Tools/make_materials.py`, run by the build |
+
+After changing where a circuit goes or how high it is, run `make_ground.py`, or the picture will not match the grip.
+
+`Rules`, `Track`, `Cars`, `Race`, `Career`, `Sound/Engines`, `Net/Together` and most of `Look` contain no Unreal code, so they can be tested without it.
+`python Tools/preview/scene.py AlderPark 8 out.png` draws a race from the same code in Blender.
+
+## Tests
+
+Needs CMake and a C++20 compiler. Run from this folder:
+
+    cmake -S Tests -B Tests/build
+    cmake --build Tests/build --config Release
+    ctest --test-dir Tests/build -C Release --output-on-failure
+
+`circuit_tests Upgrades` runs only one of them: Weight, Heavier, Turning, Upgrades, Drifting, Damage, Pitting, Tracks, Bridges, Surroundings, Screens, Following, Keys, Racing, Careers, Dirt, Sounds or Online.
