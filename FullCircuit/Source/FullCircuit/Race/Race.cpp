@@ -7,7 +7,7 @@ namespace circuit
 	namespace
 	{
 		constexpr int ThinkEvery = 10; // steps between the drivers making up their minds
-		constexpr int KnockEvery = 4; // steps between looking for cars touching
+		constexpr int KnockEvery = 3; // steps between looking for cars touching
 		constexpr int SplitsInLap = 160;
 
 		V3 Colour(const Tuning& Tune, const std::string& Key)
@@ -26,16 +26,9 @@ namespace circuit
 			Out[2] = C.Where - Long - Wide;
 			Out[3] = C.Where + Long - Wide;
 		}
-
-		bool Inside(const Car& C, const V2& P)
-		{
-			const V2 Way = Facing(C.Yaw);
-			const V2 To = P - C.Where;
-			return std::fabs(To.Dot(Way)) < C.Made.Length * 0.5f && std::fabs(To.Dot(Way.Right())) < C.Made.Width * 0.5f;
-		}
 	}
 
-	Race::Race(const Tuning& Tune_, const std::string& Area_, const Track& On_) : Walls(Tune_, Area_, On_), Tune(Tune_), Area(Area_), Road(On_)
+	Race::Race(const Tuning& Tune_, const std::string& Area_, const Track& On_) : Walls(Tune_, Area_, On_), Crew(Tune_, Area_, On_), Tune(Tune_), Area(Area_), Road(On_)
 	{
 		StuckAfter = Tune.Number("Race", "Race", "StuckAfter");
 	}
@@ -63,6 +56,9 @@ namespace circuit
 		Lights = Ticks = Done = 0;
 		Laps = std::max(1, Laps_);
 		Knocks.clear();
+		Shoves.clear();
+		Fallen.clear();
+		Crew.Reset();
 		bFollows = false;
 		const int Many = std::clamp(Who.Many > 0 ? Who.Many : static_cast<int>(Tune.Number("Race", "Race", "Cars")), 1, 12);
 		const std::vector<std::string> Names = Tune.List("Race", "Names", "Names");
@@ -113,6 +109,9 @@ namespace circuit
 			Cars.back().Brain.Box = I == 0 ? Who.Box : I == Who.Box ? 0 : I;
 			Cars.back().bFar = std::find(Who.Far.begin(), Who.Far.end(), I) != Who.Far.end();
 			Cars.back().Brain.RoomForYou = static_cast<int>(Who.Room.size()) > I ? Who.Room[I] : 1.f;
+			// The good ones defend harder, and somebody who does not like you more than most.
+			Cars.back().Brain.Bold = Clamp(0.25f + 0.5f * Good + Dice.In(-0.15f, 0.15f) + (1.f - Cars.back().Brain.RoomForYou) * 0.8f, 0.05f, 1.f);
+			Cars.back().Brain.Slips = Tune.Number("Race", Level, "Mistakes") * (1.3f - 0.6f * Good);
 			Cars.back().Late = Tune.Number("Race", Level, "Reaction") * Dice.In(0.5f, 1.3f);
 		}
 		// The quickest rivals start at the front. You start in the middle.
@@ -139,6 +138,10 @@ namespace circuit
 		for (size_t I = 0; I < 4; ++I)
 		{
 			Yours.Wheels[I].Wear = Who.Wear[I];
+		}
+		for (Entrant& E : Cars)
+		{
+			E.WasHurt = E.Machine.Damage;
 		}
 		Order = Start;
 		Hands.assign(static_cast<size_t>(Many), Controls());
@@ -226,11 +229,27 @@ namespace circuit
 		if (Ticks % ThinkEvery == 0)
 		{
 			std::vector<Driver::Other> Others;
+			std::vector<Driver::Hazard> Hazards;
+			Crew.Step(Tick * ThinkEvery, Cars, bGoing, Clock);
 			for (int I = 0; I < Many; ++I)
 			{
 				Entrant& E = Cars[I];
 				E.Machine.Tow = 0.f;
 				Others.clear();
+				Hazards.clear();
+				const float Here = E.Machine.At.S;
+				const auto FromHere = [&](float S) {
+					const float Far = S - Here;
+					return Far - Road.Lap() * std::round(Far / Road.Lap());
+				};
+				for (const Litter& L : Crew.Lying)
+				{
+					const float Far = FromHere(L.Place.S);
+					if (!L.bCarried && L.Up < 0.3f && Far > 0.f && Far < 60.f)
+					{
+						Hazards.push_back({Far, L.Place.D, L.Size()});
+					}
+				}
 				for (int J = 0; J < Many; ++J)
 				{
 					if (J == I)
@@ -243,18 +262,29 @@ namespace circuit
 					{
 						continue;
 					}
-					Others.push_back({Ahead, Cars[J].Machine.At.D, Cars[J].Machine.Speed(), J == 0 ? E.Brain.RoomForYou : 1.f});
-					// Air that somebody has already pushed out of the way
-					if (Ahead > 3.f && Ahead < 26.f)
+					const Car& O = Cars[J].Machine;
+					const V2 Goes = Road.Way(O.At.S);
+					if (Ahead > 2.f && (O.Speed() < 3.5f || Facing(O.Yaw).Dot(Goes) < 0.2f) && bGoing && Clock > 5.f)
 					{
-						const float Beside = std::fabs(Cars[J].Machine.At.D - E.Machine.At.D);
-						E.Machine.Tow = std::max(E.Machine.Tow, (1.f - Smooth(6.f, 26.f, Ahead)) * (1.f - Smooth(1.0f, 2.6f, Beside)) * Clamp(Cars[J].Machine.Speed() / 25.f, 0.f, 1.f));
+						// Stopped, or facing the wrong way: something to go round and not somebody to race
+						Hazards.push_back({Ahead - 1.f, O.At.D, 1.35f});
+						continue;
+					}
+					Others.push_back({Ahead, O.At.D, O.Going.Dot(Goes), J == 0 ? E.Brain.RoomForYou : 1.f, O.Going.Dot(Goes.Right())});
+					// Air that somebody has already pushed out of the way
+					const float Reach = Tune.Number("Race", "Draft", "Reach");
+					if (Ahead > 2.2f && Ahead < Reach && std::fabs(O.Level - E.Machine.Level) < 2.f)
+					{
+						const float Beside = std::fabs(O.At.D - E.Machine.At.D);
+						E.Machine.Tow = std::max(E.Machine.Tow, (1.f - Smooth(5.5f, Reach, Ahead)) * (1.f - Smooth(0.9f, 2.4f, Beside)) * Smooth(8.f, 14.f, O.Speed()));
 					}
 				}
 				if (!E.bFar && (I != 0 || bWatching || E.HasFinished()))
 				{
 					E.Brain.bCruising = E.HasFinished();
-					Hands[I] = E.Brain.Drive(E.Machine, Road, Others, Tick * ThinkEvery);
+					E.Brain.bYellow = bGoing && Crew.IsYellow(Here);
+					E.Brain.bBlue = Crew.IsBlue(I);
+					Hands[I] = E.Brain.Drive(E.Machine, Road, Others, Tick * ThinkEvery, Hazards);
 					if (Clock < E.Late)
 					{
 						Hands[I].Gas = 0.f;
@@ -302,6 +332,7 @@ namespace circuit
 			E.Machine.Step(Tick, Doing, Road);
 			HitWalls(I);
 			HitPitWall(I);
+			RunOver(I);
 			Count(I, Before);
 			if (E.Machine.Gear > Gear)
 			{
@@ -323,6 +354,10 @@ namespace circuit
 				{
 					HitEachOther(A, B);
 				}
+			}
+			for (int I = 0; I < Many; ++I)
+			{
+				Drops(I);
 			}
 		}
 		if (Ticks % 30 == 0)
@@ -566,13 +601,14 @@ namespace circuit
 		{
 			return;
 		}
-		// Two boxes touch unless there is a direction in which there is a gap between them. The smallest overlap says
-		// which way they are pushing each other.
+		// Two boxes touch unless there is a direction in which there is a gap between them. The smallest overlap says which way they push each other.
 		const V2 Ways[4] = {Facing(One.Yaw), Facing(One.Yaw).Right(), Facing(Two.Yaw), Facing(Two.Yaw).Right()};
 		float Least = 1e9f;
+		int Which = 0;
 		V2 Out;
-		for (const V2& Way : Ways)
+		for (int W = 0; W < 4; ++W)
 		{
+			const V2& Way = Ways[W];
 			const auto Reach = [&Way](const Car& C) {
 				return std::fabs(Facing(C.Yaw).Dot(Way)) * C.Made.Length * 0.5f + std::fabs(Facing(C.Yaw).Right().Dot(Way)) * C.Made.Width * 0.5f;
 			};
@@ -584,62 +620,124 @@ namespace circuit
 			if (Overlap < Least)
 			{
 				Least = Overlap;
+				Which = W;
 				Out = Way * Sign(Between.Dot(Way)); // from the first to the second
 			}
 		}
-		V2 P[4];
+
+		// ---- Where they touch: the edge of one of them, cut down to the bit that is up against the other. Flat on, that is a line with two ends, and pushing at
+		// both of them sends a kart straight on. Off to one side it turns it as well.
+		const bool bFlatIsOne = Which < 2;
+		const Car& Flat = bFlatIsOne ? One : Two;
+		const Car& Other = bFlatIsOne ? Two : One;
+		const V2 To = bFlatIsOne ? Out : Out * -1.f; // from the flat one to the other
+		const bool bEnd = Which % 2 == 0; // its nose or its tail, and not a side
+		const float Far = (bEnd ? Flat.Made.Length : Flat.Made.Width) * 0.5f;
+		const float Along = (bEnd ? Flat.Made.Width : Flat.Made.Length) * 0.5f;
+		const V2 Edge = To.Right();
 		V2 Q[4];
-		Corners(One, P);
-		Corners(Two, Q);
-		V2 Sum;
-		int Found = 0;
-		for (int I = 0; I < 4; ++I)
+		Corners(Other, Q);
+		int Nearest = 0;
+		for (int I = 1; I < 4; ++I)
 		{
-			if (Inside(Two, P[I]))
+			Nearest = (Q[I] - Other.Where).Dot(To) < (Q[Nearest] - Other.Where).Dot(To) ? I : Nearest;
+		}
+		const V2& Before = Q[(Nearest + 3) % 4];
+		const V2& After = Q[(Nearest + 1) % 4];
+		V2 Ends[2] = {Q[Nearest], (Before - Other.Where).Dot(To) < (After - Other.Where).Dot(To) ? Before : After};
+		const float From = Clamp((Ends[0] - Flat.Where).Dot(Edge), -Along, Along);
+		const float Until = Clamp((Ends[1] - Flat.Where).Dot(Edge), -Along, Along);
+		const float Whole = (Ends[1] - Ends[0]).Dot(Edge);
+		const auto Cut = [&](float E) { return std::fabs(Whole) < 1e-4f ? Ends[0] : Ends[0] + (Ends[1] - Ends[0]) * Clamp((E - (Ends[0] - Flat.Where).Dot(Edge)) / Whole, 0.f, 1.f); };
+		const V2 Touch[2] = {Cut(From), Cut(Until)};
+		V2 P[2];
+		int Points = 0;
+		for (const V2& T : Touch)
+		{
+			// A little to spare, so that being a hair off square does not turn a shove into a spin
+			if ((T - Flat.Where).Dot(To) < Far + 0.10f && (Points == 0 || (T - P[0]).Length() > 0.05f))
 			{
-				Sum += P[I];
-				++Found;
-			}
-			if (Inside(One, Q[I]))
-			{
-				Sum += Q[I];
-				++Found;
+				P[Points++] = T;
 			}
 		}
-		const V2 At = Found > 0 ? Sum * (1.f / static_cast<float>(Found)) : (One.Where + Two.Where) * 0.5f;
+		if (Points == 0)
+		{
+			P[Points++] = Ends[0];
+		}
+		const V2 At = Points == 2 ? (P[0] + P[1]) * 0.5f : P[0];
 
-		// The lighter one gets moved more.
+		// ---- Whoever was driving into the other one, and not the one who happened to be there
+		const float ByOne = std::max(0.f, One.PointSpeed(At).Dot(Out));
+		const float ByTwo = std::max(0.f, -Two.PointSpeed(At).Dot(Out));
+
+		// The lighter one gets moved more. One that is driven on another computer gets moved there, when it finds out for itself.
 		const float Share = Two.Mass() / (One.Mass() + Two.Mass());
-		// One that is driven on another computer gets moved there, when it finds out for itself.
 		One.Where -= Out * (bFarOne ? 0.f : Least * Share);
 		Two.Where += Out * (bFarTwo ? 0.f : Least * (1.f - Share));
-		const V2 Speed = One.PointSpeed(At) - Two.PointSpeed(At);
-		const float In = Speed.Dot(Out);
-		if (In <= 0.f)
+		const float In = (One.PointSpeed(At) - Two.PointSpeed(At)).Dot(Out);
+		if (In <= 0.02f)
 		{
 			return;
 		}
-		// Whoever was driving into the other one, and not the one who happened to be there
-		const float ByOne = std::max(0.f, One.PointSpeed(At).Dot(Out));
-		const float ByTwo = std::max(0.f, -Two.PointSpeed(At).Dot(Out));
-		const float ArmOne = (At - One.Where).Cross(Out);
-		const float ArmTwo = (At - Two.Where).Cross(Out);
-		const float Ease_ = 1.f / One.Mass() + 1.f / Two.Mass() + One.Made.Twist * ArmOne * ArmOne / One.Turning() + Two.Made.Twist * ArmTwo * ArmTwo / Two.Turning();
-		const float Hit = (1.f + One.Made.Bounce) * In / Ease_;
-		const V2 Along = Out.Right();
-		const float Rub = Clamp(Speed.Dot(Along) / Ease_, -One.Made.Scrape * Hit, One.Made.Scrape * Hit);
-		const V2 Knock = Out * Hit + Along * Rub;
-		if (!bFarOne)
+		if ((bFarOne && ByOne > ByTwo) || (bFarTwo && ByTwo >= ByOne))
 		{
-			One.Push(At, Knock * -1.f);
+			// Theirs drove into yours, so what comes of it is worked out there, and they will say.
+			return;
 		}
-		if (!bFarTwo)
+
+		// ---- The push. Bumpers spring more than sides do, and hardly at all when they only nudge.
+		const V2 WayOne = Facing(One.Yaw);
+		const V2 WayTwo = Facing(Two.Yaw);
+		const float Ended = std::min(std::fabs(WayOne.Dot(Out)), std::fabs(WayTwo.Dot(Out)));
+		const float Springs = Mix(One.Made.SideBounce, One.Made.Bounce, Smooth(0.5f, 0.9f, Ended)) * Smooth(0.2f, 1.5f, In);
+		const V2 Rubs = Out.Right();
+		V2 GoOne = One.Going;
+		V2 GoTwo = Two.Going;
+		float TurnOne = One.YawRate;
+		float TurnTwo = Two.YawRate;
+		float Hit[2] = {0.f, 0.f};
+		float Rub[2] = {0.f, 0.f};
+		float Leaves[2] = {0.f, 0.f};
+		const auto Meets = [&](const V2& T) { return (GoOne + (T - One.Where).Right() * TurnOne) - (GoTwo + (T - Two.Where).Right() * TurnTwo); };
+		for (int I = 0; I < Points; ++I)
 		{
-			Two.Push(At, Knock);
+			Leaves[I] = Springs * std::max(0.f, Meets(P[I]).Dot(Out));
 		}
-		// Half of the blow each, near enough
-		const float WorseOne = bFarOne || Cars[A].HasFinished() ? 0.f : std::min(1.f, One.Hurt(At, In * 0.75f));
-		const float WorseTwo = bFarTwo || Cars[A].HasFinished() || Cars[B].HasFinished() ? 0.f : std::min(1.f, Two.Hurt(At, In * 0.75f));
+		const auto Give = [&](const V2& T, const V2& Way) {
+			return 1.f / One.Mass() + 1.f / Two.Mass() + One.Made.KnockTwist * Square((T - One.Where).Cross(Way)) / One.Turning() + Two.Made.KnockTwist * Square((T - Two.Where).Cross(Way)) / Two.Turning();
+		};
+		const auto Apply = [&](const V2& T, const V2& Knock_) {
+			GoOne -= Knock_ * (1.f / One.Mass());
+			GoTwo += Knock_ * (1.f / Two.Mass());
+			TurnOne -= One.Made.KnockTwist * (T - One.Where).Cross(Knock_) / One.Turning();
+			TurnTwo += Two.Made.KnockTwist * (T - Two.Where).Cross(Knock_) / Two.Turning();
+		};
+		for (int Try = 0; Try < 6; ++Try)
+		{
+			for (int I = 0; I < Points; ++I)
+			{
+				const float More = (Meets(P[I]).Dot(Out) + Leaves[I]) / Give(P[I], Out);
+				const float Was = Hit[I];
+				Hit[I] = std::max(0.f, Hit[I] + More);
+				Apply(P[I], Out * (Hit[I] - Was));
+				const float Drags = Meets(P[I]).Dot(Rubs) / Give(P[I], Rubs);
+				const float Had = Rub[I];
+				Rub[I] = Clamp(Rub[I] + Drags, -One.Made.Scrape * Hit[I], One.Made.Scrape * Hit[I]);
+				Apply(P[I], Rubs * (Rub[I] - Had));
+			}
+		}
+		// All of it as one push at one place
+		const float All = Hit[0] + Hit[1];
+		if (All <= 0.f)
+		{
+			return;
+		}
+		const V2 Knock_ = Out * All + Rubs * (Rub[0] + Rub[1]);
+		const V2 Middle = (P[0] * Hit[0] + P[1] * Hit[1]) * (1.f / All);
+		const V2 LocalOne{(Middle - One.Where).Dot(WayOne), (Middle - One.Where).Dot(WayOne.Right())};
+		const V2 LocalTwo{(Middle - Two.Where).Dot(WayTwo), (Middle - Two.Where).Dot(WayTwo.Right())};
+		const float WorseOne = Shoved(A, LocalOne, Knock_ * -1.f, In);
+		const float WorseTwo = Shoved(B, LocalTwo, Knock_, In);
 		if (A == 0 && !bWatching && ByOne + ByTwo > 0.f)
 		{
 			const float Yours = ByOne / (ByOne + ByTwo);
@@ -647,13 +745,139 @@ namespace circuit
 			Cars[B].HarmedYou += WorseOne * (1.f - Yours);
 			if (std::max(WorseOne, WorseTwo) > 0.04f)
 			{
-				Events.push_back({Yours >= 0.5f ? Happening::YouHurt : Happening::HurtYou, B, Yours >= 0.5f ? WorseTwo : WorseOne, At});
+				Events.push_back({Yours >= 0.5f ? Happening::YouHurt : Happening::HurtYou, B, Yours >= 0.5f ? WorseTwo : WorseOne, Middle});
 			}
 		}
 		if (In > 0.7f && (Quiet[A] <= 0.f || Quiet[B] <= 0.f))
 		{
 			Quiet[A] = Quiet[B] = 0.15f;
-			Events.push_back({Happening::Hit, A, In, At});
+			Events.push_back({Happening::Hit, A, In, Middle});
+		}
+	}
+
+	float Race::Shoved(int Who, const V2& Local, const V2& Impulse, float In)
+	{
+		Entrant& E = Cars[static_cast<size_t>(Who)];
+		if (E.bFar)
+		{
+			// Not yours to push, so tell them.
+			if (Shoves.size() < 64)
+			{
+				Shoves.push_back({Who, Local, Impulse, In});
+			}
+			return 0.f;
+		}
+		Car& C = E.Machine;
+		const V2 Ahead = Facing(C.Yaw);
+		const V2 At = C.Where + Ahead * Local.X + Ahead.Right() * Local.Y;
+		C.Shove(At, Impulse);
+		// Half of the blow each, near enough
+		return E.HasFinished() ? 0.f : std::min(1.f, C.Hurt(At, In * 0.75f));
+	}
+
+	// ---- What falls off, and what happens to whoever finds it ------------------------------------------
+
+	void Race::Drops(int Who)
+	{
+		Entrant& E = Cars[static_cast<size_t>(Who)];
+		Car& C = E.Machine;
+		const V2 Ahead = Facing(C.Yaw);
+		const V2 Places[] = {Ahead * (C.Made.Length * 0.45f), Ahead * (C.Made.Length * -0.42f), Ahead.Right() * (C.Made.Width * -0.45f), Ahead.Right() * (C.Made.Width * 0.45f)};
+		for (size_t Z = 0; Z < E.WasHurt.size(); ++Z)
+		{
+			const float Was = E.WasHurt[Z];
+			const float Is = C.Damage[Z];
+			E.WasHurt[Z] = Is;
+			const bool bPanel = Was < Car::FallsOff && Is >= Car::FallsOff;
+			if (E.bFar || Now != Stage::Racing || (!bPanel && Is - Was < 0.03f))
+			{
+				continue;
+			}
+			Litter L;
+			L.Which = bPanel ? static_cast<int>(Z) : Litter::Chunk;
+			L.Of = Who;
+			L.Main = E.Body;
+			L.Second = E.Wing;
+			L.At = C.Where + Places[Z];
+			L.Place = C.At;
+			// Carries on the way it was going, and off to the side it was on
+			const V2 Off = Places[Z].Unit() * Dice.In(0.5f, 2.f);
+			L.Going = C.Going * Dice.In(0.35f, 0.7f) + Off;
+			L.Up = 0.25f;
+			L.Rise = Dice.In(1.5f, 3.5f);
+			L.Yaw = C.Yaw + Dice.In(-0.4f, 0.4f);
+			L.Spin = Dice.In(-9.f, 9.f);
+			L.Hidden = 0.9f;
+			Crew.Drop(L);
+			if (Fallen.size() < 32)
+			{
+				Fallen.push_back(L);
+			}
+			Events.push_back({Happening::Fell, Who, bPanel ? 1.f : 0.f, L.At});
+		}
+	}
+
+	void Race::HeardLitter(Litter What)
+	{
+		if (What.Of < 0 || What.Of >= static_cast<int>(Cars.size()) || What.Which < 0 || What.Which > Litter::Chunk || !Cars[static_cast<size_t>(What.Of)].bFar)
+		{
+			return;
+		}
+		What.Main = Cars[static_cast<size_t>(What.Of)].Body;
+		What.Second = Cars[static_cast<size_t>(What.Of)].Wing;
+		What.Place = Road.Find(What.At, Cars[static_cast<size_t>(What.Of)].Machine.At.S);
+		Crew.Drop(What);
+		Events.push_back({Happening::Fell, What.Of, What.Which == Litter::Chunk ? 0.f : 1.f, What.At});
+	}
+
+	void Race::RunOver(int Who)
+	{
+		Car& C = Cars[static_cast<size_t>(Who)].Machine;
+		if (Crew.Lying.empty() || C.Speed() < 2.f)
+		{
+			return;
+		}
+		const V2 Way = Facing(C.Yaw);
+		for (Litter& L : Crew.Lying)
+		{
+			const V2 To = L.At - C.Where;
+			if (L.bCarried || L.Hidden > 0.f || L.Up > 0.35f || std::fabs(To.Dot(Way)) > C.Made.Length * 0.5f || std::fabs(To.Dot(Way.Right())) > C.Made.Width * 0.5f || std::fabs(C.Level - Road.High(L.At, L.Place.S)) > 1.5f)
+			{
+				continue;
+			}
+			const bool bPanel = L.Which != Litter::Chunk;
+			const float Fast = C.Speed();
+			// It costs some speed, unsettles it and gets thrown out of the way.
+			C.Going = C.Going * (bPanel ? 0.93f : 0.97f);
+			C.Jolt = std::max(C.Jolt, (bPanel ? 0.55f : 0.30f) * Smooth(4.f, 14.f, Fast));
+			const float Off = To.Dot(Way.Right()) >= 0.f ? 1.f : -1.f;
+			C.YawRate += Off * (bPanel ? 0.45f : 0.22f) * Smooth(4.f, 14.f, Fast);
+			C.HeaveRate += bPanel ? 0.9f : 0.5f;
+			L.Going = C.Going * 0.55f + Way.Right() * (Off * Dice.In(2.f, 5.f));
+			L.Rise = Dice.In(1.5f, 3.f);
+			L.Up = 0.12f;
+			L.Spin = Dice.In(-11.f, 11.f);
+			L.Hidden = 0.7f;
+			Events.push_back({Happening::RanOver, Who, bPanel ? 1.f : 0.5f, L.At});
+		}
+	}
+
+	void Race::HeardShove(const Shove& What)
+	{
+		if (What.Who < 0 || What.Who >= static_cast<int>(Cars.size()) || Cars[static_cast<size_t>(What.Who)].bFar || Now != Stage::Racing)
+		{
+			return;
+		}
+		Car& C = Cars[static_cast<size_t>(What.Who)].Machine;
+		if (What.Impulse.Length() > C.Mass() * 25.f || What.Local.Length() > C.Made.Length)
+		{
+			return;
+		}
+		Shoved(What.Who, What.Local, What.Impulse, What.In);
+		if (What.In > 0.7f)
+		{
+			const V2 Ahead = Facing(C.Yaw);
+			Events.push_back({Happening::Hit, What.Who, What.In, C.Where + Ahead * What.Local.X + Ahead.Right() * What.Local.Y});
 		}
 	}
 

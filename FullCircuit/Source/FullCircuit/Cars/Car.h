@@ -98,6 +98,7 @@ namespace circuit
 		float FrontBite;
 		float Down;
 		float Drag;
+		float Draft; // how much of that goes away right behind somebody
 		float Spring;
 		float Damping;
 		float High; // of the weight
@@ -114,7 +115,7 @@ namespace circuit
 		float Turns; // how far the front wheels can turn, in radians
 		float Steady;
 		float SteerSpeed;
-		float Bounce, Scrape, WallBounce, WallScrape, Twist;
+		float Bounce, SideBounce, Scrape, WallBounce, WallScrape, Twist, KnockTwist, Jolts;
 		float WheelRadius;
 		float WheelInertia;
 		float AxleInertia;
@@ -122,12 +123,15 @@ namespace circuit
 		float TyreLife; // joules
 		float HurtFrom; // metres a second
 		float HurtBy;
+		float TopAlone = 0.f;
 		float HurtPower, HurtFront, HurtSide, HurtDrag, HurtPull;
 
 		/** The hardest it can push at this speed, in newtons, in whichever gear is best. */
 		float PushAt(float Speed) const;
-		/** As fast as it is geared for, in metres a second. */
-		float Top() const { return Redline * 2.f * Pi / 60.f * WheelRadius / Gears.back(); }
+		/** As fast as it goes by itself on the level, in metres a second. */
+		float Top() const { return TopAlone; }
+		/** The same behind somebody, where 1 is right up against them. */
+		float TopWith(float Tow) const;
 	};
 
 	struct Wheel
@@ -154,6 +158,10 @@ namespace circuit
 		void Step(float Dt, const Controls& Asked, const Track& On);
 		/** Something hit it at a point, with a push in newton seconds. */
 		void Push(const V2& Where, const V2& Impulse);
+		/** The same from another car, which shakes the tyres loose for a moment and rocks it as well. */
+		void Shove(const V2& Where, const V2& Impulse);
+		/** A part this broken falls off. */
+		static constexpr float FallsOff = 0.90f;
 
 		/** Breaks whatever is nearest to where it was hit, by how fast it was hit. Soft is less than 1 for soft things. Says how much worse it is. */
 		float Hurt(const V2& Point, float Speed, float Soft = 1.f);
@@ -210,6 +218,7 @@ namespace circuit
 		V2 Slope; // how much that climbs along X and along Y
 		float Lift = 0.f; // extra weight from the ground curving up or leaning in, in metres a second each second. Over a crest, or on a corner that leans out, it is less than 0
 		V2 Pushed; // how hard it is being pushed, in metres a second each second
+		float Jolt = 0.f; // 1 is just after a hard knock, and then it fades
 		float Loose = 0.f; // how far the back has let go, from 0 to 1
 		float Tow = 0.f; // 1 is right behind somebody
 		float Downforce = 0.f;

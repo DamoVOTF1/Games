@@ -2,6 +2,16 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.010 - 29 December 2026
+
+- Faster. A starting kart does 80 km/h, and the others go up from there to 138. Off the line they pull harder: 0 to 50 in 6.2 seconds instead of 8.4. They still lag for a moment first.
+- Drafting. Close behind somebody and in line with them, the hole in the air is worth about 5 km/h. The display says so, and the other drivers use it as well.
+- Collisions are new. Hit somebody from behind and they are sent forward while you lose the speed they gained. Hit a corner and they swing round. A hard knock shakes the tyres loose for a moment and rocks the kart. It works the same between two PCs.
+- The other drivers think ahead. They sit in your tow, pick a side and commit to it, and back out if the gap closes. They shut the door once for each corner, early, but never turn in on somebody who is alongside. They let people by when they are a lap down. Now and then they get a corner wrong, more often with somebody right behind them.
+- Marshals, seven or eight on every circuit. Yellow for trouble ahead, held out first and then waved, green when it is over, blue for somebody about to be lapped, and the chequered flag at the line. The display shows yellow and blue as well.
+- Debris. Bodywork that breaks off stays on the road, unsettles whoever runs over it, and gets knocked about. A marshal runs out for it when there is a gap in the traffic.
+- Both players need this version to race each other.
+
 ## v0.009 - 29 December 2026
 
 - Multiplayer for two, over the internet, through Steam. Both open Multiplayer, one invites the other from their friends list, and the other picks Join.

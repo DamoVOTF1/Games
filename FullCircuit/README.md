@@ -4,7 +4,7 @@ Kart racing seen from above, close up or with the whole circuit on the screen. B
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-**Status:** v0.009, with four circuits, three of them with a bridge, a career through three classes of kart, and multiplayer for two through Steam. The physics, circuits, rivals, race, pit stops, damage, career and sound are also tested without Unreal.
+**Status:** v0.010, with four circuits, three of them with a bridge, a career through three classes of kart, and multiplayer for two through Steam. The physics, circuits, rivals, race, pit stops, damage, career and sound are also tested without Unreal.
 
 ## Build it
 
@@ -34,15 +34,20 @@ pick `FullCircuit.exe`, choose a gamepad layout for it, and start the game from 
 
 Hold too much lock and the back steps out. Ease off to gather it up. Drifting costs speed and rubber.
 
+Sit close behind somebody on the straights: their tow is worth about 5 km/h.
+
+**Flags.** Yellow means trouble ahead: a stopped kart, debris, or a marshal on the track. Slow down and don't pass. Blue means somebody is about to lap you. Green
+means the trouble is over. Nobody penalises you for ignoring them yet.
+
 ## Karts
 
 Every part of every kart is on one scale from 0 to 10, and so is the kart, which is the average of them. An upgrade is one tenth.
 
 | Class | From | To | Power | Top speed |
 |---|---|---|---|---|
-| Basic | 0.2 | 0.8 | 10 to 15 hp | 66 to 82 km/h |
-| Intermediate | 0.8 | 1.4 | 15 to 25 hp | 82 to 104 km/h |
-| Racing | 1.4 | 2.0 | 25 to 45 hp | 104 to 134 km/h |
+| Basic | 0.2 | 0.8 | 14 to 22 hp | 80 to 96 km/h |
+| Intermediate | 0.8 | 1.4 | 22 to 34 hp | 96 to 115 km/h |
+| Racing | 1.4 | 2.0 | 34 to 47 hp | 115 to 138 km/h |
 
 ## Career
 
@@ -74,6 +79,9 @@ packed inside, so build again.
 | Weight, engine, tyres, suspension, wear and damage | `Karts.ini`, and `Cars.ini` for a later season | `Cars/Car.cpp` |
 | The career: money, prices, seasons, parts, people, and everything anybody says | `Career.ini` | `Career/` |
 | Playing with a friend | `[Online]` in `Race.ini` | `Net/Together.cpp`, and `Net/SteamLine.cpp` for Steam itself |
+| Hitting each other | `[Bodies]` in `Karts.ini` | `Race/Race.cpp`, `Cars/Car.cpp` |
+| How the others drive, and how often they get it wrong | `[Rookie]`, `[Pro]` and `[Ace]` in `Race.ini` | `Cars/Driver.cpp` |
+| Marshals, flags and debris | | `Race/Marshals.cpp`, `Look/Trackside.cpp` |
 | Pit stops, and how far walls give | `Race.ini`, and `[Pits]` in each circuit's file | `Race/Race.cpp`, `Track/Barriers.cpp` |
 | How damage looks | | `Look/Panels.cpp`, `World/CarModels.cpp` |
 | How fast the game runs, rivals, colours | `Race.ini` | `Race/`, `Cars/Driver.cpp` |
@@ -102,4 +110,4 @@ Needs CMake and a C++20 compiler. Run from this folder:
     cmake --build Tests/build --config Release
     ctest --test-dir Tests/build -C Release --output-on-failure
 
-`circuit_tests Upgrades` runs only one of them: Weight, Heavier, Turning, Upgrades, Drifting, Damage, Pitting, Tracks, Bridges, Surroundings, Screens, Following, Keys, Racing, Careers, Dirt, Sounds or Online.
+`circuit_tests Upgrades` runs only one of them: Weight, Heavier, Turning, Upgrades, Drifting, Damage, Pitting, Tracks, Bridges, Surroundings, Drafting, Collisions, Manners, Flags, Screens, Following, Keys, Racing, Careers, Dirt, Sounds or Online.

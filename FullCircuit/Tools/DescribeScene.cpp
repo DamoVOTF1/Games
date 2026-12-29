@@ -9,6 +9,7 @@
 #include "Look/Framing.h"
 #include "Look/Panels.h"
 #include "Look/Scenery.h"
+#include "Look/Trackside.h"
 #include "Race/Race.h"
 
 #include <cstdlib>
@@ -63,6 +64,33 @@ int main(int Count, char** Words)
 			Frame();
 		}
 	}
+	if (const char* const Says = std::getenv("INCIDENT"))
+	{
+		// Somebody has spun near one of the marshals, and left bits of himself about.
+		const size_t Which = static_cast<size_t>(std::atoi(Says)) % R.Crew.Posts.size();
+		const float S = R.Crew.Posts[Which].Home.S;
+		Car& C = R.Cars[3].Machine;
+		C.Place(On, {S + 22.f < On.Lap() ? S + 22.f : S + 22.f - On.Lap(), 1.5f});
+		C.Yaw += 2.3f;
+		C.Damage = {0.95f, 0.2f, 0.95f, 0.1f};
+		for (int I = 0; I < 5; ++I)
+		{
+			Litter L;
+			L.Which = I < 1 ? 0 : I < 2 ? 2 : Litter::Chunk;
+			L.Of = 3;
+			L.Main = R.Cars[3].Body;
+			L.Second = R.Cars[3].Wing;
+			L.Place = {S + 12.f + 2.1f * static_cast<float>(I), I % 2 ? -1.5f - 0.4f * static_cast<float>(I) : 2.2f};
+			L.At = On.At(L.Place.S, L.Place.D);
+			L.Yaw = static_cast<float>(I) * 1.3f;
+			R.Crew.Drop(L);
+		}
+		R.Cars[0].Machine.Place(On, {S > 14.f ? S - 14.f : S, -1.f});
+		for (int I = 0; I < 90; ++I)
+		{
+			R.Crew.Step(1.f / 60.f, R.Cars, true, 20.f);
+		}
+	}
 	Chase Close(Tune);
 	Close.Jump(R.Cars[0].Machine, On);
 	if (Share > 1.f)
@@ -114,6 +142,13 @@ int main(int Count, char** Words)
 	{
 		std::cout << (bSlab ? "," : "") << "[" << Three(One.At[0]) << "," << Three(One.At[1]) << "," << Three(One.At[2]) << "," << Three(One.At[3]) << "," << Three(One.Colour) << "," << One.Rough << "]\n";
 		bSlab = true;
+	}
+	std::cout << "],\"figures\":[";
+	bool bFigure = false;
+	for (const Figure& F : Trackside(R, Until))
+	{
+		std::cout << (bFigure ? "," : "") << "[\"" << ModelOf(F.Which) << "\"," << Three(F.At) << "," << F.Yaw << "," << F.Pitch << "," << F.Roll << "," << F.Size << "," << (F.bMirror ? 1 : 0) << "," << Three(F.Main) << "," << Three(F.Second) << "]\n";
+		bFigure = true;
 	}
 	// How high the ground is, every two metres
 	std::cout << "],\"land\":[";

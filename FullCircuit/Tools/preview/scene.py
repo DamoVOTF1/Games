@@ -10,6 +10,7 @@ import sys
 import bpy
 
 import look
+from mathutils import Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
@@ -151,6 +152,8 @@ def build(area, seconds, share=1.0, hurt=0.0):
             look.kart(c["at"], c["yaw"], c["main"], c["second"], c["steer"], 0.3 + i, c["roll"] * 1.6, c["pitch"] * 1.6, c["heave"], brake=c["brake"] > 0.2, panels=c["panels"], slope=c["slope"], bare=share > 1 and i == 0)
         else:
             look.car(c["at"], c["yaw"], c["main"], c["second"], c["steer"], 0.3, c["roll"], c["pitch"], c["heave"], brake=c["brake"] > 0.2)
+    for model, at, yaw, pitch, roll, size, mirror, main, second in d["figures"]:
+        look.put(model, Matrix.Translation(at) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(-pitch, 4, "Y") @ Matrix.Rotation(-roll, 4, "X") @ Matrix.Diagonal((size, -size if mirror else size, size, 1)), main, second)
     for kind, at, turned, size, colour in d["bits"]:
         look.put({2: "Clod", 3: "Shard", 4: "LooseTyre"}[kind], look.turn(*at, yaw=turned, size=size), colour, colour)
     return d

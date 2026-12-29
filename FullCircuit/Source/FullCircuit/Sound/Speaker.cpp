@@ -107,6 +107,8 @@ void ASpeaker::Hear(const circuit::Race& Race, bool bRacing, bool bStanding)
 		case circuit::Happening::Light: Out.Play(circuit::Noise::Beep, bRacing ? 0.8f : 0.f); break;
 		case circuit::Happening::Go: Out.Play(circuit::Noise::Go, bRacing ? 0.9f : 0.f); break;
 		case circuit::Happening::Hit: Out.Play(circuit::Noise::Hit, Near * FMath::Clamp(Event.Amount * 0.16f, 0.15f, 1.f), Side(Event.At)); break;
+		case circuit::Happening::Fell: Out.Play(circuit::Noise::Crunch, Near * (Event.Amount > 0.5f ? 0.6f : 0.3f), Side(Event.At)); break;
+		case circuit::Happening::RanOver: Out.Play(circuit::Noise::Hit, Near * 0.5f * Event.Amount, Side(Event.At)); break;
 		case circuit::Happening::Wall:
 			Out.Play(circuit::Noise::Wall, Near * FMath::Clamp(Event.Amount * 0.13f, 0.15f, 1.f), Side(Event.At));
 			if (Event.More > 0.08f || Event.Amount > 8.f)

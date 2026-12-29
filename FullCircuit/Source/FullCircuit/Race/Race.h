@@ -3,6 +3,7 @@
 
 #include "Cars/Car.h"
 #include "Cars/Driver.h"
+#include "Race/Marshals.h"
 #include "Track/Barriers.h"
 
 #include <array>
@@ -33,6 +34,8 @@ namespace circuit
 		Wall, // and More is how far the wall gave, in metres
 		PitStop, // the crew starts
 		PitDone,
+		Fell, // a bit of somebody's bodywork came off
+		RanOver, // somebody hit it
 		ShiftUp,
 		PutBack
 	};
@@ -73,6 +76,7 @@ namespace circuit
 		int Stops = 0;
 		float Stuck = 0.f;
 		std::vector<float> Splits{}; // when it got to each bit of a lap, for the gaps
+		std::array<float, 4> WasHurt{}; // to see when something breaks
 		float Harmed = 0.f; // how much of it you broke by running into it
 		float HarmedYou = 0.f; // and how much of yours it broke
 
@@ -187,7 +191,21 @@ namespace circuit
 			float Heavy = 1.f;
 		};
 		std::vector<Knock> Knocks;
+		/** Karts driven there that one driven here has run into. */
+		struct Shove
+		{
+			int Who = 0;
+			V2 Local; // where it was hit: how far forward and how far right of its middle
+			V2 Impulse;
+			float In = 0.f; // how fast they came together
+		};
+		std::vector<Shove> Shoves;
+		/** What has fallen off karts driven here. */
+		std::vector<Litter> Fallen;
+		void HeardLitter(Litter What);
+		void HeardShove(const Shove& What);
 		Barriers Walls;
+		Marshals Crew;
 		/** When a car got to somewhere, in metres from its first crossing of the line. */
 		float WhenAt(const Entrant& E, float Gone) const;
 		/** Nobody at the wheel of car 0 but the computer. */
@@ -210,8 +228,12 @@ namespace circuit
 		void Pit(int Who, Controls& Hands_);
 		void Bump(int Who, const V2& Point, const V2& Out, const V2& Way, float Bounce, float Scrape);
 		void HitEachOther(int A, int B);
+		/** Pushes one of them, or says that it should be. Says how much worse for it that is. */
+		float Shoved(int Who, const V2& Local, const V2& Impulse, float In);
 		void Count(int Who, float Before);
 		void Split(Entrant& E);
+		void Drops(int Who);
+		void RunOver(int Who);
 		void Coast(Entrant& E);
 		void Rank();
 

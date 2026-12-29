@@ -1,6 +1,7 @@
 #include "Look/Scenery.h"
 
 #include "Look/Chase.h"
+#include "Race/Marshals.h"
 
 #include <map>
 
@@ -65,6 +66,11 @@ namespace circuit
 		}
 		PutPits(Tune, On);
 		PutThings(Tune, Area, On);
+		// Nothing grows where a marshal stands.
+		for (const Post& One : FindPosts(Tune, Area, On))
+		{
+			Things.push_back({One.At, 0.f, {1.1f, 1.1f, 2.5f}});
+		}
 		PutPlants(Tune, Area, On);
 	}
 

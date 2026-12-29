@@ -1,4 +1,4 @@
-// Draws the tyre marks, smoke, dirt, sparks and wreckage that Look/Effects works out.
+// Draws the tyre marks, smoke, dirt and sparks that Look/Effects works out, and the marshals and wreckage from Look/Trackside.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -33,6 +33,11 @@ private:
 	/** One for each kind of speck, in order. */
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Specks;
+
+	/** Marshals, flags and wreckage: one for each circuit::Prop, in order. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Props;
+	float Clock = 0.f;
 
 	circuit::Effects Effects;
 };

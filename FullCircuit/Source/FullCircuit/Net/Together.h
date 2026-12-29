@@ -101,7 +101,7 @@ namespace circuit
 		/** Since anything was heard. */
 		float Silence = 0.f;
 
-		static constexpr int Version = 9; // both sides need the same
+		static constexpr int Version = 10; // both sides need the same
 		static constexpr float GivesUp = 12.f; // seconds of silence
 
 	private:

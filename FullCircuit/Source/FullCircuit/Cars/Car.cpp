@@ -26,8 +26,13 @@ namespace circuit
 		}
 
 		/** Part of the engine's power it makes at this part of its redline. */
-		float PowerAt(float Share)
+		float PowerAt(float Share, bool bKart)
 		{
+			if (bKart)
+			{
+				// Small engines pull well from low down.
+				return Share > 1.f ? 0.f : Clamp(Share * (1.75f - 0.75f * Share * Share), 0.f, 1.03f);
+			}
 			return Share > 1.f ? 0.f : Clamp(1.16f * Share + 0.42f * Share * Share - 0.60f * Share * Share * Share * Share, 0.f, 1.f);
 		}
 
@@ -112,6 +117,7 @@ namespace circuit
 		FrontBite = Tune.Number(Class, "Tyres", "FrontBite");
 		Down = Level(Tune, Class, "Wings", "Down", Fitted.Wings);
 		Drag = Level(Tune, Class, "Wings", "Drag", Fitted.Wings);
+		Draft = Level(Tune, Class, "Wings", "Draft", Fitted.Wings);
 		Spring = Level(Tune, Class, "Suspension", "Spring", Fitted.Suspension);
 		Damping = Level(Tune, Class, "Suspension", "Damping", Fitted.Suspension);
 		High = Level(Tune, Class, "Suspension", "WeightHeight", Fitted.Suspension);
@@ -119,7 +125,7 @@ namespace circuit
 		// The top gear is for as fast as the engine can take it, and the others are the same step apart down from there.
 		const int Many = std::max(1, static_cast<int>(Level(Tune, Class, "Gears", "Many", Fitted.Gearbox) + 0.01f));
 		const float Apart = Clamp(Level(Tune, Class, "Gears", "Apart", Fitted.Gearbox), 0.3f, 0.95f);
-		const float Fastest = std::max(3.f, Level(Tune, Class, "Engine", "Top", Fitted.Engine) / 3.6f);
+		const float Fastest = std::max(3.f, Level(Tune, Class, "Engine", "GearedFor", Fitted.Engine) / 3.6f);
 		for (int I = 0; I < Many; ++I)
 		{
 			Gears.push_back(Redline * 2.f * Pi / 60.f * WheelRadius / (Fastest * std::pow(Apart, static_cast<float>(Many - 1 - I))));
@@ -136,10 +142,29 @@ namespace circuit
 		Steady = Tune.Number(Class, "Driving", "Steady");
 		SteerSpeed = Tune.Number(Class, "Driving", "SteerSpeed") * Pi / 180.f;
 		Bounce = Tune.Number(Class, "Bodies", "Bounce");
+		SideBounce = Tune.Number(Class, "Bodies", "SideBounce");
+		KnockTwist = Tune.Number(Class, "Bodies", "KnockTwist");
+		Jolts = std::max(0.5f, Tune.Number(Class, "Bodies", "Jolts"));
 		Scrape = Tune.Number(Class, "Bodies", "Scrape");
 		WallBounce = Tune.Number(Class, "Bodies", "WallBounce");
 		WallScrape = Tune.Number(Class, "Bodies", "WallScrape");
 		Twist = Tune.Number(Class, "Bodies", "Twist");
+		TopAlone = TopWith(0.f);
+	}
+
+	float Spec::TopWith(float Tow) const
+	{
+		// Where all the push it has is only just enough for the air and the rolling
+		const float Weight = Dry + Fuel * 0.5f;
+		float Low = 5.f;
+		float High_ = Redline * 2.f * Pi / 60.f * WheelRadius / Gears.back();
+		for (int I = 0; I < 24; ++I)
+		{
+			const float V = 0.5f * (Low + High_);
+			const float Against = 0.5f * Air * V * V * Drag * (1.f - Draft * Tow) + Rolling * (Weight * Gravity + 0.5f * Air * V * V * Down);
+			(PushAt(V) > Against ? Low : High_) = V;
+		}
+		return Low;
 	}
 
 	float Spec::PushAt(float Speed) const
@@ -153,7 +178,7 @@ namespace circuit
 			const float Pulling = I == 0 ? std::max(Share, 0.55f) : Share;
 			if (Share < 1.f && Pulling > 0.2f)
 			{
-				Most = std::max(Most, Power * Holds * PowerAt(Pulling) / (Pulling * Redline / (ToRevs * Gears[I])));
+				Most = std::max(Most, Power * Holds * PowerAt(Pulling, ClutchBite > 0.f) / (Pulling * Redline / (ToRevs * Gears[I])));
 			}
 		}
 		return Most * Mix(FromRest, 1.f, Smooth(0.f, FullBy, V));
@@ -165,7 +190,7 @@ namespace circuit
 		Where = On.At(To.S, To.D);
 		Level = On.High(Where, To.S);
 		Slope = On.SlopeOf(Where, To.S);
-		Lift = Loose = 0.f;
+		Lift = Loose = Jolt = 0.f;
 		Pushed = {};
 		const V2 Way = On.Way(To.S);
 		Yaw = std::atan2(Way.Y, Way.X);
@@ -194,6 +219,24 @@ namespace circuit
 	{
 		Going += Impulse * (1.f / Mass());
 		YawRate += Made.Twist * (Point - Where).Cross(Impulse) / Turning();
+	}
+
+	void Car::Shove(const V2& Point, const V2& Impulse)
+	{
+		const V2 Kick = Impulse * (1.f / Mass());
+		Going += Kick;
+		YawRate += Made.KnockTwist * (Point - Where).Cross(Impulse) / Turning();
+		Jolt = std::max(Jolt, std::min(1.f, Kick.Length() / Made.Jolts));
+		// Thrown back in the seat, or over to one side
+		const V2 Ahead = Facing(Yaw);
+		PitchRate -= Clamp(Kick.Dot(Ahead) * 0.35f, -1.6f, 1.6f);
+		RollRate -= Clamp(Kick.Dot(Ahead.Right()) * 0.45f, -2.f, 2.f);
+		HeaveRate += std::min(1.2f, Kick.Length() * 0.12f);
+		// The wheels are carried along with it.
+		for (Wheel& W : Wheels)
+		{
+			W.Spin += Kick.Dot(Ahead) / Made.WheelRadius * 0.8f;
+		}
 	}
 
 	float Car::GripLeft(float Wear)
@@ -269,6 +312,7 @@ namespace circuit
 	void Car::Step(float Dt, const Controls& Asked, const Track& On)
 	{
 		Clock += Dt;
+		Jolt = Towards(Jolt, 0.f, Dt * 1.9f);
 		const V2 Ahead = Facing(Yaw);
 		const V2 Right = Ahead.Right();
 		const float U = Going.Dot(Ahead);
@@ -353,7 +397,7 @@ namespace circuit
 		// Leaning and diving spoil the wings, and so does following somebody closely.
 		const float Level_ = Clamp(1.f - 4.f * std::fabs(Roll) - 5.f * std::fabs(Pitch), 0.5f, 1.f);
 		Downforce = std::max(0.f, Push_) * Made.Down * Level_ * (1.f - 0.18f * Tow);
-		const float Holding = Push_ * Made.Drag * (1.f - 0.38f * Tow);
+		const float Holding = Push_ * Made.Drag * (1.f - Made.Draft * Tow);
 		const float Base = Made.ToFront + Made.ToRear;
 		const float DownFront = Downforce * (Made.ToRear / Base - 0.015f);
 		const float DownRear = Downforce - DownFront;
@@ -443,7 +487,7 @@ namespace circuit
 				const float Fast = std::fabs(U);
 				Awake = Mix(Made.FromRest, 1.f, Smooth(0.f, Made.FullBy, Fast)) * Mix(Clutch, 1.f, Smooth(1.f, 5.f, Fast));
 			}
-			Drive = Gas * Awake * Made.Power * Made.Holds * Healthy * PowerAt(Share) / std::max(100.f, Pulling / ToRevs) * Ratio;
+			Drive = Gas * Awake * Made.Power * Made.Holds * Healthy * PowerAt(Share, Made.ClutchBite > 0.f) / std::max(100.f, Pulling / ToRevs) * Ratio;
 			// Lifting off slows it down as well.
 			Drive -= (1.f - WantGas) * 0.038f * Weight * Share * Ratio * Clamp(std::fabs(U) * 0.3f, 0.f, 1.f);
 			if (bReverse)
@@ -479,7 +523,7 @@ namespace circuit
 			const float Pressed = std::max(0.45f, 1.f - Made.LoadLoss * (W.Load / Made.UsualLoad - 1.f));
 			const float Bent = HurtAt(I % 2 == 0 ? Zone::Left : Zone::Right);
 			const float Whole = (I < 2 ? Made.FrontBite * (1.f - Made.HurtFront * HurtAt(Zone::Front)) : Made.WiderBack) * (1.f - Made.HurtSide * Bent) * GripLeft(W.Wear);
-			const float Kept = I < 2 ? 1.f : 1.f - 0.27f * Loose;
+			const float Kept = (I < 2 ? 1.f : 1.f - 0.27f * Loose) * (1.f - 0.50f * Jolt);
 			const float Most = Made.Grip * Whole * Kept * Under[I].Grip * Pressed * Tidy * W.Load;
 			const float Give = W.Slip > 1e-4f ? Most * Hold(W.Slip) / W.Slip : 0.f;
 			const float Fx = Give * A;
@@ -522,7 +566,7 @@ namespace circuit
 		const float Swing = Clamp(1.f + 2.2f * (DriftAngle - Sideways) * 2.f, 0.50f, 1.30f);
 		const float Rate = MostSideways() / std::max(5.f, std::fabs(U)) * Mix(1.08f, Swing, Loose);
 		const float Excess = std::max(0.f, std::fabs(YawRate) - Rate) * Sign(YawRate);
-		Twisting -= Made.Steady * Clamp(Excess * Turning() * 9.f, -6.2f * Weight, 6.2f * Weight);
+		Twisting -= Made.Steady * (1.f - 0.8f * Jolt) * Clamp(Excess * Turning() * 9.f, -6.2f * Weight, 6.2f * Weight);
 
 		// ---- The body on its springs, pushed over by the tyres because the weight is above the ground
 		HeaveRate += (Up / Sprung - Gravity - Lift - Downforce / Sprung) * Dt;
