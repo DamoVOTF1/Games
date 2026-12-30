@@ -2,6 +2,10 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.004 - 30 December 2026
+
+- Fixed: v0.003 stopped as soon as it was opened. Everything listed under v0.003 is in this one.
+
 ## v0.003 - 30 December 2026
 
 - The arrival is new. You fly eight seconds of a dead, dark passage with wreckage and rock in it, by the light of its own lightning, before a way out tears open as a spiral of light and throws you into the system. It closes behind you. Space skips it.
