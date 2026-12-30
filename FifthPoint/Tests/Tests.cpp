@@ -1,4 +1,5 @@
 #include "Common.h"
+#include "Map/Chart.h"
 #include "Sound/Synth.h"
 
 #include <cstring>
@@ -9,7 +10,7 @@ static int Failed = 0;
 static void Flying(const fp::Tuning& Tune)
 {
 	fp::Handling Is;
-	Is.Read(Tune, "Fledgling");
+	Is.Read(Tune, "Chiron");
 	fp::Craft A, B;
 	fp::Hands Do;
 	Do.Set = 10;
@@ -44,7 +45,7 @@ static void Flying(const fp::Tuning& Tune)
 
 static void Solid(const fp::Mission& M)
 {
-	const fp::Thing& Ship = M.Things[static_cast<size_t>(M.Find("Wharthog"))];
+	const fp::Thing& Ship = M.Things[static_cast<size_t>(M.Find("Warthog"))];
 	CHECK(Ship.Solid && !Ship.Solid->IsEmpty());
 	const auto Hits = [&](fp::V3 At) { return Ship.Solid->Meet(At, 4.2f).bHit; };
 	CHECK(!Hits({-5.f, 300.f, 0.f}));
@@ -81,6 +82,97 @@ static void Solid(const fp::Mission& M)
 	CHECK(Through == 0);
 }
 
+/** How many lines there are in the steps, without the ones for people who stray. */
+static int Ordered(const fp::Mission& M)
+{
+	size_t Count = 0;
+	for (const fp::Step& S : M.Steps)
+	{
+		Count += S.Say.size() + S.Then.size();
+	}
+	return static_cast<int>(Count);
+}
+
+static void Crossing()
+{
+	// The passage goes by without a jump, whatever is drawn is somewhere, and the player is never left in the dark
+	fp::Gate G;
+	for (int I = 0; I <= 60 * 17; ++I)
+	{
+		const float T = static_cast<float>(I) / 60.f;
+		G.Set(T);
+		CHECK(G.bInside == (T < fp::Gate::Mouth));
+		for (const fp::Spark& S : G.Sparks)
+		{
+			CHECK(std::isfinite(S.At.X + S.At.Y + S.At.Z + S.Wide + S.Long + S.Colour.X + S.Way.X));
+			CHECK(S.Wide >= 0.f && S.Long >= 0.f && S.Colour.X >= 0.f && S.Colour.Z >= 0.f);
+		}
+		CHECK(G.Sparks.size() < 2200);
+		CHECK(T < fp::Gate::Shut || (G.Sparks.empty() && !G.bOpen && fp::Gate::Blank(T) == 0.f));
+		if (G.bInside)
+		{
+			// The middle of the passage is where the ship is
+			const fp::V3 Here = G.Passage.Point(fp::Gate::Middle(fp::Gate::Along(T)));
+			CHECK(Here.Length() < 0.2f);
+		}
+	}
+	CHECK(std::fabs(fp::Gate::Along(fp::Gate::Mouth) - fp::Gate::Length) < 1.f);
+	CHECK(fp::Gate::Middle(fp::Gate::Length).Y == 0.f);
+}
+
+/** Somebody who will not do as they are told: goes off sideways once in formation, and comes back later. */
+static void Straying(const fp::Tuning& Tune)
+{
+	fp::Mission M = LoadMission(Tune);
+	bool bMild = false, bFirm = false, bBack = false;
+	float Left = -1.f, Furthest = 0.f;
+	int Said = 0;
+	while (!M.bOver && M.Clock < 600.f)
+	{
+		fp::Hands Do = Pilot(M);
+		if (M.Doing()->Kind == "Follow" && Left < 0.f) { Left = M.Clock; }
+		if (Left > 0.f && M.Clock < Left + 26.f)
+		{
+			Do = fp::Hands();
+			Do.Set = 10;
+			Do.Right = M.Clock < Left + 2.2f ? 1.f : 0.f;
+		}
+		else if (Left > 0.f && M.Off > 200.f) { Do.Set = 10; }
+		M.Advance(1.f / 60.f, Do);
+		Furthest = std::max(Furthest, M.Off);
+		for (const fp::Event& E : M.Events)
+		{
+			bMild = bMild || (E.What == fp::Happening::Strayed && E.Which == 1);
+			bFirm = bFirm || (E.What == fp::Happening::Strayed && E.Which == 2);
+			Said += E.What == fp::Happening::Said && M.Lines[static_cast<size_t>(E.Which)].Id.find("ar") == 1;
+		}
+		bBack = bBack || (bFirm && M.Strayed == 0 && M.Off < M.Near);
+	}
+	std::printf("Straying: went %.0f m off, %d warnings, %d firm orders, back %s, over at %.0f s\n", Furthest, M.Warnings, Said, bBack ? "in place" : "never", M.Clock);
+	CHECK(bMild && bFirm && bBack && Said > 0 && M.bOver);
+}
+
+/** Flying by hand: M lets go of the leader's speed and takes hold of it again. */
+static void Matching(const fp::Tuning& Tune)
+{
+	fp::Mission M = LoadMission(Tune);
+	while (!M.bFormed && M.Clock < 90.f) { M.Advance(1.f / 60.f, Pilot(M)); }
+	CHECK(M.bMatched);
+	fp::Hands Do = Pilot(M);
+	Do.bMatch = true;
+	M.Advance(1.f / 60.f, Do);
+	CHECK(!M.bMatched && M.Me.Hold < 0.f);
+	M.Advance(1.f / 60.f, Do);
+	CHECK(M.bMatched);
+	Do = Pilot(M);
+	Do.Power = 1.f;
+	M.Advance(1.f / 60.f, Do);
+	CHECK(!M.bMatched);
+	fp::Mission N = LoadMission(Tune);
+	N.Skip();
+	CHECK(!N.HasStick() && N.Clock > fp::Mission::Crossing - 0.7f && N.Me.Now.At.X > 300.f);
+}
+
 static void Whole(const fp::Tuning& Tune, float Frames)
 {
 	fp::Mission M = LoadMission(Tune);
@@ -97,7 +189,7 @@ static void Whole(const fp::Tuning& Tune, float Frames)
 			Said += E.What == fp::Happening::Said;
 			if (E.What == fp::Happening::StepDone)
 			{
-				const fp::V3 In = M.Things[static_cast<size_t>(M.Find("Wharthog"))].Now.Inside(M.Me.Now.At);
+				const fp::V3 In = M.Things[static_cast<size_t>(M.Find("Warthog"))].Now.Inside(M.Me.Now.At);
 				std::printf("  %5.1f s  %-22s %-44s %6.0f m/s, seen from her: %5.0f %5.0f %5.0f\n", M.Clock, M.Steps[static_cast<size_t>(E.Which)].Kind.c_str(), M.Steps[static_cast<size_t>(E.Which)].Goal.c_str(), M.Me.Speed(), In.X, In.Y, In.Z);
 			}
 			if (E.What == fp::Happening::Scraped)
@@ -105,8 +197,8 @@ static void Whole(const fp::Tuning& Tune, float Frames)
 				std::printf("  %5.1f s  scraped at %.0f m/s\n", M.Clock, E.Hard);
 			}
 		}
-		const fp::Thing& Ship = M.Things[static_cast<size_t>(M.Find("Wharthog"))];
-		for (const char* Id : {"AnvilOne", "AnvilTwo"})
+		const fp::Thing& Ship = M.Things[static_cast<size_t>(M.Find("Warthog"))];
+		for (const char* Id : {"AlphaOne", "AlphaTwo", "AlphaThree"})
 		{
 			const fp::Thing& T = M.Things[static_cast<size_t>(M.Find(Id))];
 			if (T.bHere)
@@ -120,11 +212,56 @@ static void Whole(const fp::Tuning& Tune, float Frames)
 	}
 	std::printf("  Took %.0f s. %d lines said, %d scrapes, wing never closer than %.0f m and %.0f m off on average%s\n", M.Clock, Said, M.Scrapes, Closest, WingOff / static_cast<float>(std::max(1, Watched)), bSolidWing ? "" : ", but it went through the ship");
 	CHECK(M.bOver);
-	CHECK(Said == static_cast<int>(M.Lines.size()));
+	std::printf("  In position for %.0f%% of %.0f s, %d warnings\n", 100.f * M.InPlace / std::max(1.f, M.InWing), M.InWing, M.Warnings);
+	CHECK(Said == Ordered(M));
+	CHECK(M.Warnings == 0);
+	CHECK(M.InPlace > 0.85f * M.InWing);
 	CHECK(M.Scrapes == 0);
 	CHECK(Closest > 13.f);
 	CHECK(bSolidWing);
 	CHECK((M.Me.Now.At - M.Pad().At).Length() < 0.2f && fp::Dot(M.Me.Now.X, M.Pad().X) > 0.999f);
+}
+
+static void Stars()
+{
+	fp::Chart C;
+	const std::string Folder = std::string(CONTENT_DIR) + "/Stars/";
+	CHECK(C.Read(ReadFile(Folder + "Systems.csv"), ReadFile(Folder + "Links.csv")));
+	CHECK(C.All[0].Name == "Sol" && C.All[0].Gate == fp::System::Gates::Giant && C.All[0].Between == "Saturn");
+	int Counts[9] = {}, Reached = 0;
+	for (size_t I = 0; I < C.All.size(); ++I)
+	{
+		const fp::System& S = C.All[I];
+		CHECK(S.Far <= 50.f && std::fabs(S.At.Length() - S.Far) < 0.2f);
+		CHECK(S.Links.size() <= 7);
+		CHECK(S.Links.empty() || S.Gate != fp::System::Gates::None);          // no Lagrange point, no crossing
+		CHECK(S.Gate == fp::System::Gates::None || !S.Between.empty());
+		if (S.Gate != fp::System::Gates::None) { ++Counts[S.Links.size()]; }
+		const std::vector<int> Way = C.Route(0, static_cast<int>(I));
+		CHECK(static_cast<int>(Way.size()) - 1 == S.Jumps);
+		Reached += !Way.empty();
+	}
+	for (const fp::Link& L : C.Lines)
+	{
+		const fp::V3 A = C.All[static_cast<size_t>(L.A)].At, B = C.All[static_cast<size_t>(L.B)].At;
+		CHECK(std::fabs((A - B).Length() - L.Long) < 0.02f);
+		for (size_t I = 0; I < C.All.size(); ++I)                              // nothing in the line of sight
+		{
+			if (static_cast<int>(I) == L.A || static_cast<int>(I) == L.B) { continue; }
+			const float T = fp::Clamp(fp::Dot(C.All[I].At - A, B - A) / (L.Long * L.Long), 0.f, 1.f);
+			CHECK((A + (B - A) * T - C.All[I].At).Length() > 0.99f);
+		}
+	}
+	const int Few = Counts[1] + Counts[2] + Counts[3], Many = Counts[4] + Counts[5] + Counts[6] + Counts[7];
+	std::printf("Stars: %zu systems, %zu links, %d with one to three, %d with four to seven, %d with none, %d reached from Sol\n", C.All.size(), C.Lines.size(), Few, Many, Counts[0], Reached);
+	CHECK(Few > 3 * Many && Many > 5);
+	// Seen from the galaxy's north, with its middle at the top, the way it turns is to the left
+	fp::Watcher W;
+	W.Round = fp::Pi;
+	W.Up = 1.5f;
+	float X = 0.f, Y = 0.f, Z = 0.f;
+	CHECK(W.Sees({10.f, 0.f, 0.f}, X, Y, Z) && Y > 0.1f);
+	CHECK(W.Sees({0.f, 10.f, 0.f}, X, Y, Z) && X < -0.1f);
 }
 
 static void Sounds(const fp::Tuning& Tune)
@@ -156,6 +293,10 @@ int main()
 	const fp::Tuning Tune = LoadTuning();
 	Flying(Tune);
 	Solid(LoadMission(Tune));
+	Stars();
+	Crossing();
+	Matching(Tune);
+	Straying(Tune);
 	Whole(Tune, 60.f);
 	Whole(Tune, 24.f);
 	Whole(Tune, 144.f);

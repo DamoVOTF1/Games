@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Map/Chart.h"
 #include "Mission/Mission.h"
 #include "PointGameMode.generated.h"
 
@@ -17,6 +18,7 @@ enum class EPointScreen : uint8
 {
 	Title,
 	Ships,    // a look round each of them
+	Map,      // the stars, and the ways between them
 	Briefing,
 	Flying,
 	Paused,
@@ -36,7 +38,9 @@ enum class EPointRow : uint8
 	Resume,
 	Again,
 	Leave,
-	Ship
+	Ship,
+	Map,
+	System
 };
 
 struct FPointRow
@@ -66,6 +70,10 @@ public:
 	/** Which ship is being looked at, by its section in Ships.ini. */
 	FString GetShip() const { return Gallery.IsValidIndex(Ship) ? Gallery[Ship] : FString(); }
 	FVector2D GetStick() const { return Stick; }
+	const fp::Chart& GetChart() const { return Chart; }
+	const fp::Watcher& GetWatcher() const { return Watcher; }
+	/** The system that has been picked on the star map. */
+	int32 GetPicked() const { return Picked; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -77,6 +85,8 @@ private:
 	void Begin();
 	void Show(EPointScreen What);
 	void RunMenu(const APilotController& Player, const APilotHUD& Display);
+	void RunMap(const APilotController& Player, const APilotHUD& Display, float DeltaSeconds);
+	void Pick(int32 Which);
 	void Choose(const FPointRow& Row, int32 Step);
 	void SetVolume();
 	void Save() const;
@@ -100,6 +110,14 @@ private:
 	float Seconds = 0.f;
 	TArray<FString> Gallery;
 	int32 Ship = 0;
+
+	fp::Chart Chart;
+	fp::Watcher Watcher;
+	int32 Picked = 0;
+	bool bDragging = false;
+	bool bDragged = false;
+	float Untouched = 9.f; // seconds since anybody turned the map
+	FVector2D DragFrom = FVector2D::ZeroVector;
 
 	// What the player has chosen
 	bool bInvert = false;

@@ -32,8 +32,11 @@ namespace fp
 		{
 			Throttle = Clamp(Throttle + Do.Power * 0.55f * T, 0.f, 1.f);
 			bDry = bDry ? Fuel < 0.2f : Fuel <= 0.f;
-			bBurning = Do.bBurn && !bDry && !Do.bDrift && Limit > Is.Cruise;
-			Fuel = Clamp(Fuel + (bBurning ? -T / Is.BurnFor : T / Is.BurnBack), 0.f, 1.f);
+			const bool bHeld = Hold >= 0.f && !Do.bBurn;
+			const float Kept = std::min(Hold, Is.Burn);
+			bBurning = !Do.bDrift && Limit > Is.Cruise && (bHeld ? Kept > Is.Cruise * 1.05f : Do.bBurn && !bDry);
+			// Somebody else worked out the fuel for a burn that the whole wing makes together.
+			Fuel = Clamp(Fuel + (bBurning && !bHeld ? -T / Is.BurnFor : T / Is.BurnBack), 0.f, 1.f);
 
 			const V3 Want{Do.Right * Is.TurnRate, Do.Up * Is.PitchRate, Do.Lean * Is.RollRate};
 			Spin = Ease(Spin, Want, Is.Answer, T);
@@ -44,8 +47,12 @@ namespace fp
 				// Speed along the nose builds up by itself. Whatever goes sideways is bled off by the small jets.
 				const float Along = Dot(Going, Now.X);
 				const V3 Side = Going - Now.X * Along;
-				const float Aim = std::min(Limit, bBurning ? Is.Burn : Throttle * Is.Cruise);
-				const float Better = Ease(Along, Aim, bBurning ? Is.BurnGain : Is.Gain, T);
+				const float Aim = std::min(Limit, bHeld ? Kept : bBurning ? Is.Burn : Throttle * Is.Cruise);
+				const float Better = Ease(Along, Aim, bHeld ? Is.BurnGain * 1.8f : bBurning ? Is.BurnGain : Is.Gain, T);
+				if (bHeld)
+				{
+					Throttle = Clamp(Aim / Is.Cruise, 0.f, 1.f);
+				}
 				Going = Now.X * Better + Ease(Side, V3{}, Is.Grip, T);
 			}
 			Now.At = Now.At + Going * T;

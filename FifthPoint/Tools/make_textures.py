@@ -147,7 +147,64 @@ def glow():
     save("Plume", np.repeat(core[..., None], 3, -1))
 
 
-ALL = {"Hull": hull, "Grime": grime, "Glow": glow}
+def drawn_out(size, across, along, octaves, rng, gain=0.55):
+    """Noise that repeats at the edges, stretched one way: across is how many times it changes one way, along the other."""
+    out, strong, total = np.zeros((size, size)), 1.0, 0.0
+    for k in range(octaves):
+        a, b = min(across * 2 ** k, size // 3), min(along * 2 ** k, size // 3)
+        grid = np.pad(rng.uniform(-1, 1, (b, a)), 3, mode="wrap")
+        i, j = np.meshgrid(np.arange(size) / size * b + 3, np.arange(size) / size * a + 3, indexing="ij")
+        out += strong * ndimage.map_coordinates(grid, [i, j], order=3, mode="wrap")
+        total += strong
+        strong *= gain
+    return out / total
+
+
+def pushed(a, dx, dy):
+    """The same picture with every point moved, still repeating."""
+    size = len(a)
+    i, j = np.meshgrid(np.arange(size), np.arange(size), indexing="ij")
+    return ndimage.map_coordinates(a, [i + dy, j + dx], order=1, mode="grid-wrap")
+
+
+def crossing():
+    """What the crossing is made of. Passage_D: red is cloud, green is thin cold veins, blue is where lightning runs."""
+    size, rng = 1024, np.random.default_rng(27)
+    dx, dy = fractal(size, 4, 5, rng) * 90, fractal(size, 4, 5, rng) * 90
+    cloud = pushed(fractal(size, 5, 7, rng, 0.58), dx, dy)
+    ridge = pushed(1 - np.abs(fractal(size, 6, 6, rng, 0.55)) * 2.1, dx * 0.7, dy * 0.7)
+    body = np.clip(0.38 + 0.55 * cloud + 0.35 * np.clip(ridge, -1, 1), 0, 1) ** 1.5
+    web = lambda n, wide: np.exp(-np.abs(pushed(fractal(size, n, 4, rng, 0.5), dx, dy)) / wide)
+    veins = np.clip(web(5, 0.018) * np.clip(0.25 + 1.6 * fractal(size, 4, 3, rng), 0, 1) + 0.5 * web(11, 0.02) * np.clip(1.5 * fractal(size, 5, 3, rng), 0, 1), 0, 1)
+    bolt = np.clip(web(4, 0.012) * np.clip(0.1 + 2.2 * fractal(size, 3, 2, rng), 0, 1) + 0.35 * web(4, 0.09) * np.clip(0.1 + 1.6 * fractal(size, 3, 2, rng), 0, 1), 0, 1)
+    save("Passage_D", np.stack([body, veins, bolt], -1))
+    # Threads of light, drawn out along the way they are being pulled
+    rng = np.random.default_rng(71)
+    bend = drawn_out(size, 4, 3, 4, rng) * 60
+    fine = pushed(drawn_out(size, 26, 3, 5, rng, 0.62), bend, 0)
+    broad = pushed(drawn_out(size, 7, 2, 5, rng, 0.55), bend * 1.6, 0)
+    thread = np.exp(-np.abs(pushed(drawn_out(size, 12, 2, 4, rng, 0.5), bend * 1.3, 0)) / 0.045)
+    a = np.clip(0.10 + 0.9 * broad + 0.55 * fine, 0, 1) ** 1.6 + 0.85 * thread * np.clip(0.35 + 1.2 * broad, 0, 1)
+    save("Swirl", np.repeat(np.clip(a, 0, 1)[..., None], 3, -1))
+    # The same from in front: arms that wind out from a dark middle and fray away
+    y, x = np.mgrid[0:size, 0:size] / ((size - 1) / 2) - 1
+    r, t = np.hypot(x, y), np.arctan2(y, x)
+    wound = np.mod(t / (2 * np.pi) + 0.62 * np.log(np.maximum(r, 0.02)), 1.0)
+    look = lambda b, n, m: ndimage.map_coordinates(b, [np.mod(r * m, 1.0) * size, np.mod(wound * n, 1.0) * size], order=1, mode="grid-wrap")
+    base = drawn_out(size, 9, 2, 6, rng, 0.60)
+    thin = np.exp(-np.abs(drawn_out(size, 14, 2, 4, rng, 0.5)) / 0.05)
+    arms = 0.55 + 0.45 * np.cos(2 * np.pi * 3 * wound + 1.5 * look(base, 1, 0.7))
+    a = arms * np.clip(0.22 + 1.1 * look(base, 2, 0.8), 0, 1) + 0.75 * look(thin, 2, 0.6) * (0.3 + 0.7 * arms) * np.clip(0.4 + look(base, 1, 1.1), 0, 1)
+    shape = np.clip((r - 0.30) / 0.14, 0, 1) ** 1.5 * np.clip((1 - r) / 0.55, 0, 1) ** 1.9
+    # The dark in the middle of it. Only how solid it is matters
+    y, x = np.mgrid[0:256, 0:256] / 127.5 - 1
+    r2 = np.hypot(x, y)
+    solid = 1 - np.clip((r2 - 0.30) / 0.66, 0, 1)
+    save("Dark", np.stack([np.zeros_like(x)] * 3 + [solid * solid * (3 - 2 * solid)], -1), "RGBA")
+    save("Spiral", np.repeat(np.clip(a * shape * 1.5, 0, 1)[..., None], 3, -1))
+
+
+ALL = {"Hull": hull, "Grime": grime, "Glow": glow, "Passage": crossing}
 
 if __name__ == "__main__":
     for name, make in ALL.items():

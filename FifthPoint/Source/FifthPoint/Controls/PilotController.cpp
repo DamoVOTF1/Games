@@ -110,5 +110,6 @@ fp::Hands APilotController::Read(const fp::Tuning& Tune, bool bInvert, float Del
 	Do.Set = Pressed(Tune, "Stop") ? 0 : Pressed(Tune, "Full") ? 10 : -1;
 	Do.bBurn = Held(Tune, "Burner");
 	Do.bDrift = Held(Tune, "Drift");
+	Do.bMatch = Pressed(Tune, "Match");
 	return Do;
 }

@@ -97,7 +97,7 @@ rem Materials made by an older version of the script are thrown away and made ag
 set "FP_RECIPE=%FP_GAME%\Content\Materials\MadeBy.txt"
 fc /b "%FP_GAME%\Tools\make_material.py" "%FP_RECIPE%" >nul 2>nul
 if errorlevel 1 del /q "%FP_GAME%\Content\Materials\M_*.uasset" 2>nul
-set "FP_ALL=M_Hull M_Sky M_Far M_Shine M_Glow"
+set "FP_ALL=M_Hull M_Sky M_Far M_Shine M_Hole M_Veil M_Glow"
 set "FP_MISSING="
 for %%M in (%FP_ALL%) do if not exist "%FP_GAME%\Content\Materials\%%M.uasset" set "FP_MISSING=1"
 if not defined FP_MISSING goto :package

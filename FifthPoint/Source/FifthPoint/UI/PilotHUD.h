@@ -19,19 +19,29 @@ public:
 	void AddEvents(const fp::Mission& M);
 	/** Which line of a menu is there, or -1. */
 	int32 RowAt(const FVector2D& Cursor) const;
+	/** Which system on the star map the pointer is on, or -1. */
+	int32 StarUnder() const { return Star; }
 
 private:
 	enum class EAlign { Left, Centre, Right };
 
 	void DrawTitle(const APointGameMode& Game);
 	void DrawShips(const APointGameMode& Game);
+	void DrawMap(const APointGameMode& Game);
 	void DrawBriefing(const APointGameMode& Game);
 	void DrawFlying(const APointGameMode& Game);
 	void DrawAim(const APointGameMode& Game, const fp::Mission& M);
 	void DrawGauges(const fp::Mission& M);
 	void DrawThings(const fp::Mission& M);
 	void DrawTarget(const fp::Mission& M);
-	void DrawScale(const fp::Mission& M, const fp::Thing& T);
+	/** The line to fly, lit up ahead. */
+	void DrawPath(const fp::Mission& M);
+	/** Where the player belongs in the formation. */
+	void DrawSlot(const fp::Mission& M);
+	/** Who is in the wing, and where everybody is, from above. */
+	void DrawWing(const fp::Mission& M);
+	void DrawWarning(const fp::Mission& M);
+	void DrawArrow(const fp::Mission& M, const fp::V3& To, const FLinearColor& Tint);
 	void DrawRadio(const fp::Mission& M);
 	void DrawGoal(const fp::Mission& M);
 	void DrawDebrief(const APointGameMode& Game);
@@ -65,5 +75,5 @@ private:
 	float DoneAge = 9.f;
 	/** What is being looked at, and for how long. */
 	int32 Seen = -1;
-	float SeenFor = 0.f;
+	int32 Star = -1;
 };

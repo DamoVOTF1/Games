@@ -504,7 +504,10 @@ class Ship:
         rows = np.zeros(len(used), dtype=[("p", "<f4", 3), ("uv", "<f4", 2), ("big", "<f4", 2), ("n", "i1", 4), ("t", "i1", 4), ("c", "u1", 4), ("s", "u1", 4)])
         c = np.clip(d["look"][:, :3], 0, 1)
         c = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
-        rows["p"], rows["uv"], rows["big"] = d["v"], d["uv"], d["big"]
+        # Rounded to what the eye could never tell, because round numbers squeeze into a much smaller download
+        size = np.linalg.norm(d["v"].max(0) - d["v"].min(0))
+        fine = 2.0 ** np.clip(np.floor(np.log2(200000 / size)), 5, 13)
+        rows["p"], rows["uv"], rows["big"] = np.round(d["v"] * fine) / fine, np.round(d["uv"] * 1024) / 1024, np.round(d["big"] * 2048) / 2048
         rows["n"][:, :3], rows["t"][:, :3] = np.round(d["n"] * 127), np.round(d["t"] * 127)
         rows["c"][:, :3], rows["c"][:, 3] = np.round(c * 255), np.round(np.clip(d["look"][:, 3], 0, 1) * 255)
         rows["s"][:, 0], rows["s"][:, 1], rows["s"][:, 2] = np.round(d["look"][:, 4] * 255), np.round(d["look"][:, 5] * 255), np.round(d["ao"] * 255)

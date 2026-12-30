@@ -1,6 +1,6 @@
 """Looks at the ships and the sky without Unreal, using the same files. Needs: pip install bpy
 
-    python Tools/preview/look.py out.png Wharthog 700,-900,250 0,0,0 40
+    python Tools/preview/look.py out.png Warthog 700,-900,250 0,0,0 40
     fifthpoint_scene 90 120 > scene.json && python Tools/preview/look.py scene.json          the mission at those seconds, from the cockpit
 """
 import math
@@ -181,7 +181,7 @@ def sky(eye):
         for i in range(round_):
             a = j * (round_ + 1) + i
             faces.append((a, a + 1, a + round_ + 2, a + round_ + 1))
-    put(points, faces, places, painted("Sky", 1.15))
+    put(points, faces, places, painted("Sky", 0.75))
     for name, way, wide, strength in (("Giant", (0.86, 0.44, -0.10), 50, 0.95), ("Moon", (0.90, -0.36, 0.20), 6, 1.1)):
         way = np.array(way) / np.linalg.norm(way)
         right = np.cross((0, 0, 1), way)
@@ -211,7 +211,7 @@ def scene(shot, path, eye=None, to=None, wide=78, cockpit=True, samples=48, size
     y = np.cross(z, x)
     for name, a, b, c in shot["things"]:
         ship(name, a, b, c)
-        if name == "Wharthog":
+        if name == "Warthog":
             bay_lights(a, b, c)
     if eye is None:
         eye = at + x * 3.0 + z * 1.18
@@ -219,7 +219,7 @@ def scene(shot, path, eye=None, to=None, wide=78, cockpit=True, samples=48, size
         if cockpit:
             ship("Cockpit", eye, x, z)
     else:
-        ship("Fledgling", at, x, z)
+        ship("Chiron", at, x, z)
         up = (0, 0, 1)
     sky(np.array(eye, float))
     for way, energy, colour in (((0.35, 0.75, 0.55), 0.55, (0.36, 0.72, 0.88)), ((0.86, 0.44, -0.10), 0.75, (1.0, 0.72, 0.48))):
@@ -230,6 +230,185 @@ def scene(shot, path, eye=None, to=None, wide=78, cockpit=True, samples=48, size
         bpy.context.collection.objects.link(o)
     bpy.data.lights["Sun"].energy = 9.0
     shoot(path, eye, to, wide, up, exposure)
+
+
+def nodes(name):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t, l = m.node_tree.nodes, m.node_tree.links
+    t.remove(t["Principled BSDF"])
+
+    def maths(kind, a, b=None):
+        n = t.new("ShaderNodeMath")
+        n.operation = kind
+        for i, x in enumerate((a, b)):
+            if isinstance(x, (int, float)):
+                n.inputs[i].default_value = x
+            elif x is not None:
+                l.new(x, n.inputs[i])
+        return n.outputs[0]
+
+    def tinted(colour, much):
+        n = t.new("ShaderNodeVectorMath")
+        n.operation = "SCALE"
+        if isinstance(colour, tuple):
+            n.inputs[0].default_value = colour
+        else:
+            l.new(colour, n.inputs[0])
+        l.new(much, n.inputs["Scale"])
+        return n.outputs[0]
+
+    def plus(a, b):
+        n = t.new("ShaderNodeVectorMath")
+        l.new(a, n.inputs[0]), l.new(b, n.inputs[1])
+        return n.outputs[0]
+
+    def moved(uv, u, v):
+        a, b = t.new("ShaderNodeUVMap"), t.new("ShaderNodeVectorMath")
+        a.uv_map = uv
+        l.new(a.outputs[0], b.inputs[0])
+        b.inputs[1].default_value = (u, v, 0)
+        return b.outputs[0]
+
+    def attribute(which):
+        n = t.new("ShaderNodeAttribute")
+        n.attribute_name = which
+        return n
+
+    def finish(colour, add):
+        e = t.new("ShaderNodeEmission")
+        l.new(colour, e.inputs[0])
+        last = e
+        if add:
+            last = t.new("ShaderNodeAddShader")
+            l.new(e.outputs[0], last.inputs[0]), l.new(t.new("ShaderNodeBsdfTransparent").outputs[0], last.inputs[1])
+        l.new(last.outputs[0], t["Material Output"].inputs[0])
+        return m
+    return t, l, maths, tinted, plus, moved, attribute, finish
+
+
+def hole_material(veins, flash, dawn, slide, reach):
+    """M_Hole in Tools/make_material.py."""
+    t, l, maths, tinted, plus, moved, attribute, finish = nodes("Hole")
+    parts = []
+    for uv, k in (("place", 1.0), ("big", -0.6)):
+        n = t.new("ShaderNodeSeparateColor")
+        l.new(picture(t, "Passage_D", False, moved(uv, 0, slide * k), l).outputs[0], n.inputs[0])
+        parts.append(n)
+    cloud = maths("ADD", maths("MULTIPLY", parts[0].outputs[0], 0.55), maths("MULTIPLY", parts[1].outputs[0], 0.6))
+    square = maths("MULTIPLY", cloud, cloud)
+    view = t.new("ShaderNodeCameraData")
+    fog = maths("MAXIMUM", maths("SUBTRACT", 1.0, maths("DIVIDE", view.outputs["View Z Depth"], reach)), 0.0)
+    fog = maths("MULTIPLY", fog, fog)
+    cold = tinted((0.10, 0.16, 0.24), maths("MULTIPLY", square, 0.16))
+    vein = tinted((0.20, 0.55, 0.80), maths("MULTIPLY", maths("ADD", parts[0].outputs[1], maths("MULTIPLY", parts[1].outputs[1], 0.7)), veins))
+    strike = tinted((0.55, 0.78, 1.0), maths("MULTIPLY", maths("ADD", maths("MULTIPLY", parts[1].outputs[2], 4.0), maths("MULTIPLY", square, 0.55)), flash))
+    dark = tinted(plus(plus(cold, vein), strike), fog)
+    light = tinted(attribute("paint").outputs["Color"], maths("MULTIPLY", maths("ADD", maths("MULTIPLY", square, 1.6), 0.05), dawn))
+    return finish(plus(dark, light), False)
+
+
+def veil_material(name, colour, slide, coloured=True):
+    """M_Veil in Tools/make_material.py."""
+    t, l, maths, tinted, plus, moved, attribute, finish = nodes("Veil")
+    n = t.new("ShaderNodeSeparateColor")
+    l.new(picture(t, name, True, moved("place", 0, slide), l).outputs[0], n.inputs[0])
+    much = n.outputs[0]
+    if coloured:
+        w = t.new("ShaderNodeSeparateColor")
+        l.new(attribute("paint").outputs["Color"], w.inputs[0])
+        much = maths("MULTIPLY", much, w.outputs[0])
+    return finish(tinted(tuple(colour), much), True)
+
+
+def sprites(sparks, eye):
+    """The same as ASpaceWorld::Sprite, all in one go."""
+    a = [(np.array(at), np.array(way), w, h, c) for at, way, w, h, c in sparks]
+    points, colours = [], []
+    for at, way, w, h, c in a:
+        to = np.asarray(eye, float) - at
+        to /= max(np.linalg.norm(to), 1e-9)
+        if h <= 0:
+            way, h = np.cross(to, (0.0, 1.0, 0.0)), w
+        way = way / max(np.linalg.norm(way), 1e-9)
+        side = np.cross(way, to)
+        side /= max(np.linalg.norm(side), 1e-9)
+        points += [flip(at + side * x * w / 2 + way * y * h / 2) for x, y in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+        colours += [(*c, 1)] * 4
+    me = bpy.data.meshes.new("Sparks")
+    me.from_pydata(points, [], [(i, i + 1, i + 2, i + 3) for i in range(0, len(points), 4)])
+    uv = me.uv_layers.new(name="place")
+    uv.data.foreach_set("uv", np.tile(np.array([0, 1, 1, 1, 1, 0, 0, 0], np.float32), len(a)))
+    k = me.color_attributes.new("paint", "FLOAT_COLOR", "POINT")
+    k.data.foreach_set("color", np.array(colours, np.float32).ravel())
+    t, l, maths, tinted, plus, moved, attribute, finish = nodes("Spark")
+    n = t.new("ShaderNodeSeparateColor")
+    l.new(picture(t, "Glow", True, moved("place", 0, 0), l).outputs[0], n.inputs[0])
+    me.materials.append(finish(tinted(attribute("paint").outputs["Color"], n.outputs[0]), True))
+    o = bpy.data.objects.new("Sparks", me)
+    o.visible_shadow = o.visible_diffuse = o.visible_glossy = False
+    bpy.context.collection.objects.link(o)
+
+
+def crossing(shot, path, samples=24, size=(960, 540), me=None):
+    """One moment of the arrival, from gate.cpp."""
+    start(*size, samples)
+    world = bpy.context.scene
+    world.cycles.transparent_max_bounces = 64
+    world.world.node_tree.nodes["Background"].inputs[1].default_value = 0.0
+    lamp = bpy.data.lights.new("Lamp", "POINT")
+    lamp.energy, lamp.color, lamp.shadow_soft_size = shot["lamp"] * 9e4, [min(1, c) for c in shot["lampcolour"]], 4
+    o = bpy.data.objects.new("Lamp", lamp)
+    o.location = flip(shot["lampat"])
+    bpy.context.collection.objects.link(o)
+    dead = shot["inside"]
+    if dead:
+        eye, to, wide = (3.0, 0, 1.18), (103.0, 0, 1.18), 82
+        bpy.data.lights["Sun"].energy = 3.0 * shot["dawn"]
+        at, x, y, z = shot["passage"]
+        for name in ("Passage", "Debris"):
+            o = ship(name, at, x, z)
+            if name == "Passage":
+                me_ = o.data.copy()
+                me_.materials.clear()
+                me_.materials.append(hole_material(0.30 + 0.5 * shot["dawn"], shot["flash"], 0.35 + 3.4 * shot["dawn"], 0, 760))
+                o.data = me_
+        ship("Cockpit", eye, (1, 0, 0), (0, 0, 1))
+        sky(np.array(eye, float))
+    else:
+        eye, wide = (330.0, -44.0, 16.0), 66
+        to = me if me and me[0] > 40 else (0, 0, 0)
+        for d in shot["veils"]:
+            c, k = math.cos(d["turn"]), math.sin(d["turn"])
+            up = (0, -k, c)
+            if d["disc"]:
+                ms = bpy.data.meshes.new("Disc")
+                r, u = np.array((0, c, k)), np.array(up)
+                h = d["size"][1] / 2
+                ms.from_pydata([flip(r * a * h + u * b * h + np.array((d["x"], 0, 0))) for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1))], [], [(0, 1, 2, 3)])
+                uv = ms.uv_layers.new(name="place")
+                uv.data.foreach_set("uv", np.array([0, 1, 1, 1, 1, 0, 0, 0], np.float32))
+                ms.materials.append(veil_material("Spiral", d["colour"], 0, False))
+                bpy.context.collection.objects.link(bpy.data.objects.new("Disc", ms))
+                continue
+            o = ship("Funnel", (d["x"], 0, 0), (1, 0, 0), up)
+            o.matrix_world = o.matrix_world @ Matrix.Diagonal((*[max(a, 0.01) for a in d["size"]], 1))
+            o.data = o.data.copy()
+            o.data.materials.clear()
+            o.data.materials.append(veil_material("Swirl", d["colour"], d["slide"]))
+        ms = bpy.data.meshes.new("Dark")
+        h = shot["dark"] / 2
+        ms.from_pydata([flip((-60, a * h, b * h)) for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1))], [], [(0, 1, 2, 3)])
+        uv = ms.uv_layers.new(name="place")
+        uv.data.foreach_set("uv", np.array([0, 1, 1, 1, 1, 0, 0, 0], np.float32))
+        ms.materials.append(painted("Dark", 1.0, True))
+        bpy.context.collection.objects.link(bpy.data.objects.new("Dark", ms))
+        if me:
+            ship("Chiron", me)
+        sky(np.array(eye, float))
+        bpy.data.lights["Sun"].energy = 9.0
+    sprites(shot["sparks"], eye)
+    shoot(path, eye, to, wide)
 
 
 def start(wide=1280, high=720, samples=48):

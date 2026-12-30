@@ -4,6 +4,8 @@ M_Hull   every ship: painted by the model, with panels, bolts and dirt from thre
 M_Sky    the nebula, on the inside of a ball
 M_Far    the giant and the moon, with whatever is behind showing through the rings
 M_Shine  the sun: light added to what is behind it
+M_Hole   the walls of the crossing: cloud that fades into the dark, cold veins in it, lightning, and light from the way out
+M_Veil   the way out from outside: threads of light that turn
 M_Glow   the same for stars, engine fire, lamps and dust, where every copy brings its own colour
 
 Run by PackageWindows.bat inside the Unreal editor. It has no renderer there, so nothing in here may call
@@ -86,6 +88,9 @@ class Graph:
         """The colour stored on the model. It arrives with the sRGB curve still on it."""
         return self.node("Power", {"Base": (self.node("VertexColor"), "RGB")}, const_exponent=2.2)
 
+    def tint(self, r, g, b):
+        return self.node("Constant3Vector", constant=unreal.LinearColor(r, g, b, 1.0))
+
     def own(self, index):
         """Three numbers that each copy brings with it, as a colour."""
         white = unreal.LinearColor(1.0, 1.0, 1.0, 1.0)
@@ -150,12 +155,34 @@ def shine(g):
     g.output(g.times(g.picture("Surface", g.place()), g.colour("Color", 1.0, 0.84, 0.64), g.scalar("Strength", 1.0)), prop.MP_EMISSIVE_COLOR, "glare")
 
 
+def hole(g):
+    light_only(g, unreal.BlendMode.BLEND_OPAQUE)
+    near, far_ = g.picture("Surface", g.place(0)), g.picture("Surface", g.place(1))
+    cloud = g.plus(g.times(g.mask(near, "r"), 0.55), g.times(g.mask(far_, "r"), 0.6))
+    square = g.times(cloud, cloud)
+    # Nothing can be seen for more than seven hundred metres in there. Depth is in centimetres
+    fog = g.limit(g.plus(g.times(g.node("PixelDepth"), -1.0 / 76000.0), 1.0))
+    fog = g.times(fog, fog)
+    cold = g.times(g.tint(0.10, 0.16, 0.24), square, 0.16)
+    veins = g.times(g.tint(0.20, 0.55, 0.80), g.plus(g.mask(near, "g"), g.times(g.mask(far_, "g"), 0.7)), g.scalar("Veins", 0.3))
+    strike = g.times(g.tint(0.55, 0.78, 1.0), g.plus(g.times(g.mask(far_, "b"), 4.0), g.times(square, 0.55)), g.scalar("Flash", 0.0))
+    light = g.times(g.painted(), g.plus(g.times(square, 1.6), 0.05), g.scalar("Dawn", 0.0))
+    g.output(g.plus(g.times(g.plus(cold, veins, strike), fog), light), prop.MP_EMISSIVE_COLOR, "walls")
+
+
+def veil(g):
+    light_only(g, unreal.BlendMode.BLEND_ADDITIVE)
+    place = g.plus(g.place(0), g.join(g.number(0.0), g.scalar("Slide", 0.0)))
+    drawn = g.mask(g.picture("Surface", place), "r")
+    g.output(g.times(g.painted(), drawn, g.colour("Color")), prop.MP_EMISSIVE_COLOR, "threads")
+
+
 def glow(g):
     light_only(g, unreal.BlendMode.BLEND_ADDITIVE)
     g.output(g.times(g.picture("Surface", g.place()), g.own(0)), prop.MP_EMISSIVE_COLOR, "glow")
 
 
-for name, make, usages in (("M_Hull", hull, ()), ("M_Sky", sky, ()), ("M_Far", far, ()), ("M_Shine", shine, ()), ("M_Glow", glow, (INSTANCED,))):
+for name, make, usages in (("M_Hull", hull, ()), ("M_Sky", sky, ()), ("M_Far", far, ()), ("M_Shine", shine, ()), ("M_Hole", hole, ()), ("M_Veil", veil, ()), ("M_Glow", glow, (INSTANCED,))):
     if unreal.EditorAssetLibrary.does_asset_exist(FOLDER + "/" + name):
         unreal.log(name + " already exists")
         continue

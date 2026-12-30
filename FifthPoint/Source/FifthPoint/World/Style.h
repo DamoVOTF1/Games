@@ -34,6 +34,8 @@ namespace Style
 	UStaticMesh* Sheet();
 	/** The inside of a ball a metre from the middle, for the sky. */
 	UStaticMesh* Dome();
+	/** Everything in one of the text files in Content, such as Stars/Sky.csv. */
+	std::string Text(const TCHAR* File);
 	/** What can be flown into. */
 	std::shared_ptr<fp::Walls> Solid(const FString& Name);
 	/** A picture from Content/Textures. Loaded once and then kept. Names ending in _N or _D hold numbers, not colours. */

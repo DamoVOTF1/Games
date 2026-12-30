@@ -16,6 +16,7 @@ namespace fp
 		int Set = -1;       // throttle put straight to so many tenths
 		bool bBurn = false;
 		bool bDrift = false; // engines off, and keep going the way it was going
+		bool bMatch = false; // pressed the key that matches the leader's speed, or lets go of it
 	};
 
 	/** The numbers for one kind of ship, from Flight.ini. */
@@ -40,6 +41,8 @@ namespace fp
 		bool bDry = false;   // burnt out, and waiting for some to come back
 		/** No faster than this, when somebody else has the throttle. */
 		float Limit = 1e9f;
+		/** Holding this speed to stay with somebody, burner and all. Less than 0 when flying by hand. */
+		float Hold = -1.f;
 
 		float Speed() const { return Going.Length(); }
 		void Fly(const Handling& Is, const Hands& Do, float Dt);

@@ -63,6 +63,7 @@ namespace fp
 	Place Turned(const Place& P, float Right, float Up, float Lean);
 
 	inline float Clamp(float A, float Low, float High) { return std::max(Low, std::min(High, A)); }
+	inline float Sq(float A) { return A * A; }
 	inline float Lerp(float A, float B, float T) { return A + (B - A) * T; }
 	inline V3 Lerp(const V3& A, const V3& B, float T) { return A + (B - A) * T; }
 	inline float Smooth(float Low, float High, float A)
