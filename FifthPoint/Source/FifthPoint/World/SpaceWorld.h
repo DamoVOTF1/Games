@@ -81,11 +81,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UPointLightComponent>> Lamps; // in the launch bay
 
-	/** The crossing: its walls, what is lying about in it, the turning light round the way out, and the dark in the middle of that. */
-	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> Walls;
-	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> WallSkin;
+	/** The crossing: what is lying about in it, the turning light round the way out, and the dark in the middle of that. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Wrecks;
 	UPROPERTY()

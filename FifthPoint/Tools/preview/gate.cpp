@@ -18,8 +18,8 @@ int main(int Count, char** Words)
 	{
 		const float T = static_cast<float>(std::atof(Words[I]));
 		G.Set(T);
-		std::printf("%s{\"t\":%.3f,\"inside\":%d,\"flash\":%.4f,\"dawn\":%.4f,\"white\":%.4f,\"open\":%.4f,\"lamp\":%.4f,\"passage\":[", I > 1 ? "," : "", T, G.bInside, G.Flash, G.Dawn, fp::Gate::Blank(T), G.Open, G.Lamp);
-		Put(G.Passage.At); std::printf(","); Put(G.Passage.X); std::printf(","); Put(G.Passage.Y); std::printf(","); Put(G.Passage.Z);
+		std::printf("%s{\"t\":%.3f,\"inside\":%d,\"flash\":%.4f,\"dawn\":%.4f,\"white\":%.4f,\"open\":%.4f,\"lamp\":%.4f,\"lane\":[", I > 1 ? "," : "", T, G.bInside, G.Flash, G.Dawn, fp::Gate::Blank(T), G.Open, G.Lamp);
+		Put(G.Lane.At);
 		std::printf("],\"lampat\":"); Put(G.LampAt); std::printf(",\"lampcolour\":"); Put(G.LampColour); std::printf(",\"dark\":%.3f", G.Dark);
 		std::printf(",\"veils\":[");
 		for (int K = 0; K < fp::Gate::Veils && !G.bInside; ++K)

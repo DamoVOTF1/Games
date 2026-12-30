@@ -1,6 +1,5 @@
-"""The place in between: what a ship flies down during the crossing, and the shape of the way out seen from outside.
+"""The place in between: what a ship flies past in subspace, and the shape of the way out seen from outside.
 
-Passage   the walls, along x from the start to the way out. Its middle wanders, the same as fp::Gate::Middle
 Debris    what never came out: rocks, and pieces of things that were not rocks
 Funnel    a trumpet one long and one wide each way, with its rim at 0 and its throat at -1, for things made of light
 """
@@ -11,23 +10,8 @@ import numpy as np
 
 from shipkit import OUT, Paint, Ship, V, spin, unit
 
-LENGTH, RADIUS = 5200.0, 110.0
+LENGTH, WIDE = 5200.0, 240.0       # the same length as fp::Gate::Length
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-
-
-def middle(s):
-    s = np.asarray(s, float)
-    still = 1 - smooth(3300, 4500, s)
-    return np.stack([s, 150 * still * np.sin(s / 560), 95 * still * np.sin(s / 730 + 0.9)], -1)
-
-
-def lumps(seed, count, big):
-    """Something bumpy that goes all the way round, for the walls: gives a height for an angle and a distance along."""
-    rng = np.random.default_rng(seed)
-    round_ = rng.integers(1, 9, count)
-    along = rng.uniform(1 / 900, 1 / big, count)
-    a, b = rng.uniform(0, 6.283, count), rng.normal(size=count) / np.sqrt(count) * 1.4
-    return lambda t, s: sum(k * np.sin(n * t + 6.283 * w * s + p) for n, w, p, k in zip(round_, along, a, b))
 
 
 def write(name, p, n, t, uv, big, c, made, faces):
@@ -68,21 +52,6 @@ def tube(name, xs, radius, centre, uv, big, colour, cols=72):
             places.append(uv(t, x) - base), broad.append(big(t, x) - base2), c.append(np.tile(colour(x), (cols + 1, 1)))
     j = lambda a: np.concatenate(a)
     return write(name, j(p), j(n), j(tan), j(places), j(broad), j(c), np.full((len(j(p)), 4), 0.5), grid(len(xs) - 1, cols))
-
-
-def passage():
-    bump = lumps(5, 34, 90)
-    flare = lambda x: 1 + 0.55 * smooth(LENGTH - 260, LENGTH, x) ** 2
-    radius = lambda t, x: RADIUS * (1.06 + 0.20 * bump(t, x) * (1 - 0.6 * smooth(LENGTH - 500, LENGTH, x))) * flare(x)
-    # Whole turns round it, so that the picture meets itself, and wound like a rifle's barrel
-    uv = lambda t, x: np.stack([t / (2 * np.pi) * 3 + x / 900, np.full_like(t, x / 300)], -1)
-    big = lambda t, x: np.stack([t / (2 * np.pi) * 1 - x / 1500, np.full_like(t, x / 760)], -1)
-
-    def colour(x):
-        near = np.exp(-(LENGTH - x) / 620)
-        warm = np.array([1.0, 0.62, 0.28]) * near ** 0.8 + np.array([0.5, 0.75, 1.0]) * np.exp(-(LENGTH - x) / 170)
-        return np.append(np.clip(warm, 0, 1) ** (1 / 2.2), 0)
-    return tube("Passage", np.arange(-96, LENGTH + 1, 16.0), radius, middle, uv, big, colour)
 
 
 def funnel():
@@ -126,16 +95,16 @@ def debris():
     stone = [Paint(c, 0.05, 0.9, vary=0.05) for c in ("4a4846", "3a3b3d", "57524c")]
     iron = [Paint(c, 0.6, 0.6, vary=0.08) for c in ("4b5054", "5c5a55", "33373a")]
 
-    def spot(x, near, far):
+    def spot(x, near):
         a = rng.uniform(0, 2 * np.pi)
-        r = rng.uniform(near, far) * RADIUS
-        return middle(x) + V(0, np.cos(a) * r, np.sin(a) * r)
+        r = near + (WIDE - near) * rng.uniform(0, 1) ** 0.8
+        return V(x, np.cos(a) * r, np.sin(a) * r)
     for x in np.sort(rng.uniform(150, 4950, 250)):
         size = min(26.0, 1.4 + 2.4 * rng.pareto(1.5))
-        rock(s, spot(x, min(0.24 + size / 60, 0.75), 0.92), size, rng, stone[rng.integers(3)])
+        rock(s, spot(x, 24 + size * 1.7), size, rng, stone[rng.integers(3)])
     # Plate, ribs and pipe, off ships nobody has heard of
     for x in np.sort(rng.uniform(300, 4700, 130)):
-        at, turn = spot(x, 0.22, 0.86), spin(rng.normal(size=3), rng.uniform(0, 360))
+        at, turn = spot(x, 24), spin(rng.normal(size=3), rng.uniform(0, 360))
         kind = rng.random()
         paint = iron[rng.integers(3)]
         if kind < 0.5:
@@ -149,4 +118,4 @@ def debris():
     return s
 
 
-ALL = {"Passage": passage, "Funnel": funnel, "Debris": lambda: debris().save("Debris", reach=6, rays=32)}
+ALL = {"Funnel": funnel, "Debris": lambda: debris().save("Debris", reach=6, rays=32)}

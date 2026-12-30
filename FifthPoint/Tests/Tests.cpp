@@ -106,18 +106,19 @@ static void Crossing()
 		{
 			CHECK(std::isfinite(S.At.X + S.At.Y + S.At.Z + S.Wide + S.Long + S.Colour.X + S.Way.X));
 			CHECK(S.Wide >= 0.f && S.Long >= 0.f && S.Colour.X >= 0.f && S.Colour.Z >= 0.f);
+			CHECK(S.Colour.Z >= S.Colour.Y && S.Colour.Y >= S.Colour.X);      // and all of it is blue
 		}
 		CHECK(G.Sparks.size() < 2200);
 		CHECK(T < fp::Gate::Shut || (G.Sparks.empty() && !G.bOpen && fp::Gate::Blank(T) == 0.f));
 		if (G.bInside)
 		{
-			// The middle of the passage is where the ship is
-			const fp::V3 Here = G.Passage.Point(fp::Gate::Middle(fp::Gate::Along(T)));
-			CHECK(Here.Length() < 0.2f);
+			// A straight line: the way out is dead ahead from the first moment to the last
+			const fp::V3 End = G.Lane.Point({fp::Gate::Length, 0.f, 0.f});
+			CHECK(End.Y == 0.f && End.Z == 0.f && End.X > -1.f);
+			for (const fp::Spark& S : G.Sparks) { CHECK(S.Long == 0.f || (S.Way.Y == 0.f && S.Way.Z == 0.f)); }
 		}
 	}
 	CHECK(std::fabs(fp::Gate::Along(fp::Gate::Mouth) - fp::Gate::Length) < 1.f);
-	CHECK(fp::Gate::Middle(fp::Gate::Length).Y == 0.f);
 }
 
 /** Somebody who will not do as they are told: goes off sideways once in formation, and comes back later. */

@@ -287,27 +287,6 @@ def nodes(name):
     return t, l, maths, tinted, plus, moved, attribute, finish
 
 
-def hole_material(veins, flash, dawn, slide, reach):
-    """M_Hole in Tools/make_material.py."""
-    t, l, maths, tinted, plus, moved, attribute, finish = nodes("Hole")
-    parts = []
-    for uv, k in (("place", 1.0), ("big", -0.6)):
-        n = t.new("ShaderNodeSeparateColor")
-        l.new(picture(t, "Passage_D", False, moved(uv, 0, slide * k), l).outputs[0], n.inputs[0])
-        parts.append(n)
-    cloud = maths("ADD", maths("MULTIPLY", parts[0].outputs[0], 0.55), maths("MULTIPLY", parts[1].outputs[0], 0.6))
-    square = maths("MULTIPLY", cloud, cloud)
-    view = t.new("ShaderNodeCameraData")
-    fog = maths("MAXIMUM", maths("SUBTRACT", 1.0, maths("DIVIDE", view.outputs["View Z Depth"], reach)), 0.0)
-    fog = maths("MULTIPLY", fog, fog)
-    cold = tinted((0.10, 0.16, 0.24), maths("MULTIPLY", square, 0.16))
-    vein = tinted((0.20, 0.55, 0.80), maths("MULTIPLY", maths("ADD", parts[0].outputs[1], maths("MULTIPLY", parts[1].outputs[1], 0.7)), veins))
-    strike = tinted((0.55, 0.78, 1.0), maths("MULTIPLY", maths("ADD", maths("MULTIPLY", parts[1].outputs[2], 4.0), maths("MULTIPLY", square, 0.55)), flash))
-    dark = tinted(plus(plus(cold, vein), strike), fog)
-    light = tinted(attribute("paint").outputs["Color"], maths("MULTIPLY", maths("ADD", maths("MULTIPLY", square, 1.6), 0.05), dawn))
-    return finish(plus(dark, light), False)
-
-
 def veil_material(name, colour, slide, coloured=True):
     """M_Veil in Tools/make_material.py."""
     t, l, maths, tinted, plus, moved, attribute, finish = nodes("Veil")
@@ -364,17 +343,12 @@ def crossing(shot, path, samples=24, size=(960, 540), me=None):
     dead = shot["inside"]
     if dead:
         eye, to, wide = (3.0, 0, 1.18), (103.0, 0, 1.18), 82
-        bpy.data.lights["Sun"].energy = 3.0 * shot["dawn"]
-        at, x, y, z = shot["passage"]
-        for name in ("Passage", "Debris"):
-            o = ship(name, at, x, z)
-            if name == "Passage":
-                me_ = o.data.copy()
-                me_.materials.clear()
-                me_.materials.append(hole_material(0.30 + 0.5 * shot["dawn"], shot["flash"], 0.35 + 3.4 * shot["dawn"], 0, 760))
-                o.data = me_
+        bpy.data.lights["Sun"].energy = 0.0
+        x = shot["lane"][0][0]
+        ship("Debris", (x, 0, 0))
+        ship("Atlas", (x + 1750, -72, 34), (0.72, 0.55, -0.42), (0.3, 0.5, 0.8))
+        ship("Stoat", (x + 3050, 130, -84), (-0.93, 0.30, 0.20), (0.1, -0.8, 0.5))
         ship("Cockpit", eye, (1, 0, 0), (0, 0, 1))
-        sky(np.array(eye, float))
     else:
         eye, wide = (330.0, -44.0, 16.0), 66
         to = me if me and me[0] > 40 else (0, 0, 0)
