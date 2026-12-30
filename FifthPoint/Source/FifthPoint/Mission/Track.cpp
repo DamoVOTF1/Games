@@ -11,7 +11,7 @@ namespace fp
 			return;
 		}
 		const int N = static_cast<int>(Points.size());
-		const auto P = [&](int I) { return Points[static_cast<size_t>(std::max(0, std::min(N - 1, I)))]; };
+		const auto P = [&Points, N](int I) -> const Point& { return Points[static_cast<size_t>(Within(I, 0, N - 1))]; };
 		float Gone = 0.f, Next = 0.f;
 		V3 Was = Points[0].At;
 		for (int I = 0; I + 1 < N; ++I)
@@ -88,7 +88,7 @@ namespace fp
 			return 0.f;
 		}
 		const int Last = static_cast<int>(Bits.size()) - 1;
-		const int Low = std::max(0, static_cast<int>((Guess - Far) / Step)), High = std::min(Last, static_cast<int>((Guess + Far) / Step));
+		const int Low = Within(static_cast<int>((Guess - Far) / Step), 0, Last), High = Within(static_cast<int>((Guess + Far) / Step), 0, Last);
 		int Best = std::min(Low, Last);
 		float Close = 1e18f;
 		for (int I = Low; I <= High; ++I)
@@ -106,6 +106,6 @@ namespace fp
 
 	float Track::Corner(int Which) const
 	{
-		return Corners.empty() ? 0.f : Corners[static_cast<size_t>(std::max(0, std::min(static_cast<int>(Corners.size()) - 1, Which)))];
+		return Corners.empty() ? 0.f : Corners[static_cast<size_t>(Within(Which, 0, static_cast<int>(Corners.size()) - 1))];
 	}
 }

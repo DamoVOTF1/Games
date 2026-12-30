@@ -62,7 +62,10 @@ namespace fp
 	/** Turned a little about its own axes, in radians: nose to the right, nose up, and right wing down. */
 	Place Turned(const Place& P, float Right, float Up, float Lean);
 
-	inline float Clamp(float A, float Low, float High) { return std::max(Low, std::min(High, A)); }
+	// Written out, and not as a max of a min. The Windows compiler loses the inner one of those when it is fitted into a longer line,
+	// and then reads from nowhere: v0.003 stopped as soon as it was opened because of it.
+	inline float Clamp(float A, float Low, float High) { return A > Low ? (A < High ? A : High) : Low; }
+	inline int Within(int A, int Low, int High) { return A > Low ? (A < High ? A : High) : Low; }
 	inline float Sq(float A) { return A * A; }
 	inline float Lerp(float A, float B, float T) { return A + (B - A) * T; }
 	inline V3 Lerp(const V3& A, const V3& B, float T) { return A + (B - A) * T; }
