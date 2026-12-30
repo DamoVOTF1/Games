@@ -32,13 +32,27 @@ namespace
 		float Long;
 	};
 	const FEngine Engines[] = {
-		{TEXT("Fledgling"), FVector(-6.7, 0.0, 0.10), 1.5f, 7.f},
-		{TEXT("Shrike"), FVector(-6.5, 0.66, 0.05), 1.0f, 7.f},
+		{TEXT("Fledgling"), FVector(-7.0, 0.0, -0.10), 1.5f, 7.f},
+		{TEXT("Shrike"), FVector(-6.3, 0.0, 1.42), 1.4f, 10.f},
+		{TEXT("Shrike"), FVector(-6.3, 0.0, -1.42), 1.4f, 10.f},
+		{TEXT("Bittern"), FVector(-10.1, 1.05, 0.0), 1.6f, 10.f},
+		{TEXT("Albatross"), FVector(-18.0, 1.45, 1.35), 2.3f, 15.f},
+		{TEXT("Albatross"), FVector(-18.0, 1.45, -1.35), 2.3f, 15.f},
 		{TEXT("Tender"), FVector(-10.2, 3.9, -0.9), 1.5f, 6.f},
 		{TEXT("Drover"), FVector(-117.0, 8.0, 0.0), 10.f, 60.f},
+		{TEXT("Stoat"), FVector(-228.0, 29.0, -2.0), 26.f, 110.f},
+		{TEXT("Stoat"), FVector(-224.0, 0.0, -2.0), 23.f, 100.f},
+		{TEXT("Wharthog"), FVector(-396.0, 27.0, -5.0), 40.f, 170.f},
+		{TEXT("Wharthog"), FVector(-387.0, 66.0, -3.0), 25.f, 120.f},
+		{TEXT("Bison"), FVector(-942.0, 78.0, 30.0), 70.f, 320.f},
+		{TEXT("Bison"), FVector(-930.0, 78.0, -52.0), 59.f, 280.f},
+		{TEXT("Bison"), FVector(-946.0, 178.0, -4.0), 80.f, 340.f},
+		{TEXT("Mammoth"), FVector(-1626.0, 86.0, 78.0), 114.f, 520.f},
+		{TEXT("Mammoth"), FVector(-1626.0, 86.0, -88.0), 114.f, 520.f},
+		{TEXT("Mammoth"), FVector(-1616.0, 222.0, -6.0), 104.f, 480.f},
 	};
 
-	/** Lights that wink. Where on which ship, how big, what colour, how often, and when in its turn. */
+	/** Lights that wink. Where on which ship, how big, what colour, how often, when in its turn, and whether the other side has one too. */
 	struct FWink
 	{
 		const TCHAR* Model;
@@ -47,6 +61,7 @@ namespace
 		FLinearColor Colour;
 		float Every;
 		float Phase;
+		bool bBoth = false;
 	};
 	const FWink Winks[] = {
 		{TEXT("Wharthog"), FVector(-24.4, 0.0, 152.0), 26.f, FLinearColor(1.f, 0.10f, 0.05f), 2.4f, 0.0f},
@@ -58,8 +73,17 @@ namespace
 		{TEXT("Buoy"), FVector(0.0, 0.0, 4.5), 15.f, FLinearColor(1.f, 0.60f, 0.15f), 1.5f, 0.0f},
 		{TEXT("Drover"), FVector(-96.0, 0.0, 11.4), 12.f, FLinearColor(1.f, 0.60f, 0.15f), 1.8f, 0.0f},
 		{TEXT("Tender"), FVector(-6.4, 0.0, 2.9), 5.f, FLinearColor(1.f, 0.60f, 0.15f), 1.3f, 0.0f},
-		{TEXT("Shrike"), FVector(-3.6, 4.6, -0.35), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f},
-		{TEXT("Fledgling"), FVector(-2.6, 3.4, 0.3), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f},
+		{TEXT("Shrike"), FVector(-4.2, 0.95, 1.42), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f, true},
+		{TEXT("Fledgling"), FVector(-3.2, 2.35, 0.3), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f, true},
+		{TEXT("Bittern"), FVector(-7.3, 2.15, 0.0), 3.0f, FLinearColor(0.9f, 0.95f, 1.f), 1.7f, 0.0f, true},
+		{TEXT("Albatross"), FVector(-9.2, 5.5, 0.0), 4.5f, FLinearColor(0.9f, 0.95f, 1.f), 1.9f, 0.0f, true},
+		{TEXT("Stoat"), FVector(77.7, 0.0, 88.5), 16.f, FLinearColor(1.f, 0.10f, 0.05f), 2.2f, 0.0f},
+		{TEXT("Stoat"), FVector(-150.0, 55.0, 12.0), 12.f, FLinearColor(0.9f, 0.95f, 1.f), 2.2f, 0.5f, true},
+		{TEXT("Bison"), FVector(-280.5, 0.0, 443.0), 50.f, FLinearColor(1.f, 0.10f, 0.05f), 2.8f, 0.0f},
+		{TEXT("Bison"), FVector(926.0, 202.0, 52.0), 42.f, FLinearColor(0.9f, 0.95f, 1.f), 2.8f, 0.5f, true},
+		{TEXT("Mammoth"), FVector(-316.5, 0.0, 860.0), 80.f, FLinearColor(1.f, 0.10f, 0.05f), 3.4f, 0.0f},
+		{TEXT("Mammoth"), FVector(1590.0, 60.0, 74.0), 60.f, FLinearColor(0.9f, 0.95f, 1.f), 3.4f, 0.3f, true},
+		{TEXT("Mammoth"), FVector(-1200.0, 330.0, 60.0), 60.f, FLinearColor(0.9f, 0.95f, 1.f), 3.4f, 0.6f, true},
 	};
 }
 
@@ -304,6 +328,7 @@ void ASpaceWorld::Display(const FString& Model)
 		Shown = AddPart(Style::Model(Model), Hull, true);
 		Shown->SetWorldLocation(DisplayAt());
 	}
+	ShownModel = Model;
 }
 
 void ASpaceWorld::Glow(const FVector& At, float Metres, const FLinearColor& Colour)
@@ -404,7 +429,7 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 				const float On = T < 0.09f ? 1.f : T > 0.16f && T < 0.22f ? 0.6f : 0.f;
 				if (On > 0.f)
 				{
-					for (int32 Side = (Model == TEXT("Shrike") || Model == TEXT("Fledgling")) ? -1 : 1; Side <= 1; Side += 2)
+					for (int32 Side = W.bBoth ? -1 : 1; Side <= 1; Side += 2)
 					{
 						Glow(At.TransformPosition(FVector(W.At.X, W.At.Y * Side, W.At.Z) * Style::Metre), W.Size, W.Colour * (2.4f * On));
 					}
@@ -436,6 +461,11 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 			}
 			Glow(At.TransformPosition(FVector(325.0, 0.0, -40.7) * Style::Metre), 34.f, Beam * (0.30f + 0.12f * FMath::Sin(Seconds * 1.1f)));
 		}
+	}
+
+	if (Shown)
+	{
+		Light(ShownModel, FTransform(FQuat::Identity, DisplayAt(), FVector(1.0)), 0.4f, 0.f);
 	}
 
 	// ---- The player

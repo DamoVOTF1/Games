@@ -493,7 +493,19 @@ void APilotHUD::DrawShips(const APointGameMode& Game)
 		Write(Fact.TrimStartAndEnd(), 146.f, Y, 25.f, Paper);
 		Y += 38.f;
 	}
-	WriteLong(Text("About"), 120.f, Y + 20.f, 540.f, 25.f, Fade(Paper, 0.8f));
+	Y = WriteLong(Text("About"), 120.f, Y + 20.f, 540.f, 25.f, Fade(Paper, 0.8f)) + 26.f;
+	// Beside the trainer, to the same scale
+	const float Long = Tune.Number("Ships", Ship, "Long");
+	const float Trainer = Tune.Number("Ships", "Fledgling", "Long");
+	const float Most = FMath::Max(Long, Trainer);
+	constexpr float Bar = 540.f;
+	Box(122.f, Y, Bar * Long / Most, 7.f, Fade(Ice, 0.9f));
+	if (Ship != "Fledgling")
+	{
+		const float Tiny = FMath::Max(2.f, Bar * Trainer / Most);
+		Box(122.f, Y + 15.f, Tiny, 7.f, Orange);
+		Write(TEXT("your trainer"), 122.f + Tiny + 9.f, Y + 7.f, 18.f, Orange);
+	}
 	DrawRows(Game, 122.f, 840.f, 470.f);
 }
 

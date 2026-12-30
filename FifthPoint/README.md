@@ -5,7 +5,9 @@ Lagrange point and report aboard your first ship, the cruiser UTA Wharthog.
 
 An original game in the spirit of the big-ship space sims of the 1990s. The story, ships, places, pictures and music are its own.
 
-![UTA Wharthog, the trainer and the fighter](Docs/Mission1.png)
+![The fleet, to the same scale](Docs/Fleet.jpg)
+
+![The small ships](Docs/SmallShips.jpg)
 
 ## Play
 
@@ -43,7 +45,9 @@ word on the radio. The top of the file says how it works. After changing what so
 | Volumes | `Sounds.ini` | `Sound/Synth.cpp`, which makes every sound but the voices |
 | Menus and the display | | `UI/PilotHUD.cpp`, `Game/PointGameMode.cpp` |
 | UTA Wharthog | `Content/Models` | `Tools/models/wharthog.py` |
-| The other ships | `Content/Models` | `Tools/models/ships.py` |
+| Light cruiser, destroyer, dreadnought | `Content/Models` | `Tools/models/capitals.py` |
+| The small ships, freighter and station | `Content/Models` | `Tools/models/ships.py` |
+| Guns, tanks, rockets, bays and frames they share | | `Tools/models/parts.py` |
 | Nebula, giant and moon | `Content/Textures` | `Tools/make_sky.py` |
 | Hull surface and lights | `Content/Textures` | `Tools/make_textures.py` |
 | Materials | | `Tools/make_material.py` |
