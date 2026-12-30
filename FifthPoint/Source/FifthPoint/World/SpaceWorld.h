@@ -78,6 +78,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UPointLightComponent>> Lamps; // in the launch bay
 
+	FString ShownModel;
 	TArray<FVector> FarWay;
 	TArray<float> FarSize;
 	TArray<FVector> Motes;

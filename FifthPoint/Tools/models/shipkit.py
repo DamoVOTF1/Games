@@ -56,6 +56,8 @@ class Ship:
         self.quads, self.norms, self.look = [], [], []
         self.solid = []           # triangles to bump into
         self.masks = []           # boxes that plates must stay out of
+        self.most_rows = 3        # of windows on one plate
+        self.most_bits = 11       # of machinery in one gap
 
     # ---- The smallest pieces ------------------------------------------------------------
 
@@ -360,7 +362,7 @@ class Ship:
         if rows < 1 or count < 2:
             return
         mid = sum(p) / 4
-        rows = min(rows, rng.integers(1, 4))
+        rows = min(rows, rng.integers(1, self.most_rows + 1))
         warm = lamps[rng.integers(len(lamps))]
         for r in range(rows):
             for i in range(count):
@@ -398,7 +400,7 @@ class Ship:
                 for k in (-0.3, 0.1, 0.36):
                     self.block(mid + o + ev * long * k, (0.35, r * 1.35, r * 1.25), pick(), rot, skip=("-z",))
         else:
-            count = int(np.clip(wide * long / 9, 3, 11))
+            count = int(np.clip(wide * long / 9, 3, self.most_bits))
             for _ in range(count):
                 hl, hw = rng.uniform(0.08, 0.26) * long, rng.uniform(0.08, 0.24) * wide
                 x, y = rng.uniform(-0.47, 0.47) * long, rng.uniform(-0.47, 0.47) * wide

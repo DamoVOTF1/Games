@@ -14,7 +14,7 @@ namespace fp
 
 		// Where things are in the Wharthog, in her own metres. The same as in Tools/models/wharthog.py.
 		constexpr V3 DoorAt{-5.f, 112.f, 0.5f};
-		constexpr V3 PadAt{-5.f, 74.f, -11.55f};
+		constexpr V3 PadAt{-5.f, 74.f, -11.87f};
 	}
 
 	Mission::Mission(const Tuning& Tune, const std::string& Area)
