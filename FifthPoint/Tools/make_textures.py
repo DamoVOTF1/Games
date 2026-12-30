@@ -125,11 +125,16 @@ def grime():
 
 
 def glow():
+    # Some of these fill the screen, where the steps between one shade and the next would show as rings. A little grain hides them
+    y, x = np.mgrid[0:512, 0:512] / 255.5 - 1
+    r = np.hypot(x, y)
+    a = np.clip(1 - r, 0, 1)
+    soft = (0.75 * np.exp(-(r * 9) ** 2) + 0.35 * a ** 3 + 0.08 * a) * np.clip(a * 6, 0, 1)
+    grain = np.random.default_rng(3).uniform(-0.5, 0.5, soft.shape) / 255 * (soft > 0.5 / 255)
+    save("Glow", np.repeat((soft + grain)[..., None], 3, -1))
     y, x = np.mgrid[0:256, 0:256] / 127.5 - 1
     r = np.hypot(x, y)
     a = np.clip(1 - r, 0, 1)
-    soft = 0.75 * np.exp(-(r * 9) ** 2) + 0.35 * a ** 3 + 0.08 * a
-    save("Glow", np.repeat((soft * np.clip(a * 6, 0, 1))[..., None], 3, -1))
     # The sun's: long thin spikes, off the level
     q = np.radians(17)
     u, v = x * np.cos(q) + y * np.sin(q), -x * np.sin(q) + y * np.cos(q)
@@ -168,16 +173,8 @@ def pushed(a, dx, dy):
 
 
 def crossing():
-    """What the crossing is made of. Passage_D: red is cloud, green is thin cold veins, blue is where lightning runs."""
-    size, rng = 1024, np.random.default_rng(27)
-    dx, dy = fractal(size, 4, 5, rng) * 90, fractal(size, 4, 5, rng) * 90
-    cloud = pushed(fractal(size, 5, 7, rng, 0.58), dx, dy)
-    ridge = pushed(1 - np.abs(fractal(size, 6, 6, rng, 0.55)) * 2.1, dx * 0.7, dy * 0.7)
-    body = np.clip(0.38 + 0.55 * cloud + 0.35 * np.clip(ridge, -1, 1), 0, 1) ** 1.5
-    web = lambda n, wide: np.exp(-np.abs(pushed(fractal(size, n, 4, rng, 0.5), dx, dy)) / wide)
-    veins = np.clip(web(5, 0.018) * np.clip(0.25 + 1.6 * fractal(size, 4, 3, rng), 0, 1) + 0.5 * web(11, 0.02) * np.clip(1.5 * fractal(size, 5, 3, rng), 0, 1), 0, 1)
-    bolt = np.clip(web(4, 0.012) * np.clip(0.1 + 2.2 * fractal(size, 3, 2, rng), 0, 1) + 0.35 * web(4, 0.09) * np.clip(0.1 + 1.6 * fractal(size, 3, 2, rng), 0, 1), 0, 1)
-    save("Passage_D", np.stack([body, veins, bolt], -1))
+    """What the way out of subspace is made of."""
+    size = 1024
     # Threads of light, drawn out along the way they are being pulled
     rng = np.random.default_rng(71)
     bend = drawn_out(size, 4, 3, 4, rng) * 60

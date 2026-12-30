@@ -64,8 +64,9 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 		const float Dawn = FMath::Square(FMath::Clamp(1.f - Left / 3.5f, 0.f, 1.f));
 		const float Hard = ShakeBy * (0.10f + 0.9f * fp::Gate::Thunder(M.Clock) + 0.9f * Dawn);
 		const FVector Shudder(0.0, Wave(61.f, 97.f) * Hard * 2.0f, Wave(71.f, 113.f) * Hard * 2.0f);
-		const FRotator Sway(2.0 * FMath::Sin(M.Clock * 0.9f), 3.0 * FMath::Sin(M.Clock * 0.63f + 1.f), 9.0 * FMath::Sin(M.Clock * 0.52f) * FMath::Min(1.f, Left / 2.f));
-		Look(At + Style::ToWorld(Eyes) + Shudder, Sway.Quaternion(), View + 24.f * Dawn);
+		// Dead ahead, with only enough of a roll to feel like flying
+		const FRotator Sway(0.0, 0.0, 1.5 * FMath::Sin(M.Clock * 0.5f) * FMath::Min(1.f, Left / 2.f));
+		Look(At + Style::ToWorld(Eyes) + Shudder, Sway.Quaternion(), View + 26.f * Dawn);
 		bSnap = true;
 		return;
 	}

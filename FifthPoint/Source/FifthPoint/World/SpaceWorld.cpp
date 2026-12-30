@@ -295,7 +295,6 @@ void ASpaceWorld::Build(const fp::Tuning& Tune)
 	Mirror = 0.3f;
 
 	// ---- The crossing
-	Drop(Walls);
 	Drop(Dark);
 	Drop(Storm);
 	for (TObjectPtr<UStaticMeshComponent>& One : Wrecks)
@@ -309,9 +308,6 @@ void ASpaceWorld::Build(const fp::Tuning& Tune)
 	Wrecks.Reset();
 	Veils.Reset();
 	VeilSkins.Reset();
-	WallSkin = Style::Material(this, TEXT("Hole"));
-	WallSkin->SetTextureParameterValue(TEXT("Surface"), Style::Picture(TEXT("Passage_D")));
-	Walls = AddPart(Style::Model(TEXT("Passage")), WallSkin, false);
 	// Whatever is in there has been dead for a long time, so its windows are dark
 	UMaterialInstanceDynamic* Dead = Style::Material(this, TEXT("Hull"));
 	Dead->SetTextureParameterValue(TEXT("Surface"), Style::Picture(TEXT("Hull_D")));
@@ -485,17 +481,18 @@ void ASpaceWorld::Cross(float Clock)
 	}
 	Embers->MarkRenderStateDirty();
 
-	Walls->SetVisibility(Gate.bInside && Style::HasMaterial(TEXT("Hole")));
-	Walls->SetWorldTransform(Style::ToTransform(Gate.Passage));
-	WallSkin->SetScalarParameterValue(TEXT("Veins"), 0.30f + 0.5f * Gate.Dawn);
-	WallSkin->SetScalarParameterValue(TEXT("Flash"), Gate.Flash);
-	WallSkin->SetScalarParameterValue(TEXT("Dawn"), 0.35f + 3.4f * Gate.Dawn);
-	// Two ships that went in and never came out: one drifting, and one up against the wall
-	const fp::Place Lying[] = {fp::Place(), fp::Facing(fp::Gate::Middle(1750.f) + fp::V3{0.f, -46.f, 24.f}, {0.72f, 0.55f, -0.42f}, {0.3f, 0.5f, 0.8f}), fp::Facing(fp::Gate::Middle(3050.f) + fp::V3{0.f, 74.f, -62.f}, {-0.93f, 0.30f, 0.20f}, {0.1f, -0.8f, 0.5f})};
+	// There is nothing in there to see by: no stars, no Saturn and no sun, until it is behind
+	for (const TObjectPtr<UStaticMeshComponent>& One : Far)
+	{
+		One->SetVisibility(!Gate.bInside);
+	}
+	Stars->SetVisibility(!Gate.bInside);
+	// Two ships that went in and never came out
+	const fp::Place Lying[] = {fp::Place(), fp::Facing({1750.f, -72.f, 34.f}, {0.72f, 0.55f, -0.42f}, {0.3f, 0.5f, 0.8f}), fp::Facing({3050.f, 130.f, -84.f}, {-0.93f, 0.30f, 0.20f}, {0.1f, -0.8f, 0.5f})};
 	for (int32 I = 0; I < Wrecks.Num(); ++I)
 	{
 		Wrecks[I]->SetVisibility(Gate.bInside);
-		Wrecks[I]->SetWorldTransform(Style::ToTransform(Gate.Passage * Lying[I]));
+		Wrecks[I]->SetWorldTransform(Style::ToTransform(Gate.Lane * Lying[I]));
 	}
 	for (int32 I = 0; I < Veils.Num(); ++I)
 	{
@@ -521,12 +518,11 @@ void ASpaceWorld::Cross(float Clock)
 	Storm->SetWorldLocation(Style::ToWorld(Gate.LampAt));
 	Storm->SetLightColor(FLinearColor(Gate.LampColour.X, Gate.LampColour.Y, Gate.LampColour.Z));
 	Storm->SetIntensity(7000.f * Gate.Lamp);
-	// The sun does not shine in there
-	const float Day = Gate.bInside ? 0.4f * Gate.Dawn : 1.f;
+	const float Day = Gate.bInside ? 0.f : 1.f;
 	Sun->SetIntensity(Strengths[0] * Day);
 	FromNebula->SetIntensity(Strengths[1] * Day);
 	FromGiant->SetIntensity(Strengths[2] * Day);
-	SkyGlow->SetIntensity(Strengths[3] * (Gate.bInside ? 0.05f + 0.4f * Gate.Dawn : 1.f));
+	SkyGlow->SetIntensity(Strengths[3] * (Gate.bInside ? 0.05f : 1.f));
 }
 
 void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Turn, bool bInside, bool bFlying, float Seconds, float DeltaSeconds)

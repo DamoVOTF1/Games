@@ -34,16 +34,13 @@ namespace fp
 	public:
 		/** Seconds: in the dark until Mouth, outside from then on, and the ship comes through at Out. */
 		static constexpr float Mouth = 8.0f, Out = 9.75f, Crossing = 13.0f, Shut = 15.6f;
-		/** The passage, in metres: how long it is, and how wide each way from the middle. */
-		static constexpr float Length = 5200.f, Radius = 110.f;
+		/** How far it is, in metres, from where the picture starts to the way out. The same as in Tools/models/passage.py. */
+		static constexpr float Length = 5200.f;
 		static constexpr int Veils = 5;
 
-		/** How far along the passage at this moment, and how fast. */
+		/** How far along at this moment, and how fast. */
 		static float Along(float Clock);
 		static float Speed(float Clock);
-		/** Its middle, that far along. It wanders, and comes out straight. The same as in Tools/models/passage.py. */
-		static V3 Middle(float Along);
-		static Place Way(float Along);
 
 		/** Lightning in the dark, for whoever has to make a noise about it. */
 		static float Thunder(float Clock);
@@ -55,9 +52,9 @@ namespace fp
 		/** Everything below is as it is at this moment. */
 		void Set(float Clock);
 
-		bool bInside = false;     // in the passage
+		bool bInside = false;     // in subspace
 		bool bOpen = false;       // the way out can be seen from outside
-		Place Passage;            // where to put the model of the passage, for a ship that stays where it is
+		Place Lane;               // where the start of it is by now, for a ship that stays where it is
 		float Flash = 0.f;        // lightning, 0 to 1 and a bit
 		float Dawn = 0.f;         // light from the way out: 0 in the dark, 1 as it goes by
 		float Open = 0.f;         // how far open it is, from outside

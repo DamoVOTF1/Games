@@ -658,7 +658,7 @@ void APilotHUD::DrawFlying(const APointGameMode& Game)
 	}
 	if (const float White = fp::Gate::Blank(M.Clock); White > 0.003f)
 	{
-		Box(0.f, 0.f, Wide, 1080.f, FLinearColor(0.92f, 0.96f, 1.f, White));
+		Box(0.f, 0.f, Wide, 1080.f, FLinearColor(0.55f, 0.80f, 1.f, White));
 	}
 	// Where this is
 	const float Named = fp::Smooth(10.6f, 11.3f, M.Clock) * (1.f - fp::Smooth(15.2f, 16.2f, M.Clock));

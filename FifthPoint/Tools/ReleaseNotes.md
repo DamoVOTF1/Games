@@ -14,6 +14,11 @@ Stars: the HYG catalogue 4.1 by David Nash, CC BY-SA 4.0. Planets: the Open Exop
 
 # What is new
 
+## v0.005 - 30 December 2026
+
+- Subspace is a dead straight line now, and not a tunnel: black, empty, with straight lines of light running past from a blue point ahead. The walls and the bends are gone.
+- The way out is blue all through. The gold and the violet are gone.
+
 ## v0.004 - 30 December 2026
 
 - Fixed: v0.003 stopped as soon as it was opened. Everything listed under v0.003 is in this one.
