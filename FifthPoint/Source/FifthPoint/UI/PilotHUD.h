@@ -1,0 +1,69 @@
+// Everything drawn on the screen: menus, the briefing, the pilot's display, the radio, and what you did.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "Mission/Mission.h"
+#include "PilotHUD.generated.h"
+
+class APointGameMode;
+class UFont;
+
+UCLASS()
+class APilotHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void DrawHUD() override;
+	void AddEvents(const fp::Mission& M);
+	/** Which line of a menu is there, or -1. */
+	int32 RowAt(const FVector2D& Cursor) const;
+
+private:
+	enum class EAlign { Left, Centre, Right };
+
+	void DrawTitle(const APointGameMode& Game);
+	void DrawShips(const APointGameMode& Game);
+	void DrawBriefing(const APointGameMode& Game);
+	void DrawFlying(const APointGameMode& Game);
+	void DrawAim(const APointGameMode& Game, const fp::Mission& M);
+	void DrawGauges(const fp::Mission& M);
+	void DrawThings(const fp::Mission& M);
+	void DrawTarget(const fp::Mission& M);
+	void DrawScale(const fp::Mission& M, const fp::Thing& T);
+	void DrawRadio(const fp::Mission& M);
+	void DrawGoal(const fp::Mission& M);
+	void DrawDebrief(const APointGameMode& Game);
+	void DrawRows(const APointGameMode& Game, float X, float Y, float W);
+	void DrawShade(float From, float To, float Dark);
+
+	/** Positions and sizes are for a screen 1080 high; U turns them into pixels. */
+	void Write(const FString& Text, float X, float Y, float Tall, const FLinearColor& Tint, EAlign Align = EAlign::Left, bool bBig = false);
+	/** The same, on as many lines as it takes. Gives back where the next line would go. */
+	float WriteLong(const FString& Text, float X, float Y, float W, float Tall, const FLinearColor& Tint);
+	float WidthOf(const FString& Text, float Tall, bool bBig = false) const;
+	void Box(float X, float Y, float W, float H, const FLinearColor& Tint);
+	void Stroke(float X0, float Y0, float X1, float Y1, const FLinearColor& Tint, float Thick = 2.f);
+	/** Where something in the world is on the screen. False if it is behind. */
+	bool Spot(const FVector& World, FVector2D& Out) const;
+	static FString Metres(float Far);
+	UFont* LoadFont(const TCHAR* File);
+
+	UPROPERTY()
+	TObjectPtr<UFont> Big;
+	UPROPERTY()
+	TObjectPtr<UFont> Small;
+
+	TArray<FBox2D> Rows;
+	float U = 1.f;
+	float Wide = 1920.f;
+	float GoalAge = 0.f;
+	float ScrapeAge = 9.f;
+	int32 GoalWas = -1;
+	FString Done;
+	float DoneAge = 9.f;
+	/** What is being looked at, and for how long. */
+	int32 Seen = -1;
+	float SeenFor = 0.f;
+};

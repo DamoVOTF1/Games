@@ -1,0 +1,7 @@
+*.bat text eol=crlf
+*.uasset binary
+*.umap binary
+*.ship binary
+*.wall binary
+*.voice binary
+*.png binary
