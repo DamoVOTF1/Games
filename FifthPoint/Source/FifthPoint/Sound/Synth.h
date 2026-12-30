@@ -11,7 +11,7 @@ namespace fp
 {
 	class Tuning;
 
-	enum class Noise { Tick, Pick, Step, RadioOn, RadioOff, Scrape, Cross, Clamp, Door, Count };
+	enum class Noise { Tick, Pick, Step, RadioOn, RadioOff, Scrape, Cross, Clamp, Door, Warn, Lock, Count };
 
 	class Synth
 	{
@@ -24,6 +24,8 @@ namespace fp
 		void Play(Noise What, float Loud = 1.f, float Pan = 0.f);
 		/** Starts somebody talking. The samples must stay where they are until the game closes. Null stops them. */
 		void Speak(const std::vector<int16_t>* Samples, int PerSecond);
+		/** Stops the crossing, for whoever does not want to hear it all again. */
+		void Cut() { Cutting.store(true); }
 		void Quiet(bool bPaused) { Hush.store(bPaused ? 1.f : 0.f); }
 
 		void SetRate(int Samples) { Rate = static_cast<float>(Samples); }
@@ -49,6 +51,7 @@ namespace fp
 		std::atomic<float> VolAll{0.8f}, VolEngine{0.5f}, VolMusic{0.4f}, VolRadio{0.9f}, VolBangs{0.7f};
 		std::array<Note, 32> Notes;
 		std::atomic<uint32_t> Written{0};
+		std::atomic<bool> Cutting{false};
 		uint32_t Taken = 0;
 		std::array<Shot, 16> Shots;
 		std::atomic<const std::vector<int16_t>*> Voice{nullptr};

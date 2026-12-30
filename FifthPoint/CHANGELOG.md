@@ -2,6 +2,20 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.003 - 30 December 2026
+
+- The arrival is new. You fly eight seconds of a dead, dark passage with wreckage and rock in it, by the light of its own lightning, before a way out tears open as a spiral of light and throws you into the system. It closes behind you. Space skips it.
+- The mission is a military one. You are Alpha Four, and Alpha One leads. Form up behind him, hold your position all the way, and land when you are ordered to. The tour of the ship is gone.
+- Alpha wing is on the display: every ship marked, who is where from above, and your own place in the formation.
+- The path is lit up ahead of you, all the way to the launch bay door.
+- Stray too far and you are warned, on the display and by Alpha One. Stray further and it is an order.
+- M matches Alpha One's speed. It comes on by itself once you are in position, and lets go when you touch the throttle.
+- The system is Sol, and the planet is Saturn, with its rings where they really are, and Titan beside it. The stars are real ones too: all 9,981 that can be seen without a telescope, with the Milky Way behind them.
+- New: a star map of 839 real systems within 50 light years of the Sun. A system with two stars, or a star and a giant planet, has a jump point, and jump points link where there is a clear line of sight.
+- New: two carriers. UTA Lion, the flagship, three kilometres long, launches corvettes and anything smaller. UTA Pelican is a small one of an old class.
+- Ship classes have names from Greek mythology: the Chiron trainer, Harpy interceptor, Griffin and Hydra bombers, Iris shuttle, Atlas freighter, and the Theseus, Nestor, Calydon, Ajax, Olympus and Hyperion classes of the big ships.
+- The Warthog is spelt the way it should be, on her hull as well.
+
 ## v0.002 - 30 December 2026
 
 - The small ships start again from the freighter: armoured boxes on open frames, with tanks, clamps and flat framed windows. There are no air intakes on anything, because there is no air.
@@ -13,8 +27,8 @@ Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.0
 
 ## v0.001 - 30 December 2026
 
-- The first version, with one mission: Report Aboard. Cross into the system at the fifth Lagrange point, follow the marker buoys out, meet your escort, find the cruiser UTA Wharthog, fly round her, and land in her launch bay.
-- UTA Wharthog, 800 metres long: a stepped bridge tower, eight torpedo tubes in the bow, a round beam cannon under it with a limited arc, four gun batteries, twenty smaller turrets, four engines in the stern, and one small launch bay with both of her fighter wings inside.
+- The first version, with one mission: Report Aboard. Cross into the system at the fifth Lagrange point, follow the marker buoys out, meet your escort, find the cruiser UTA Warthog, fly round her, and land in her launch bay.
+- UTA Warthog, 800 metres long: a stepped bridge tower, eight torpedo tubes in the bow, a round beam cannon under it with a limited arc, four gun batteries, twenty smaller turrets, four engines in the stern, and one small launch bay with both of her fighter wings inside.
 - Seven more models: the Fledgling trainer you fly and its cockpit, the Shrike fighter, the Tender shuttle, the Drover freighter, Point Control station with its turning ring, and the marker buoys.
 - No wings and no fins on anything: these ships never go near an atmosphere.
 - A ringed gas giant, its moon, a nebula and seven thousand stars, all lit by the same sun as the ships.

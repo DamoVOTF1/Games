@@ -1,6 +1,6 @@
 """The rest of the fleet that is too big to land anywhere: a light cruiser, a destroyer and a dreadnought.
 
-They share the Wharthog's guns, engines and paint, and get bigger the way hers does not: windows, hatches and handrails stay the size
+They share the Warthog's guns, engines and paint, and get bigger the way hers does not: windows, hatches and handrails stay the size
 they are on every ship, so the more of them there are, the larger it must be.
 """
 import numpy as np
@@ -8,7 +8,7 @@ import numpy as np
 import parts as P
 from parts import body, cut
 from shipkit import Ship, V, unit
-from wharthog import DARK, GUTS, HULL, LAMPS, PALE, RUST, STEEL, UNDER, WHITE, aerial, ball, battery, dish, engine, turret
+from warthog import DARK, GUTS, HULL, LAMPS, PALE, RUST, STEEL, UNDER, WHITE, aerial, ball, battery, dish, engine, turret
 
 # Close to each other, because from this far off a patchwork looks small
 PLAIN = P.Paint("90989b", 0.18, 0.52, vary=0.035)
@@ -46,7 +46,7 @@ def name(s, text, at, side, tall, wide, along=(1, 0, 0)):
 
 
 def command(s, x, z, size, kit):
-    """A bridge like the Wharthog's: wider at the top, with glass all the way round. x is its front."""
+    """A bridge like the Warthog's: wider at the top, with glass all the way round. x is its front."""
     m = lambda a: a * size
     tier = lambda d, rows: Ship.section(x + m(d), [(m(a), z + m(b)) for a, b in rows])
     s.plated([tier(-68, [(12, 24), (18, 19), (17, 0)]), tier(-58, [(15, 30), (23, 24), (20, 0)]), tier(-16, [(15, 31), (24, 25), (20, 0)]), tier(0, [(11, 27), (18, 23), (15, 0)])], [(3, PALE), (1, HULL)], size=(7, 4.5), gap=0.2, height=(0.08, 0.5), window=0.4, greeble=0.08, **kit)

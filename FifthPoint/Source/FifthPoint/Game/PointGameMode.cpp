@@ -85,6 +85,11 @@ void APointGameMode::Load()
 			Gallery.Add(Style::ToFString(Name));
 		}
 	}
+	if (!Chart.Read(Style::Text(TEXT("Stars/Systems.csv")), Style::Text(TEXT("Stars/Links.csv"))))
+	{
+		UE_LOG(LogFifthPoint, Error, TEXT("The star map is missing or damaged. Run Tools/make_stars.py"));
+	}
+	Picked = FMath::Clamp(Picked, 0, FMath::Max(0, static_cast<int32>(Chart.All.size()) - 1));
 	Space->Build(*Tune);
 	Camera->Setup(*Tune);
 	SetVolume();
@@ -149,6 +154,7 @@ TArray<FPointRow> APointGameMode::GetRows() const
 	case EPointScreen::Title:
 		Rows.Add({EPointRow::Start, TEXT("Report for duty"), FString()});
 		Rows.Add({EPointRow::Ships, TEXT("Ships"), FString()});
+		Rows.Add({EPointRow::Map, TEXT("Star map"), FString()});
 		Rows.Add({EPointRow::Invert, TEXT("Invert pitch"), Inverted});
 		Rows.Add({EPointRow::Sound, TEXT("Sound"), Loud});
 		Rows.Add({EPointRow::Graphics, TEXT("Graphics"), Qualities[Graphics]});
@@ -156,6 +162,15 @@ TArray<FPointRow> APointGameMode::GetRows() const
 		break;
 	case EPointScreen::Ships:
 		Rows.Add({EPointRow::Ship, TEXT("Ship"), FString::Printf(TEXT("%d of %d"), Ship + 1, Gallery.Num())});
+		Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
+		break;
+	case EPointScreen::Map:
+		if (Chart.All.empty())
+		{
+			Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
+			break;
+		}
+		Rows.Add({EPointRow::System, TEXT("System"), Style::ToFString(Chart.All[Picked].Name)});
 		Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
 		break;
 	case EPointScreen::Briefing:
@@ -185,9 +200,11 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 	{
 	case EPointRow::Start: Show(EPointScreen::Briefing); break;
 	case EPointRow::Ships: Show(EPointScreen::Ships); break;
+	case EPointRow::Map: Show(EPointScreen::Map); break;
 	case EPointRow::Launch:
 	case EPointRow::Again:
 		Speaker->Quiet(false);
+		Speaker->Cut();
 		Begin();
 		Show(EPointScreen::Flying);
 		Speaker->Play(fp::Noise::Cross);
@@ -198,6 +215,7 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 		break;
 	case EPointRow::Leave:
 		Speaker->Quiet(false);
+		Speaker->Cut();
 		Begin();
 		Show(EPointScreen::Title);
 		break;
@@ -219,6 +237,22 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 		Ship = Round(Ship + Step, FMath::Max(1, Gallery.Num()));
 		Space->Display(GetShip());
 		break;
+	case EPointRow::System:
+	{
+		// The ones that can be crossed to, nearest first
+		const int32 Count = static_cast<int32>(Chart.All.size());
+		int32 To = Picked;
+		for (int32 I = 0; I < Count; ++I)
+		{
+			To = Round(To + Step, Count);
+			if (Chart.All[To].Jumps >= 0)
+			{
+				break;
+			}
+		}
+		Pick(To);
+		break;
+	}
 	case EPointRow::Quit: UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); break;
 	default: break;
 	}
@@ -268,6 +302,69 @@ void APointGameMode::RunMenu(const APilotController& Player, const APilotHUD& Di
 	}
 }
 
+void APointGameMode::Pick(int32 Which)
+{
+	if (Which >= 0 && Which < static_cast<int32>(Chart.All.size()) && Which != Picked)
+	{
+		Picked = Which;
+		Speaker->Play(fp::Noise::Tick);
+	}
+}
+
+void APointGameMode::RunMap(const APilotController& Player, const APilotHUD& Display, float DeltaSeconds)
+{
+	const FVector2D Cursor = Player.Cursor();
+	const auto Down = [&Player](const FKey& Which) { return Player.IsInputKeyDown(Which); };
+	Untouched += DeltaSeconds;
+	if (Player.WasInputKeyJustPressed(EKeys::LeftMouseButton) && Display.RowAt(Cursor) < 0)
+	{
+		bDragging = true;
+		bDragged = false;
+		DragFrom = Cursor;
+	}
+	if (bDragging)
+	{
+		const FVector2D By = Cursor - DragFrom;
+		if (bDragged || By.Size() > 6.0)
+		{
+			bDragged = true;
+			DragFrom = Cursor;
+			Watcher.Turn(static_cast<float>(-By.X) * 0.0045f, static_cast<float>(By.Y) * 0.0045f);
+			Untouched = 0.f;
+		}
+		if (!Down(EKeys::LeftMouseButton))
+		{
+			bDragging = false;
+			if (!bDragged)
+			{
+				Pick(Display.StarUnder());
+			}
+		}
+	}
+	// A controller turns it with the right stick, and the triggers go nearer and further
+	const float Across = Player.GetInputAnalogKeyState(EKeys::Gamepad_RightX);
+	const float Over = Player.GetInputAnalogKeyState(EKeys::Gamepad_RightY);
+	if (FMath::Abs(Across) > 0.2f || FMath::Abs(Over) > 0.2f)
+	{
+		Watcher.Turn(Across * 1.6f * DeltaSeconds, Over * 1.1f * DeltaSeconds);
+		Untouched = 0.f;
+	}
+	float Closer = (Player.WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1.f : 0.f) - (Player.WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1.f : 0.f);
+	Closer += ((Down(EKeys::Gamepad_RightTrigger) ? 1.f : 0.f) - (Down(EKeys::Gamepad_LeftTrigger) ? 1.f : 0.f)) * 6.f * DeltaSeconds;
+	if (Closer != 0.f)
+	{
+		Watcher.Closer(Closer);
+	}
+	if (Untouched > 4.f)
+	{
+		Watcher.Turn(0.05f * DeltaSeconds, 0.f);
+	}
+	if (!Chart.All.empty())
+	{
+		Watcher.Middle = fp::Ease(Watcher.Middle, Chart.All[Picked].At, 3.f, DeltaSeconds);
+	}
+}
+
 // ---- Every frame ---------------------------------------------------------------------------
 
 void APointGameMode::Tick(float DeltaSeconds)
@@ -309,15 +406,19 @@ void APointGameMode::Tick(float DeltaSeconds)
 			Screen = EPointScreen::Flying;
 			return;
 		}
-		if (Screen == EPointScreen::Ships || Screen == EPointScreen::Briefing)
+		if (Screen == EPointScreen::Ships || Screen == EPointScreen::Map || Screen == EPointScreen::Briefing)
 		{
 			Show(EPointScreen::Title);
 			return;
 		}
 	}
 	RunMenu(*Player, *Display);
+	if (Screen == EPointScreen::Map)
+	{
+		RunMap(*Player, *Display, DeltaSeconds);
+	}
 
-	const int32 Home = Mission->Find("Wharthog");
+	const int32 Home = Mission->Find("Warthog");
 	const bool bPlaying = Screen == EPointScreen::Flying || Screen == EPointScreen::Debrief;
 	const float Step = Screen == EPointScreen::Paused ? 0.f : DeltaSeconds;
 	if (bPlaying)
@@ -327,6 +428,12 @@ void APointGameMode::Tick(float DeltaSeconds)
 		if (Player->Pressed(*Tune, "View") && Mission->HasStick())
 		{
 			Camera->NextView();
+		}
+		if (Mission->Clock < fp::Mission::Crossing - 0.7f && Shown > 0.6f && (Player->Pressed(*Tune, "Drift") || Player->WasInputKeyJustPressed(EKeys::Enter)))
+		{
+			Mission->Skip();
+			Speaker->Cut();
+			Camera->Snap();
 		}
 		Mission->Advance(DeltaSeconds, Do);
 		for (const fp::Event& Event : Mission->Events)

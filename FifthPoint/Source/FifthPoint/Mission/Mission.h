@@ -3,7 +3,9 @@
 #pragma once
 
 #include "Flight/Craft.h"
+#include "Flight/Gate.h"
 #include "Flight/Walls.h"
+#include "Mission/Track.h"
 
 #include <memory>
 #include <string>
@@ -24,7 +26,7 @@ namespace fp
 		bool bShown = true; // whether it is on the display
 		bool bHere = true;  // whether it has arrived yet
 
-		enum class Ways { Still, Drift, Route, Wing, Round, Parked, Turning } Does = Ways::Still;
+		enum class Ways { Still, Drift, Route, Lead, Wing, Round, Parked, Turning } Does = Ways::Still;
 		std::vector<V3> Route;
 		float Speed = 0.f;
 		float Along = 0.f;
@@ -48,7 +50,7 @@ namespace fp
 	struct Step
 	{
 		std::string Goal;   // as the player reads it. Nothing if they are only being talked to
-		std::string Kind;   // Wait, Throttle, Reach, Near, Look or Land
+		std::string Kind;   // Wait, Throttle, Reach, Near, Look, Form, Follow or Land
 		std::vector<int> Say;
 		std::vector<int> Then;       // for Land: said when deck control takes over
 		std::vector<std::string> Cues;
@@ -57,9 +59,10 @@ namespace fp
 		float Size = 60.f;
 		float Speed = 0.f;
 		float Seconds = 0.f;
+		int Upto = 0;       // for Follow: which point of the path
 	};
 
-	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue };
+	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue, Strayed, Formed };
 
 	struct Event
 	{
@@ -80,7 +83,7 @@ namespace fp
 		void Advance(float Dt, Hands Do);
 
 		// What everybody else needs to know
-		std::string Title;
+		std::string Title, System;
 		std::vector<std::string> Brief;
 		Craft Me;
 		Handling Mine;
@@ -101,16 +104,40 @@ namespace fp
 		float Dock = 0.f;
 		/** Deck control has the throttle. */
 		bool bGuided = false;
-		/** Close enough to the Wharthog for her speed limit to count. */
+		/** Close enough to the Warthog for her speed limit to count. */
 		bool bHarbour = false;
 		float HarbourSpeed = 0.f;
 
 		const Step* Doing() const { return Now < static_cast<int>(Steps.size()) ? &Steps[static_cast<size_t>(Now)] : nullptr; }
+		// ---- Flying with the wing. Somebody else leads, and the player has a place to keep
+		Track Path;
+		float Led = 0.f;             // how far along the leader is
+		float LedSpeed = 0.f;
+		bool bFormed = false;        // has been in position since the wing arrived
+		bool bMatched = false;       // the ship is keeping to the leader's speed by itself
+		float Off = 0.f;             // how far the player is from their place
+		int Strayed = 0;             // 0 is in hand, 1 is too far, 2 is much too far
+		int Warnings = 0;
+		float InWing = 0.f, InPlace = 0.f;   // seconds with the wing, and seconds of those in position
+		float Near = 0.f, Warn = 0.f, Far = 0.f, Behind = 0.f, Below = 0.f;
+		/** Whether the player is meant to be in formation now. */
+		bool WithWing() const;
+		/** The way in, once the player has been told to land. */
+		Track Down;
+		/** What to light up: which line, from where to where along it, and how far below it the player flies. Null if there is none. */
+		const Track* Lit(float& From, float& To, float& Under) const;
+		/** Straight to where the player gets the ship. */
+		void Skip();
+		/** Where the player is meant to be. */
+		Place Slot() const;
+		/** Where anybody in the formation is meant to be. */
+		Place Post(const V3& Slot) const;
+
 		/** Where the player is being sent, if it is a place. */
 		bool Target(V3& Out) const;
 		int Find(const std::string& Id) const;
 		/** How long the crossing takes, before the player has the ship. */
-		static constexpr float Crossing = 5.2f;
+		static constexpr float Crossing = Gate::Crossing;
 		bool HasStick() const { return Clock > Crossing && Dock <= 0.f; }
 		/** The door of the launch bay: X points in, and it is at the middle of the opening. */
 		Place Door() const;
@@ -123,8 +150,15 @@ namespace fp
 		bool Done(const Step& S, float Dt);
 		void Land(float Dt);
 		void Radio(float Dt);
+		void Steer(Thing& T, const Place& To, const V3& Pace, float Dt);
+		void Lead(float Dt);
+		void Watch(float Dt, const Hands& Do);
 
 		std::vector<int> Queue;
+		std::vector<int> Mild, Firm, Missed;  // what is said when the player strays, and when they miss the way in
+		int Told = 0;
+		int Chief = -1;
+		float WarnAfter = 0.f, FarAfter = 0.f, Astray = 0.f, Lost = 0.f, SinceTold = 99.f;
 		float Gap = 0.f;
 		float Held = 0.f;
 		float SinceScrape = 9.f;

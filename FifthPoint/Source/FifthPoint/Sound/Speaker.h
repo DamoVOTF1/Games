@@ -39,6 +39,7 @@ public:
 	void Rest();
 	void Play(fp::Noise What, float Loud = 1.f);
 	void Hush() { Stream->Out.Speak(nullptr, 24000); }
+	void Cut() { Stream->Out.Cut(); }
 	void Quiet(bool bPaused) { Stream->Out.Quiet(bPaused); }
 
 private:

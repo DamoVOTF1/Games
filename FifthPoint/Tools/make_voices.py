@@ -3,7 +3,7 @@
 The voices are Kokoro's (https://github.com/hexgrad/kokoro, Apache 2.0). Needs: pip install kokoro-onnx numpy scipy, and from
 https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0 the files kokoro-v1.0.onnx and voices-v1.0.bin.
     python Tools/make_voices.py folder-with-those-two-files          every line
-    python Tools/make_voices.py folder-with-those-two-files Escort   only the lines whose names start with Escort
+    python Tools/make_voices.py folder-with-those-two-files Stray   only the lines whose names start with Stray
 """
 import os
 import re
@@ -16,7 +16,7 @@ from scipy import signal
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Content")
 # Who sounds like whom, and how fast they talk
-CAST = {"Point Control": ("bf_emma", 1.02), "Anvil One": ("bm_george", 1.04), "Anvil Two": ("bm_lewis", 0.95), "Wharthog": ("bf_isabella", 1.0), "Deck Control": ("bm_fable", 1.02)}
+CAST = {"Point Control": ("bf_emma", 1.04), "Alpha One": ("bm_george", 1.06), "Alpha Two": ("bm_lewis", 1.02), "Alpha Three": ("bf_alice", 1.04), "Warthog": ("bf_isabella", 1.04), "Deck Control": ("bm_fable", 1.05)}
 RATE = 24000
 
 

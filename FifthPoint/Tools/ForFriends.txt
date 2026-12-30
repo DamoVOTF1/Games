@@ -1,6 +1,6 @@
 FIFTH POINT
 
-Your first posting: cross into a new system, meet your escort, and land on a cruiser 800 metres long. For Windows.
+Your first posting: cross into Sol, form up with Alpha wing, and land on a cruiser 800 metres long. For Windows.
 
 To play:
 
@@ -10,6 +10,8 @@ To play:
 4. If Windows says it protected your PC, choose More info, then Run anyway. It says that because the game is not signed.
 5. If it asks to install something from Microsoft or Unreal, say yes. It only asks once.
 
-The mouse steers, W and S are the throttle, A and D roll, Shift is the burner. Controllers work too.
+The mouse steers, W and S are the throttle, A and D roll, Shift is the burner, M matches the leader. Controllers work too.
 
 For a new version, download it again and delete the old folder.
+
+Stars: the HYG catalogue 4.1 by David Nash, CC BY-SA 4.0. Planets: the Open Exoplanet Catalogue.

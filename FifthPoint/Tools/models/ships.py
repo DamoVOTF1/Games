@@ -1,4 +1,4 @@
-"""Everything that is not the Wharthog: what you fly, who you fly with, the freighter, the shuttle, the station, the buoys, and your cockpit."""
+"""Everything that is not the Warthog: what you fly, who you fly with, the freighter, the shuttle, the station, the buoys, and your cockpit."""
 import numpy as np
 
 import parts as P
@@ -43,7 +43,7 @@ def nozzle(s, at, r, long, sides=24, rib=STEEL):
     s.turned((x - long * 0.2, y, z), (-1, 0, 0), [(0, r * 0.52), (0.03, r * 0.3), (0.05, 0)], SHINE, sides=sides)
 
 
-def fledgling():
+def chiron():
     """The trainer. Two seats behind flat glass, a tank on each side, a rocket at the back, and a bumper for when it goes wrong."""
     s = Ship(3, tile=5.0)
     body = [(5, P.CREAM), (1, P.GREY)]
@@ -110,7 +110,7 @@ def fledgling():
     return s
 
 
-def shrike():
+def harpy():
     """The interceptor: two long rockets, one over the other, and somebody sitting between them at the front. From ahead there is
     hardly anything to aim at."""
     s = Ship(4, tile=5.0)
@@ -161,7 +161,7 @@ def shrike():
     return s
 
 
-def bittern():
+def griffin():
     """The light bomber: a wide cab for two, a frame with a torpedo clamped to each corner of it, and two rockets."""
     s = Ship(22, tile=6.0)
     hull = [(4, P.OLIVE), (2, P.GREY)]
@@ -209,7 +209,7 @@ def bittern():
     return s
 
 
-def albatross():
+def hydra():
     """The heavy bomber: a freighter's idea of a warship. Eight torpedoes in an open cage, four rockets, and guns to look after them."""
     s = Ship(23, tile=8.0)
     hull = [(4, P.OLIVE), (2, P.GREY), (1, P.SLATE)]
@@ -269,7 +269,7 @@ def albatross():
     return s
 
 
-def tender():
+def iris():
     """A shuttle that carries people and parts. Twenty-two metres, and proud of being a box."""
     s = Ship(6, tile=8.0)
     skin = dict(smooth=0.8, solid=False)
@@ -293,7 +293,7 @@ def tender():
     return s
 
 
-def drover():
+def atlas():
     """A freighter: a cab, a long spine hung with containers, and engines a long way behind."""
     s = Ship(11, tile=12.0)
     rng = np.random.default_rng(4)
@@ -345,7 +345,7 @@ def drover():
     s.tube([(100, 3, 12), (100, 3, 24)], [0.3, 0.1], STEEL, sides=6)
     for side in (1, -1):
         s.block((104, side * 14.5, -1), (8, 0.35, 2.6), dark)
-        s.lettering("DROVER", (104, side * 14.85, -1), (side, 0, 0), (0, 0, 1), 3.6, WHITE, lift=0.05)
+        s.lettering("ATLAS", (104, side * 14.85, -1), (side, 0, 0), (0, 0, 1), 3.6, WHITE, lift=0.05)
     return s
 
 
@@ -471,7 +471,7 @@ def cockpit():
     return s
 
 
-ALL = {"Fledgling": lambda: fledgling().save("Fledgling", reach=1.6, rays=64), "Shrike": lambda: shrike().save("Shrike", reach=1.8, rays=64), "Bittern": lambda: bittern().save("Bittern", reach=2.4, rays=64), "Albatross": lambda: albatross().save("Albatross", reach=3.5, rays=64),
-       "Tender": lambda: tender().save("Tender", reach=2.5, rays=48),
-       "Drover": lambda: drover().save("Drover", reach=14), "Buoy": lambda: buoy().save("Buoy", reach=1.5), "Station": lambda: station().save("Station", reach=26), "StationRing": lambda: station_ring().save("StationRing", reach=26),
+ALL = {"Chiron": lambda: chiron().save("Chiron", reach=1.6, rays=64), "Harpy": lambda: harpy().save("Harpy", reach=1.8, rays=64), "Griffin": lambda: griffin().save("Griffin", reach=2.4, rays=64), "Hydra": lambda: hydra().save("Hydra", reach=3.5, rays=64),
+       "Iris": lambda: iris().save("Iris", reach=2.5, rays=48),
+       "Atlas": lambda: atlas().save("Atlas", reach=14), "Buoy": lambda: buoy().save("Buoy", reach=1.5), "Station": lambda: station().save("Station", reach=26), "StationRing": lambda: station_ring().save("StationRing", reach=26),
        "Cockpit": lambda: cockpit().save("Cockpit", reach=0.35, rays=64)}

@@ -236,6 +236,16 @@ namespace Style
 		return FVector(At(0), At(1), At(2));
 	}
 
+	std::string Text(const TCHAR* File)
+	{
+		FString All;
+		if (!FFileHelper::LoadFileToString(All, *(FPaths::ProjectContentDir() / File)))
+		{
+			UE_LOG(LogFifthPoint, Error, TEXT("Could not read %s"), File);
+		}
+		return std::string(TCHAR_TO_UTF8(*All));
+	}
+
 	UStaticMesh* Model(const FString& Name)
 	{
 		static TMap<FString, TWeakObjectPtr<UStaticMesh>> Loaded;

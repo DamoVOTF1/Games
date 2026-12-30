@@ -1,6 +1,6 @@
 """Things that more than one ship is made of. Metres, and the same way round as shipkit.py.
 
-The small ships are made the way the Drover is: armoured boxes on an open frame, with tanks, clamps and flat windows. Nothing here ever
+The small ships are made the way the Atlas is: armoured boxes on an open frame, with tanks, clamps and flat windows. Nothing here ever
 meets any air, so nothing is pointed, nothing has wings, and nothing breathes in.
 """
 import numpy as np
