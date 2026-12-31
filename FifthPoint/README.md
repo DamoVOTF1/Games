@@ -10,6 +10,8 @@ An original game in the spirit of the big-ship space sims of the 1990s. The stor
 
 ![In formation, with Saturn ahead, and passing the Warthog](Docs/Mission.jpg)
 
+![The second mission: the jump point out of Sol, and the range](Docs/Crows.jpg)
+
 ![UTA Warthog, after fifteen years](Docs/Warthog.jpg)
 
 ![The two carriers](Docs/Carriers.jpg)
