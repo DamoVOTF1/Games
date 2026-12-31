@@ -1,6 +1,9 @@
 #include "World/PilotCamera.h"
 
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "World/Style.h"
 
 APilotCamera::APilotCamera()
@@ -43,6 +46,17 @@ FQuat APilotCamera::Towards(const FVector& Way, const FVector& Up)
 
 void APilotCamera::Look(const FVector& From, const FQuat& Turn, float Wide)
 {
+	// Somewhere else all of a sudden is not the same as moving there, and must not be smeared as if it were
+	const double Went = FVector::Dist(From, GetActorLocation());
+	if (bCut || Went > 60000.0)
+	{
+		const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+		if (Player && Player->PlayerCameraManager)
+		{
+			Player->PlayerCameraManager->SetGameCameraCutThisFrame();
+		}
+		bCut = false;
+	}
 	SetActorLocationAndRotation(From, Turn);
 	Lens->SetFieldOfView(Wide);
 }

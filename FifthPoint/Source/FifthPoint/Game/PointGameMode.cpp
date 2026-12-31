@@ -85,7 +85,7 @@ void APointGameMode::Load()
 	for (const std::string& Name : Tune->Sections("Ships", ""))
 	{
 		// The ring of the station is not a ship
-		if (Name != "StationRing")
+		if (Name != "StationRing" && Tune->Has("Ships", Name, "Title"))
 		{
 			Gallery.Add(Style::ToFString(Name));
 		}
@@ -142,6 +142,10 @@ void APointGameMode::Show(EPointScreen What)
 	Shown = 0.f;
 	Selected = 0;
 	Space->Display(What == EPointScreen::Ships ? GetShip() : FString());
+	if (What != EPointScreen::Paused && What != EPointScreen::Debrief)
+	{
+		Camera->Snap();
+	}
 	if (What == EPointScreen::Briefing)
 	{
 		Turn(0);
@@ -161,6 +165,7 @@ void APointGameMode::Turn(int32 To)
 	Speaker->Read(Style::ToFString(P.Said.Id));
 	const FString Show = Style::ToFString(P.Show);
 	Space->Display(Show.StartsWith(TEXT("Ship ")) ? Show.RightChop(5) : FString());
+	Camera->Snap();
 }
 
 void APointGameMode::RunBoard(float DeltaSeconds)
@@ -460,7 +465,12 @@ void APointGameMode::RunTour(float DeltaSeconds)
 		if (TourAge > TourNext)
 		{
 			TourNext = TourAge + (bBusy ? 2.3f : 7.f);
+			TourTurn = TourAge + 0.4f;
 			Picture(Name);
+		}
+		else if (TourTurn > 0.f && TourAge > TourTurn)
+		{
+			TourTurn = 0.f;
 			if (TourShots % 3 == 0 && Mission->HasStick())
 			{
 				Camera->NextView();
@@ -484,18 +494,25 @@ void APointGameMode::RunTour(float DeltaSeconds)
 			Number = Which;
 			Begin();
 			Show(EPointScreen::Briefing);
-			TourNext = 3.6f;
+			TourAge = 0.f;
+			TourNext = 4.2f;
+			TourTurn = 0.f;
 		}
-		if (PageAge > 3.6f && TourAge > TourNext)
+		if (TourTurn > 0.f && TourAge > TourTurn)
 		{
-			Picture(TEXT("board"));
+			TourTurn = 0.f;
 			if (Page + 1 >= static_cast<int32>(Mission->Pages.size()))
 			{
 				Go();
 				return;
 			}
 			Turn(Page + 1);
-			TourNext = TourAge + 3.6f;
+			TourNext = TourAge + 4.2f;
+		}
+		else if (TourTurn <= 0.f && TourAge > TourNext)
+		{
+			Picture(TEXT("board"));
+			TourTurn = TourAge + 0.3f;
 		}
 	};
 	switch (TourStep)
@@ -520,7 +537,13 @@ void APointGameMode::RunTour(float DeltaSeconds)
 				Show(EPointScreen::Map);
 				break;
 			}
+			TourTurn = TourAge + 0.3f;
+		}
+		else if (TourTurn > 0.f && TourAge > TourTurn)
+		{
+			TourTurn = 0.f;
 			Space->Display(GetShip());
+			Camera->Snap();
 		}
 		break;
 	case 2:
@@ -680,7 +703,7 @@ void APointGameMode::Tick(float DeltaSeconds)
 		{
 			// Whatever is up on the board, turning, and over to the right of whoever is talking
 			const float Out = Tune->Number("Ships", TCHAR_TO_UTF8(*Up.RightChop(5)), "Out");
-			Camera->Circle(ASpaceWorld::DisplayAt(), Out * 1.12f, 0.24f, 3.5f + 0.11f * Seconds, 0.20f, DeltaSeconds);
+			Camera->Circle(ASpaceWorld::DisplayAt(), Out * (Out < 100.f ? 1.55f : 1.22f), 0.24f, 3.5f + 0.11f * Seconds, 0.20f, DeltaSeconds);
 		}
 		else if (Home >= 0)
 		{

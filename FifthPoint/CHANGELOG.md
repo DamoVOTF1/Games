@@ -2,6 +2,18 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.007 - 31 December 2026
+
+The first version that has looked at itself: the game can fly its own missions and take pictures on the way (Tools/Tour.bat), and this is what they showed.
+
+- The second mission begins alongside the Warthog, along the whole of her starboard side, and you are flying straight at the jump point when she comes through it.
+- Changing the view no longer smears the picture for a moment.
+- The name of the system is not covered by the radio any more.
+- The Warthog's damage shows better in sunlight, which was too bright. The system with two suns is not so dark.
+- The mission board shows whole ships, and nothing hangs over its edge.
+- The path fades out close to you, so there is less of it in the way.
+- The ship viewer shows ships, and not rocks.
+
 ## v0.006 - 31 December 2026
 
 - New: the second mission, The Crows. Launch beside the Warthog in a Harpy, follow Ruairi M through the jump point, cover the Warthog as she comes through behind you, and then weapons free: guns, missiles, and Ruairi himself. Training rounds, zero damage.

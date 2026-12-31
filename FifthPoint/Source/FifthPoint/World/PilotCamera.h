@@ -21,8 +21,8 @@ public:
 	void Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds);
 	/** Slowly round something, in metres. */
 	void Circle(const FVector& Middle, float Out, float Up, float Seconds, float Shift, float DeltaSeconds);
-	void NextView() { bChase = !bChase; bSnap = true; }
-	void Snap() { bSnap = true; Shaking = 0.f; }
+	void NextView() { bChase = !bChase; bSnap = bCut = true; }
+	void Snap() { bSnap = bCut = true; Shaking = 0.f; }
 	void Jolt(float Hard) { Shaking = FMath::Max(Shaking, Hard); }
 	/** Whether the cockpit should be drawn, and not the ship. */
 	bool IsInside() const { return bInside; }
@@ -40,6 +40,7 @@ private:
 	bool bChase = false;
 	bool bInside = false;
 	bool bSnap = true;
+	bool bCut = true;
 	float Shaking = 0.f;
 	float Glance = 0.f;
 	float View = 78.f;

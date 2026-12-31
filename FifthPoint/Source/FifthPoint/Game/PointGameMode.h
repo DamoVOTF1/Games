@@ -127,6 +127,7 @@ private:
 	int32 TourFrames = 0;
 	float TourAge = 0.f;
 	float TourNext = 0.f;
+	float TourTurn = 0.f;
 	float TourTime = 0.f;
 	FString TourNotes;
 	int32 Number = 0;           // which mission
