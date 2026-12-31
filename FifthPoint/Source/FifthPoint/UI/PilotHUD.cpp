@@ -301,7 +301,7 @@ void APilotHUD::DrawThings(const fp::Mission& M)
 				Stroke(X + Edge * Mark, Y - Mark * 0.62f, X + Edge * Mark * 0.62f, Y - Mark * 0.62f, Mint, 2.f);
 				Stroke(X + Edge * Mark, Y + Mark * 0.62f, X + Edge * Mark * 0.62f, Y + Mark * 0.62f, Mint, 2.f);
 			}
-			Write(Style::ToFString(T.Name).ToUpper(), X, Y - Mark * 0.62f - 23.f, 18.f, Mint, EAlign::Centre);
+			Write(Style::ToFString(T.Name).ToUpper(), X, Y - Mark * 0.62f - 25.f, 20.f, Mint, EAlign::Centre);
 			if (Far > 150.f)
 			{
 				Write(Metres(Far), X, Y + Mark * 0.62f + 3.f, 16.f, Fade(Mint, 0.8f), EAlign::Centre);
@@ -368,7 +368,7 @@ void APilotHUD::DrawPath(const fp::Mission& M)
 		const float Ahead = Along - From;
 		// Light runs along it, the way to go
 		const float Run = FMath::Pow(0.5f + 0.5f * FMath::Cos((Along / 520.f - Now * 0.9f) * 2.f * UE_PI), 6.f);
-		const float Light = fp::Smooth(14.f, 60.f, Ahead) * (1.f - fp::Smooth(Reach * 0.45f, Reach, Ahead)) * (0.34f + 0.66f * Run);
+		const float Light = fp::Smooth(45.f, 150.f, Ahead) * (1.f - fp::Smooth(Reach * 0.45f, Reach, Ahead)) * (0.34f + 0.66f * Run);
 		FVector2D C[4];
 		bool bAll = true;
 		for (int32 I = 0; I < 4; ++I)
@@ -832,7 +832,7 @@ void APilotHUD::DrawGoal(const fp::Mission& M)
 		: Now->Kind == "Duel" ? TEXT("Left mouse guns.  Right mouse missiles.  A missile is worth four.") : TEXT("");
 	if (*Keys)
 	{
-		Write(Keys, Middle, 114.f, 20.f, Fade(Paper, 0.85f * fp::Smooth(0.7f, 1.2f, GoalAge)), EAlign::Centre);
+		Write(Keys, Middle, 112.f, 25.f, Fade(Paper, 0.9f * fp::Smooth(0.7f, 1.2f, GoalAge)), EAlign::Centre);
 	}
 	if (ScrapeAge < 1.6f)
 	{
@@ -863,9 +863,9 @@ void APilotHUD::DrawFlying(const APointGameMode& Game)
 	const float Named = M.Cross < 900.f ? fp::Smooth(10.6f, 11.3f, M.Cross) * (1.f - fp::Smooth(15.2f, 16.2f, M.Cross)) : fp::Smooth(1.6f, 2.4f, M.Clock) * (1.f - fp::Smooth(6.0f, 7.0f, M.Clock));
 	if (Named > 0.f)
 	{
-		Box(64.f, 772.f, 3.f, 116.f, Fade(Orange, Named));
-		Write(Style::ToFString(M.System).ToUpper() + TEXT(" SYSTEM"), 84.f, 762.f, 84.f, Fade(Paper, Named), EAlign::Left, true);
-		Write(Style::ToFString(M.Arrived), 86.f, 850.f, 28.f, Fade(Paper, 0.85f * Named));
+		Box(64.f, 700.f, 3.f, 122.f, Fade(Orange, Named));
+		Write(Style::ToFString(M.System).ToUpper() + TEXT(" SYSTEM"), 84.f, 690.f, 84.f, Fade(Paper, Named), EAlign::Left, true);
+		Write(Style::ToFString(M.Arrived), 86.f, 782.f, 28.f, Fade(Paper, 0.85f * Named));
 	}
 	if (M.Cross > 1.5f && M.Cross < fp::Mission::Crossing - 1.f)
 	{
@@ -1248,8 +1248,8 @@ void APilotHUD::DrawBriefing(const APointGameMode& Game)
 	float At = Left;
 	for (const TCHAR* Key : Keys)
 	{
-		Write(Key, At, 1010.f, 19.f, Dim);
-		At += WidthOf(Key, 19.f) + 26.f;
+		Write(Key, At, 1006.f, 23.f, Dim);
+		At += WidthOf(Key, 23.f) + 28.f;
 	}
 }
 
@@ -1352,8 +1352,16 @@ void APilotHUD::DrawBoardPath(const fp::Mission& M, int32 Side, float X, float Y
 		{
 			continue;
 		}
-		const fp::Place& P = T.Stays[Side].Now;
+		fp::Place P = T.Stays[Side].Now;
+		if (T.Stays[Side].Does == fp::Thing::Ways::Emerge)
+		{
+			P.At = P.Point({1250.f, 0.f, 0.f}); // where she comes to rest, or near enough
+		}
 		const FVector2D At = On(P.At);
+		if (At.X < X + 30.f || At.X > X + W - 30.f || At.Y < Y + 50.f || At.Y > Y + H - 30.f)
+		{
+			continue;
+		}
 		if (T.Model == "Warthog")
 		{
 			// To the right shape, and a good deal larger than it really is
@@ -1370,7 +1378,7 @@ void APilotHUD::DrawBoardPath(const fp::Mission& M, int32 Side, float X, float Y
 		else if (T.Model == "Station")
 		{
 			DrawRing(static_cast<float>(At.X), static_cast<float>(At.Y), 9.f, Fade(Paper, 0.7f), 2.f, 1.f, 12);
-			Write(Style::ToFString(T.Name), static_cast<float>(At.X), static_cast<float>(At.Y) + 12.f, 19.f, Fade(Paper, 0.7f), EAlign::Centre);
+			Write(Style::ToFString(T.Name), static_cast<float>(At.X) + 18.f, static_cast<float>(At.Y) - 46.f, 20.f, Fade(Paper, 0.7f), EAlign::Centre);
 		}
 		else if (T.Model.compare(0, 4, "Rock") == 0)
 		{
