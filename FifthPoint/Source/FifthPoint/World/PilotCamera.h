@@ -41,6 +41,8 @@ private:
 	bool bInside = false;
 	bool bSnap = true;
 	bool bCut = true;
+	bool bWatched = false;
+	bool bWasFar = false;
 	float Shaking = 0.f;
 	float Glance = 0.f;
 	float View = 78.f;

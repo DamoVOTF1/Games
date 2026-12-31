@@ -47,5 +47,4 @@ public:
 private:
 	UPROPERTY()
 	TObjectPtr<USpaceStream> Stream;
-	float Beep = 0.f;
 };

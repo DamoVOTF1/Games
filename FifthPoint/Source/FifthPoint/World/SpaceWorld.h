@@ -60,6 +60,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Hull;
+	/** The same, but only the part of it that is out of subspace. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Half;
 	/** The dome, the giant, the moon and the sun. They go wherever the camera does. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Far;

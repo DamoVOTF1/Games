@@ -117,7 +117,7 @@ def chiron():
     return s
 
 
-def harpy():
+def ulysses():
     """The interceptor: two long rockets, one over the other, and somebody sitting between them at the front. From ahead there is
     hardly anything to aim at."""
     s = Ship(4, tile=5.0)
@@ -556,7 +556,7 @@ def cockpit(fighter=False):
     return s
 
 
-ALL = {"Chiron": lambda: chiron().save("Chiron", reach=1.6, rays=64), "Harpy": lambda: harpy().save("Harpy", reach=1.8, rays=64), "Griffin": lambda: griffin().save("Griffin", reach=2.4, rays=64), "Hydra": lambda: hydra().save("Hydra", reach=3.5, rays=64),
+ALL = {"Chiron": lambda: chiron().save("Chiron", reach=1.6, rays=64), "Ulysses": lambda: ulysses().save("Ulysses", reach=1.8, rays=64), "Griffin": lambda: griffin().save("Griffin", reach=2.4, rays=64), "Hydra": lambda: hydra().save("Hydra", reach=3.5, rays=64),
        "Iris": lambda: iris().save("Iris", reach=2.5, rays=48),
        "Atlas": lambda: atlas().save("Atlas", reach=14), "Buoy": lambda: buoy().save("Buoy", reach=1.5), "Station": lambda: station().save("Station", reach=26), "StationRing": lambda: station_ring().save("StationRing", reach=26),
-       "Cockpit": lambda: cockpit().save("Cockpit", reach=0.35, rays=64), "CockpitHarpy": lambda: cockpit(True).save("CockpitHarpy", reach=0.35, rays=64)}
+       "Cockpit": lambda: cockpit().save("Cockpit", reach=0.35, rays=64), "CockpitUlysses": lambda: cockpit(True).save("CockpitUlysses", reach=0.35, rays=64)}

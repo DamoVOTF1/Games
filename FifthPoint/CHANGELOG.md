@@ -2,6 +2,19 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.009 - 31 December 2026
+
+- The words are Damien's, from the script sheet, and the briefings are written up round them. Everybody says who they are the first time you meet them.
+- New voices. They talk at the pace people do on a radio, one sentence at a time, lower and more level, and the radio itself sounds like one.
+- Mission 1: the mission board comes up once you are through to Saturn, because that is where everybody on it is. Alpha One is Sergeant Ruairi of the 53rd Crows, who also leads you in the second mission.
+- Mission 2 starts again. The Warthog comes out of subspace with you in her bay, and both wings deploy. They stand off three kilometres apart, damage is off, and then it is Alpha against Beta, four against four. The Warthog keeps score on estimated damage: ten laser hits, or two missiles. Then you fly back and land.
+- Missiles are dumbfire, twenty to a bank. Nobody steers them. The diamond shows where to point.
+- The other pilots fight: they pick somebody, get behind them, shoot in bursts, and break away when somebody is behind them or has just hit them.
+- Capital ships come out of subspace slowly. The Warthog takes half a minute, and you only see the part of her that is through.
+- Fighters do not use jump points. They launch from bays, and big ships take them between the stars.
+- The lit path is gone. There are four waypoints in the first mission and three in the second.
+- The fighter is the Ulysses class, multi-role, and getting on a bit.
+
 ## v0.008 - 31 December 2026
 
 - UTA Warthog has as many scars to starboard as to port now, because that is the side you come in to land on: a beam scar down the bow, more holes, and a burnt stretch aft of the door.
