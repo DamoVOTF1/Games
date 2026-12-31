@@ -2,6 +2,7 @@
 import numpy as np
 
 import parts as P
+import wear as W
 from capitals import KIT, LIGHT, PAINTS, PLAIN, SHADE, big_gun, boat, box, command, domes, mast, name, ship
 from parts import body
 from shipkit import V
@@ -62,6 +63,10 @@ def pelican():
     dish(s, (-4, 9, 34), (-0.3, 0.6, 0.8), 8)
     aerial(s, (286, 6, 12), (0.2, 0.2, 1), 18)
     s.block((303, 0, 8), (0.8, 0.8, 0.6), P.COOL)
+    W.corners(s, (236, -226), 7, ways=((1, 0.42), (1, -0.42)), paint=PALE)
+    W.corners(s, (236, -226), 7, ways=((0.42, 1), (0.42, -1)), paint=PALE)
+    W.soot(s, 0.45)
+    W.campaign(s, 74, 3.4, 1.0, holes=3, slashes=0, under=UNDER)
     return s
 
 
@@ -166,6 +171,10 @@ def lion():
     for side in (1, -1):
         name(s, "LION", (-60, side * 596, -40), side, 40, 70)
         name(s, "UTA", (880, side * 172, 0), side, 44, 60)
+    W.corners(s, (1300, -1250), 28, ways=((1, 0.42), (1, -0.42)), paint=PALE)
+    W.corners(s, (1300, -1250), 28, ways=((0.42, 1), (0.42, -1)), paint=PALE)
+    W.soot(s, 0.45)
+    W.campaign(s, 75, 11, 0.3, holes=1, slashes=0, under=UNDER)
     return s
 
 

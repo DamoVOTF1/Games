@@ -14,8 +14,19 @@ namespace fp
 
 	const std::vector<std::string>& Tuning::Areas()
 	{
-		static const std::vector<std::string> All = {"Flight", "World", "Mission01", "Ships", "Controls", "Sounds"};
+		static const std::vector<std::string> All = {"Flight", "World", "Mission01", "Mission02", "Ships", "Controls", "Sounds"};
 		return All;
+	}
+
+	const std::vector<std::string>& Tuning::Missions()
+	{
+		static const std::vector<std::string> All = {"Mission01", "Mission02"};
+		return All;
+	}
+
+	bool Tuning::Has(const std::string& Area, const std::string& Section, const std::string& Key) const
+	{
+		return Values.find(Area + "/" + Section + "/" + Key) != Values.end();
 	}
 
 	void Tuning::Load(const std::string& Area, const std::string& Text)

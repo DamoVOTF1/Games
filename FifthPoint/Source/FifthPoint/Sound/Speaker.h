@@ -37,6 +37,8 @@ public:
 	void Hear(const fp::Mission& M);
 	/** In the menus there is only music. */
 	void Rest();
+	/** Somebody on the mission board, who is in the room and not on the radio. */
+	void Read(const FString& Page);
 	void Play(fp::Noise What, float Loud = 1.f);
 	void Hush() { Stream->Out.Speak(nullptr, 24000); }
 	void Cut() { Stream->Out.Cut(); }
@@ -45,4 +47,5 @@ public:
 private:
 	UPROPERTY()
 	TObjectPtr<USpaceStream> Stream;
+	float Beep = 0.f;
 };

@@ -2,9 +2,12 @@
 
 Torpedo tubes in the bow, a round beam cannon under it that covers what is ahead and below, big gun turrets fore and aft, a stepped
 bridge tower, four engines inside the stern, and one small launch bay in the starboard side with both of her fighter wings in it.
+
+She has been fighting for fifteen years, and nobody has had the time or the money to make her look as if she had not.
 """
 import numpy as np
 
+import wear as W
 from shipkit import Paint, Ship, V, spin, unit
 
 HULL = Paint("8f979a", 0.18, 0.52, vary=0.07)
@@ -111,7 +114,7 @@ def dish(s, at, way, r):
     s.tube([at - way * r * 0.5, at], r * 0.14, GUTS[0], sides=8)
 
 
-def battery(s, at, up, way, barrels=3, size=1.0):
+def battery(s, at, up, way, barrels=3, size=1.0, lost=()):
     """A big gun turret: an armoured house on a drum, with barrels as long as a street."""
     up, way = unit(V(*up)), V(*way)
     way = unit(way - up * (way @ up))
@@ -128,6 +131,14 @@ def battery(s, at, up, way, barrels=3, size=1.0):
     for k in range(barrels):
         y = (k - (barrels - 1) / 2) * 5.6
         s.block(p(13.5, y, 6.6), V(3.4, 1.9, 1.9) * size, GUTS[3], rot, taper=(0.8, 0.9))
+        if k in lost:
+            # Shot off, and not yet replaced
+            s.tube([p(14, y, 6.8), p(24, y, 7.1), p(24.2, y, 7.1), p(28.5, y, 7.3)], [1.7 * size, 1.5 * size, 1.15 * size, 1.2 * size], STEEL, sides=14)
+            for j in range(7):
+                a = j / 7 * 2 * np.pi
+                s.block(p(28.8, y + np.cos(a) * 1.05, 7.3 + np.sin(a) * 1.05), V(0.9, 0.42, 0.10) * size, GUTS[3], rot @ spin((1, 0, 0), np.degrees(a) + 90) @ spin((0, 1, 0), 20 + 22 * (j % 3)))
+            s.burns.append((p(28, y, 7.3), None, 7.0 * size, 0.85, 4.0))
+            continue
         s.tube([p(14, y, 6.8), p(24, y, 7.1), p(24.2, y, 7.1), p(46, y, 7.8), p(46.2, y, 7.8), p(49, y, 7.9)], [1.7 * size, 1.5 * size, 1.15 * size, 0.95 * size, 1.4 * size, 1.4 * size], STEEL, sides=14)
         s.turned(p(49.02, y, 7.9), way, [(0, 0.9 * size), (0.02, 0)], BLACK, sides=14)
         s.turned(p(33, y, 7.35), way, [(-0.8 * size, 1.1 * size), (-0.8 * size, 1.35 * size), (0.8 * size, 1.35 * size), (0.8 * size, 1.1 * size)], RUST, sides=14)
@@ -379,7 +390,7 @@ def build():
     for x, z, tall in ((156, 44, 14), (230, 42, 0)):
         if tall:
             s.turned((x, 0, z - 2), (0, 0, 1), [(0, 19), (tall - 4, 17)], HULL, sides=36)
-        battery(s, (x, 0, z + tall), (0, 0, 1), (1, 0, 0))
+        battery(s, (x, 0, z + tall), (0, 0, 1), (1, 0, 0), lost=(2,) if not tall else ())
         s.wallbox((x + 2, 0, z + tall / 2 + 5), (17, 14, 7 + tall / 2))
     battery(s, (-268, 0, 44), (0, 0, 1), (-1, 0, 0))
     s.wallbox((-270, 0, 50), (17, 14, 7))
@@ -431,8 +442,114 @@ def build():
             out = unit(np.cross(up, way))
             rot = np.stack([way, -out if False else np.cross(up, way), up], 1)
             s.block(at, (wide, 1.6, tall), DARK, rot)
-            s.lettering(text, at + out * 1.6, way, up, tall * 1.45, WHITE, lift=0.12)
+            s.lettering(text, at + out * 1.6, way, up, tall * 1.45, Paint("cfc8b4", 0.05, 0.7, 0.05), lift=0.12)
+    fifteen_years(s)
     return s
+
+
+def fifteen_years(s):
+    rng = np.random.default_rng(53)
+    # ---- What she turns with: eight blocks of jets, one for each corner
+    W.corners(s, (336, -306), 11, ways=((1, 0.42), (1, -0.42)), paint=PALE)
+    W.corners(s, (300, -330), 11, ways=((0.42, 1), (0.42, -1)), paint=PALE)
+
+    # ---- A side turret that is not there any more, and what they put over the hole
+    gone = V(-20, -76, 41)
+    q = np.array(s.quads)
+    mid = q.mean(1) - gone
+    top = unit(V(0, -0.4, 1))
+    up = mid @ top
+    lost = (np.linalg.norm(mid - up[:, None] * top, axis=1) < 21) & (up > 0.9) & (up < 14) & (np.linalg.norm(q[:, 0] - q[:, 2], axis=1) < 9)
+    s.quads, s.norms, s.look = ([x for x, k in zip(a, lost) if not k] for a in (s.quads, s.norms, s.look))
+    s.turned(gone, top, [(-1, 7.6), (1.5, 7.4), (1.8, 6.9), (1.8, 0)], [W.WELD, W.SPARES[0], W.SPARES[0]], sides=16, smooth=False)
+    for k in range(16):
+        a = k / 16 * 2 * np.pi
+        e, f = unit(np.cross(top, V(1, 0, 0))), V(1, 0, 0)
+        s.block(gone + top * 1.95 + (e * np.cos(a) + f * np.sin(a)) * 6.3, (0.3, 0.3, 0.2), GUTS[1])
+
+    skin = W.Skin(s)
+    port, star, down, up_ = (0, 1, 0), (0, -1, 0), (0, 0, -1), (0, 0, 1)
+    # ---- Patches first, so that what came later went through some of them
+    shapes = lambda: (rng.uniform(2.6, 10.5), rng.uniform(1.6, 4.6))
+    lay = lambda a, b: W.patch(s, skin, rng, a, b, *shapes(), lean=rng.choice([0, 0, 0, 90, 4, -6]), thick=rng.uniform(0.3, 0.7))
+    clear = lambda p: not (84 < p[0] < 162 or -284 < p[0] < -240 or 198 < p[0] < 260)      # her name and her marks stay where they can be read
+    side = lambda y: (lambda a, b: clear(a) and lay(a, b))
+    W.scatter(s, skin, rng, 26, ((-320, -300, -40), (380, -300, 40)), port, side(-1))
+    W.scatter(s, skin, rng, 20, ((-320, 300, -40), (380, 300, 40)), star, lambda a, b: not -75 < a[0] < 66 and clear(a) and lay(a, b))
+    W.scatter(s, skin, rng, 20, ((-320, -80, 300), (380, 80, 300)), down, lay)
+    W.scatter(s, skin, rng, 14, ((-300, -70, -300), (360, 70, -300)), up_, lay)
+
+    # ---- The one she is known for: a beam across the whole of the port side, at the battle that nobody else came back from
+    W.slash(s, W.Skin(s), rng, [(-190, -300, 43), (-150, -300, 30), (-90, -300, 12), (-30, -300, -8), (24, -300, -28), (52, -300, -44)], port, 13, UNDER)
+    W.slash(s, skin, rng, [(196, -40, 300), (262, 22, 300), (300, 44, 300)], down, 3.6, UNDER)
+    # ---- Holes. Whoever did these had guns as well
+    for start, way, r, long in (((318, -300, 4), port, 11, 1.25), ((-196, -300, -14), port, 8, 1.0), ((334, 300, 3), star, 8.5, 1.3), ((-160, 300, -32), (0, -1, 0.35), 13, 1.2), ((214, 300, -26), (0, -1, 0.3), 6.5, 1.0),
+                                ((-118, 58, 300), down, 9.5, 1.1), ((322, -14, 300), down, 6.5, 1.0), ((-290, -40, 300), down, 7.5, 1.2), ((236, -34, -300), up_, 9, 1.2), ((-20, 60, -300), up_, 11, 1.0)):
+        W.wound(s, skin, rng, start, way, r, long, UNDER, fine=max(1.2, r * 0.16))
+    skin = W.Skin(s)
+    # ---- Small ones, in bursts, the way they come out of a gun
+    for _ in range(34):
+        kind = rng.integers(4)
+        x, u = rng.uniform(-320, 380), rng.uniform(-1, 1)
+        start, way = (((x, -300, u * 32), port), ((x, 300, u * 32), star), ((x, u * 70, 300), down), ((x, u * 60, -300), up_))[kind]
+        if (kind == 1 and -80 < x < 70) or (kind < 2 and not clear((x, 0, 0))):
+            continue
+        run = rng.uniform(-1, 1, 3) * V(9, 0 if kind < 2 else 6, 6 if kind < 2 else 0)
+        for k in range(rng.integers(3, 9)):
+            W.pock(s, skin, rng, V(*start) + run * k * 0.55 + rng.normal(size=3) * V(1.4, 0 if kind < 2 else 1.4, 1.4 if kind < 2 else 0), way, rng.uniform(0.45, 1.5))
+    # ---- Fires, and the marks of her own guns
+    for at, r, much in (((-34, -96, 32), 30, 0.75), ((60, 98, 24), 20, 0.55), ((-260, 60, 44), 24, 0.6), ((150, -70, 36), 20, 0.6), ((-90, -80, -44), 26, 0.65), ((300, 50, 20), 18, 0.5), ((40, 20, 88), 12, 0.55), ((-60, -26, 84), 15, 0.7)):
+        W.burn(s, at, r, much, seed=at[0])
+    W.burn(s, (404, -20, 1), 26, 0.62, (404, 20, 1), 3)
+    W.burn(s, BEAMAT + BEAMWAY * 5, 30, 0.72, seed=5)
+    for z in (30, -36):
+        W.burn(s, (-374, -64, z), 26, 0.72, (-374, 64, z), 8)
+    for x, z in ((206, 60), (282, 46), (-318, 47)):
+        W.burn(s, (x, 0, z), 17, 0.6, seed=x)
+    for x in (MID - WIDE - 6, MID + WIDE + 6):
+        W.burn(s, (x, 112, 0), 9, 0.4, seed=x)
+
+    # ---- A cable that was only ever going to be there for a week, round the outside of the worst of it
+    for z0, wave, r in ((30.5, 1.2, 0.34), (29.2, 0.9, 0.26)):
+        path = []
+        for k in range(40):
+            found = skin.hit((-236 + k * 7.6, -300, z0 - 3 + wave * np.sin(k * 0.9)), port)
+            if found:
+                path.append(found[0] + found[1] * (0.4 + r))
+        path = [a for a, b in zip(path, path[1:]) if np.linalg.norm(a - b) < 11]
+        if len(path) > 4:
+            s.tube(path, r, GUTS[3], sides=6)
+            for p in path[::3]:
+                s.block(p, (0.35, 0.5, r * 2.2), W.WELD)
+
+    # ---- What she has done about it. One mark for each: small craft in rows, and ships at the end
+    mark = Paint("d9d2bd", 0.05, 0.7)
+    for side in (1, -1):
+        way = V(0, -side, 0)
+        for row in range(3):
+            for k in range(17 if row < 2 else 9):
+                found = skin.hit((256 - k * 3.1, side * 300, 14.0 - row * 2.7), way)
+                if found and found[1] @ -way > 0.8:
+                    p, out = found
+                    rot = W.frame(out)
+                    for lean in (-1, 1):
+                        s.quad(*[p + out * 0.12 + rot[:, 0] * a + rot[:, 1] * b * np.sign(rot[2, 1]) for a, b in ((lean * 0.05, 1.0), (lean * 1.0, -0.9), (lean * 0.45, -0.9), (lean * 0.05, 0.1))], mark, out=out)
+        for k in range(5):
+            found = skin.hit((252 - k * 9.5, side * 300, -10.5), way)
+            if found and found[1] @ -way > 0.8:
+                p, out = found
+                rot = W.frame(out)
+                f = np.sign(rot[2, 1])
+                hull = ((-3.6, -0.5), (3.2, -0.5), (4.0, 0.1), (2.6, 0.5), (-3.2, 0.5))
+                for a, b in zip(hull[1:], hull[2:]):
+                    s.tri(*[p + out * 0.13 + rot[:, 0] * u + rot[:, 1] * v * f for u, v in (hull[0], a, b)], mark, out=out)
+                s.quad(*[p + out * 0.13 + rot[:, 0] * u + rot[:, 1] * v * f for u, v in ((-1.4, 0.5), (0.6, 0.5), (0.2, 1.3), (-1.2, 1.3))], mark, out=out)
+    # ---- Whose ship she is, over the door
+    found = skin.hit((MID, 300, 24.5), star)
+    if found:
+        p, out = found
+        up = unit(V(0, 0, 1) - out * out[2])
+        s.lettering("53RD CROWS", p + out * 0.5, V(1, 0, 0), up, 5.2, Paint("d9d2bd", 0.05, 0.7, 0.10), lift=0.35)
 
 
 ALL = {"Warthog": lambda: build().save("Warthog", reach=70, rays=48)}

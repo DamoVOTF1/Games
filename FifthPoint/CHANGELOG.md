@@ -2,6 +2,18 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.006 - 31 December 2026
+
+- New: the second mission, The Crows. Launch beside the Warthog in a Harpy, follow Ruairi M through the jump point, cover the Warthog as she comes through behind you, and then weapons free: guns, missiles, and Ruairi himself. Training rounds, zero damage.
+- Every mission is given on a mission board now, out loud. Whoever is giving it says who they are and gets on with it, and points at the ship, the formation, the route or the path as they talk.
+- Q and E roll. A and D go sideways. On a controller, the bumpers roll and the right stick goes sideways and works the throttle, because the triggers are for shooting.
+- Ships move the way they would out there. Nothing rolls, turns, slides or slows down unless small jets push it, and every ship has jets where they would have to be: out on arms on the small ones, at the corners on the big ones. You can see which ones are firing, on everybody, and hear your own. Turns take a moment to start and to stop, and at speed you skid until the jets catch up.
+- UTA Warthog has been fighting for fifteen years, and looks it: plates off other ships, burns, holes with the ribs showing, a turret that never came back, a gun with a barrel gone, the scar of a beam all down her port side, and a mark for everything she has done about it.
+- The rest of the fleet has its own scars, and more on the old ones than on the flagship. The Iris shuttle starts again: a cab, a frame, and a cabin clamped into it.
+- The first mission has half as many markers on its path.
+- Alpha One loses his patience. Each time he has to tell you, there is less of it, and it does not come back until the mission is over. It is in his report as well.
+- Fixed: faint lines down the dark side of the menus.
+
 ## v0.005 - 30 December 2026
 
 - Subspace is a dead straight line now, and not a tunnel: black, empty, with straight lines of light running past from a blue point ahead. The walls and the bends are gone.

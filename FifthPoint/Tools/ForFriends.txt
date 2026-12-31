@@ -1,6 +1,6 @@
 FIFTH POINT
 
-Your first posting: cross into Sol, form up with Alpha wing, and land on a cruiser 800 metres long. For Windows.
+Two missions: cross into Sol and report aboard a cruiser 800 metres long, then fly out with her fighter wing, through a jump point, to a weapons range between two suns. For Windows.
 
 To play:
 
@@ -10,7 +10,7 @@ To play:
 4. If Windows says it protected your PC, choose More info, then Run anyway. It says that because the game is not signed.
 5. If it asks to install something from Microsoft or Unreal, say yes. It only asks once.
 
-The mouse steers, W and S are the throttle, A and D roll, Shift is the burner, M matches the leader. Controllers work too.
+The mouse steers, W and S are the throttle, Q and E roll, A and D go sideways, Shift is the burner, M matches the leader. In the second mission the left button is guns and the right button missiles. Controllers work too.
 
 For a new version, download it again and delete the old folder.
 

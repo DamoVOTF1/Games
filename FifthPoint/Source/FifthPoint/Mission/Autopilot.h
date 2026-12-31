@@ -1,0 +1,65 @@
+// Somebody to fly a mission when nobody is there: the tests, and the tour that takes pictures of the game (Tools/Tour.bat).
+#pragma once
+
+#include "Mission/Mission.h"
+
+namespace fp
+{
+	/** Flies the way a careful beginner would, with the same controls: keeps on the lit path, and looks a little way ahead. */
+	inline Hands Pilot(const Mission& M)
+	{
+		Hands Do;
+		V3 To;
+		const Step* S = M.Doing();
+		if (!M.Target(To))
+		{
+			Do.Set = M.Leg > 0 ? 0 : 5;
+			return Do;
+		}
+		float Along = 0.f;
+		if (M.Shooting())
+		{
+			const Thing& T = M.Things[static_cast<size_t>(M.Guns.Target)];
+			const float Far = (T.Now.At - M.Me.Now.At).Length();
+			V3 Aim;
+			if (M.Guns.Lead(M.Me, T, Aim)) { To = Aim; }
+			const bool bOn = Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9988f;
+			Do.bGun = S->Kind != "Missiles" && bOn && Far < 1300.f;
+			Do.bMissile = S->Kind != "Guns" && M.Guns.bLocked() && M.Guns.Reload <= 0.f && std::fmod(M.Clock, 0.2f) < 0.1f;
+			Do.Set = Far > 700.f ? 10 : Far > 320.f ? 5 : 1;
+			// Round the rocks, and not into them
+			for (const Thing& Rock : M.Things)
+			{
+				const V3 Gone = Rock.Now.At - M.Me.Now.At;
+				if (Rock.bHere && Rock.Solid && Rock.Model != "Warthog" && Gone.Length() < Rock.Long * 0.9f + 120.f && Dot(Gone, M.Me.Going) > 0.f)
+				{
+					const V3 Way = M.Me.Going.Unit();
+					To = M.Me.Now.At + (Way * 0.5f - (Gone - Way * Dot(Gone, Way)).Unit()) * 300.f;
+					Do.bGun = false;
+				}
+			}
+		}
+		if (M.WithWing())
+		{
+			// Aims past the slot, so as not to go round and round it
+			const Place Slot = M.Slot();
+			Along = Dot(Slot.At - M.Me.Now.At, Slot.X);
+			To = Slot.Point({80.f + M.LedSpeed * 0.7f + std::max(0.f, -Along), 0.f, 0.f});
+		}
+		const V3 In = M.Me.Now.InsideWay(To - M.Me.Now.At);
+		const float Right = std::atan2(In.Y, In.X), Up = std::atan2(In.Z, std::sqrt(In.X * In.X + In.Y * In.Y));
+		Do.Right = Clamp(Right * 2.2f - M.Me.Spin.X * 0.25f, -1.f, 1.f);
+		Do.Up = Clamp(Up * 2.2f - M.Me.Spin.Y * 0.25f, -1.f, 1.f);
+		Do.Lean = Clamp(M.Me.Now.Y.Z * 1.2f, -1.f, 1.f);
+		const bool bAhead = std::fabs(Right) < 0.35f && std::fabs(Up) < 0.35f;
+		if (S->Kind == "Land")
+		{
+			Do.Set = bAhead ? 6 : 4;
+		}
+		else if (!M.bMatched && !M.Shooting())
+		{
+			Do.Set = static_cast<int>(Clamp((M.LedSpeed + Along * 0.6f) / (M.Mine.Cruise * 0.1f) + 0.5f, 0.f, 10.f));
+		}
+		return Do;
+	}
+}

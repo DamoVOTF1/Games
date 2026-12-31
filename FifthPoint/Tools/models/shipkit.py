@@ -24,6 +24,13 @@ def linear(text):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
+def packed(rows, faces):
+    """A model as the game reads it. The bytes of the corners are sorted by which byte they are, and each index is how much further on it is
+    than the last one, because that zips to half the size."""
+    faces = np.asarray(faces, np.int64).ravel()
+    return b"FPS3" + struct.pack("<II", len(rows), len(faces) // 3) + np.frombuffer(rows.tobytes(), "u1").reshape(len(rows), -1).T.tobytes() + np.diff(faces, prepend=0).astype("<i4").tobytes()
+
+
 class Paint:
     """What something is made of. glow above 0 makes it shine by that much of its own colour."""
 
@@ -55,6 +62,9 @@ class Ship:
         self.tile = tile          # metres that the fine hull texture covers
         self.quads, self.norms, self.look = [], [], []
         self.solid = []           # triangles to bump into
+        self.jets = []            # (which quad it came before, where, which way it blows, how big)
+        self.burns = []           # (where, to where if it is a line, how far, how black, which pattern): see wear.py
+        self.names = []           # (where, how far round it): nothing is mended or painted there
         self.masks = []           # boxes that plates must stay out of
         self.most_rows = 3        # of windows on one plate
         self.most_bits = 11       # of machinery in one gap
@@ -416,6 +426,7 @@ class Ship:
         """Stencilled capitals laid on a surface, reading along one way. rows is how finely the curves are cut."""
         at, along, up = V(*at), unit(V(*along)), unit(V(*up))
         n = unit(np.cross(up, along))
+        self.names.append((at, tall * (0.3 * len(text) + 0.5)))
         font = ImageFont.truetype(os.path.join(OUT, "..", "Fonts", "BigShoulders-Bold.ttf"), 200)
         left, top, right, low = font.getbbox(text)
         fine = Image.new("L", (right - left, low - top))
@@ -441,6 +452,13 @@ class Ship:
             if now != before:
                 before, begun = now, r
 
+    def jet(self, at, way, size=1.0):
+        """One nozzle for turning and pushing with. The game fires it when that is what it takes to move the ship the way it is moving."""
+        at, way = V(*at), unit(V(*way))
+        self.jets.append((len(self.quads), at + way * 0.18 * size, way, size))
+        steel, black = Paint("8a9093", 0.9, 0.30), Paint("0c0e10", 0.3, 0.55)
+        self.turned(at, way, [(0, 0.06 * size), (0.18 * size, 0.13 * size), (0.18 * size, 0.10 * size), (0.04 * size, 0.04 * size)], [steel, steel, black], sides=12)
+
     # ---- Finishing --------------------------------------------------------------------------
 
     def include(self, other, at=(0, 0, 0), rot=None, scale=1.0):
@@ -459,6 +477,7 @@ class Ship:
             self.quads.append((q[1] * flip, q[0] * flip, q[3] * flip, q[2] * flip) if not np.array_equal(q[2], q[3]) else (q[1] * flip, q[0] * flip, q[2] * flip, q[2] * flip))
             self.norms.append((n[1] * flip, n[0] * flip, n[3] * flip, n[2] * flip) if not np.array_equal(q[2], q[3]) else (n[1] * flip, n[0] * flip, n[2] * flip, n[2] * flip))
             self.look.append(self.look[i])
+        self.jets += [(k, at * flip, way * flip, size) for k, at, way, size in self.jets if k >= start]
         for a, b, c in self.solid[solid:]:
             self.solid.append((a * flip, c * flip, b * flip))
 
@@ -490,6 +509,9 @@ class Ship:
         base = np.arange(len(q))[:, None] * 4
         tris = np.concatenate([base + [[0, 1, 2]], (base + [[0, 2, 3]])[~three]])
         data = {"v": v, "n": n.reshape(-1, 3), "t": np.repeat(tangent, 4, 0), "uv": place.reshape(-1, 2), "big": broad.reshape(-1, 2), "look": np.repeat(look, 4, 0), "f": tris}
+        if self.burns:
+            from wear import weather
+            data["look"] = weather(data["v"], data["n"], data["look"], self.burns)
         data["ao"] = shade(data, shade_reach, rays)
         return data
 
@@ -506,18 +528,25 @@ class Ship:
         c = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
         # Rounded to what the eye could never tell, because round numbers squeeze into a much smaller download
         size = np.linalg.norm(d["v"].max(0) - d["v"].min(0))
-        fine = 2.0 ** np.clip(np.floor(np.log2(200000 / size)), 5, 13)
-        rows["p"], rows["uv"], rows["big"] = np.round(d["v"] * fine) / fine, np.round(d["uv"] * 1024) / 1024, np.round(d["big"] * 2048) / 2048
+        fine = 2.0 ** np.clip(np.floor(np.log2(90000 / size)), 4, 13)
+        rows["p"], rows["uv"], rows["big"] = np.round(d["v"] * fine) / fine, np.round(d["uv"] * 256) / 256, np.round(d["big"] * 512) / 512
         rows["n"][:, :3], rows["t"][:, :3] = np.round(d["n"] * 127), np.round(d["t"] * 127)
         rows["c"][:, :3], rows["c"][:, 3] = np.round(c * 255), np.round(np.clip(d["look"][:, 3], 0, 1) * 255)
         rows["s"][:, 0], rows["s"][:, 1], rows["s"][:, 2] = np.round(d["look"][:, 4] * 255), np.round(d["look"][:, 5] * 255), np.round(d["ao"] * 255)
         os.makedirs(OUT, exist_ok=True)
         with open(os.path.join(OUT, name + ".ship"), "wb") as out:
-            out.write(b"FPS2" + struct.pack("<II", len(rows), len(f)) + rows.tobytes() + f.astype("<u4").tobytes())
+            out.write(packed(rows, f))
         if self.solid:
             s = np.array(self.solid, "<f4")
             with open(os.path.join(OUT, name + ".wall"), "wb") as out:
                 out.write(b"FPW1" + struct.pack("<I", len(s)) + s.tobytes())
+        path = os.path.join(OUT, name + ".jets")
+        if self.jets:
+            with open(path, "w") as out:
+                out.write("; Where the small jets are, which way each blows, and how big it is. Made by Tools/make_models.py\n")
+                out.writelines("%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.2f\n" % (*at, *way, big) for _, at, way, big in self.jets)
+        elif os.path.exists(path):
+            os.remove(path)
         size = d["v"].max(0) - d["v"].min(0)
         return "%-18s %7d triangles, %6d walls, %s m" % (name, len(f), len(self.solid), " x ".join("%.1f" % s for s in size))
 

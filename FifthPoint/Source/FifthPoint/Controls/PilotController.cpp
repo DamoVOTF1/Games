@@ -105,11 +105,15 @@ fp::Hands APilotController::Read(const fp::Tuning& Tune, bool bInvert, float Del
 	const float Over = bInvert ? -1.f : 1.f;
 	Do.Right = FMath::Clamp(Shape(Stick.X) + Bend(GetInputAnalogKeyState(EKeys::Gamepad_LeftX)), -1.f, 1.f);
 	Do.Up = FMath::Clamp(Over * (Shape(Stick.Y) + Bend(GetInputAnalogKeyState(EKeys::Gamepad_LeftY))), -1.f, 1.f);
-	Do.Lean = FMath::Clamp((Held(Tune, "LeanRight") ? 1.f : 0.f) - (Held(Tune, "LeanLeft") ? 1.f : 0.f) + Bend(GetInputAnalogKeyState(EKeys::Gamepad_RightX)), -1.f, 1.f);
+	Do.Lean = FMath::Clamp((Held(Tune, "RollRight") ? 1.f : 0.f) - (Held(Tune, "RollLeft") ? 1.f : 0.f), -1.f, 1.f);
+	Do.Side = FMath::Clamp((Held(Tune, "SideRight") ? 1.f : 0.f) - (Held(Tune, "SideLeft") ? 1.f : 0.f) + Bend(GetInputAnalogKeyState(EKeys::Gamepad_RightX)), -1.f, 1.f);
 	Do.Power = (Held(Tune, "Faster") ? 1.f : 0.f) - (Held(Tune, "Slower") ? 1.f : 0.f);
 	Do.Set = Pressed(Tune, "Stop") ? 0 : Pressed(Tune, "Full") ? 10 : -1;
 	Do.bBurn = Held(Tune, "Burner");
 	Do.bDrift = Held(Tune, "Drift");
 	Do.bMatch = Pressed(Tune, "Match");
+	Do.bGun = Held(Tune, "Guns");
+	Do.bMissile = Held(Tune, "Missile");
+	Do.bNext = Pressed(Tune, "Next");
 	return Do;
 }

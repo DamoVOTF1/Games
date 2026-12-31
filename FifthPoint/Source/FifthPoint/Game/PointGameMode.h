@@ -28,7 +28,10 @@ enum class EPointScreen : uint8
 /** What a line in a menu does. */
 enum class EPointRow : uint8
 {
-	Start,
+	Mission1,
+	Mission2,
+	Page,
+	Next,
 	Ships,
 	Invert,
 	Sound,
@@ -72,6 +75,11 @@ public:
 	FVector2D GetStick() const { return Stick; }
 	const fp::Chart& GetChart() const { return Chart; }
 	const fp::Watcher& GetWatcher() const { return Watcher; }
+	/** Which page of the mission board is up, and for how long. */
+	int32 GetPage() const { return Page; }
+	float GetPageAge() const { return PageAge; }
+	/** Counting from 0. */
+	int32 GetNumber() const { return Number; }
 	/** The system that has been picked on the star map. */
 	int32 GetPicked() const { return Picked; }
 
@@ -89,6 +97,11 @@ private:
 	void Pick(int32 Which);
 	void Choose(const FPointRow& Row, int32 Step);
 	void SetVolume();
+	void Turn(int32 To);
+	void RunBoard(float DeltaSeconds);
+	/** Shows itself round, taking pictures into Saved/Tour, and then closes. Only when started with -Tour. */
+	void RunTour(float DeltaSeconds);
+	void Picture(const TCHAR* Name);
 	void Save() const;
 
 	// The mission keeps hold of nothing in here, so the order does not matter.
@@ -108,6 +121,17 @@ private:
 	FVector2D Stick = FVector2D::ZeroVector;
 	float Shown = 0.f;
 	float Seconds = 0.f;
+	bool bTour = false;
+	int32 TourStep = 0;
+	int32 TourShots = 0;
+	int32 TourFrames = 0;
+	float TourAge = 0.f;
+	float TourNext = 0.f;
+	float TourTime = 0.f;
+	FString TourNotes;
+	int32 Number = 0;           // which mission
+	int32 Page = 0;
+	float PageAge = 0.f;
 	TArray<FString> Gallery;
 	int32 Ship = 0;
 

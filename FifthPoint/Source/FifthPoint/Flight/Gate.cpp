@@ -42,7 +42,7 @@ namespace fp
 		return Clock < Mouth ? Smooth(Mouth - 0.42f, Mouth - 0.02f, Clock) : 0.95f * Sq(Clamp(1.f - (Clock - Mouth) / 0.22f, 0.f, 1.f));
 	}
 
-	void Gate::Set(float Clock)
+	void Gate::Set(float Clock, float Held)
 	{
 		Sparks.clear();
 		Flash = Dawn = Open = Lamp = Shake = 0.f;
@@ -54,7 +54,7 @@ namespace fp
 		}
 		else if (bOpen)
 		{
-			Without(Clock);
+			Without(Clock, Held);
 		}
 	}
 
@@ -152,20 +152,21 @@ namespace fp
 		Lamp = 0.02f + 2.4f * Flash + 1.7f * Dawn;
 	}
 
-	void Gate::Without(float Clock)
+	void Gate::Without(float Clock, float Held)
 	{
 		const float T = Clock - Mouth;
+		const float Real = Clock + Held;     // what turns goes by this, and what opens and shuts goes by the other
 		// A pinprick, then it tears open too far and settles. At the end it lets go all at once
 		const float Tear = Smooth(0.18f, 0.42f, T) * 0.10f + (T > 0.34f ? 1.f - std::exp(-(T - 0.34f) * 4.6f) * std::cos((T - 0.34f) * 6.2f) : 0.f) * 0.90f;
 		const float Closing = Smooth(Crossing - 0.9f, Shut - 0.45f, Clock);
 		Open = std::max(0.f, Tear * (1.f - Closing * Closing));
-		const float Breathe = 1.f + 0.035f * std::sin(Clock * 5.1f) + 0.02f * std::sin(Clock * 11.7f);
+		const float Breathe = 1.f + 0.035f * std::sin(Real * 5.1f) + 0.02f * std::sin(Real * 11.7f);
 		const float R = Open * Breathe;
 		const float Hot = 1.f + 1.5f * std::exp(-std::max(0.f, T - 0.34f) * 2.6f) + 0.9f * std::exp(-Sq(Clock - Out) * 9.f) + 1.4f * Closing;
-		const float Spin = Clock * 0.9f + 3.2f * Closing * Closing;
-		Layers[0] = {Veil::Shapes::Funnel, {430.f * (0.4f + 0.6f * Open), 152.f * R, 152.f * R}, Spin, Clock * 0.16f, Lerp(Ice, Deep, 0.35f) * (2.5f * Hot), 0.f};
-		Layers[1] = {Veil::Shapes::Funnel, {330.f * (0.4f + 0.6f * Open), 118.f * R, 118.f * R}, Spin * 1.55f + 1.f, Clock * 0.27f, Ice * (1.5f * Hot), 6.f};
-		Layers[2] = {Veil::Shapes::Funnel, {210.f, 205.f * R, 205.f * R}, Spin * 0.62f + 2.f, Clock * 0.09f, Deep * (2.6f * Hot), -16.f};
+		const float Spin = Real * 0.9f + 3.2f * Closing * Closing;
+		Layers[0] = {Veil::Shapes::Funnel, {430.f * (0.4f + 0.6f * Open), 152.f * R, 152.f * R}, Spin, Real * 0.16f, Lerp(Ice, Deep, 0.35f) * (2.5f * Hot), 0.f};
+		Layers[1] = {Veil::Shapes::Funnel, {330.f * (0.4f + 0.6f * Open), 118.f * R, 118.f * R}, Spin * 1.55f + 1.f, Real * 0.27f, Ice * (1.5f * Hot), 6.f};
+		Layers[2] = {Veil::Shapes::Funnel, {210.f, 205.f * R, 205.f * R}, Spin * 0.62f + 2.f, Real * 0.09f, Deep * (2.6f * Hot), -16.f};
 		Layers[3] = {Veil::Shapes::Disc, {1.f, 660.f * R, 660.f * R}, Spin * 0.45f, 0.f, Lerp(Ice, Deep, 0.55f) * (0.95f * Hot), -26.f};
 		Layers[4] = {Veil::Shapes::Disc, {1.f, 420.f * R, 420.f * R}, Spin * 0.95f + 0.7f, 0.f, Ice * (0.85f * Hot), -12.f};
 		Dark = 150.f * R;
@@ -184,8 +185,8 @@ namespace fp
 		// Fire running round the lip, thickest where the arms leave it
 		for (int I = 0; I < 40; ++I)
 		{
-			const float A = static_cast<float>(I) * 2.f * Pi / 40.f + 1.1f * Clock;
-			const float Much = std::max(0.f, 0.45f + 0.55f * std::sin(3.f * A - 2.6f * Clock) * std::sin(5.f * A + 1.7f * Clock));
+			const float A = static_cast<float>(I) * 2.f * Pi / 40.f + 1.1f * Real;
+			const float Much = std::max(0.f, 0.45f + 0.55f * std::sin(3.f * A - 2.6f * Real) * std::sin(5.f * A + 1.7f * Real));
 			Sparks.push_back({Round(A, 138.f * R, -14.f), {}, 105.f * R, 0.f, Lerp(Deep, Bright, 0.5f + 0.5f * std::sin(2.f * A)) * (0.42f * Hot * Much)});
 		}
 
@@ -194,7 +195,7 @@ namespace fp
 		for (int I = 0; I < 900; ++I)
 		{
 			const float Angle = Dice.In(0.f, 2.f * Pi), From = Dice.Share(), Life = Dice.In(1.0f, 2.4f), Kind = Dice.Share(), Off = Dice.In(0.75f, 1.35f), Big = Dice.In(0.7f, 2.4f);
-			const float Age = T - 0.30f - From * Life;
+			const float Age = T + Held - 0.30f - From * Life;
 			if (Age < 0.f)
 			{
 				continue;
@@ -202,7 +203,7 @@ namespace fp
 			const float P = std::fmod(Age, Life) / Life;
 			const auto At = [&](float Q) {
 				const float Lip = Smooth(0.f, 0.45f, Q);
-				return Round(Angle + 0.6f * Clock + 4.4f * std::pow(Q, 0.65f), R * Off * (18.f + 128.f * Lip + 210.f * std::max(0.f, Q - 0.40f)), -300.f * (1.f - Lip) + 130.f * Off * std::max(0.f, Q - 0.36f));
+				return Round(Angle + 0.6f * Real + 4.4f * std::pow(Q, 0.65f), R * Off * (18.f + 128.f * Lip + 210.f * std::max(0.f, Q - 0.40f)), -300.f * (1.f - Lip) + 130.f * Off * std::max(0.f, Q - 0.36f));
 			};
 			const V3 Here = At(P), Next = At(std::min(1.f, P + 0.03f));
 			const float Seen = Smooth(0.f, 0.10f, P) * (1.f - Smooth(0.55f, 1.f, P)) * Hot * std::min(1.f, Open * 1.4f);
@@ -213,8 +214,8 @@ namespace fp
 		Random Ray(19);
 		for (int I = 0; I < 46; ++I)
 		{
-			const float Angle = Ray.In(0.f, 2.f * Pi) + 0.22f * Clock, Rate = Ray.In(0.5f, 1.1f), From = Ray.Share(), Slope = Ray.In(0.30f, 0.62f);
-			const float P = std::fmod(From + Clock * Rate, 1.f);
+			const float Angle = Ray.In(0.f, 2.f * Pi) + 0.22f * Real, Rate = Ray.In(0.5f, 1.1f), From = Ray.Share(), Slope = Ray.In(0.30f, 0.62f);
+			const float P = std::fmod(From + Real * Rate, 1.f);
 			const V3 Go = V3{1.f, std::cos(Angle) * Slope, std::sin(Angle) * Slope}.Unit();
 			Sparks.push_back({V3{-330.f, 0.f, 0.f} + Go * (120.f + 420.f * P), Go, 2.4f, 190.f * Open, Lerp(Pale, Bright, From) * (0.42f * Open * Hot * std::sin(P * Pi))});
 		}
@@ -223,9 +224,9 @@ namespace fp
 		{
 			for (int I = 0; I < 6; ++I)
 			{
-				const int Beat = static_cast<int>(Clock * 5.f + static_cast<float>(I) * 0.37f);
+				const int Beat = static_cast<int>(Real * 5.f + static_cast<float>(I) * 0.37f);
 				Random Where(static_cast<uint32_t>(Beat * 31 + I * 7));
-				Random Shape(static_cast<uint32_t>(static_cast<int>(Clock * 24.f) * 13 + I));
+				Random Shape(static_cast<uint32_t>(static_cast<int>(Real * 24.f) * 13 + I));
 				if (Where.Share() < 0.62f + 0.3f * Closing)
 				{
 					const float A = Where.In(0.f, 2.f * Pi), B = A + Where.In(0.5f, 1.3f), Out_ = Where.In(0.92f, 1.5f);

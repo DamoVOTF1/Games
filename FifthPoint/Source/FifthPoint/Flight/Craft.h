@@ -12,11 +12,15 @@ namespace fp
 		float Right = 0.f;  // nose to the right
 		float Up = 0.f;     // nose up
 		float Lean = 0.f;   // right wing down
+		float Side = 0.f;   // the whole ship to the right, without turning
 		float Power = 0.f;  // throttle being opened or closed
 		int Set = -1;       // throttle put straight to so many tenths
 		bool bBurn = false;
 		bool bDrift = false; // engines off, and keep going the way it was going
 		bool bMatch = false; // pressed the key that matches the leader's speed, or lets go of it
+		bool bGun = false;
+		bool bMissile = false;
+		bool bNext = false;  // the next target
 	};
 
 	/** The numbers for one kind of ship, from Flight.ini. */
@@ -24,6 +28,7 @@ namespace fp
 	{
 		float Cruise = 120.f, Burn = 320.f, Gain = 0.7f, BurnGain = 1.4f, Grip = 1.6f;
 		float TurnRate = 0.9f, PitchRate = 1.0f, RollRate = 2.2f, Answer = 4.f;
+		float Slide = 45.f, SlideGain = 2.6f, Jets = 90.f;   // sideways: how fast, and how quickly it gets there
 		float BurnFor = 12.f, BurnBack = 9.f;
 		float Radius = 4.f;
 
@@ -35,6 +40,7 @@ namespace fp
 		Place Now;
 		V3 Going;            // metres a second
 		V3 Spin;             // radians a second: right, up, lean
+		V3 Twist, Push;      // how fast those are changing, in its own axes: what the jets are being asked for
 		float Throttle = 0.f;
 		float Fuel = 1.f;    // for the burner
 		bool bBurning = false;
