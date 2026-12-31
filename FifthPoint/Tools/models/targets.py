@@ -115,23 +115,5 @@ def missile():
     return s
 
 
-def rail():
-    """What a fighter is thrown out along. X is the way out, and it starts under the middle of the ship. The cradle has already let go."""
-    s = Ship(37, tile=4.0)
-    for side in (-1, 1):
-        s.block((18, side * 1.15, -0.55), (31, 0.16, 0.30), STEEL)
-        s.block((18, side * 1.15, -0.20), (31, 0.26, 0.06), WHITE)
-        for k in range(16):
-            s.block((-11 + k * 3.9, side * 1.15, -1.9), (0.22, 0.20, 1.1), COAL)
-            s.block((-11 + k * 3.9, side * 1.62, -0.42), (0.55, 0.12, 0.10), AMBER)
-    for k in range(16):
-        s.block((-11 + k * 3.9, 0, -0.75), (0.16, 1.15, 0.12), COAL)
-    # The coils that do the pushing, and the block it stops against
-    s.block((18, 0, -0.95), (31, 0.42, 0.16), HOT)
-    s.block((-13.5, 0, -0.2), (0.9, 1.7, 1.1), HOT)
-    s.block((49.4, 0, -0.55), (0.5, 1.6, 0.5), HOT)
-    return s
-
-
 ALL = {"RockA": lambda: rock(101, 430, 5).save("RockA", reach=40, rays=48), "RockB": lambda: rock(107, 210, 5).save("RockB", reach=22, rays=48), "RockC": lambda: rock(113, 120, 5).save("RockC", reach=14, rays=48),
-       "Drone": lambda: drone().save("Drone", reach=1.6, rays=48), "Missile": lambda: missile().save("Missile", reach=0.5, rays=32), "Rail": lambda: rail().save("Rail", reach=2, rays=48)}
+       "Drone": lambda: drone().save("Drone", reach=1.6, rays=48), "Missile": lambda: missile().save("Missile", reach=0.5, rays=32)}
