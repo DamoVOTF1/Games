@@ -124,6 +124,27 @@ def grime():
     save("Grime_D", np.stack([0.5 + 0.16 * a + 0.20 * streak, 0.5 + 0.22 * a, 0.5 + 0.35 * streak], -1))
 
 
+def rock():
+    """Thirty metres of stone: pitted, cracked and dusty. The same three things in the same places as the hull."""
+    size, rng = 1024, np.random.default_rng(14)
+    height = 1.5 * fractal(size, 4, 7, rng, 0.62)
+    for _ in range(260):
+        x, y, r = rng.integers(size), rng.integers(size), 5 + 62 * rng.random() ** 5
+        n = int(r * 1.6)
+        yy, xx = np.mgrid[-n:n + 1, -n:n + 1]
+        d = np.hypot(xx, yy) / r
+        dent = np.where(d < 1, 0.9 * (d ** 2 - 1), 0) + 0.35 * np.exp(-((d - 1.05) / 0.18) ** 2)
+        height[np.ix_((np.arange(y - n, y + n + 1)) % size, (np.arange(x - n, x + n + 1)) % size)] += dent * r * 0.09
+    crack = np.abs(fractal(size, 5, 5, rng, 0.55))
+    line = np.clip(1 - crack * 14, 0, 1)
+    height -= 2.4 * line
+    soft = ndimage.gaussian_filter(height, 0.8, mode="wrap")
+    low = soft - ndimage.gaussian_filter(soft, 26, mode="wrap")
+    bright = 1.0 + 0.10 * low + 0.12 * fractal(size, 3, 5, rng, 0.6) - 0.4 * line
+    save("Rock_D", np.stack([np.clip(bright, 0.3, 1.7) * 0.5, np.full((size, size), 0.5), np.clip(0.52 + 0.06 * low, 0, 1)], -1))
+    save("Rock_N", bumps(soft, 0.75))
+
+
 def glow():
     # Some of these fill the screen, where the steps between one shade and the next would show as rings. A little grain hides them
     y, x = np.mgrid[0:512, 0:512] / 255.5 - 1
@@ -201,7 +222,7 @@ def crossing():
     save("Spiral", np.repeat(np.clip(a * shape * 1.5, 0, 1)[..., None], 3, -1))
 
 
-ALL = {"Hull": hull, "Grime": grime, "Glow": glow, "Passage": crossing}
+ALL = {"Hull": hull, "Grime": grime, "Rock": rock, "Glow": glow, "Passage": crossing}
 
 if __name__ == "__main__":
     for name, make in ALL.items():

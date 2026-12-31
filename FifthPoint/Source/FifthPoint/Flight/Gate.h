@@ -50,7 +50,8 @@ namespace fp
 		static float Behind(float Clock) { return Clock < Out ? (Clock - Out) * 420.f : 0.f; }
 
 		/** Everything below is as it is at this moment. */
-		void Set(float Clock);
+		/** Held is how long it has been kept open at this moment, for a way that somebody else is going through: the light goes on moving. */
+		void Set(float Clock, float Held = 0.f);
 
 		bool bInside = false;     // in subspace
 		bool bOpen = false;       // the way out can be seen from outside
@@ -68,7 +69,7 @@ namespace fp
 
 	private:
 		void Within(float Clock);
-		void Without(float Clock);
+		void Without(float Clock, float Held);
 		void Bolt(const V3& A, const V3& B, float Wide, float Wild, const V3& Colour, Random& Dice);
 	};
 }

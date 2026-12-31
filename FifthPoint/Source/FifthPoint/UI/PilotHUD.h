@@ -28,7 +28,12 @@ private:
 	void DrawTitle(const APointGameMode& Game);
 	void DrawShips(const APointGameMode& Game);
 	void DrawMap(const APointGameMode& Game);
+	/** The mission board: who is talking and what they say on the left, and what they are pointing at on the right. */
 	void DrawBriefing(const APointGameMode& Game);
+	void DrawBoardWing(const fp::Mission& M, float X, float Y, float W, float H, float Age);
+	void DrawBoardPath(const fp::Mission& M, int32 Side, float X, float Y, float W, float H, float Age);
+	void DrawBoardStars(const APointGameMode& Game, float X, float Y, float W, float H, float Age);
+	void DrawTalking(float X, float Y, float Light);
 	void DrawFlying(const APointGameMode& Game);
 	void DrawAim(const APointGameMode& Game, const fp::Mission& M);
 	void DrawGauges(const fp::Mission& M);
@@ -43,6 +48,9 @@ private:
 	void DrawWarning(const fp::Mission& M);
 	void DrawArrow(const fp::Mission& M, const fp::V3& To, const FLinearColor& Tint);
 	void DrawRadio(const fp::Mission& M);
+	/** The guns, the missiles, and what they are pointed at. */
+	void DrawArms(const fp::Mission& M);
+	void DrawRing(float X, float Y, float R, const FLinearColor& Tint, float Thick = 2.f, float Share = 1.f, int32 Bits = 48);
 	void DrawGoal(const fp::Mission& M);
 	void DrawDebrief(const APointGameMode& Game);
 	void DrawRows(const APointGameMode& Game, float X, float Y, float W);
@@ -70,6 +78,9 @@ private:
 	float Wide = 1920.f;
 	float GoalAge = 0.f;
 	float ScrapeAge = 9.f;
+	float HitAge = 9.f;
+	float TagAge = 9.f;
+	FString Tag;
 	int32 GoalWas = -1;
 	FString Done;
 	float DoneAge = 9.f;

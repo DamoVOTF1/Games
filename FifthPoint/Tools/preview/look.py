@@ -24,11 +24,11 @@ def flip(p):
 
 def read(name):
     with open(os.path.join(CONTENT, "Models", name + ".ship"), "rb") as f:
-        assert f.read(4) == b"FPS2"
+        assert f.read(4) == b"FPS3"
         nv, nf = struct.unpack("<II", f.read(8))
         kind = [("p", "<f4", 3), ("uv", "<f4", 2), ("big", "<f4", 2), ("n", "i1", 4), ("t", "i1", 4), ("c", "u1", 4), ("s", "u1", 4)]
-        v = np.frombuffer(f.read(nv * 44), dtype=kind)
-        return v, np.frombuffer(f.read(nf * 12), "<u4").reshape(-1, 3)
+        v = np.frombuffer(np.frombuffer(f.read(nv * 44), "u1").reshape(44, nv).T.tobytes(), dtype=kind)
+        return v, np.cumsum(np.frombuffer(f.read(nf * 12), "<i4")).astype(np.uint32).reshape(-1, 3)
 
 
 def picture(nodes, name, colour=False, place=None, links=None):

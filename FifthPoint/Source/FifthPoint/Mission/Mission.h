@@ -1,10 +1,11 @@
 // A mission: who is there, what the player has been asked to do, and what is said on the radio. It is all written down in
-// Content/Tuning/Mission01.ini, and this plays it.
+// Content/Tuning/Mission01.ini and the others like it, and this plays them.
 #pragma once
 
 #include "Flight/Craft.h"
 #include "Flight/Gate.h"
-#include "Flight/Walls.h"
+#include "Mission/Arms.h"
+#include "Mission/Thing.h"
 #include "Mission/Track.h"
 
 #include <memory>
@@ -13,31 +14,6 @@
 
 namespace fp
 {
-	/** Something in space besides the player. */
-	struct Thing
-	{
-		std::string Name;   // what the display calls it
-		std::string Id;     // its section in the file, without "Thing "
-		std::string Model;
-		Place Now;
-		V3 Going;
-		float Long = 10.f;  // metres
-		float Plume = 0.f;  // how hard its engines are working, 0 to 1
-		bool bShown = true; // whether it is on the display
-		bool bHere = true;  // whether it has arrived yet
-
-		enum class Ways { Still, Drift, Route, Lead, Wing, Round, Parked, Turning } Does = Ways::Still;
-		std::vector<V3> Route;
-		float Speed = 0.f;
-		float Along = 0.f;
-		V3 Slot;            // where in the formation, or in its parent
-		float Wide = 0.f;
-		int Parent = -1;
-		float Age = 0.f;
-		float Lean = 0.f;
-		std::shared_ptr<Walls> Solid;
-	};
-
 	/** One thing said on the radio. */
 	struct Line
 	{
@@ -47,10 +23,29 @@ namespace fp
 		float Seconds = 3.f;
 	};
 
+	/** One page of the mission board: who is talking, what they say, and what is up on the board while they do. */
+	struct Page
+	{
+		Line Said;
+		std::string Rank;
+		std::string Show;   // Ship and which one, Wing, Path and which side of the jump, or Stars
+	};
+
+	/** A way through, seen from outside, that is not the one the player came out of. */
+	struct Mouth
+	{
+		Place Now;           // X is the way out of it
+		float Size = 1.f;
+		float Clock = 1000.f;  // the same clock as in Gate
+		float Held = 0.f;    // seconds it has been kept open
+		bool bHold = false;
+		bool bOpen() const { return Clock < Gate::Shut; }
+	};
+
 	struct Step
 	{
 		std::string Goal;   // as the player reads it. Nothing if they are only being talked to
-		std::string Kind;   // Wait, Throttle, Reach, Near, Look, Form, Follow or Land
+		std::string Kind;   // Wait, Throttle, Reach, Near, Look, Form, Follow, Jump, Guns, Missiles, Duel or Land
 		std::vector<int> Say;
 		std::vector<int> Then;       // for Land: said when deck control takes over
 		std::vector<std::string> Cues;
@@ -60,9 +55,12 @@ namespace fp
 		float Speed = 0.f;
 		float Seconds = 0.f;
 		int Upto = 0;       // for Follow: which point of the path
+		std::vector<int> Marks;      // for Guns, Missiles and Duel: what has to be hit
+		int Hits = 1;       // and how many times each
+		V3 Facing{1.f, 0.f, 0.f};    // for Jump: the way out of it
 	};
 
-	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue, Strayed, Formed };
+	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue, Strayed, Formed, Jumped, Through, Opened, Shot, Launched, Struck, Blast, Locked, Empty, Tagged };
 
 	struct Event
 	{
@@ -84,7 +82,12 @@ namespace fp
 
 		// What everybody else needs to know
 		std::string Title, System;
-		std::vector<std::string> Brief;
+		std::string Arrived;         // where in it, under its name
+		std::string Sky;             // which lights and sky, or nothing for the first
+		std::string Flown;           // what the player flies
+		std::string Leader;          // what the display calls whoever leads
+		std::string Bound;           // the system everybody is on the way to, for the star map on the board
+		std::vector<Page> Pages;
 		Craft Me;
 		Handling Mine;
 		std::vector<Thing> Things;
@@ -94,6 +97,11 @@ namespace fp
 
 		int Now = 0;                 // which step
 		float Clock = 0.f;
+		/** Seconds since the last crossing began, on the clock that Gate uses. Huge if there has not been one. */
+		float Cross = 1000.f;
+		int Leg = 0;                 // 1 after the jump
+		Mouth Portal;
+		Arms Guns;
 		float InStep = 0.f;
 		int Saying = -1;             // which line is on the radio
 		float SaidFor = 0.f;
@@ -120,12 +128,23 @@ namespace fp
 		int Warnings = 0;
 		float InWing = 0.f, InPlace = 0.f;   // seconds with the wing, and seconds of those in position
 		float Near = 0.f, Warn = 0.f, Far = 0.f, Behind = 0.f, Below = 0.f;
+		/** How often the leader has had to say something, which is how annoyed he is. It never goes down. */
+		int Temper = 0;
+		/** Whether the player is meant to be shooting at things now. */
+		bool Shooting() const;
+		/** Whether what is fired does any harm. */
+		bool bHarmless() const { return Guns.Damage <= 0.f && Guns.MissileDamage <= 0.f; }
+		/** Which thing is the middle of the range, or -1, and how far from it the player may go. */
+		int Range = -1;
+		float RangeWithin = 0.f;
 		/** Whether the player is meant to be in formation now. */
 		bool WithWing() const;
 		/** The way in, once the player has been told to land. */
 		Track Down;
 		/** What to light up: which line, from where to where along it, and how far below it the player flies. Null if there is none. */
 		const Track* Lit(float& From, float& To, float& Under) const;
+		/** The whole of the leader's path on either side of the jump, for the mission board. */
+		const Track& Plan(int Side) const { return Paths[Side]; }
 		/** Straight to where the player gets the ship. */
 		void Skip();
 		/** Where the player is meant to be. */
@@ -138,7 +157,7 @@ namespace fp
 		int Find(const std::string& Id) const;
 		/** How long the crossing takes, before the player has the ship. */
 		static constexpr float Crossing = Gate::Crossing;
-		bool HasStick() const { return Clock > Crossing && Dock <= 0.f; }
+		bool HasStick() const { return Cross > Crossing && Dock <= 0.f; }
 		/** The door of the launch bay: X points in, and it is at the middle of the opening. */
 		Place Door() const;
 		Place Pad() const;
@@ -153,10 +172,23 @@ namespace fp
 		void Steer(Thing& T, const Place& To, const V3& Pace, float Dt);
 		void Lead(float Dt);
 		void Watch(float Dt, const Hands& Do);
+		void Enter(int Side);
+		void Jump();
+		void Fire(float Dt, const Hands& Do);
+		void Swing(Thing& T, const Place& To, float Dt);
+		static void Feel(Thing& T, const Place& Was, float Dt);
 
 		std::vector<int> Queue;
-		std::vector<int> Mild, Firm, Missed;  // what is said when the player strays, and when they miss the way in
+		// What is said when the player strays, when they come back, when they miss the way in, leave the range, or shoot at a friend.
+		// The first three are in order, from patient to not
+		std::vector<int> Mild, Firm, Returned, Missed, Leaving, Careful;
 		int Told = 0;
+		bool bScolded = false;
+		Track Paths[2];
+		std::string Systems[2], Arrivals[2], Skies[2];
+		V3 Stand;                    // where the wing waits while the player shoots, from the middle of the range
+		float Ahead = -1.f;
+		Handling Theirs;
 		int Chief = -1;
 		float WarnAfter = 0.f, FarAfter = 0.f, Astray = 0.f, Lost = 0.f, SinceTold = 99.f;
 		float Gap = 0.f;

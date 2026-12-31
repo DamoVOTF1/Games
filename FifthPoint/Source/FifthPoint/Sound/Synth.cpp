@@ -96,6 +96,35 @@ namespace fp
 		}
 		case Noise::Warn: Ends(0.55f); return 0.30f * Tone(std::fmod(T, 0.27f) < 0.13f ? 880.f : 660.f) * (std::fmod(T, 0.27f) < 0.24f ? 1.f : 0.f) * std::min(1.f, T * 200.f);
 		case Noise::Lock: Ends(0.45f); return 0.20f * Tone(T < 0.09f ? 660.f : T < 0.18f ? 880.f : 1320.f) * std::exp(-std::max(0.f, T - 0.18f) * 12.f);
+		case Noise::Open:
+		{
+			// Somewhere ahead, something tears, and then it sings
+			Ends(5.5f);
+			S.Low += 0.045f * (N - S.Low);
+			const float Torn = std::max(0.f, T - 0.34f);
+			const float Boom = T < 0.34f ? 0.f : std::sin(2.f * Pi * (31.f * Torn + 11.f * (1.f - std::exp(-8.f * Torn)))) * std::exp(-Torn * 1.2f);
+			const float Sing = Smooth(0.f, 0.6f, Torn) * std::exp(-Torn * 0.55f) * (0.07f * std::sin(2.f * Pi * 392.f * T + 3.f * std::sin(T * 5.3f)) + 0.05f * std::sin(2.f * Pi * 587.f * T + 2.f * std::sin(T * 7.1f)) + 0.16f * std::sin(2.f * Pi * 65.f * T + 1.5f * std::sin(T * 3.f)));
+			return 1.1f * Boom + 2.2f * S.Low * (Torn > 0.f ? std::exp(-Torn * 1.3f) : 0.f) + Sing;
+		}
+		case Noise::Through:
+			Ends(1.6f);
+			S.Low += (0.02f + 0.16f * std::exp(-T * 3.f)) * (N - S.Low);
+			return 0.9f * Tone(38.f + 90.f * std::exp(-T * 7.f)) * std::exp(-T * 2.8f) + 1.7f * S.Low * std::exp(-T * 3.f);
+		case Noise::Shot:
+			Ends(0.16f);
+			S.Low += 0.35f * (N - S.Low);
+			return 0.52f * Tone(74.f + 260.f * std::exp(-T * 60.f)) * std::exp(-T * 30.f) + 0.42f * S.Low * std::exp(-T * 46.f);
+		case Noise::Launch:
+			Ends(1.5f);
+			S.Low += (T < 0.14f ? 0.10f : 0.05f + 0.10f * std::exp(-(T - 0.14f) * 2.f)) * (N - S.Low);
+			return (T < 0.14f ? 0.5f * Tone(58.f) * std::exp(-T * 18.f) : 1.5f * S.Low * std::min(1.f, (T - 0.14f) * 30.f) * std::exp(-(T - 0.14f) * 2.4f)) + 0.2f * S.Low;
+		case Noise::Hit: Ends(0.22f); return 0.17f * Tone(1480.f) * std::exp(-T * 24.f) + 0.06f * std::sin(T * 14100.f) * std::exp(-T * 40.f);
+		case Noise::Blast:
+			Ends(1.8f);
+			S.Low += (0.03f + 0.2f * std::exp(-T * 6.f)) * (N - S.Low);
+			return 0.85f * Tone(36.f + 70.f * std::exp(-T * 9.f)) * std::exp(-T * 3.4f) + 1.4f * S.Low * std::exp(-T * 3.2f);
+		case Noise::Tag: Ends(0.7f); return 0.19f * Tone(T < 0.10f ? 988.f : 1319.f) * std::exp(-std::max(0.f, T - 0.10f) * 7.f);
+		case Noise::Empty: Ends(0.12f); return 0.20f * Tone(190.f) * std::exp(-T * 30.f);
 		case Noise::Clamp:
 			Ends(0.9f);
 			S.Low += 0.20f * (N - S.Low);
@@ -195,7 +224,7 @@ namespace fp
 		}
 		const float Step = static_cast<float>(VoiceRate.load()) / Rate;
 		const float All = VolAll.load(), VEngine = VolEngine.load(), VMusic = VolMusic.load(), VRadio = VolRadio.load(), VBangs = VolBangs.load();
-		const float ToPower = PowerTo.load(), ToBurn = BurnTo.load(), ToBig = BigTo.load(), ToIn = InTo.load(), ToMusic = MusicTo.load(), ToFade = Hush.load() > 0.5f ? 0.f : 1.f;
+		const float ToPower = PowerTo.load(), ToBurn = BurnTo.load(), ToBig = BigTo.load(), ToIn = InTo.load(), ToJet = JetTo.load(), ToMusic = MusicTo.load(), ToFade = Hush.load() > 0.5f ? 0.f : 1.f;
 		const float Slow = std::min(1.f, Dt * 5.f), Slower = std::min(1.f, Dt * 1.2f);
 		for (int I = 0; I < Frames; ++I)
 		{
@@ -204,6 +233,7 @@ namespace fp
 			Burn += (ToBurn - Burn) * Slow * 1.6f;
 			Big += (ToBig - Big) * Slow;
 			In += (ToIn - In) * Slow;
+			Jet += (ToJet - Jet) * std::min(1.f, Dt * 38.f);
 			Tune_ += (ToMusic - Tune_) * Slower;
 			Fade += (ToFade - Fade) * Slow * 2.f;
 
@@ -227,6 +257,10 @@ namespace fp
 			Rumble -= std::floor(Rumble);
 			Mono += VEngine * Big * (2.4f * LowD + 0.16f * std::sin(2.f * Pi * Rumble) * (0.7f + 0.3f * std::sin(Clock * 1.9f)));
 			Mono += In * (0.05f * LowB + 0.018f * std::sin(2.f * Pi * 100.f * Clock));
+			// Gas going out through the small jets: a hiss through the frame, with the knock of the valves in it
+			JetA += 0.34f * (N - JetA);
+			JetB += 0.06f * (JetA - JetB);
+			Mono += VEngine * Jet * 0.62f * (JetA - JetB) * (0.82f + 0.18f * std::sin(Clock * 118.f));
 			float Left = Mono, Right = Mono;
 
 			for (Shot& S : Shots)

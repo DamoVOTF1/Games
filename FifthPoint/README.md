@@ -1,13 +1,16 @@
 # Fifth Point
 
 A space story told from the cockpit, for Unreal Engine 5.9. You are Alpha Four, on your first posting. In the first mission you cross into
-Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog.
+Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog. In the second you are one of the 53rd Crows, her
+fighter wing: out of Sol, through a jump point to a system with two suns, and then weapons free on the range.
 
 An original game in the spirit of the big-ship space sims of the 1990s. The story, ships, places, pictures and music are its own.
 
 ![The crossing](Docs/Crossing.jpg)
 
 ![In formation, with Saturn ahead, and passing the Warthog](Docs/Mission.jpg)
+
+![UTA Warthog, after fifteen years](Docs/Warthog.jpg)
 
 ![The two carriers](Docs/Carriers.jpg)
 
@@ -25,8 +28,12 @@ Play. The level looks empty until you do: the game builds everything when it sta
 | | Keyboard and mouse | Controller |
 |---|---|---|
 | Steer | Mouse | Left stick |
-| Roll | A and D | Bumpers, or right stick |
-| Throttle | W and S | Triggers |
+| Roll | Q and E | Bumpers |
+| Sideways | A and D | Right stick, left and right |
+| Throttle | W and S | Right stick, up and down |
+| Guns | Left mouse | Right trigger |
+| Missiles | Right mouse | Left trigger |
+| Next target | T | D-pad right |
 | Full throttle, stop | F, X | D-pad up, down |
 | Burner | Shift | A |
 | Drift: engines off, keep going | Space | B |
@@ -37,12 +44,17 @@ Play. The level looks empty until you do: the game builds everything when it sta
 
 ## Change the story
 
-`Content/Tuning/Mission01.ini` is the whole mission: the briefing, who is there and what they do, each thing the player is asked to do, and every
-word on the radio. The top of the file says how it works. After changing what somebody says, run `Tools/make_voices.py` to record it again.
+`Content/Tuning/Mission01.ini` and `Mission02.ini` are the missions: what is said on the mission board and what is shown on it, who is there and
+what they do, each thing the player is asked to do, and every word on the radio. The top of each file says how it works. After changing what
+somebody says, run `Tools/make_voices.py` to record it again.
 
 | Area | File | Code |
 |---|---|---|
-| The mission and what is said | `Mission01.ini` | `Mission/` |
+| The missions and what is said | `Mission01.ini`, `Mission02.ini` | `Mission/` |
+| Guns and missiles | `Flight.ini` | `Mission/Arms.cpp` |
+| The jets that ships turn with | `Content/Models/*.jets` | `Flight/Jets.cpp`, and `corners` and `outrigger` in `Tools/models` |
+| Battle damage and wear | `Content/Models` | `Tools/models/wear.py` |
+| Drones, rocks and missiles | `Content/Models` | `Tools/models/targets.py` |
 | How ships fly, the harbour limit, landing | `Flight.ini` | `Flight/` |
 | Ship facts and descriptions | `Ships.ini` | |
 | The sun, the sky, brightness, the camera | `World.ini` | `World/` |
@@ -65,7 +77,10 @@ the ships and the mission without Unreal, from the same files.
 
 ## Tests
 
-Needs CMake and a C++20 compiler. They fly the whole mission, at three frame rates.
+`Tools/Tour.bat` has the finished game show itself round, every screen and both missions, and leaves pictures of it in the game's `Saved/Tour`.
+
+The others need CMake and a C++20 compiler. They fly both missions, at three frame rates, and check that every ship has the jets it needs to turn
+and slide any way it is asked to.
 
     cmake -S Tests -B Tests/build
     cmake --build Tests/build --config Release

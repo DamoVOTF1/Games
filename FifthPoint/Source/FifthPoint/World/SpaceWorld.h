@@ -23,8 +23,10 @@ class ASpaceWorld : public AActor
 public:
 	ASpaceWorld();
 
-	/** The sky and the lights. Once, and again if the tuning is reloaded. */
-	void Build(const fp::Tuning& Tune);
+	/** The sky and the lights of one place. Once for each, and again if the tuning is reloaded. Which is the second word of its sections in
+	 *  World.ini, or nothing for the first of them. */
+	void Build(const fp::Tuning& Tune, const FString& Which = FString());
+	const FString& GetSky() const { return SkyName; }
 	/** The ships of a mission, in place of the last one's. */
 	void Fill(const fp::Mission& M);
 	/** Puts everything where it is now. Eye and Turn are the camera's. bInside draws the cockpit and not the ship. */
@@ -40,9 +42,12 @@ private:
 	void Sprite(UInstancedStaticMeshComponent* To, const FTransform& At, const FLinearColor& Colour);
 	void Glow(const FVector& At, float Metres, const FLinearColor& Colour);
 	void Fire(const FVector& At, const FVector& Way, float Long, float Wide, float Much);
+	/** The small jets, for whatever way it is being pushed. bOnlyAhead leaves out the ones the pilot could not see from the seat. */
+	void Puffs(const FString& Model, const FTransform& At, const fp::V3& Push, const fp::V3& Twist, float Seconds, bool bOnlyAhead);
+	void Shots(const fp::Mission& M, float Seconds);
 	void Dust(const fp::Mission& M, const FVector& Eye, bool bShow);
 	/** The crossing, and how bright everything else is while it lasts. */
-	void Cross(float Clock);
+	void Cross(float Clock, float Held = 0.f, const fp::Place& At = fp::Place(), float Size = 1.f);
 
 	UPROPERTY()
 	TObjectPtr<UDirectionalLightComponent> Sun;
@@ -69,6 +74,13 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Specks;
 
+	/** What has been fired, and what it has met. */
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Tracers;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Missiles;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Stone;
 	/** Goes with Mission::Things. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Ships;
@@ -99,6 +111,9 @@ private:
 	bool bCrossing = false;
 
 	FString ShownModel;
+	FString SkyName;
+	FString Flown;
+	std::vector<float> Working; // how hard each jet of one ship is
 	TArray<FVector> FarWay;
 	TArray<float> FarSize;
 	TArray<FVector> Motes;

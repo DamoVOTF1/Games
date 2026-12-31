@@ -8,7 +8,7 @@ import struct
 
 import numpy as np
 
-from shipkit import OUT, Paint, Ship, V, spin, unit
+from shipkit import OUT, Paint, Ship, V, packed, spin, unit
 
 LENGTH, WIDE = 5200.0, 240.0       # the same length as fp::Gate::Length
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
@@ -20,7 +20,7 @@ def write(name, p, n, t, uv, big, c, made, faces):
     rows["n"][:, :3], rows["t"][:, :3] = np.round(n * 127), np.round(t * 127)
     rows["c"], rows["s"] = np.round(np.clip(c, 0, 1) * 255), np.round(np.clip(made, 0, 1) * 255)
     with open(os.path.join(OUT, name + ".ship"), "wb") as f:
-        f.write(b"FPS2" + struct.pack("<II", len(rows), len(faces)) + rows.tobytes() + np.asarray(faces, "<u4").tobytes())
+        f.write(packed(rows, faces))
     return "%-18s %7d triangles" % (name, len(faces))
 
 

@@ -110,11 +110,27 @@ def tank(s, a, b, r, paint, band=None):
 
 
 def jets(s, at, out, size=1.0, paint=GREY):
-    """A block of four small jets for turning with."""
+    """A block of five small jets: one straight out, and one each way along the hull. Four of these at the corners of a ship can push it
+    and turn it any way at all, which is what the game makes them do."""
     at, rot = V(*at), around(out, (1, 0, 0))
     s.block(at, (0.20 * size, 0.26 * size, 0.26 * size), paint, rot, taper=(1, 1))
     for w in (rot[:, 1], -rot[:, 1], rot[:, 2], -rot[:, 2]):
-        s.turned(at + w * 0.24 * size, w, [(0, 0.06 * size), (0.18 * size, 0.13 * size), (0.18 * size, 0.10 * size), (0.04 * size, 0.04 * size)], [STEEL, STEEL, BLACK], sides=12)
+        s.jet(at + w * 0.24 * size, w, size)
+    s.jet(at + rot[:, 2] * 0 + unit(V(*out)) * 0.24 * size, out, size)
+
+
+def outrigger(s, root, tip, size=1.0, brace=(0.9, 0.0, 0.0), paint=GREY):
+    """An arm with a block of jets on the end of it. The further out they are, the less gas it takes to turn."""
+    root, tip = V(*root), V(*tip)
+    way = unit(tip - root)
+    s.tube([root, tip], 0.075 * size + 0.01, STEEL, sides=10)
+    for sign in (-1, 1):
+        s.tube([root + V(*brace) * sign, root + (tip - root) * 0.72], 0.035 * size + 0.006, GUTS[1], sides=8)
+    # The gas comes from inside
+    off = unit(np.cross(way, V(1, 0, 0))) * 0.11 * size
+    s.tube([root + off, root + (tip - root) * 0.5 + off * 1.3, tip - way * 0.2 * size + off], 0.03 * size, YELLOW, sides=6)
+    s.block(tip - way * 0.34 * size, (0.16 * size, 0.16 * size, 0.10 * size), SLATE, around(way, (1, 0, 0)))
+    jets(s, tip, way, size, paint)
 
 
 def gun(s, at, long, r=0.1, twin=0.0):

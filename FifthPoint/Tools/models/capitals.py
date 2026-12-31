@@ -6,6 +6,7 @@ they are on every ship, so the more of them there are, the larger it must be.
 import numpy as np
 
 import parts as P
+import wear as W
 from parts import body, cut
 from shipkit import Ship, V, unit
 from warthog import DARK, GUTS, HULL, LAMPS, PALE, RUST, STEEL, UNDER, WHITE, aerial, ball, battery, dish, engine, turret
@@ -134,6 +135,10 @@ def stoat():
     mast(s, 80, 42, 46)
     aerial(s, (206, 10, 21), (0.2, 0.2, 1), 14)
     s.block((226, 0, 9), (0.8, 0.8, 0.6), P.COOL)
+    W.corners(s, (186, -178), 7, ways=((1, 0.42), (1, -0.42)), paint=PALE)
+    W.corners(s, (186, -178), 7, ways=((0.42, 1), (0.42, -1)), paint=PALE)
+    W.soot(s, 0.45)
+    W.campaign(s, 71, 3.2, 0.7, holes=3, slashes=1, under=UNDER)
     return s
 
 
@@ -206,6 +211,10 @@ def bison():
     for side in (1, -1):
         name(s, "BISON", (110, side * 349, 2), side, 44, 78)
         name(s, "UTA", (-690, side * 284, 0), side, 34, 44)
+    W.corners(s, (800, -760), 19, ways=((1, 0.42), (1, -0.42)), paint=PALE)
+    W.corners(s, (800, -760), 19, ways=((0.42, 1), (0.42, -1)), paint=PALE)
+    W.soot(s, 0.45)
+    W.campaign(s, 72, 9, 0.8, holes=5, slashes=1, under=UNDER)
     return s
 
 
@@ -288,6 +297,10 @@ def mammoth():
     for side in (1, -1):
         name(s, "MAMMOTH", (750, side * 326, 2), side, 64, 178)
         name(s, "UTA", (-1160, side * 370, 0), side, 66, 84)
+    W.corners(s, (1380, -1330), 30, ways=((1, 0.42), (1, -0.42)), paint=PALE)
+    W.corners(s, (1380, -1330), 30, ways=((0.42, 1), (0.42, -1)), paint=PALE)
+    W.soot(s, 0.45)
+    W.campaign(s, 73, 13, 0.6, holes=4, slashes=1, under=UNDER)
     return s
 
 

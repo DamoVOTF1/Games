@@ -43,8 +43,16 @@ void ASpeaker::Play(fp::Noise What, float Loud)
 	Stream->Out.Play(What, Loud);
 }
 
+void ASpeaker::Read(const FString& Page)
+{
+	int32 PerSecond = 24000;
+	const std::vector<int16_t>* Said = Style::Voice(Page, PerSecond);
+	Stream->Out.Speak(Said, PerSecond);
+}
+
 void ASpeaker::Rest()
 {
+	Stream->Out.SetJets(0.f);
 	Stream->Out.SetShip(0.f, 0.f, 0.f, 0.f);
 	Stream->Out.SetMusic(1.f);
 }
@@ -52,7 +60,7 @@ void ASpeaker::Rest()
 void ASpeaker::Hear(const fp::Mission& M)
 {
 	fp::Synth& Out = Stream->Out;
-	const bool bThrough = M.Clock > fp::Gate::Out;
+	const bool bThrough = M.Cross > fp::Gate::Out;
 	const float Work = M.Dock > 0.f ? 0.3f * (1.f - M.Dock) : M.Me.bBurning ? 1.f : 0.15f + 0.65f * M.Me.Throttle;
 	// Her engines are at the back, and there is a lot of them.
 	float Big = 0.f;
@@ -63,8 +71,20 @@ void ASpeaker::Hear(const fp::Mission& M)
 		const float Side = (In - fp::V3{fp::Clamp(In.X, -380.f, 380.f), 0.f, 0.f}).Length();
 		Big = 1.f / (1.f + FMath::Square(Away / 170.f)) + 0.25f / (1.f + FMath::Square(FMath::Max(0.f, Side - 100.f) / 90.f));
 	}
-	Out.SetShip(bThrough ? Work : M.Clock < fp::Gate::Mouth ? 0.10f : 0.f, M.Me.bBurning ? 1.f : 0.f, FMath::Min(Big, 1.f), fp::Smooth(0.f, 0.3f, M.Dock));
+	Out.SetShip(bThrough ? Work : M.Cross < fp::Gate::Mouth ? 0.10f : 0.f, M.Me.bBurning ? 1.f : 0.f, FMath::Min(Big, 1.f), fp::Smooth(0.f, 0.3f, M.Dock));
 	Out.SetMusic(bThrough ? 0.72f : 0.f);
+	const float Jets = FMath::Max(M.Me.Twist.Length() / 3.2f, fp::V3{FMath::Min(0.f, M.Me.Push.X), M.Me.Push.Y, M.Me.Push.Z}.Length() / 70.f);
+	Out.SetJets(bThrough && M.Dock <= 0.f ? FMath::Clamp(Jets - 0.05f, 0.f, 1.f) : 0.f);
+
+	// Quicker and quicker until it has a lock
+	if (M.Shooting() && M.Guns.Lock > 0.05f && !M.Guns.bLocked())
+	{
+		if (M.Clock > Beep || M.Clock < Beep - 1.f)
+		{
+			Beep = M.Clock + 0.24f - 0.15f * M.Guns.Lock;
+			Out.Play(fp::Noise::Tick, 0.9f);
+		}
+	}
 
 	for (const fp::Event& Event : M.Events)
 	{
@@ -87,6 +107,16 @@ void ASpeaker::Hear(const fp::Mission& M)
 		case fp::Happening::Scraped: Out.Play(fp::Noise::Scrape, FMath::Clamp(Event.Hard / 40.f, 0.25f, 1.f)); break;
 		case fp::Happening::Strayed: Out.Play(fp::Noise::Warn, 1.f); break;
 		case fp::Happening::Formed: Out.Play(fp::Noise::Lock, 0.9f); break;
+		case fp::Happening::Jumped: Out.Play(fp::Noise::Cross, 1.f); break;
+		case fp::Happening::Opened: Out.Play(fp::Noise::Open, FMath::Clamp(0.7f + Event.Hard * 0.1f, 0.f, 1.f)); break;
+		case fp::Happening::Through: Out.Play(fp::Noise::Through, Event.Hard > 1.f ? 1.f : 0.55f); break;
+		case fp::Happening::Shot: Out.Play(fp::Noise::Shot, 0.55f); break;
+		case fp::Happening::Launched: Out.Play(fp::Noise::Launch, 0.9f); break;
+		case fp::Happening::Struck: Out.Play(fp::Noise::Hit, 0.8f); break;
+		case fp::Happening::Blast: Out.Play(fp::Noise::Blast, 0.55f); Out.Play(fp::Noise::Hit, 0.9f); break;
+		case fp::Happening::Locked: Out.Play(fp::Noise::Lock, 1.f); break;
+		case fp::Happening::Tagged: Out.Play(fp::Noise::Tag, 1.f); break;
+		case fp::Happening::Empty: Out.Play(fp::Noise::Empty, 0.8f); break;
 		case fp::Happening::Docking: Out.Play(fp::Noise::Door, 0.9f); break;
 		case fp::Happening::Docked: Out.Play(fp::Noise::Clamp, 1.f); break;
 		default: break;

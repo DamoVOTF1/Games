@@ -6,11 +6,15 @@
 #include "GameFramework/GameUserSettings.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Mission/Autopilot.h"
 #include "Sound/Speaker.h"
 #include "UI/PilotHUD.h"
+#include "UnrealClient.h"
 #include "World/PilotCamera.h"
 #include "World/SpaceWorld.h"
 #include "World/Style.h"
@@ -52,6 +56,7 @@ void APointGameMode::BeginPlay()
 		const int32 Now = Settings->GetOverallScalabilityLevel();
 		Graphics = Now >= 0 && Now < 5 ? Now : 3;
 	}
+	bTour = FParse::Param(FCommandLine::Get(), TEXT("Tour"));
 	Load();
 }
 
@@ -90,7 +95,7 @@ void APointGameMode::Load()
 		UE_LOG(LogFifthPoint, Error, TEXT("The star map is missing or damaged. Run Tools/make_stars.py"));
 	}
 	Picked = FMath::Clamp(Picked, 0, FMath::Max(0, static_cast<int32>(Chart.All.size()) - 1));
-	Space->Build(*Tune);
+	Space->Build(*Tune, Space->GetSky());
 	Camera->Setup(*Tune);
 	SetVolume();
 	Begin();
@@ -103,7 +108,7 @@ void APointGameMode::Load()
 
 void APointGameMode::Begin()
 {
-	Mission = MakeUnique<fp::Mission>(*Tune, "Mission01");
+	Mission = MakeUnique<fp::Mission>(*Tune, fp::Tuning::Missions()[Number]);
 	for (const fp::Thing& Thing : Mission->Things)
 	{
 		if (!Thing.Solid)
@@ -122,6 +127,10 @@ void APointGameMode::Begin()
 			Mission->Time(I, static_cast<float>(Said->size()) / static_cast<float>(PerSecond) + 0.15f);
 		}
 	}
+	if (const FString Sky = Style::ToFString(Mission->Sky); Sky != Space->GetSky())
+	{
+		Space->Build(*Tune, Sky);
+	}
 	Space->Fill(*Mission);
 	Camera->Snap();
 	Speaker->Hush();
@@ -133,6 +142,42 @@ void APointGameMode::Show(EPointScreen What)
 	Shown = 0.f;
 	Selected = 0;
 	Space->Display(What == EPointScreen::Ships ? GetShip() : FString());
+	if (What == EPointScreen::Briefing)
+	{
+		Turn(0);
+	}
+}
+
+void APointGameMode::Turn(int32 To)
+{
+	const int32 Count = static_cast<int32>(Mission->Pages.size());
+	if (Count == 0)
+	{
+		return;
+	}
+	Page = Round(To, Count);
+	PageAge = 0.f;
+	const fp::Page& P = Mission->Pages[Page];
+	Speaker->Read(Style::ToFString(P.Said.Id));
+	const FString Show = Style::ToFString(P.Show);
+	Space->Display(Show.StartsWith(TEXT("Ship ")) ? Show.RightChop(5) : FString());
+}
+
+void APointGameMode::RunBoard(float DeltaSeconds)
+{
+	PageAge += DeltaSeconds;
+	const int32 Count = static_cast<int32>(Mission->Pages.size());
+	if (Page + 1 < Count)
+	{
+		int32 PerSecond = 24000;
+		const fp::Line& Said = Mission->Pages[Page].Said;
+		const std::vector<int16_t>* Voice = Style::Voice(Style::ToFString(Said.Id), PerSecond);
+		const float Long = Voice ? static_cast<float>(Voice->size()) / static_cast<float>(PerSecond) : Said.Seconds;
+		if (PageAge > Long + 0.45f)
+		{
+			Turn(Page + 1);
+		}
+	}
 }
 
 void APointGameMode::Save() const
@@ -152,7 +197,8 @@ TArray<FPointRow> APointGameMode::GetRows() const
 	switch (Screen)
 	{
 	case EPointScreen::Title:
-		Rows.Add({EPointRow::Start, TEXT("Report for duty"), FString()});
+		Rows.Add({EPointRow::Mission1, TEXT("Mission 1:  ") + Style::ToFString(Tune->Text("Mission01", "Mission", "Title")), FString()});
+		Rows.Add({EPointRow::Mission2, TEXT("Mission 2:  ") + Style::ToFString(Tune->Text("Mission02", "Mission", "Title")), FString()});
 		Rows.Add({EPointRow::Ships, TEXT("Ships"), FString()});
 		Rows.Add({EPointRow::Map, TEXT("Star map"), FString()});
 		Rows.Add({EPointRow::Invert, TEXT("Invert pitch"), Inverted});
@@ -174,7 +220,11 @@ TArray<FPointRow> APointGameMode::GetRows() const
 		Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
 		break;
 	case EPointScreen::Briefing:
-		Rows.Add({EPointRow::Launch, TEXT("Begin the crossing"), FString()});
+		Rows.Add({EPointRow::Launch, TEXT("Launch"), FString()});
+		if (Mission && Mission->Pages.size() > 1)
+		{
+			Rows.Add({EPointRow::Page, TEXT("Page"), FString::Printf(TEXT("%d of %d"), Page + 1, static_cast<int32>(Mission->Pages.size()))});
+		}
 		Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
 		break;
 	case EPointScreen::Paused:
@@ -185,6 +235,10 @@ TArray<FPointRow> APointGameMode::GetRows() const
 		Rows.Add({EPointRow::Leave, TEXT("Leave"), FString()});
 		break;
 	case EPointScreen::Debrief:
+		if (Number + 1 < static_cast<int32>(fp::Tuning::Missions().size()))
+		{
+			Rows.Add({EPointRow::Next, TEXT("Next mission"), FString()});
+		}
 		Rows.Add({EPointRow::Leave, TEXT("Done"), FString()});
 		Rows.Add({EPointRow::Again, TEXT("Fly it again"), FString()});
 		break;
@@ -198,7 +252,15 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 	Speaker->Play(Row.Value.IsEmpty() ? fp::Noise::Pick : fp::Noise::Tick);
 	switch (Row.Does)
 	{
-	case EPointRow::Start: Show(EPointScreen::Briefing); break;
+	case EPointRow::Mission1:
+	case EPointRow::Mission2:
+	case EPointRow::Next:
+		Number = Row.Does == EPointRow::Mission1 ? 0 : Row.Does == EPointRow::Mission2 ? 1 : Number + 1;
+		Speaker->Cut();
+		Begin();
+		Show(EPointScreen::Briefing);
+		break;
+	case EPointRow::Page: Turn(Page + Step); break;
 	case EPointRow::Ships: Show(EPointScreen::Ships); break;
 	case EPointRow::Map: Show(EPointScreen::Map); break;
 	case EPointRow::Launch:
@@ -207,7 +269,10 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 		Speaker->Cut();
 		Begin();
 		Show(EPointScreen::Flying);
-		Speaker->Play(fp::Noise::Cross);
+		if (Mission->Cross < 1.f)
+		{
+			Speaker->Play(fp::Noise::Cross);
+		}
 		break;
 	case EPointRow::Resume:
 		Speaker->Quiet(false);
@@ -365,6 +430,127 @@ void APointGameMode::RunMap(const APilotController& Player, const APilotHUD& Dis
 	}
 }
 
+// ---- The tour ------------------------------------------------------------------------------
+
+void APointGameMode::Picture(const TCHAR* Name)
+{
+	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Tour"));
+	FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("%03d-%s.png"), ++TourShots, Name), true, false);
+}
+
+void APointGameMode::RunTour(float DeltaSeconds)
+{
+	TourAge += DeltaSeconds;
+	TourTime += DeltaSeconds;
+	++TourFrames;
+	const auto Go = [this]() {
+		++TourStep;
+		TourAge = 0.f;
+		TourNext = 0.f;
+	};
+	const auto Fly = [&](int32 Which) {
+		Number = Which;
+		Begin();
+		Show(EPointScreen::Flying);
+		Go();
+	};
+	const auto Flown = [&](const TCHAR* Name) {
+		// One every few seconds, from the seat and from behind in turn, and closer together while anything is going through a jump point
+		const bool bBusy = Mission->Cross < fp::Gate::Shut || Mission->Portal.bOpen() || Mission->Shooting();
+		if (TourAge > TourNext)
+		{
+			TourNext = TourAge + (bBusy ? 2.3f : 7.f);
+			Picture(Name);
+			if (TourShots % 3 == 0 && Mission->HasStick())
+			{
+				Camera->NextView();
+			}
+		}
+		if (Screen == EPointScreen::Debrief && Shown > 2.f)
+		{
+			Picture(TEXT("debrief"));
+			TourNotes += FString::Printf(TEXT("Mission %d took %d s, %d warnings, %d scrapes, %d rounds hit, %d missiles hit\n"), Number + 1, FMath::RoundToInt32(Mission->Clock), Mission->Warnings, Mission->Scrapes, Mission->Guns.Struck, Mission->Guns.Landed);
+			Go();
+		}
+		else if (TourAge > 600.f)
+		{
+			TourNotes += FString::Printf(TEXT("Mission %d never ended\n"), Number + 1);
+			Go();
+		}
+	};
+	const auto Board = [&](int32 Which) {
+		if (Screen != EPointScreen::Briefing || Number != Which)
+		{
+			Number = Which;
+			Begin();
+			Show(EPointScreen::Briefing);
+			TourNext = 3.6f;
+		}
+		if (PageAge > 3.6f && TourAge > TourNext)
+		{
+			Picture(TEXT("board"));
+			if (Page + 1 >= static_cast<int32>(Mission->Pages.size()))
+			{
+				Go();
+				return;
+			}
+			Turn(Page + 1);
+			TourNext = TourAge + 3.6f;
+		}
+	};
+	switch (TourStep)
+	{
+	case 0:
+		if (TourAge > 6.f)
+		{
+			Picture(TEXT("title"));
+			Go();
+			Show(EPointScreen::Ships);
+		}
+		break;
+	case 1:
+		if (TourAge > TourNext + 2.6f)
+		{
+			Picture(TEXT("ship"));
+			TourNext = TourAge;
+			if (++Ship >= Gallery.Num())
+			{
+				Ship = 0;
+				Go();
+				Show(EPointScreen::Map);
+				break;
+			}
+			Space->Display(GetShip());
+		}
+		break;
+	case 2:
+		if (TourAge > 3.f)
+		{
+			Picture(TEXT("map"));
+			Go();
+		}
+		break;
+	case 3: Board(0); break;
+	case 4: Fly(0); break;
+	case 5: Flown(TEXT("mission1")); break;
+	case 6: Board(1); break;
+	case 7: Fly(1); break;
+	case 8: Flown(TEXT("mission2")); break;
+	default:
+		if (TourAge > 3.f)
+		{
+			TourNotes += FString::Printf(TEXT("%d pictures, %d frames in %d s\n"), TourShots, TourFrames, FMath::RoundToInt32(TourTime));
+			for (const std::string& Key : Tune->Missing())
+			{
+				TourNotes += TEXT("Missing: ") + Style::ToFString(Key) + TEXT("\n");
+			}
+			FFileHelper::SaveStringToFile(TourNotes, *(FPaths::ProjectSavedDir() / TEXT("Tour/Notes.txt")));
+			UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		}
+		break;
+	}
+}
+
 // ---- Every frame ---------------------------------------------------------------------------
 
 void APointGameMode::Tick(float DeltaSeconds)
@@ -408,14 +594,26 @@ void APointGameMode::Tick(float DeltaSeconds)
 		}
 		if (Screen == EPointScreen::Ships || Screen == EPointScreen::Map || Screen == EPointScreen::Briefing)
 		{
+			Speaker->Hush();
 			Show(EPointScreen::Title);
 			return;
 		}
 	}
-	RunMenu(*Player, *Display);
+	if (bTour)
+	{
+		RunTour(DeltaSeconds);
+	}
+	else
+	{
+		RunMenu(*Player, *Display);
+	}
 	if (Screen == EPointScreen::Map)
 	{
 		RunMap(*Player, *Display, DeltaSeconds);
+	}
+	if (Screen == EPointScreen::Briefing)
+	{
+		RunBoard(DeltaSeconds);
 	}
 
 	const int32 Home = Mission->Find("Warthog");
@@ -423,13 +621,13 @@ void APointGameMode::Tick(float DeltaSeconds)
 	const float Step = Screen == EPointScreen::Paused ? 0.f : DeltaSeconds;
 	if (bPlaying)
 	{
-		const fp::Hands Do = Screen == EPointScreen::Flying ? Player->Read(*Tune, bInvert, DeltaSeconds) : fp::Hands();
+		const fp::Hands Do = Screen != EPointScreen::Flying ? fp::Hands() : bTour ? fp::Pilot(*Mission) : Player->Read(*Tune, bInvert, DeltaSeconds);
 		Stick = Player->GetStick();
 		if (Player->Pressed(*Tune, "View") && Mission->HasStick())
 		{
 			Camera->NextView();
 		}
-		if (Mission->Clock < fp::Mission::Crossing - 0.7f && Shown > 0.6f && (Player->Pressed(*Tune, "Drift") || Player->WasInputKeyJustPressed(EKeys::Enter)))
+		if (Mission->Cross > 0.6f && Mission->Cross < fp::Mission::Crossing - 0.7f && Shown > 0.6f && (Player->Pressed(*Tune, "Drift") || Player->WasInputKeyJustPressed(EKeys::Enter)))
 		{
 			Mission->Skip();
 			Speaker->Cut();
@@ -438,10 +636,24 @@ void APointGameMode::Tick(float DeltaSeconds)
 		Mission->Advance(DeltaSeconds, Do);
 		for (const fp::Event& Event : Mission->Events)
 		{
+			if (Event.What == fp::Happening::Shot)
+			{
+				Camera->Jolt(0.10f);
+			}
+			if (Event.What == fp::Happening::Launched || Event.What == fp::Happening::Jumped)
+			{
+				Camera->Jolt(0.45f);
+			}
 			if (Event.What == fp::Happening::Scraped)
 			{
 				Camera->Jolt(FMath::Clamp(Event.Hard / 25.f, 0.3f, 1.6f));
 			}
+		}
+		if (const FString Sky = Style::ToFString(Mission->Sky); Sky != Space->GetSky())
+		{
+			// Through the jump, and somewhere else. It is dark in there, so nobody sees it being changed
+			Space->Build(*Tune, Sky);
+			Space->Fill(*Mission);
 		}
 		Display->AddEvents(*Mission);
 		Speaker->Hear(*Mission);
@@ -463,6 +675,12 @@ void APointGameMode::Tick(float DeltaSeconds)
 		{
 			const float Out = Tune->Number("Ships", TCHAR_TO_UTF8(*GetShip()), "Out");
 			Camera->Circle(ASpaceWorld::DisplayAt(), Out, 0.30f, 3.6f + 0.16f * Seconds, 0.16f, DeltaSeconds);
+		}
+		else if (const FString Up = Screen == EPointScreen::Briefing && !Mission->Pages.empty() ? Style::ToFString(Mission->Pages[Page].Show) : FString(); Up.StartsWith(TEXT("Ship ")))
+		{
+			// Whatever is up on the board, turning, and over to the right of whoever is talking
+			const float Out = Tune->Number("Ships", TCHAR_TO_UTF8(*Up.RightChop(5)), "Out");
+			Camera->Circle(ASpaceWorld::DisplayAt(), Out * 1.12f, 0.24f, 3.5f + 0.11f * Seconds, 0.20f, DeltaSeconds);
 		}
 		else if (Home >= 0)
 		{

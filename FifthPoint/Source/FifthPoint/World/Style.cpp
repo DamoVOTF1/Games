@@ -140,18 +140,41 @@ namespace
 		}
 		const int64 CornerBytes = static_cast<int64>(Counts[0]) * static_cast<int64>(sizeof(FStoredCorner));
 		const int64 IndexBytes = static_cast<int64>(Counts[1]) * 3 * static_cast<int64>(sizeof(uint32));
-		if (Counts[0] == 0 || Counts[1] == 0 || Bytes.Num() != HeaderSize + CornerBytes + IndexBytes || FMemory::Memcmp(Bytes.GetData(), "FPS2", 4) != 0)
+		if (Counts[0] == 0 || Counts[1] == 0 || Bytes.Num() != HeaderSize + CornerBytes + IndexBytes || FMemory::Memcmp(Bytes.GetData(), "FPS3", 4) != 0)
 		{
 			UE_LOG(LogFifthPoint, Error, TEXT("The ship %s is damaged"), *Name);
 			return nullptr;
 		}
 		TArray<FStoredCorner> Stored;
 		Stored.SetNumUninitialized(static_cast<int32>(Counts[0]));
-		FMemory::Memcpy(Stored.GetData(), Bytes.GetData() + HeaderSize, static_cast<SIZE_T>(CornerBytes));
+		// The first byte of every corner, then the second byte of every corner, and so on: like that it zips to half the size
+		const int32 Many = static_cast<int32>(Counts[0]);
+		constexpr int32 Each = static_cast<int32>(sizeof(FStoredCorner));
+		uint8* const To = reinterpret_cast<uint8*>(Stored.GetData());
+		for (int32 K = 0; K < Each; ++K)
+		{
+			const uint8* const From = Bytes.GetData() + HeaderSize + static_cast<int64>(K) * Many;
+			for (int32 I = 0; I < Many; ++I)
+			{
+				To[static_cast<int64>(I) * Each + K] = From[I];
+			}
+		}
 
 		FShape Raw;
 		Raw.Corners.SetNumUninitialized(static_cast<int32>(Counts[1] * 3));
 		FMemory::Memcpy(Raw.Corners.GetData(), Bytes.GetData() + HeaderSize + CornerBytes, static_cast<SIZE_T>(IndexBytes));
+		// Each is how much further on it is than the one before
+		uint32 Last = 0;
+		for (int32 I = 0; I < Raw.Corners.Num(); ++I)
+		{
+			Last += static_cast<uint32>(Raw.Corners[I]);
+			if (Last >= Counts[0])
+			{
+				UE_LOG(LogFifthPoint, Error, TEXT("The ship %s is damaged"), *Name);
+				return nullptr;
+			}
+			Raw.Corners[I] = Last;
+		}
 		for (const FStoredCorner& V : Stored)
 		{
 			Raw.Points.Add(FVector3f(V.Position[0], V.Position[1], V.Position[2]) * static_cast<float>(Style::Metre));
@@ -335,6 +358,23 @@ namespace Style
 		}
 		Loaded.Add(Name, Made);
 		return Made;
+	}
+
+	const fp::Jets& JetsOf(const FString& Name)
+	{
+		static TMap<FString, std::shared_ptr<fp::Jets>> Loaded;
+		if (const std::shared_ptr<fp::Jets>* Known = Loaded.Find(Name))
+		{
+			return **Known;
+		}
+		const std::shared_ptr<fp::Jets> Made = std::make_shared<fp::Jets>();
+		const FString File = TEXT("Models/") + Name + TEXT(".jets");
+		if (FPaths::FileExists(FPaths::ProjectContentDir() / File))
+		{
+			Made->Read(Text(*File));
+		}
+		Loaded.Add(Name, Made);
+		return *Made;
 	}
 
 	UTexture2D* Picture(const FString& Name)

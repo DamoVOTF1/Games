@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Flight/Jets.h"
 #include "Flight/Walls.h"
 #include "Rules/Basics.h"
 #include "Rules/Tuning.h"
@@ -38,6 +39,8 @@ namespace Style
 	std::string Text(const TCHAR* File);
 	/** What can be flown into. */
 	std::shared_ptr<fp::Walls> Solid(const FString& Name);
+	/** The small jets it turns and slides with, which may be none. */
+	const fp::Jets& JetsOf(const FString& Name);
 	/** A picture from Content/Textures. Loaded once and then kept. Names ending in _N or _D hold numbers, not colours. */
 	UTexture2D* Picture(const FString& Name);
 	/** Something said on the radio. Loaded once and kept until the game closes. Null if nobody has recorded it. */

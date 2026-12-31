@@ -56,25 +56,25 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 	const FQuat Turn = Style::ToTurn(Ship);
 
 	const auto Wave = [this](float A, float B) { return FMath::Sin(Clock * A) * 0.6f + FMath::Sin(Clock * B + 1.3f) * 0.4f; };
-	if (M.Clock < fp::Gate::Mouth)
+	if (M.Cross < fp::Gate::Mouth)
 	{
 		// In the dark, with nothing to hold on to
 		bInside = true;
-		const float Left = fp::Gate::Mouth - M.Clock;
+		const float Left = fp::Gate::Mouth - M.Cross;
 		const float Dawn = FMath::Square(FMath::Clamp(1.f - Left / 3.5f, 0.f, 1.f));
-		const float Hard = ShakeBy * (0.10f + 0.9f * fp::Gate::Thunder(M.Clock) + 0.9f * Dawn);
+		const float Hard = ShakeBy * (0.10f + 0.9f * fp::Gate::Thunder(M.Cross) + 0.9f * Dawn);
 		const FVector Shudder(0.0, Wave(61.f, 97.f) * Hard * 2.0f, Wave(71.f, 113.f) * Hard * 2.0f);
 		// Dead ahead, with only enough of a roll to feel like flying
-		const FRotator Sway(0.0, 0.0, 1.5 * FMath::Sin(M.Clock * 0.5f) * FMath::Min(1.f, Left / 2.f));
+		const FRotator Sway(0.0, 0.0, 1.5 * FMath::Sin(M.Cross * 0.5f) * FMath::Min(1.f, Left / 2.f));
 		Look(At + Style::ToWorld(Eyes) + Shudder, Sway.Quaternion(), View + 26.f * Dawn);
 		bSnap = true;
 		return;
 	}
-	if (M.Clock < fp::Mission::Crossing)
+	if (M.Cross < fp::Mission::Crossing)
 	{
 		// The arrival, seen from beside where it happens. It opens, and the ship comes straight past.
 		bInside = false;
-		const FVector Stand = Style::ToWorld({330.f, -44.f, 16.f}) + FVector(0.0, Wave(33.f, 51.f), Wave(41.f, 63.f)) * (30.f * ShakeBy * FMath::Exp(-3.f * FMath::Max(0.f, M.Clock - fp::Gate::Mouth - 0.34f)));
+		const FVector Stand = Style::ToWorld({330.f, -44.f, 16.f}) + FVector(0.0, Wave(33.f, 51.f), Wave(41.f, 63.f)) * (30.f * ShakeBy * FMath::Exp(-3.f * FMath::Max(0.f, M.Cross - fp::Gate::Mouth - 0.34f)));
 		const FVector Way = (Ship.At.X > 0.5f ? At : FVector::ZeroVector) - Stand;
 		Trail = bSnap ? Towards(Way, FVector::UpVector) : FQuat::Slerp(Trail, Towards(Way, FVector::UpVector), 1.f - FMath::Exp(-11.f * DeltaSeconds));
 		Look(Stand, Trail, 66.f);
