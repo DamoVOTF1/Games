@@ -4,12 +4,22 @@
 #include "Flight/Walls.h"
 #include "Rules/Basics.h"
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace fp
 {
+	/** Where a ship was hit, as whoever is in it would say. Middle is from above or below. */
+	enum class Part { Nose, Tail, Left, Right, Middle, Count };
+	inline Part PartOf(const Place& Ship, const V3& At)
+	{
+		const V3 In = Ship.InsideWay(At - Ship.At);
+		const float X = std::fabs(In.X), Y = std::fabs(In.Y) * 1.15f, Z = std::fabs(In.Z);
+		return X >= Y && X >= Z ? (In.X > 0.f ? Part::Nose : Part::Tail) : Y >= Z ? (In.Y > 0.f ? Part::Right : Part::Left) : Part::Middle;
+	}
+
 	struct Thing
 	{
 		std::string Name;   // what the display calls it
@@ -42,10 +52,14 @@ namespace fp
 		float From = 0.f;   // coming out of subspace: how far back the way out is, and how long it takes to slow down
 		float Slow = 1.f;
 		bool bWaits = false; // not here until a step says so
+		bool bRail = false;  // still on a rail in the bay, or on its way off it
+		float Rail = 0.f;
 
 		// ---- Being shot at
 		bool bMark = false;  // there is something left to do to it
 		int Hits = 0, Need = 0;
+		int Parts[static_cast<int>(Part::Count)] = {};   // the same hits, by where they were
+		int Last = -1;       // and where the last one was
 		float Hull = 100.f;
 		float Struck = 9.f;  // seconds since it was last hit
 
@@ -57,7 +71,7 @@ namespace fp
 		int Foe = -2;        // which thing it is after: -1 is the player, and -2 is nobody
 		int Rockets = 0;
 		int Rounds = 0;      // left in this burst
-		float Think = 0.f, Trigger = 0.f, Rocket = 0.f, Dodge = 0.f;
+		float Think = 0.f, Trigger = 0.f, Rocket = 0.f, Dodge = 0.f, Idle = 0.f;
 		V3 Jink;
 	};
 }

@@ -23,12 +23,13 @@ namespace fp
 			const float Far = (T.Now.At - M.Me.Now.At).Length();
 			V3 Aim, There;
 			if (M.Guns.Lead(M.Me, T, Aim)) { To = Aim; }
-			const bool bOn = Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9985f;
-			Do.bGun = bOn && Far < 800.f;
+			const bool bOn = Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9950f;
+			Do.bGun = bOn && Far < 900.f && std::fmod(M.Clock, 1.3f) < 0.8f;
 			// No help with these at all: they go where the nose points
 			const bool bThere = Far > 120.f && Far < 380.f && M.Guns.Lead(M.Me, T, There, true) && Dot((There - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9988f;
 			Do.bMissile = bThere && M.Guns.Reload <= 0.f && std::fmod(M.Clock, 0.2f) < 0.1f;
-			Do.Set = Far > 450.f ? 10 : Far > 220.f ? 7 : 4;
+			Do.Set = Dot((T.Now.At - M.Me.Now.At).Unit(), M.Me.Now.X) < 0.75f ? 5 : Far > 420.f ? 10 : Far > 220.f ? 9 : 5;
+			Do.bBurn = Far > 550.f && Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9f;
 			// Round the rocks, and not into them
 			for (const Thing& Rock : M.Things)
 			{
@@ -46,7 +47,8 @@ namespace fp
 			// Aims past the slot, so as not to go round and round it
 			const Place Slot = M.Slot();
 			Along = Dot(Slot.At - M.Me.Now.At, Slot.X);
-			To = Slot.Point({80.f + M.LedSpeed * 0.7f + std::max(0.f, -Along), 0.f, 0.f});
+			To = Along < -400.f ? Slot.At : Slot.Point({80.f + M.LedSpeed * 0.7f + std::max(0.f, -Along), 0.f, 0.f});
+			Do.bBurn = Along > 400.f;
 		}
 		if (M.Shooting())
 		{

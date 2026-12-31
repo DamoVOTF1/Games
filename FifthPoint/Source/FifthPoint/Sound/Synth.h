@@ -50,7 +50,7 @@ namespace fp
 		void Music(float Dt, float& Left, float& Right);
 
 		std::atomic<float> PowerTo{0.f}, BurnTo{0.f}, BigTo{0.f}, InTo{0.f}, JetTo{0.f}, MusicTo{0.f}, Hush{0.f};
-		std::atomic<float> VolAll{0.8f}, VolEngine{0.5f}, VolMusic{0.4f}, VolRadio{0.9f}, VolBangs{0.7f};
+		std::atomic<float> VolAll{0.8f}, VolEngine{0.5f}, VolJets{0.1f}, VolMusic{0.4f}, VolRadio{0.9f}, VolBangs{0.7f};
 		std::array<Note, 32> Notes;
 		std::atomic<uint32_t> Written{0};
 		std::atomic<bool> Cutting{false};

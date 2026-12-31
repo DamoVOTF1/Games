@@ -51,6 +51,7 @@ namespace fp
 			int Which = -1;      // the thing, or -1 for the player
 			bool bMissile = false;
 			int By = -1;         // who fired it, in the same way
+			V3 At;
 		};
 
 		void Read(const Tuning& Tune);

@@ -18,9 +18,12 @@ namespace fp
 		bool bBurn = false;
 		bool bDrift = false; // engines off, and keep going the way it was going
 		bool bMatch = false; // pressed the key that matches the leader's speed, or lets go of it
+		bool bForm = false;  // pressed the key that has the computer hold the formation, or let go of it
 		bool bGun = false;
 		bool bMissile = false;
 		bool bNext = false;  // the next target
+		bool bNear = false;  // the nearest one
+		bool bWho = false;   // whoever is after the player
 	};
 
 	/** The numbers for one kind of ship, from Flight.ini. */

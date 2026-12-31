@@ -6,13 +6,28 @@
 4. If Windows says it protected your PC, choose More info, then Run anyway. It says that because the game is not signed.
 5. If it asks to install something from Microsoft or Unreal, say yes. It only asks once.
 
-The mouse steers, W and S are the throttle, Q and E roll, A and D go sideways, Shift is the burner, M matches the leader. In the second mission the left button is lasers and the right button missiles. Controllers work too.
+The mouse steers, W and S are the throttle, Q and E roll, A and D go sideways, Shift is the burner, N joins the formation and holds it. In the second mission the left button is lasers and the right button missiles. Controllers work too.
 
 For a new version, download it again and delete the old folder.
 
 Stars: the HYG catalogue 4.1 by David Nash, CC BY-SA 4.0. Planets: the Open Exoplanet Catalogue.
 
 # What is new
+
+## v0.010 - 31 December 2026
+
+What Damien said after flying v0.009.
+
+- Everybody talks like a person now, to each other as well as to you. All of it is rewritten as conversation, with new voices that are left to say it their own way.
+- Mission 1 has no mission board. Sector Control and Sergeant Ruairi tell you what is going on over the radio, as it happens.
+- N joins the formation and holds it for you, burners and all. The display tells you so whenever you are out of place, and says when you have control again.
+- When Ruairi says go, everybody lights their burners together and ends up at the same speed, and so do you.
+- Fighters are fired out of the bay on rails: out of the door in under a second. The other three go first.
+- No more going round the Warthog. You come straight in down her starboard side.
+- Ships are slower and heavier: 120 metres a second, and 200 on the burner, with half the turn they had.
+- There is no sound in space. You hear your own ship, the radio and the music. The jets are a dull rush and not a hiss, and the radio has next to no static.
+- Lasers are red.
+- In a fight there is a panel for whoever you are aiming at: what they fly, how far, how fast, who they are after, and a plan of the ship that shows where it has been hit. The keys are on it too. R is the nearest, and G is whoever is on you. There is a plan of your own ship as well.
 
 ## v0.009 - 31 December 2026
 

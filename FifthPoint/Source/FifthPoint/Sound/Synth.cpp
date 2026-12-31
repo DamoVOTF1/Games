@@ -11,6 +11,7 @@ namespace fp
 		const auto Of = [&Tune](const char* Key) { return Tune.Number("Sounds", "Mix", Key); };
 		VolAll.store(Of("Everything"));
 		VolEngine.store(Of("Engines"));
+		VolJets.store(Of("Jets"));
 		VolMusic.store(Of("Music"));
 		VolRadio.store(Of("Radio"));
 		VolBangs.store(Of("Bangs"));
@@ -62,8 +63,8 @@ namespace fp
 		case Noise::Tick: Ends(0.06f); return 0.16f * Tone(1250.f) * std::exp(-T * 90.f);
 		case Noise::Pick: Ends(0.35f); return 0.20f * Tone(T < 0.07f ? 520.f : 780.f) * std::exp(-T * 11.f);
 		case Noise::Step: Ends(0.9f); return 0.17f * Tone(T < 0.12f ? 587.f : T < 0.24f ? 740.f : 880.f) * std::exp(-std::fmod(std::min(T, 0.24f), 0.12f) * 6.f) * std::exp(-std::max(0.f, T - 0.24f) * 6.f);
-		case Noise::RadioOn: Ends(0.13f); S.Low += 0.45f * (N - S.Low); return 0.20f * (N - S.Low) * std::exp(-T * 24.f) + 0.09f * Tone(1720.f) * (T < 0.05f ? 1.f : 0.f);
-		case Noise::RadioOff: Ends(0.20f); S.Low += 0.45f * (N - S.Low); return 0.24f * (N - S.Low) * std::exp(-T * 17.f);
+		case Noise::RadioOn: Ends(0.13f); S.Low += 0.45f * (N - S.Low); return 0.020f * (N - S.Low) * std::exp(-T * 30.f) + 0.030f * Tone(1720.f) * (T < 0.04f ? 1.f : 0.f);
+		case Noise::RadioOff: Ends(0.20f); S.Low += 0.45f * (N - S.Low); return 0.022f * (N - S.Low) * std::exp(-T * 24.f);
 		case Noise::Scrape:
 			Ends(1.0f);
 			S.Low += 0.16f * (N - S.Low);
@@ -223,7 +224,7 @@ namespace fp
 			TalkAt = 0.0;
 		}
 		const float Step = static_cast<float>(VoiceRate.load()) / Rate;
-		const float All = VolAll.load(), VEngine = VolEngine.load(), VMusic = VolMusic.load(), VRadio = VolRadio.load(), VBangs = VolBangs.load();
+		const float All = VolAll.load(), VEngine = VolEngine.load(), VJets = VolJets.load(), VMusic = VolMusic.load(), VRadio = VolRadio.load(), VBangs = VolBangs.load();
 		const float ToPower = PowerTo.load(), ToBurn = BurnTo.load(), ToBig = BigTo.load(), ToIn = InTo.load(), ToJet = JetTo.load(), ToMusic = MusicTo.load(), ToFade = Hush.load() > 0.5f ? 0.f : 1.f;
 		const float Slow = std::min(1.f, Dt * 5.f), Slower = std::min(1.f, Dt * 1.2f);
 		for (int I = 0; I < Frames; ++I)
@@ -249,18 +250,18 @@ namespace fp
 			LowB += 0.05f * (N - LowB);
 			LowC += 0.05f * (LowB - LowC);
 			const float Body = std::sin(2.f * Pi * Hum) + 0.5f * std::sin(4.f * Pi * Hum + 0.6f * std::sin(2.f * Pi * HumB)) + 0.35f * std::sin(2.f * Pi * HumB);
-			float Mono = VEngine * ((0.05f + 0.11f * Power) * Body + (0.5f + 1.3f * Power) * LowA + 0.006f * Power * std::sin(2.f * Pi * Whine));
-			Mono += VEngine * Burn * (2.1f * LowC * (1.f + 0.25f * std::sin(Clock * 61.f)) + 0.55f * LowB);
+			float Mono = VEngine * ((0.05f + 0.11f * Power) * Body + (0.3f + 0.7f * Power) * LowA + 0.006f * Power * std::sin(2.f * Pi * Whine));
+			Mono += VEngine * Burn * (1.7f * LowC * (1.f + 0.25f * std::sin(Clock * 61.f)) + 0.10f * LowB);
 			// Hers, which are felt more than heard, and the air in the hangar
 			LowD += 0.006f * (N - LowD);
 			Rumble += 27.f * Dt;
 			Rumble -= std::floor(Rumble);
 			Mono += VEngine * Big * (2.4f * LowD + 0.16f * std::sin(2.f * Pi * Rumble) * (0.7f + 0.3f * std::sin(Clock * 1.9f)));
 			Mono += In * (0.05f * LowB + 0.018f * std::sin(2.f * Pi * 100.f * Clock));
-			// Gas going out through the small jets: a hiss through the frame, with the knock of the valves in it
-			JetA += 0.34f * (N - JetA);
-			JetB += 0.06f * (JetA - JetB);
-			Mono += VEngine * Jet * 0.62f * (JetA - JetB) * (0.82f + 0.18f * std::sin(Clock * 118.f));
+			// The small jets. There is nothing outside to carry a hiss, so all that gets in is a dull rush through the frame
+			JetA += 0.045f * (N - JetA);
+			JetB += 0.004f * (JetA - JetB);
+			Mono += VJets * Jet * 2.2f * (JetA - JetB);
 			float Left = Mono, Right = Mono;
 
 			for (Shot& S : Shots)

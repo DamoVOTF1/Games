@@ -43,6 +43,8 @@ private:
 	void DrawWaypoints(const fp::Mission& M);
 	/** Who is winning, how much more anybody can take, and how much the player can. */
 	void DrawScore(const fp::Mission& M);
+	/** Something the player has to be told now, in the middle and large, for a few seconds. */
+	void DrawNotice(const fp::Mission& M);
 	/** Where the player belongs in the formation. */
 	void DrawSlot(const fp::Mission& M);
 	/** Who is in the wing, and where everybody is, from above. */
@@ -52,6 +54,10 @@ private:
 	void DrawRadio(const fp::Mission& M);
 	/** The guns, the missiles, and what they are pointed at. */
 	void DrawArms(const fp::Mission& M);
+	/** Who is being aimed at, and the keys that change it. */
+	void DrawTargeting(const fp::Mission& M);
+	/** A fighter from above, with the parts of it that have been hit. Flash is how long since the last one. */
+	void DrawPlan(float X, float Y, float Size, const int (&Parts)[static_cast<int>(fp::Part::Count)], int32 Last, float Flash, int32 Need);
 	void DrawRing(float X, float Y, float R, const FLinearColor& Tint, float Thick = 2.f, float Share = 1.f, int32 Bits = 48);
 	void DrawGoal(const fp::Mission& M);
 	void DrawDebrief(const APointGameMode& Game);
@@ -84,6 +90,10 @@ private:
 	float TagAge = 9.f;
 	float HurtAge = 9.f;
 	float WayAge = 9.f;
+	FString Notice;
+	FString NoticeUnder;
+	float NoticeAge = 99.f;
+	float Lagging = 0.f;
 	FString Tag;
 	int32 GoalWas = -1;
 	FString Done;

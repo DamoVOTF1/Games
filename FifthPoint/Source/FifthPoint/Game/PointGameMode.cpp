@@ -140,7 +140,6 @@ void APointGameMode::Home()
 {
 	// The title has the Warthog behind it, at Saturn, which is the first mission
 	Number = 0;
-	bUnderWay = false;
 	Begin();
 	Show(EPointScreen::Title);
 }
@@ -234,7 +233,7 @@ TArray<FPointRow> APointGameMode::GetRows() const
 		Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
 		break;
 	case EPointScreen::Briefing:
-		Rows.Add({EPointRow::Launch, bUnderWay ? TEXT("Form up") : TEXT("Launch"), FString()});
+		Rows.Add({EPointRow::Launch, TEXT("Launch"), FString()});
 		if (Mission && Mission->Pages.size() > 1)
 		{
 			Rows.Add({EPointRow::Page, TEXT("Page"), FString::Printf(TEXT("%d of %d"), Page + 1, static_cast<int32>(Mission->Pages.size()))});
@@ -272,10 +271,9 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 		Number = Row.Does == EPointRow::Mission1 ? 0 : Row.Does == EPointRow::Mission2 ? 1 : Number + 1;
 		Speaker->Cut();
 		Begin();
-		bBoarded = bUnderWay = false;
-		if (Mission->bBoardAfter)
+		if (Mission->Pages.empty())
 		{
-			// Everybody on the board is on the far side of the crossing, so that comes first
+			// Nobody to talk to until the player gets there
 			Speaker->Hush();
 			Show(EPointScreen::Flying);
 			Speaker->Play(fp::Noise::Cross);
@@ -289,17 +287,8 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 	case EPointRow::Launch:
 	case EPointRow::Again:
 		Speaker->Quiet(false);
-		if (bUnderWay)
-		{
-			// Carries on from where it was
-			bUnderWay = false;
-			Speaker->Hush();
-			Show(EPointScreen::Flying);
-			break;
-		}
 		Speaker->Cut();
 		Begin();
-		bBoarded = true;
 		Show(EPointScreen::Flying);
 		if (Mission->Cross < 1.f)
 		{
@@ -482,7 +471,6 @@ void APointGameMode::RunTour(float DeltaSeconds)
 	const auto Fly = [&](int32 Which) {
 		Number = Which;
 		Begin();
-		bBoarded = true;
 		Show(EPointScreen::Flying);
 		Go();
 	};
@@ -516,6 +504,11 @@ void APointGameMode::RunTour(float DeltaSeconds)
 		}
 	};
 	const auto Board = [&](int32 Which) {
+		if (!Tune->Has(fp::Tuning::Missions()[Which], "Page M2A", "Who"))
+		{
+			Go(); // it is all on the radio
+			return;
+		}
 		if (Screen != EPointScreen::Briefing || Number != Which)
 		{
 			Number = Which;
@@ -706,11 +699,6 @@ void APointGameMode::Tick(float DeltaSeconds)
 		Display->AddEvents(*Mission);
 		Speaker->Hear(*Mission);
 		Camera->Fly(*Mission, Player->Held(*Tune, "Look"), DeltaSeconds);
-		if (Mission->bBoardAfter && !bBoarded && Mission->Cross > fp::Mission::Crossing && Screen == EPointScreen::Flying)
-		{
-			bBoarded = bUnderWay = true;
-			Show(EPointScreen::Briefing);
-		}
 		if (Mission->bOver && Screen == EPointScreen::Flying)
 		{
 			Show(EPointScreen::Debrief);

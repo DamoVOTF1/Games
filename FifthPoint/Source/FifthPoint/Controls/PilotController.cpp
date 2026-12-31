@@ -112,8 +112,11 @@ fp::Hands APilotController::Read(const fp::Tuning& Tune, bool bInvert, float Del
 	Do.bBurn = Held(Tune, "Burner");
 	Do.bDrift = Held(Tune, "Drift");
 	Do.bMatch = Pressed(Tune, "Match");
+	Do.bForm = Pressed(Tune, "Form");
 	Do.bGun = Held(Tune, "Guns");
 	Do.bMissile = Held(Tune, "Missile");
 	Do.bNext = Pressed(Tune, "Next");
+	Do.bNear = Pressed(Tune, "Nearest");
+	Do.bWho = Pressed(Tune, "Attacker");
 	return Do;
 }
