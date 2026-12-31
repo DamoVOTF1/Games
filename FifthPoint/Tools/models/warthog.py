@@ -481,9 +481,11 @@ def fifteen_years(s):
 
     # ---- The one she is known for: a beam across the whole of the port side, at the battle that nobody else came back from
     W.slash(s, W.Skin(s), rng, [(-190, -300, 43), (-150, -300, 30), (-90, -300, 12), (-30, -300, -8), (24, -300, -28), (52, -300, -44)], port, 13, UNDER)
+    # And one down the starboard bow, from whoever was on the other side that day
+    W.slash(s, skin, rng, [(276, 300, 40), (300, 300, 26), (326, 300, 8), (350, 300, -10), (372, 300, -24)], star, 9, UNDER)
     W.slash(s, skin, rng, [(196, -40, 300), (262, 22, 300), (300, 44, 300)], down, 3.6, UNDER)
     # ---- Holes. Whoever did these had guns as well
-    for start, way, r, long in (((318, -300, 4), port, 11, 1.25), ((-196, -300, -14), port, 8, 1.0), ((334, 300, 3), star, 8.5, 1.3), ((-160, 300, -32), (0, -1, 0.35), 13, 1.2), ((214, 300, -26), (0, -1, 0.3), 6.5, 1.0),
+    for start, way, r, long in (((318, -300, 4), port, 11, 1.25), ((-196, -300, -14), port, 8, 1.0), ((334, 300, 3), star, 8.5, 1.3), ((-160, 300, -32), (0, -1, 0.35), 13, 1.2), ((-306, 300, 12), star, 9, 1.2), ((-128, 300, 12), star, 10, 1.3), ((176, 90, 300), down, 8, 1.2), ((214, 300, -26), (0, -1, 0.3), 6.5, 1.0),
                                 ((-118, 58, 300), down, 9.5, 1.1), ((322, -14, 300), down, 6.5, 1.0), ((-290, -40, 300), down, 7.5, 1.2), ((236, -34, -300), up_, 9, 1.2), ((-20, 60, -300), up_, 11, 1.0)):
         W.wound(s, skin, rng, start, way, r, long, UNDER, fine=max(1.2, r * 0.16))
     skin = W.Skin(s)
@@ -498,7 +500,7 @@ def fifteen_years(s):
         for k in range(rng.integers(3, 9)):
             W.pock(s, skin, rng, V(*start) + run * k * 0.55 + rng.normal(size=3) * V(1.4, 0 if kind < 2 else 1.4, 1.4 if kind < 2 else 0), way, rng.uniform(0.45, 1.5))
     # ---- Fires, and the marks of her own guns
-    for at, r, much in (((-34, -96, 32), 30, 0.75), ((60, 98, 24), 20, 0.55), ((-260, 60, 44), 24, 0.6), ((150, -70, 36), 20, 0.6), ((-90, -80, -44), 26, 0.65), ((300, 50, 20), 18, 0.5), ((40, 20, 88), 12, 0.55), ((-60, -26, 84), 15, 0.7)):
+    for at, r, much in (((-34, -96, 32), 30, 0.75), ((60, 98, 24), 20, 0.55), ((-140, 100, 14), 44, 0.8), ((-300, 90, 20), 30, 0.7), ((186, 90, 30), 26, 0.7), ((-96, 60, 44), 30, 0.7), ((-260, 60, 44), 24, 0.6), ((150, -70, 36), 20, 0.6), ((-90, -80, -44), 26, 0.65), ((300, 50, 20), 18, 0.5), ((40, 20, 88), 12, 0.55), ((-60, -26, 84), 15, 0.7)):
         W.burn(s, at, r, much, seed=at[0])
     W.burn(s, (404, -20, 1), 26, 0.62, (404, 20, 1), 3)
     W.burn(s, BEAMAT + BEAMWAY * 5, 30, 0.72, seed=5)

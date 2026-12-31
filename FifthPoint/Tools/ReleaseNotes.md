@@ -14,6 +14,10 @@ Stars: the HYG catalogue 4.1 by David Nash, CC BY-SA 4.0. Planets: the Open Exop
 
 # What is new
 
+## v0.008 - 31 December 2026
+
+- UTA Warthog has as many scars to starboard as to port now, because that is the side you come in to land on: a beam scar down the bow, more holes, and a burnt stretch aft of the door.
+
 ## v0.007 - 31 December 2026
 
 The first version that has looked at itself: the game can fly its own missions and take pictures on the way (Tools/Tour.bat), and this is what they showed.
