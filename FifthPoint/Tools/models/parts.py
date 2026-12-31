@@ -5,7 +5,7 @@ meets any air, so nothing is pointed, nothing has wings, and nothing breathes in
 """
 import numpy as np
 
-from shipkit import Paint, Ship, V, spin, unit
+from shipkit import Paint, Ship, Skin, V, spin, unit
 
 ORANGE = Paint("d9661b", 0.05, 0.45, vary=0.04)
 CREAM = Paint("ddd7c8", 0.05, 0.48, vary=0.05)
@@ -54,15 +54,60 @@ def armoured(s, sections, paints, size=(1.6, 1.0), gap=0.035, height=(0.012, 0.0
 
 
 def cabin(s, sections, frame, r=0.045, glass=GLASS):
-    """Flat panes in a metal frame."""
-    s.loft(sections, glass, first=False, last=False, solid=False)
+    """One piece of smooth glass, or as good as, with a thin hoop where each section is and a rail along the bottom."""
+    skin = Skin(sections, 0.46, 9.0)
+    faces, _ = s.faces(sections)
     n = len(sections[0])
-    for ring in sections:
-        for k in range(n - 1):
-            s.tube([ring[k], ring[k + 1]], r, frame, sides=6)
-    for a, b in zip(sections, sections[1:]):
-        for k in range(n):
-            s.tube([a[k], b[k]], r, frame, sides=6)
+    for f, face in enumerate(faces):
+        i, k = f // n, f % n
+        # Not the floor
+        if k != n // 2 - 1:
+            s.patch(skin, i, k, face[4], 0, 1, 0, 1, 0, glass)
+    for i in range(len(sections)):
+        ring = skin.outline[i]
+        low = min(q[2] for q in ring)
+        # Round from the bottom of one side to the bottom of the other
+        start = int(np.argmin([q[2] - 0.001 * q[1] for q in ring]))
+        around_ = [ring[(start + q) % len(ring)] for q in range(len(ring))]
+        over = [q for q in around_ if q[2] > low + 0.02]
+        if len(over) > 2:
+            s.tube(over, r * 0.8, frame, sides=6)
+    for k in (n // 2 - 1, n // 2):
+        s.tube([q[k] for q in sections], r, frame, sides=6)
+
+
+def fairing(s, a, b, wide, paint, thick=0.30, along=(1, 0, 0), light=None):
+    """A strut with a smooth skin: long the way the ship goes, and thin the other way. wide is at each end of it."""
+    a, b = V(*a), V(*b)
+    way, fore = unit(b - a), unit(V(*along))
+    fore = unit(fore - way * (fore @ way))
+    side = np.cross(way, fore)
+    rings, outs = [], []
+    ts = np.linspace(0, 2 * np.pi, 15)[:-1]
+    for p, w in ((a, wide[0]), (b, wide[1])):
+        rings.append([p + fore * np.cos(t) * w + side * np.sin(t) * w * thick for t in ts])
+        outs.append([unit(fore * np.cos(t) * thick + side * np.sin(t)) for t in ts])
+    for k in range(len(ts)):
+        j = (k + 1) % len(ts)
+        s.quad(rings[0][k], rings[0][j], rings[1][j], rings[1][k], paint, (outs[0][k], outs[0][j], outs[1][j], outs[1][k]), outs[0][k] + outs[0][j])
+    if light is not None:
+        for q in (1, -1):
+            c0, c1 = a + (b - a) * 0.25 + side * q * (wide[0] * 0.75 + wide[1] * 0.25) * thick * 1.01, a + (b - a) * 0.8 + side * q * (wide[0] * 0.2 + wide[1] * 0.8) * thick * 1.01
+            s.quad(c0 - fore * 0.035, c1 - fore * 0.03, c1 + fore * 0.03, c0 + fore * 0.035, light, out=side * q)
+
+
+def capsule(s, at, way, r, long, paint, sides=20, band=None):
+    """A smooth pod with round ends."""
+    at, way = V(*at), unit(V(*way))
+    h = long / 2
+    dome = [(np.cos(t) * r * 1.25, np.sin(t) * r) for t in np.linspace(np.pi / 2, 0, 6)]
+    nose = [(h - r * 1.25 + x, y) for x, y in dome]
+    tail = [(-(h - r * 1.25) - x, y) for x, y in reversed(dome)]
+    profile = tail + nose
+    paints = [paint] * (len(profile) - 1)
+    if band is not None:
+        paints[len(tail) - 1] = band
+    s.turned(at, way, profile, paints, sides=sides)
 
 
 def truss(s, x0, x1, wide, tall, bays, r, y=0.0, z=0.0, paint=STEEL, brace=None):
@@ -110,26 +155,26 @@ def tank(s, a, b, r, paint, band=None):
 
 
 def jets(s, at, out, size=1.0, paint=GREY):
-    """A block of five small jets: one straight out, and one each way along the hull. Four of these at the corners of a ship can push it
+    """A smooth pod with five small jets in it: one straight out, and one each way along the hull. Four of these at the corners of a ship can push it
     and turn it any way at all, which is what the game makes them do."""
     at, rot = V(*at), around(out, (1, 0, 0))
-    s.block(at, (0.20 * size, 0.26 * size, 0.26 * size), paint, rot, taper=(1, 1))
+    capsule(s, at, (1, 0, 0), 0.23 * size, 1.05 * size, paint)
+    s.turned(at, (1, 0, 0), [(-0.16 * size, 0.222 * size), (-0.16 * size, 0.240 * size), (0.16 * size, 0.240 * size), (0.16 * size, 0.222 * size)], COAL, sides=20)
     for w in (rot[:, 1], -rot[:, 1], rot[:, 2], -rot[:, 2]):
-        s.jet(at + w * 0.24 * size, w, size)
-    s.jet(at + rot[:, 2] * 0 + unit(V(*out)) * 0.24 * size, out, size)
+        # The ones that blow along it are at its ends
+        far = 0.44 if abs(w[0]) > 0.8 else 0.19
+        s.jet(at + w * far * size, w, size)
+    s.jet(at + unit(V(*out)) * 0.19 * size, out, size)
 
 
 def outrigger(s, root, tip, size=1.0, brace=(0.9, 0.0, 0.0), paint=GREY):
-    """An arm with a block of jets on the end of it. The further out they are, the less gas it takes to turn."""
+    """An arm with a pod of jets on the end of it. The further out they are, the less gas it takes to turn."""
     root, tip = V(*root), V(*tip)
+    # A slim arm and a thinner one behind it, and not a fin: there is nothing out here for one to push on
     way = unit(tip - root)
-    s.tube([root, tip], 0.075 * size + 0.01, STEEL, sides=10)
-    for sign in (-1, 1):
-        s.tube([root + V(*brace) * sign, root + (tip - root) * 0.72], 0.035 * size + 0.006, GUTS[1], sides=8)
-    # The gas comes from inside
-    off = unit(np.cross(way, V(1, 0, 0))) * 0.11 * size
-    s.tube([root + off, root + (tip - root) * 0.5 + off * 1.3, tip - way * 0.2 * size + off], 0.03 * size, YELLOW, sides=6)
-    s.block(tip - way * 0.34 * size, (0.16 * size, 0.16 * size, 0.10 * size), SLATE, around(way, (1, 0, 0)))
+    fairing(s, root, tip - way * 0.12 * size, (0.17 * size, 0.105 * size), SLATE, 0.62)
+    s.tube([root - V(abs(brace[0]) * 0.75, 0, 0), root + (tip - root) * 0.80], [0.055 * size, 0.035 * size], STEEL, sides=10)
+    s.turned(root + (tip - root) * 0.55, way, [(-0.05 * size, 0.10 * size), (-0.05 * size, 0.165 * size), (0.02 * size, 0.160 * size), (0.02 * size, 0.10 * size)], Paint("6fc7ff", 0, 0.4, 0.5), sides=16)
     jets(s, tip, way, size, paint)
 
 

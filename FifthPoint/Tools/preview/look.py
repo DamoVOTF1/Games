@@ -391,7 +391,7 @@ def start(wide=1280, high=720, samples=48):
     bpy.ops.preferences.addon_enable(module="cycles")
     s = bpy.context.scene
     s.render.engine = "CYCLES"
-    s.cycles.samples = samples
+    s.cycles.samples = int(os.environ.get("SAMPLES", samples))
     s.cycles.use_denoising = True
     s.cycles.max_bounces = 3
     s.render.resolution_x, s.render.resolution_y = wide, high
@@ -405,7 +405,7 @@ def start(wide=1280, high=720, samples=48):
     sun = bpy.data.lights.new("Sun", "SUN")
     sun.energy, sun.color, sun.angle = 5.0, SUN_COLOUR, 0.006
     o = bpy.data.objects.new("Sun", sun)
-    o.rotation_euler = Vector(flip(SUN_WAY)).to_track_quat("Z", "Y").to_euler()
+    o.rotation_euler = Vector(flip(tuple(float(q) for q in os.environ["SUN"].split(",")) if "SUN" in os.environ else SUN_WAY)).to_track_quat("Z", "Y").to_euler()
     bpy.context.collection.objects.link(o)
 
 

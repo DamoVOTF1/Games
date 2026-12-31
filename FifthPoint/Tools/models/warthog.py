@@ -20,6 +20,7 @@ BEAM = Paint("7fe8ff", 0, 0.4, 1.0)
 BEAMDIM = Paint("2f9fc0", 0, 0.4, 0.35)
 WHITE = Paint("f0ede2", 0.05, 0.60, vary=0.0)
 STEEL = Paint("7f8588", 0.85, 0.33)
+GLASS = Paint("0a161d", 0.9, 0.07)
 BLACK = Paint("0e1012", 0.3, 0.6)
 LAMPS = [Paint("ffd9a0", 0, 0.4, 1.0), Paint("fff0d8", 0, 0.4, 1.0), Paint("cfe6ff", 0, 0.4, 0.9)]
 EMBER = Paint("ff7a2a", 0, 0.5, 0.55)
@@ -29,7 +30,7 @@ RED = Paint("ff2a18", 0, 0.5, 1.0)
 GREEN = Paint("30ff70", 0, 0.5, 1.0)
 COOL = Paint("d8ecff", 0, 0.4, 1.0)
 SHINE = Paint("ffcf8a", 0, 0.5, 1.0)
-PAINTS = [(5, HULL), (3, DARK), (1.6, PALE)]
+PAINTS = [(6, HULL), (2.5, DARK), (1.4, PALE)]
 
 LOW, HIGH = -14.0, 17.0           # floor and ceiling of the launch bay
 BACK, FRONT = -62.0, 52.0         # its ends
@@ -202,16 +203,17 @@ def launch_bay(s):
     mark(MID - 0.35, MID + 0.35, 64, 84, line)
     mark(MID - 7, MID + 7, 73.65, 74.35, line, 0.1)
     for side in (-1, 1):
-        mark(MID + side * 17 - 0.3, MID + side * 17 + 0.3, 56, SKIN + 4, pale)
-        for k in range(9):
-            s.block((MID + side * 18.2, 60 + k * 5, LOW + 0.1), (0.25, 0.9, 0.1), LAMPS[2])
-    # Two wings, six abreast, one behind the other
-    for y in (10, 38):
-        for x in (-52, -36, -20, 10, 26, 42):
-            for a in (-1, 1):
-                mark(x + a * 7.0 - 0.15, x + a * 7.0 + 0.15, y - 10, y + 11, pale)
-                s.block((x + a * 0.75, y - 1, LOW + 0.55), (0.18, 2.6, 0.55), RUST, taper=(0.7, 0.9))
-            s.block((x, y - 1, LOW + 0.2), (1.1, 3.0, 0.2), GUTS[1])
+        mark(MID + side * 20.6 - 0.2, MID + side * 20.6 + 0.2, -18, SKIN + 4, pale)
+        for k in range(20):
+            s.block((MID + side * 19.8, -14 + k * 6, LOW + 0.1), (0.16, 1.1, 0.1), EDGE)
+    for which in range(1, 11):
+        stall(s, which, mark)
+    # The officers' transport has the back of the deck to itself
+    for k in range(4):
+        x0, x1 = (MID - 14, MID + 14) if k < 2 else ((MID - 14, MID - 13.6) if k == 2 else (MID + 13.6, MID + 14))
+        y0, y1 = ((-43, -42.6) if k == 0 else (-19.4, -19)) if k < 2 else (-43, -19)
+        mark(x0, x1, y0, y1, pale)
+    s.lettering("TRANSPORT", (MID, -17.2, LOW + 0.02), (1, 0, 0), (0, -1, 0), 1.7, pale, lift=-0.09, rows=20)
     # ---- Walls
     s.armour((V(BACK, DEEP, HIGH), V(FRONT, DEEP, HIGH), V(FRONT, DEEP, LOW), V(BACK, DEEP, LOW)), V(0, 1, 0), [(1, DARK), (1, HULL)], (9, 7), 0.3, (0.1, 0.5), 0.12, GUTS)
     for x, way in ((BACK + 0.05, 1), (FRONT - 0.05, -1)):
@@ -237,12 +239,131 @@ def launch_bay(s):
     s.block((34, 19, HIGH - 3.1), (1.4, 40, 0.8), Paint("a87a1e", 0.2, 0.6))
     s.tube([(34, 24, HIGH - 4), (34, 24, HIGH - 8)], 0.12, STEEL, sides=6)
     s.block((34, 24, HIGH - 8.6), (0.9, 0.9, 0.6), RUST)
-    # ---- Clutter, so that there is something your own size
+    # ---- Stores, stacked in the two back corners, and the people who look after it all
     rng = np.random.default_rng(8)
-    for k in range(90):
-        x, y = (rng.uniform(BACK + 3, FRONT - 3), rng.uniform(DEEP + 7, DEEP + 32)) if k < 60 else (rng.choice([-1, 1]) * rng.uniform(38, 52) + mid, rng.uniform(58, 92))
-        h = rng.uniform(0.4, 1.4)
-        s.block((x, y, LOW + h), (rng.uniform(0.5, 1.7), rng.uniform(0.5, 1.3), h), [RUST, PALE, GUTS[2], GUTS[1]][rng.integers(4)], spin((0, 0, 1), rng.uniform(-8, 8)))
+    for k in range(34):
+        x, y = MID + rng.choice([-1, 1]) * rng.uniform(24, 53), rng.uniform(DEEP + 7, DEEP + 21)
+        h = rng.uniform(0.5, 1.3)
+        s.block((x, y, LOW + h), (rng.uniform(0.6, 1.6), rng.uniform(0.6, 1.2), h), [RUST, PALE, GUTS[2], GUTS[1]][rng.integers(4)], spin((0, 0, 1), rng.uniform(-6, 6)), taper=(0.96, 0.96))
+    for x, y, turn, suit in ((-16, -33, 40, 0), (8, -30, 200, 1), (-24, 47, 0, 0), (13, 69, 170, 1), (-26, 25, 90, 2), (15, 3, 120, 0), (-25, 91, 300, 2), (16, 47, 20, 0), (14, 25, 250, 1), (-26, -14, 60, 0)):
+        person(s, (x, y), turn, suit)
+
+
+SUITS = [Paint("d06a22", 0.0, 0.8, vary=0.04), Paint("d8d4c4", 0.0, 0.8, vary=0.04), Paint("3f6d86", 0.0, 0.8, vary=0.04)]
+EDGE = Paint("6fc7ff", 0, 0.4, 0.55)
+SCREEN = [Paint("4fd0c0", 0, 0.4, 0.30), Paint("ffa030", 0, 0.4, 0.30)]
+
+
+def person(s, at, turn, suit):
+    """Somebody in a suit, a metre and eighty tall, so that there is something your own size."""
+    rot, base = spin((0, 0, 1), turn), V(*at, LOW)
+    p = lambda *a: base + rot @ V(*a)
+    cloth = SUITS[suit]
+    for y in (0.13, -0.13):
+        s.tube([p(0, y, 0.05), p(0.03, y, 0.48), p(0, y * 0.9, 0.92)], [0.075, 0.085, 0.105], cloth, sides=10)
+        s.block(p(0.05, y, 0.05), (0.15, 0.06, 0.05), GUTS[0], rot)
+        s.tube([p(0, y * 1.9, 1.42), p(0.05, y * 2.3, 1.12), p(0.24, y * 1.8, 0.98)], [0.07, 0.06, 0.05], cloth, sides=8)
+    s.tube([p(0, 0, 0.88), p(0, 0, 1.18), p(0, 0, 1.46), p(0, 0, 1.54)], [0.17, 0.18, 0.20, 0.09], cloth, sides=12, squash=(1.15, 0.8), up=(1, 0, 0))
+    s.block(p(-0.19, 0, 1.24), (0.08, 0.15, 0.24), PALE, rot, taper=(0.8, 0.9))
+    s.turned(p(0, 0, 1.52), (0, 0, 1), [(0, 0.09), (0.05, 0.135), (0.14, 0.15), (0.23, 0.12), (0.29, 0.05), (0.30, 0)], PALE, sides=14)
+    s.block(p(0.10, 0, 1.67), (0.06, 0.09, 0.055), GLASS, rot, taper=(0.8, 0.9))
+
+
+def stall(s, which, mark):
+    """One of the ten: a rack for a fighter to stand on with its nose to the lane, and everything it takes to keep one flying round it. The same places are
+    in Source/FifthPoint/Mission/Stalls.h."""
+    side, row = (1 if which % 2 else -1), (which - 1) // 2
+    y0 = 80.0 - 22.0 * row
+    rot = np.array([[side, 0, 0], [0, side, 0], [0, 0, 1.0]])         # out is away from the lane
+    c = V(MID, y0, LOW)
+    p = lambda out, along, up: c + rot @ V(out, along, up)
+    box = lambda at, half, paint, turn=None, **more: s.block(p(*at), half, paint, rot if turn is None else rot @ turn, **more)
+    rng = np.random.default_rng(100 + which)
+    line, pale = Paint("d8a02c", 0, 0.6), Paint("c9cbc6", 0, 0.6)
+
+    def strip(o0, o1, a0, a1, paint):
+        q0, q1 = p(o0, a0, 0), p(o1, a1, 0)
+        mark(min(q0[0], q1[0]), max(q0[0], q1[0]), min(q0[1], q1[1]), max(q0[1], q1[1]), paint)
+    # Its own piece of floor: a line all round, stripes where it opens on the lane, and its number
+    strip(22, 54, 9.6, 9.8, pale)
+    strip(22, 54, -9.8, -9.6, pale)
+    for k in range(8):
+        strip(22, 23, -9.4 + k * 2.4, -8.2 + k * 2.4, line)
+    s.lettering("%02d" % which, p(27.6, 0, 0.02), (0, -side, 0), (side, 0, 0), 3.4, pale, lift=0.10, rows=26)
+    # The rack: two arms that hold it under its pods, and a clamp for the nose
+    for a in (1.68, -1.68):
+        s.tube([p(39.5, a * 1.5, 0), p(39.5, a * 1.25, 1.0), p(39.5, a, 1.72)], [0.34, 0.26, 0.20], STEEL, sides=12)
+        s.tube([p(38.0, a, 1.80), p(41.6, a, 1.80)], 0.16, RUST, sides=12)
+        s.turned(p(39.5, a * 1.5, 0), (0, 0, 1), [(0, 0.75), (0.12, 0.72), (0.16, 0.4)], PALE, sides=20)
+        box((39.5, a * 1.02, 2.0), (0.5, 0.06, 0.05), EDGE)
+    # ---- Between it and the next one: a rib up to the ceiling, with light down its edge, and a half-height wall behind
+    for a in (10.6, -10.6) if row in (0, 4) else ((10.6,) if side > 0 else (-10.6,)):
+        s.plated([[p(o, a + q, z) for q, z in ((-0.5, 0), (0.5, 0), (0.42, HIGH - LOW), (-0.42, HIGH - LOW))] for o in (24.0, 25.6)], [(1, PALE)], UNDER, size=(4, 8), gap=0.08, height=(0.02, 0.07), greeble=0, solid=False, round=0.30)
+        box((23.86, a, 12.0), (0.05, 0.10, 11.0), EDGE)
+        box((40.5, a, 2.6), (14.0, 0.28, 2.6), HULL, taper=(1, 0.7))
+        box((40.5, a, 5.35), (14.0, 0.18, 0.12), RUST)
+        s.tube([p(25.0, a, 15.5), p(54.0, a, 15.5)], 0.42, GUTS[0], sides=10)
+        for k in range(4):
+            box((29 + k * 7.4, a, 3.2), (2.4, 0.36, 1.1), [PALE, GUTS[2], GUTS[1]][k % 3])
+    # ---- The back wall: a bench with screens over it, lockers, and its number again where it can be seen from the door
+    box((55.0, 0, 1.1), (1.3, 7.6, 0.12), PALE)
+    box((55.4, 0, 0.55), (0.9, 7.4, 0.55), GUTS[0])
+    for k in range(5):
+        box((55.9, -5.6 + k * 2.8, 2.7), (0.10, 1.12, 0.72), GUTS[0], spin((0, 1, 0), -10))
+        for j in range(4):
+            wide = 0.35 + 0.55 * rng.random()
+            box((55.74, -5.6 + k * 2.8 - 0.92 + wide, 3.1 - j * 0.30), (0.03, wide, 0.055), SCREEN[(k + j) % 2 if k % 2 else 0], spin((0, 1, 0), -10))
+    for k in range(12):
+        box((54.6 + 0.5 * rng.random(), -7.0 + k * 1.25, 1.38), (0.18 + 0.2 * rng.random(), 0.2 + 0.2 * rng.random(), 0.16 + 0.12 * rng.random()), [RUST, STEEL, PALE, GUTS[1]][k % 4])
+    box((56.3, 0, 8.4), (0.2, 3.4, 1.9), GUTS[0])
+    s.lettering("%02d" % which, p(56.05, 0, 8.4), (0, side, 0), (0, 0, 1), 2.9, Paint("ffb050", 0, 0.5, 0.5), lift=0.05, rows=26)
+    # ---- An arm from the ceiling, folded up out of the way, with whatever it needs today on the end of it
+    s.turned(p(46.5, 5.0, HIGH - LOW), (0, 0, -1), [(0, 1.0), (0.7, 0.95), (0.9, 0.5), (3.0, 0.42), (3.0, 0)], [PALE, RUST, STEEL, STEEL], sides=20)
+    joints = [p(46.5, 5.0, HIGH - LOW - 3.0), p(50.0, 6.4, 19.0), p(45.0, 6.2, 12.6), p(43.2, 4.6, 10.6)]
+    for q0, q1, r in zip(joints, joints[1:], (0.34, 0.27, 0.18)):
+        s.tube([q0, q1], [r, r * 0.8], RUST if r > 0.3 else PALE, sides=12)
+        s.turned(q1 - V(0, 0.42, 0), (0, 1, 0), [(0, 0), (0, r * 1.7), (0.84, r * 1.7), (0.84, 0)], STEEL, sides=18)
+    s.turned(joints[-1], unit(joints[-1] - joints[-2]), [(0, 0.26), (0.5, 0.24), (0.7, 0.10), (1.2, 0.05), (1.2, 0)], [STEEL, GUTS[0], STEEL, SHINE], sides=14)
+    # ---- Round the ship itself. Beside it, a set of steps up to the cockpit
+    a = -4.6
+    for k in range(7):
+        box((36.6, a - 1.6 + k * 0.42, 0.35 + k * 0.40), (0.55, 0.22, 0.05), STEEL)
+    for o in (36.0, 37.2):
+        s.tube([p(o, a - 1.8, 0.2), p(o, a + 1.1, 2.9)], 0.06, RUST, sides=8)
+        s.tube([p(o, a - 1.8, 1.2), p(o, a + 1.1, 3.9)], 0.04, STEEL, sides=8)
+        for q in (0.0, 0.5, 1.0):
+            s.tube([p(o, a - 1.8 + 2.9 * q, 0.2 + 2.7 * q), p(o, a - 1.8 + 2.9 * q, 1.2 + 2.7 * q)], 0.03, STEEL, sides=6)
+    # A trolley with ten missiles on it
+    o, a = 34.0 + rng.uniform(-1.5, 1.5), 7.2
+    box((o, a, 0.55), (1.9, 0.75, 0.12), RUST)
+    for dx in (-1.4, 1.4):
+        for dy in (-0.6, 0.6):
+            s.turned(p(o + dx, a + dy, 0.24) - V(0, 0.08, 0), (0, 1, 0), [(0, 0), (0, 0.24), (0.16, 0.24), (0.16, 0)], GUTS[0], sides=14)
+    for k in range(10):
+        s.tube([p(o - 1.5, a - 0.5 + (k % 5) * 0.25, 0.80 + (k // 5) * 0.24), p(o + 1.2, a - 0.5 + (k % 5) * 0.25, 0.80 + (k // 5) * 0.24), p(o + 1.6, a - 0.5 + (k % 5) * 0.25, 0.80 + (k // 5) * 0.24)], [0.10, 0.10, 0.02], Paint("e6e2d6", 0.05, 0.5), sides=10)
+    # A spare engine on a stand, or a power cart with a lead to the ship
+    if which % 3:
+        o, a = 47.5, 7.4
+        P_drive = [(0, 0.50), (0.10, 0.62), (1.3, 0.62), (1.35, 0.52), (1.9, 0.55), (2.3, 0.62), (2.3, 0.52), (1.9, 0.40)]
+        s.turned(p(o - 1.1, a, 1.35), rot @ V(1, 0, 0), P_drive, [STEEL, PALE, RUST, STEEL, STEEL, GUTS[0], GUTS[0]], sides=24)
+        for q in range(6):
+            t = q * np.pi / 3
+            s.tube([p(o - 0.9, a + 0.64 * np.cos(t), 1.35 + 0.64 * np.sin(t)), p(o + 0.1, a + 0.64 * np.cos(t + 0.4), 1.35 + 0.64 * np.sin(t + 0.4))], 0.05, GUTS[2], sides=6)
+        for dx in (-0.8, 0.5):
+            for dy in (-0.7, 0.7):
+                s.tube([p(o + dx, a + dy, 0), p(o + dx, a + dy * 0.4, 0.8)], 0.07, RUST, sides=8)
+    o, a = 48.5, -6.6
+    box((o, a, 0.80), (1.3, 0.75, 0.60), RUST, taper=(0.9, 0.85))
+    box((o - 1.24, a, 1.0), (0.05, 0.5, 0.26), SCREEN[0])
+    for k in range(3):
+        box((o - 0.7 + k * 0.7, a, 1.46), (0.22, 0.45, 0.07), GUTS[0])
+    s.tube([p(o - 0.9, a + 0.6, 1.1), p(o - 2.0, a + 1.6, 0.12), p(o - 3.6, a + 3.4, 0.12), p(43.8, -1.9, 1.2), p(43.2, -1.7, 2.6)], 0.09, GUTS[0], sides=8)
+    # Tanks against the wall
+    for k in range(3):
+        s.turned(p(52.4, -8.6 + k * 1.15 if which % 2 else 6.4 + k * 1.15, 0.05), (0, 0, 1), [(0, 0.42), (0.1, 0.48), (2.3, 0.48), (2.6, 0.34), (2.75, 0.12), (2.95, 0.12), (2.95, 0)], [GUTS[0], [PALE, RUST, GUTS[2]][k], [PALE, RUST, GUTS[2]][k], STEEL, STEEL, STEEL], sides=18)
+    # And a light of its own, over the top of it
+    for a in (-4.4, 4.4):
+        box((40.0, a, HIGH - LOW - 1.9), (6.5, 0.16, 0.10), COOL)
 
 
 BEAMAT, BEAMWAY = V(322, 0, -38), unit(V(0.74, 0, -0.67))
@@ -349,8 +470,8 @@ def bridge(s):
 
 
 def build():
-    s = Ship(17)
-    kit = dict(under=UNDER, dressing=GUTS, lamp=LAMPS, stripe=stripe, bands={3: 0.9, 4: 0.95, 5: 0.9})
+    s = Ship(17, round=0.40, bend=13.0)
+    kit = dict(under=UNDER, dressing=GUTS, lamp=LAMPS, stripe=stripe, bands={3: 0.75, 4: 0.85, 5: 0.75})
 
     # ---- The hull: a flat deck and slanted sides, in two lengths with the launch bay between them
     aft = [body(-352, (52, 42), (74, 31), (84, 15, -19), (64, -42), (30, -50)),
@@ -368,7 +489,7 @@ def build():
             s.keepout(np.minimum(a, b), np.maximum(a, b))
     s.keepout((-196, -30, 36), (92, 30, 60))          # under the deck house
     for part in (cut(aft, (-214, -200)), cut(fore, (262, 276))):
-        s.plated(part, PAINTS, window=0.26, greeble=0.09, size=(13, 7.5), **kit)
+        s.plated(part, PAINTS, window=0.24, greeble=0.05, size=(16, 9), trim=((1, 0.5, 0.9, EDGE, -300, 330),), **kit)
     plain = dict(kit, bands=None)
     inner = lambda ks: (lambda i, k, face: k in ks)
     over = [Ship.section(x, h) for x, h in ((BACK, [(52, 45), (92, 35), (106, 21), (105, HIGH)]), (FRONT, [(52, 45), (94, 35), (108, 21), (107, HIGH)]))]

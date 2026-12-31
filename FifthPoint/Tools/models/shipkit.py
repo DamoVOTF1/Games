@@ -3,7 +3,8 @@
 Metres. X is forwards, Y is right and Z is up, the way Unreal has it (left-handed).
 
 A hull is a loft: a row of cross-sections along X. plated() covers each face of one in separate armour plates with gaps between
-them, at sizes a person could make sense of, which is most of what makes something look 800 metres long.
+them, at sizes a person could make sense of, which is most of what makes something look 800 metres long. The corners of the cross-sections are
+rounded off first, and the hull runs smoothly from one to the next, so the plates are curved where it is (see Skin).
 """
 import os
 import struct
@@ -56,8 +57,73 @@ def spin(axis, degrees):
                      [z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, c + z * z * (1 - c)]])
 
 
+class Skin:
+    """The smooth surface that goes through a row of cross-sections, with their corners taken off. Each face of it starts with the bend at its
+    first corner and then runs flat to where the next bend starts. u goes round the ship across one face, and v along it from one section to the next."""
+    ARC = 4
+
+    def __init__(self, sections, share, most):
+        s = np.array(sections, float)
+        count, m = s.shape[:2]
+        before, after = np.roll(s, 1, 1), np.roll(s, -1, 1)
+        into, away = s - before, after - s
+        li, la = np.linalg.norm(into, axis=-1), np.linalg.norm(away, axis=-1)
+        into, away = into / np.maximum(li, 1e-9)[..., None], away / np.maximum(la, 1e-9)[..., None]
+        off = np.minimum(np.minimum(li, la) * share, most)[..., None]
+        start, end = s - into * off, s + away * off
+        t = np.linspace(0, 1, self.ARC + 1)[None, None, :, None]
+        bend = start[:, :, None] * (1 - t) ** 2 + 2 * s[:, :, None] * t * (1 - t) + end[:, :, None] * t ** 2
+        lean = into[:, :, None] * (1 - t) + away[:, :, None] * t
+        # The last node of a face is the first one of the next
+        self.nodes = np.concatenate([bend, np.roll(start, -1, 1)[:, :, None]], 2)
+        self.leans = np.concatenate([lean, away[:, :, None]], 2)
+        self.outline = [np.concatenate(list(ring[:, :-1])) for ring in self.nodes]
+        self.middles = bend[:, :, self.ARC // 2]
+        # Smooth along the ship, and never past what is on either side
+        gone = np.concatenate([[0], np.cumsum(np.maximum(np.linalg.norm(np.diff(s.mean(1), axis=0), axis=-1), 1e-6))])
+        self.gone, self.count = gone, count
+        h = np.diff(gone)[:, None, None, None]
+        d = np.diff(self.nodes, axis=0) / h
+        g = np.zeros_like(self.nodes)
+        g[0], g[-1] = d[0], d[-1]
+        if count > 2:
+            a, b = d[:-1], d[1:]
+            w1, w2 = 2 * h[1:] + h[:-1], h[1:] + 2 * h[:-1]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                mean = (w1 + w2) / (w1 / a + w2 / b)
+            g[1:-1] = np.where(a * b > 0, np.nan_to_num(mean), 0.0)
+        self.slopes = g
+        length = np.linalg.norm(np.diff(self.nodes, axis=2), axis=-1)
+        length = (length[:-1] + length[1:]) / 2
+        far = np.concatenate([np.zeros(length.shape[:2] + (1,)), np.cumsum(length, -1)], -1)
+        self.us = far / np.maximum(far[..., -1:], 1e-9)
+        self.wide = far[..., -1]
+
+    def line(self, i, k, v):
+        """All the nodes of one face at one v, and which way they go along the ship."""
+        h = self.gone[i + 1] - self.gone[i]
+        a, b, ga, gb = self.nodes[i, k], self.nodes[i + 1, k], self.slopes[i, k] * h, self.slopes[i + 1, k] * h
+        v2, v3 = v * v, v * v * v
+        at = a * (2 * v3 - 3 * v2 + 1) + ga * (v3 - 2 * v2 + v) + b * (3 * v2 - 2 * v3) + gb * (v3 - v2)
+        go = a * (6 * v2 - 6 * v) + ga * (3 * v2 - 4 * v + 1) + b * (6 * v - 6 * v2) + gb * (3 * v2 - 2 * v)
+        return at, go, self.leans[i, k] * (1 - v) + self.leans[i + 1, k] * v
+
+    def at(self, i, k, u, v, out):
+        """A place on it, and which way is out there."""
+        us = self.us[i, k]
+        j = int(np.clip(np.searchsorted(us, u, "right") - 1, 0, len(us) - 2))
+        f = (u - us[j]) / max(us[j + 1] - us[j], 1e-9)
+        p, go, lean = self.line(i, k, v)
+        mix = lambda q: q[j] * (1 - f) + q[j + 1] * f
+        n = np.cross(mix(lean), mix(go))
+        size = np.linalg.norm(n)
+        n = n / size if size > 1e-9 else unit(out)
+        return mix(p), n if n @ out > 0 else -n
+
+
 class Ship:
-    def __init__(self, seed=1, tile=16.0):
+    def __init__(self, seed=1, tile=16.0, round=0.42, bend=9.0):
+        self.round, self.bend = round, bend      # how much of each edge a bend may take, and how many metres at most
         self.rng = np.random.default_rng(seed)
         self.tile = tile          # metres that the fine hull texture covers
         self.quads, self.norms, self.look = [], [], []
@@ -273,9 +339,14 @@ class Ship:
         return any(np.all(p > low - room) and np.all(p < high + room) for low, high in self.masks)
 
     def plated(self, sections, paints, under, size=(14.0, 9.0), gap=0.35, height=(0.15, 0.9), first=True, last=True, greeble=0.10, dressing=None,
-               window=0.0, solid=True, lamp=None, skipface=None, stripe=None, bands=None):
+               window=0.0, solid=True, lamp=None, skipface=None, stripe=None, bands=None, round=None, trim=()):
         """A loft with armour on it. paints is a list of (share, Paint). dressing gives the paint of small machinery, and
-        bands how much of it there is on particular faces, counted down from the top."""
+        bands how much of it there is on particular faces, counted down from the top. trim is strips of light: (which face, where across it,
+        how wide, Paint), and from which x to which x if there are two more."""
+        share = self.round if round is None else round
+        if share > 0 and skipface is None:
+            self.curved(sections, paints, under, size, gap, height, first, last, greeble, dressing, window, solid, lamp, stripe, bands, share, trim)
+            return
         self.loft(sections, under, first=first, last=last, solid=solid)
         faces, ends = self.faces(sections, first, last)
         n = len(sections[0])
@@ -290,6 +361,128 @@ class Ship:
             for k in range(m // 2 - 1 + m % 2):
                 a, b, c, d = points[k], points[k + 1], points[m - 2 - k], points[m - 1 - k]
                 self.armour((a, b, c, d), way, paints, size, gap, height, greeble, dressing, window, lamp, stripe)
+
+    def curved(self, sections, paints, under, size, gap, height, first, last, greeble, dressing, window, solid, lamp, stripe, bands, share, trim):
+        skin = Skin(sections, share, self.bend)
+        faces, ends = self.faces(sections, first, last)
+        n = len(sections[0])
+        if solid:
+            self.bump(sections, first, last)
+        for f, face in enumerate(faces):
+            i, k = f // n, f % n
+            if np.linalg.norm(face[4]) < 1e-9:
+                continue
+            down = min(k, (n - 2 - k) % n)
+            much = bands.get(down, greeble) if bands else greeble
+            self.patch(skin, i, k, face[4], 0, 1, 0, 1, 0, under)
+            self.panels(skin, i, k, face[4], paints, size, gap, height, much, dressing, window, lamp, stripe)
+            for one in trim:
+                if one[0] == down:
+                    self.strip(skin, i, k, face[4], one[1] if k == down else 1 - one[1], one[2], one[3], height[1], *one[4:])
+        for (points, way), ring in zip(ends, ([0] if first else []) + ([-1] if last else [])):
+            outline = skin.outline[ring]
+            middle = sum(outline) / len(outline)
+            for k in range(len(outline)):
+                self.tri(middle, outline[k], outline[(k + 1) % len(outline)], under, out=way)
+            # Ends are covered strip by strip, from one side of the shape to the other.
+            points = list(skin.middles[ring])
+            m = len(points)
+            for k in range(m // 2 - 1 + m % 2):
+                self.armour((points[k], points[k + 1], points[m - 2 - k], points[m - 1 - k]), way, paints, size, gap, height, greeble, dressing, window, lamp, stripe)
+
+    def patch(self, skin, i, k, out, u0, u1, v0, v1, lift, paint, edge=0.0, bevel=0.0):
+        """A piece of the surface, lifted off it. With an edge its sides slope down to the surface, inwards by bevel (a share of u and of v)."""
+        us = [u0] + [u for u in skin.us[i, k] if u0 + 1e-4 < u < u1 - 1e-4] + [u1]
+        # Only as many pieces as it takes to look round
+        lean = [skin.at(i, k, u, v, out)[1] for u in (u0, (u0 + u1) / 2, u1) for v in (v0, (v0 + v1) / 2, v1)]
+        turn = max(np.degrees(np.arccos(np.clip(lean[a * 3] @ lean[a * 3 + 2], -1, 1))) for a in range(3))
+        vs = np.linspace(v0, v1, 1 + int(np.clip(np.ceil(turn / 9.0), 1, 8)))
+        # Nodes in a row that hardly bend are left out
+        keep = [us[0]]
+        for a, u in enumerate(us[1:-1], 1):
+            n0, n1, n2 = (skin.at(i, k, q, (v0 + v1) / 2, out)[1] for q in (keep[-1], u, us[a + 1]))
+            if n0 @ n2 < 0.9985:
+                keep.append(u)
+        us = keep + [us[-1]]
+        inner = lambda list_, by: [min(max(q, list_[0] + by), list_[-1] - by) for q in list_]
+        iu, iv = (inner(us, bevel[0]), inner(vs, bevel[1])) if edge else (us, vs)
+        top = [[skin.at(i, k, u, v, out) for v in iv] for u in iu]
+        at = [[p + n * lift for p, n in row] for row in top]
+        for a in range(len(us) - 1):
+            for b in range(len(vs) - 1):
+                c = ((a, b), (a + 1, b), (a + 1, b + 1), (a, b + 1))
+                ps = [at[x][y] for x, y in c]
+                flat = np.cross(ps[2] - ps[0], ps[3] - ps[1])
+                if np.linalg.norm(flat) < 1e-9:
+                    continue
+                self.quad(*ps, paint, [top[x][y][1] for x, y in c], out=top[a][b][1])
+        if edge:
+            low = [[skin.at(i, k, u, v, out)[0] for v in vs] for u in us]
+            na, nb = len(us) - 1, len(vs) - 1
+            mid = at[na // 2][nb // 2]
+            ring = [(a, 0) for a in range(na)] + [(na, b) for b in range(nb)] + [(a, nb) for a in range(na, 0, -1)] + [(0, b) for b in range(nb, 0, -1)]
+            for r in range(len(ring)):
+                (a, b), (c, d) = ring[r], ring[(r + 1) % len(ring)]
+                self.quad(low[a][b], low[c][d], at[c][d], at[a][b], paint, out=(low[a][b] + low[c][d]) / 2 - mid + top[a][b][1] * lift)
+
+    def panels(self, skin, i, k, out, paints, size, gap, height, greeble, dressing, window, lamp, stripe):
+        rng = self.rng
+        wide, long = skin.wide[i, k], skin.gone[i + 1] - skin.gone[i]
+        if min(wide, long) < gap * 4:
+            return
+        shares = np.array([s for s, _ in paints], float)
+        shares /= shares.sum()
+        todo = [(0.0, 1.0, 0.0, 1.0)]
+        while todo:
+            u0, u1, v0, v1 = todo.pop()
+            w, l = (u1 - u0) * wide, (v1 - v0) * long
+            limit_l, limit_w = size[0] * rng.uniform(0.8, 2.8), size[1] * rng.uniform(0.8, 2.4)
+            if l > limit_l and l / size[0] >= w / size[1]:
+                cut = rng.choice([0.5, 0.5, 1 / 3, 2 / 3, 0.25, 0.75])
+                todo += [(u0, u1, v0, v0 + (v1 - v0) * cut), (u0, u1, v0 + (v1 - v0) * cut, v1)]
+                continue
+            if w > limit_w:
+                cut = rng.choice([0.5, 0.5, 1 / 3, 2 / 3])
+                todo += [(u0, u0 + (u1 - u0) * cut, v0, v1), (u0 + (u1 - u0) * cut, u1, v0, v1)]
+                continue
+            gu, gv = min(gap / 2 / wide, (u1 - u0) * 0.3), min(gap / 2 / long, (v1 - v0) * 0.3)
+            a, b, c, d = u0 + gu, u1 - gu, v0 + gv, v1 - gv
+            spots = [skin.at(i, k, u, v, out) for u, v in ((a, c), (b, c), (b, d), (a, d))]
+            p = [q for q, _ in spots]
+            mid, n = skin.at(i, k, (a + b) / 2, (c + d) / 2, out)
+            if self.masks and any(self.masked(skin.at(i, k, u, v, out)[0]) for u in (u0, (u0 + u1) / 2, u1) for v in (v0, (v0 + v1) / 2, v1)):
+                continue
+            if min(np.linalg.norm(p[1] - p[0]), np.linalg.norm(p[3] - p[0])) < gap * 0.8 and min(np.linalg.norm(p[2] - p[3]), np.linalg.norm(p[2] - p[1])) < gap * 0.8:
+                continue
+            flat = min(m @ n for _, m in spots)
+            if dressing is not None and flat > 0.985 and w > 3.5 * min(1, self.tile / 10) and l > 3.5 * min(1, self.tile / 10) and rng.random() < greeble:
+                self.machinery(p, n, dressing)
+                continue
+            near = 0.5 + 0.28 * (np.sin(mid[0] * 0.041 + mid[2] * 0.055 + 1.3) + np.sin(mid[1] * 0.049 - mid[0] * 0.023 + mid[2] * 0.09))
+            pick = near if rng.random() < 0.80 else rng.random()
+            paint = paints[min(int(np.searchsorted(np.cumsum(shares), np.clip(pick, 0, 0.999))), len(paints) - 1)][1]
+            if stripe is not None:
+                paint = stripe(mid, n) or paint
+            paint = paint.dyed(1 + paint.vary * rng.uniform(-1, 1))
+            tall = rng.uniform(*height) if rng.random() > 0.06 else height[1] * rng.uniform(1.1, 1.6)
+            slope = min(tall * 0.6 + 0.02, w * 0.2, l * 0.2)
+            self.patch(skin, i, k, out, a, b, c, d, tall, paint, True, (slope / wide, slope / long))
+            if window and rng.random() < window and lamp is not None and flat > 0.992:
+                self.portholes([q + n * tall for q in p], n, lamp)
+
+    def strip(self, skin, i, k, out, u, wide, paint, lift, x0=-1e9, x1=1e9):
+        """A line of light along the ship, in a dark channel that stands a little proud of the plates."""
+        half = wide / 2 / skin.wide[i, k]
+        xs = [skin.at(i, k, u, v, out)[0][0] for v in (0, 1)]
+        t = [np.clip((x - xs[0]) / (xs[1] - xs[0]) if abs(xs[1] - xs[0]) > 1e-6 else 0, 0, 1) for x in (x0, x1)]
+        v0, v1 = min(t), max(t)
+        if v1 - v0 < 0.02 or half > 0.45:
+            return
+        u = float(np.clip(u, half * 2.6, 1 - half * 2.6)) if half * 2.6 < 0.5 else 0.5
+        long = skin.gone[i + 1] - skin.gone[i]
+        lift = lift * 1.15 + 0.01
+        self.patch(skin, i, k, out, max(0, u - half * 2.2), min(1, u + half * 2.2), v0, v1, lift, Paint("15181a", 0.6, 0.35), True, (half * 0.5, min(0.02, wide * 0.3 / long)))
+        self.patch(skin, i, k, out, u - half, u + half, min(v0 + wide / long, v1), max(v1 - wide / long, v0), lift + wide * 0.10, paint)
 
     def armour(self, corners, out, paints, size, gap, height, greeble=0.1, dressing=None, window=0.0, lamp=None, stripe=None):
         a, b, c, d = (np.array(p, float) for p in corners)
@@ -457,7 +650,7 @@ class Ship:
         at, way = V(*at), unit(V(*way))
         self.jets.append((len(self.quads), at + way * 0.18 * size, way, size))
         steel, black = Paint("8a9093", 0.9, 0.30), Paint("0c0e10", 0.3, 0.55)
-        self.turned(at, way, [(0, 0.06 * size), (0.18 * size, 0.13 * size), (0.18 * size, 0.10 * size), (0.04 * size, 0.04 * size)], [steel, steel, black], sides=12)
+        self.turned(at, way, [(0, 0.075 * size), (0.09 * size, 0.105 * size), (0.09 * size, 0.080 * size), (0.0, 0.04 * size)], [steel, steel, black], sides=14)
 
     # ---- Finishing --------------------------------------------------------------------------
 
