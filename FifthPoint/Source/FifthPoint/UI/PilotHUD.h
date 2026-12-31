@@ -31,7 +31,7 @@ private:
 	/** The mission board: who is talking and what they say on the left, and what they are pointing at on the right. */
 	void DrawBriefing(const APointGameMode& Game);
 	void DrawBoardWing(const fp::Mission& M, float X, float Y, float W, float H, float Age);
-	void DrawBoardPath(const fp::Mission& M, int32 Side, float X, float Y, float W, float H, float Age);
+	void DrawBoardPath(const fp::Mission& M, bool bFight, float X, float Y, float W, float H, float Age);
 	void DrawBoardStars(const APointGameMode& Game, float X, float Y, float W, float H, float Age);
 	void DrawTalking(float X, float Y, float Light);
 	void DrawFlying(const APointGameMode& Game);
@@ -39,8 +39,10 @@ private:
 	void DrawGauges(const fp::Mission& M);
 	void DrawThings(const fp::Mission& M);
 	void DrawTarget(const fp::Mission& M);
-	/** The line to fly, lit up ahead. */
-	void DrawPath(const fp::Mission& M);
+	/** Where to go next, and after that. */
+	void DrawWaypoints(const fp::Mission& M);
+	/** Who is winning, how much more anybody can take, and how much the player can. */
+	void DrawScore(const fp::Mission& M);
 	/** Where the player belongs in the formation. */
 	void DrawSlot(const fp::Mission& M);
 	/** Who is in the wing, and where everybody is, from above. */
@@ -80,6 +82,8 @@ private:
 	float ScrapeAge = 9.f;
 	float HitAge = 9.f;
 	float TagAge = 9.f;
+	float HurtAge = 9.f;
+	float WayAge = 9.f;
 	FString Tag;
 	int32 GoalWas = -1;
 	FString Done;

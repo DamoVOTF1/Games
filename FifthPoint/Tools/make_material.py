@@ -1,6 +1,7 @@
 """Creates the game's materials in /Game/Materials.
 
 M_Hull   every ship: painted by the model, with panels, bolts and dirt from three pictures, and windows that shine
+M_Half   the same, but only what is on the near side of a plane, with a bright edge: a ship on its way out of subspace
 M_Sky    the nebula, on the inside of a ball
 M_Far    the giant and the moon, with whatever is behind showing through the rings
 M_Shine  the sun: light added to what is behind it
@@ -108,7 +109,7 @@ class Graph:
         unreal.log("Created " + path)
 
 
-def hull(g):
+def hull(g, cut=False):
     fine, broad = g.place(0), g.place(1)
     made = g.place(2)
     open_ = g.mask(g.place(3), "r")
@@ -125,7 +126,20 @@ def hull(g):
     lean = g.times(g.plus(g.times(g.mask(g.picture("Bumps", fine), "rg"), 2.0), -1.0), g.scalar("Bumpiness", 0.8))
     g.output(g.node("Normalize", {"": g.join(lean, g.number(1.0))}), prop.MP_NORMAL, "bumps")
     g.output(open_, prop.MP_AMBIENT_OCCLUSION, "corners")
-    g.output(g.times(paint, (g.node("VertexColor"), "A"), g.scalar("Glow", 7.0)), prop.MP_EMISSIVE_COLOR, "windows")
+    lit = g.times(paint, (g.node("VertexColor"), "A"), g.scalar("Glow", 7.0))
+    if cut:
+        # How far this is out of the way in, in metres
+        g.material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        off = g.node("Subtract", {"A": g.node("WorldPosition"), "B": g.colour("CutAt", 0.0, 0.0, 0.0)})
+        out = g.times(g.node("DotProduct", {"A": off, "B": g.colour("CutWay", 1.0, 0.0, 0.0)}), 0.01)
+        g.output(g.limit(g.plus(out, 0.5)), prop.MP_OPACITY_MASK, "what is through")
+        edge = g.node("OneMinus", {"": g.limit(g.times(out, 0.05))})
+        lit = g.plus(lit, g.times(g.node("Constant3Vector", constant=unreal.LinearColor(0.12, 0.42, 1.0, 1.0)), edge, edge, edge, 14.0))
+    g.output(lit, prop.MP_EMISSIVE_COLOR, "windows")
+
+
+def half(g):
+    hull(g, True)
 
 
 def light_only(g, blend):
@@ -163,7 +177,7 @@ def glow(g):
     g.output(g.times(g.picture("Surface", g.place()), g.own(0)), prop.MP_EMISSIVE_COLOR, "glow")
 
 
-for name, make, usages in (("M_Hull", hull, ()), ("M_Sky", sky, ()), ("M_Far", far, ()), ("M_Shine", shine, ()), ("M_Veil", veil, ()), ("M_Glow", glow, (INSTANCED,))):
+for name, make, usages in (("M_Hull", hull, ()), ("M_Half", half, ()), ("M_Sky", sky, ()), ("M_Far", far, ()), ("M_Shine", shine, ()), ("M_Veil", veil, ()), ("M_Glow", glow, (INSTANCED,))):
     if unreal.EditorAssetLibrary.does_asset_exist(FOLDER + "/" + name):
         unreal.log(name + " already exists")
         continue

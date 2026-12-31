@@ -136,6 +136,15 @@ void APointGameMode::Begin()
 	Speaker->Hush();
 }
 
+void APointGameMode::Home()
+{
+	// The title has the Warthog behind it, at Saturn, which is the first mission
+	Number = 0;
+	bUnderWay = false;
+	Begin();
+	Show(EPointScreen::Title);
+}
+
 void APointGameMode::Show(EPointScreen What)
 {
 	Screen = What;
@@ -225,7 +234,7 @@ TArray<FPointRow> APointGameMode::GetRows() const
 		Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
 		break;
 	case EPointScreen::Briefing:
-		Rows.Add({EPointRow::Launch, TEXT("Launch"), FString()});
+		Rows.Add({EPointRow::Launch, bUnderWay ? TEXT("Form up") : TEXT("Launch"), FString()});
 		if (Mission && Mission->Pages.size() > 1)
 		{
 			Rows.Add({EPointRow::Page, TEXT("Page"), FString::Printf(TEXT("%d of %d"), Page + 1, static_cast<int32>(Mission->Pages.size()))});
@@ -263,6 +272,15 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 		Number = Row.Does == EPointRow::Mission1 ? 0 : Row.Does == EPointRow::Mission2 ? 1 : Number + 1;
 		Speaker->Cut();
 		Begin();
+		bBoarded = bUnderWay = false;
+		if (Mission->bBoardAfter)
+		{
+			// Everybody on the board is on the far side of the crossing, so that comes first
+			Speaker->Hush();
+			Show(EPointScreen::Flying);
+			Speaker->Play(fp::Noise::Cross);
+			break;
+		}
 		Show(EPointScreen::Briefing);
 		break;
 	case EPointRow::Page: Turn(Page + Step); break;
@@ -271,8 +289,17 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 	case EPointRow::Launch:
 	case EPointRow::Again:
 		Speaker->Quiet(false);
+		if (bUnderWay)
+		{
+			// Carries on from where it was
+			bUnderWay = false;
+			Speaker->Hush();
+			Show(EPointScreen::Flying);
+			break;
+		}
 		Speaker->Cut();
 		Begin();
+		bBoarded = true;
 		Show(EPointScreen::Flying);
 		if (Mission->Cross < 1.f)
 		{
@@ -286,8 +313,7 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 	case EPointRow::Leave:
 		Speaker->Quiet(false);
 		Speaker->Cut();
-		Begin();
-		Show(EPointScreen::Title);
+		Home();
 		break;
 	case EPointRow::Invert: bInvert = !bInvert; break;
 	case EPointRow::Sound:
@@ -456,12 +482,13 @@ void APointGameMode::RunTour(float DeltaSeconds)
 	const auto Fly = [&](int32 Which) {
 		Number = Which;
 		Begin();
+		bBoarded = true;
 		Show(EPointScreen::Flying);
 		Go();
 	};
 	const auto Flown = [&](const TCHAR* Name) {
 		// One every few seconds, from the seat and from behind in turn, and closer together while anything is going through a jump point
-		const bool bBusy = Mission->Cross < fp::Gate::Shut || Mission->Portal.bOpen() || Mission->Shooting();
+		const bool bBusy = Mission->Cross < fp::Gate::Shut || Mission->Portal.bOpen() || Mission->bAboard || Mission->Fighting();
 		if (TourAge > TourNext)
 		{
 			TourNext = TourAge + (bBusy ? 2.3f : 7.f);
@@ -479,7 +506,7 @@ void APointGameMode::RunTour(float DeltaSeconds)
 		if (Screen == EPointScreen::Debrief && Shown > 2.f)
 		{
 			Picture(TEXT("debrief"));
-			TourNotes += FString::Printf(TEXT("Mission %d took %d s, %d warnings, %d scrapes, %d rounds hit, %d missiles hit\n"), Number + 1, FMath::RoundToInt32(Mission->Clock), Mission->Warnings, Mission->Scrapes, Mission->Guns.Struck, Mission->Guns.Landed);
+			TourNotes += FString::Printf(TEXT("Mission %d took %d s, %d warnings, %d scrapes, %d lasers hit, %d missiles hit, %d destroyed\n"), Number + 1, FMath::RoundToInt32(Mission->Clock), Mission->Warnings, Mission->Scrapes, Mission->Guns.Struck, Mission->Guns.Landed, Mission->MyKills);
 			Go();
 		}
 		else if (TourAge > 600.f)
@@ -618,7 +645,7 @@ void APointGameMode::Tick(float DeltaSeconds)
 		if (Screen == EPointScreen::Ships || Screen == EPointScreen::Map || Screen == EPointScreen::Briefing)
 		{
 			Speaker->Hush();
-			Show(EPointScreen::Title);
+			Home();
 			return;
 		}
 	}
@@ -639,7 +666,7 @@ void APointGameMode::Tick(float DeltaSeconds)
 		RunBoard(DeltaSeconds);
 	}
 
-	const int32 Home = Mission->Find("Warthog");
+	const int32 Her = Mission->Find("Warthog");
 	const bool bPlaying = Screen == EPointScreen::Flying || Screen == EPointScreen::Debrief;
 	const float Step = Screen == EPointScreen::Paused ? 0.f : DeltaSeconds;
 	if (bPlaying)
@@ -650,7 +677,7 @@ void APointGameMode::Tick(float DeltaSeconds)
 		{
 			Camera->NextView();
 		}
-		if (Mission->Cross > 0.6f && Mission->Cross < fp::Mission::Crossing - 0.7f && Shown > 0.6f && (Player->Pressed(*Tune, "Drift") || Player->WasInputKeyJustPressed(EKeys::Enter)))
+		if (Shown > 0.6f && ((Mission->Cross > 0.6f && Mission->Cross < fp::Mission::Crossing - 0.7f) || Mission->Watching()) && (Player->Pressed(*Tune, "Drift") || Player->WasInputKeyJustPressed(EKeys::Enter)))
 		{
 			Mission->Skip();
 			Speaker->Cut();
@@ -663,24 +690,27 @@ void APointGameMode::Tick(float DeltaSeconds)
 			{
 				Camera->Jolt(0.10f);
 			}
-			if (Event.What == fp::Happening::Launched || Event.What == fp::Happening::Jumped)
+			if (Event.What == fp::Happening::Launched || Event.What == fp::Happening::Hurt)
 			{
 				Camera->Jolt(0.45f);
+			}
+			if (Event.What == fp::Happening::Thrown || Event.What == fp::Happening::Lost)
+			{
+				Camera->Jolt(1.2f);
 			}
 			if (Event.What == fp::Happening::Scraped)
 			{
 				Camera->Jolt(FMath::Clamp(Event.Hard / 25.f, 0.3f, 1.6f));
 			}
 		}
-		if (const FString Sky = Style::ToFString(Mission->Sky); Sky != Space->GetSky())
-		{
-			// Through the jump, and somewhere else. It is dark in there, so nobody sees it being changed
-			Space->Build(*Tune, Sky);
-			Space->Fill(*Mission);
-		}
 		Display->AddEvents(*Mission);
 		Speaker->Hear(*Mission);
 		Camera->Fly(*Mission, Player->Held(*Tune, "Look"), DeltaSeconds);
+		if (Mission->bBoardAfter && !bBoarded && Mission->Cross > fp::Mission::Crossing && Screen == EPointScreen::Flying)
+		{
+			bBoarded = bUnderWay = true;
+			Show(EPointScreen::Briefing);
+		}
 		if (Mission->bOver && Screen == EPointScreen::Flying)
 		{
 			Show(EPointScreen::Debrief);
@@ -705,9 +735,9 @@ void APointGameMode::Tick(float DeltaSeconds)
 			const float Out = Tune->Number("Ships", TCHAR_TO_UTF8(*Up.RightChop(5)), "Out");
 			Camera->Circle(ASpaceWorld::DisplayAt(), Out * (Out < 100.f ? 1.55f : 1.22f), 0.24f, 3.5f + 0.11f * Seconds, 0.20f, DeltaSeconds);
 		}
-		else if (Home >= 0)
+		else if (Her >= 0)
 		{
-			Camera->Circle(Style::ToWorld(Mission->Things[Home].Now.At), 830.f, 0.16f, 3.55f + 0.24f * FMath::Sin(Seconds * 0.045f), 0.20f, DeltaSeconds);
+			Camera->Circle(Style::ToWorld(Mission->Things[Her].Now.At), 830.f, 0.16f, 3.55f + 0.24f * FMath::Sin(Seconds * 0.045f), 0.20f, DeltaSeconds);
 		}
 	}
 	Space->Show(*Mission, Camera->GetActorLocation(), Camera->GetActorQuat(), Camera->IsInside(), bPlaying || Screen == EPointScreen::Paused, Seconds, Step);

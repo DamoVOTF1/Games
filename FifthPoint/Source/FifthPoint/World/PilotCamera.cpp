@@ -95,6 +95,36 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 		bSnap = false;
 		return;
 	}
+	if (M.Watching())
+	{
+		// The ship they are all in, coming through. Close enough at first to see how long it takes her to go past, and then far enough to see all of her
+		bInside = false;
+		const fp::Place& Out = M.Portal.Now;
+		const int32 Her = M.Find("Warthog");
+		const fp::Thing& Ship_ = M.Things[Her];
+		const float Bow = Ship_.bHere ? Out.Inside(Ship_.Now.At).X + Ship_.Long * 0.5f : 0.f;
+		const float Since = Ship_.bHere ? Ship_.Age : 0.f;
+		const bool bFar = Since > 10.f;
+		const fp::V3 Stand_ = bFar ? fp::V3{1240.f + 5.f * Since, 640.f, 190.f + 3.f * Since} : fp::V3{470.f + 6.f * Since, 330.f, -46.f};
+		const FVector Stand = Style::ToWorld(Out.Point(Stand_)) + FVector(0.0, Wave(33.f, 51.f), Wave(41.f, 63.f)) * (ShakeBy * (bFar ? 6.f : 26.f * FMath::Exp(-0.5f * Since)));
+		const fp::V3 At_ = bFar ? fp::V3{FMath::Max(160.f, Bow - 380.f), 0.f, 10.f} : fp::V3{FMath::Clamp(Bow * 0.72f, 0.f, 420.f), 0.f, 6.f};
+		if (bFar != bWasFar)
+		{
+			bCut = bSnap = true;
+			bWasFar = bFar;
+		}
+		const FQuat To = Towards(Style::ToWorld(Out.Point(At_)) - Stand, FVector::UpVector);
+		Trail = bSnap ? To : FQuat::Slerp(Trail, To, 1.f - FMath::Exp(-3.f * DeltaSeconds));
+		Look(Stand, Trail, bFar ? 48.f : 74.f);
+		bSnap = false;
+		bWatched = true;
+		return;
+	}
+	if (bWatched)
+	{
+		bWatched = bWasFar = false;
+		bSnap = bCut = true;
+	}
 	if (M.Dock > 0.24f)
 	{
 		// The landing, from the back of the deck
@@ -121,7 +151,7 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 	const float Fast = FMath::Clamp(M.Me.Speed() / M.Mine.Burn, 0.f, 1.f);
 	const float Trouble = ShakeBy * (Shaking + (M.Me.bBurning ? 0.10f : 0.f));
 	const FVector Jitter(0.0, Wave(61.f, 97.f), Wave(71.f, 113.f));
-	if (!bChase)
+	if (!bChase || M.bAboard)
 	{
 		bInside = true;
 		// Turning pushes the pilot about in the seat a little.

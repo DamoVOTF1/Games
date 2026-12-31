@@ -13,7 +13,7 @@ namespace fp
 		const Step* S = M.Doing();
 		if (!M.Target(To))
 		{
-			Do.Set = M.Leg > 0 ? 0 : 5;
+			Do.Set = M.bFought ? 3 : 5;
 			return Do;
 		}
 		float Along = 0.f;
@@ -21,17 +21,19 @@ namespace fp
 		{
 			const Thing& T = M.Things[static_cast<size_t>(M.Guns.Target)];
 			const float Far = (T.Now.At - M.Me.Now.At).Length();
-			V3 Aim;
+			V3 Aim, There;
 			if (M.Guns.Lead(M.Me, T, Aim)) { To = Aim; }
-			const bool bOn = Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9988f;
-			Do.bGun = S->Kind != "Missiles" && bOn && Far < 1300.f;
-			Do.bMissile = S->Kind != "Guns" && M.Guns.bLocked() && M.Guns.Reload <= 0.f && std::fmod(M.Clock, 0.2f) < 0.1f;
-			Do.Set = Far > 700.f ? 10 : Far > 320.f ? 5 : 1;
+			const bool bOn = Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9985f;
+			Do.bGun = bOn && Far < 800.f;
+			// No help with these at all: they go where the nose points
+			const bool bThere = Far > 120.f && Far < 380.f && M.Guns.Lead(M.Me, T, There, true) && Dot((There - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9988f;
+			Do.bMissile = bThere && M.Guns.Reload <= 0.f && std::fmod(M.Clock, 0.2f) < 0.1f;
+			Do.Set = Far > 450.f ? 10 : Far > 220.f ? 7 : 4;
 			// Round the rocks, and not into them
 			for (const Thing& Rock : M.Things)
 			{
 				const V3 Gone = Rock.Now.At - M.Me.Now.At;
-				if (Rock.bHere && Rock.Solid && Rock.Model != "Warthog" && Gone.Length() < Rock.Long * 0.9f + 120.f && Dot(Gone, M.Me.Going) > 0.f)
+				if (Rock.bHere && Rock.Solid && Gone.Length() < Rock.Long * 0.9f + 120.f && Dot(Gone, M.Me.Going) > 0.f)
 				{
 					const V3 Way = M.Me.Going.Unit();
 					To = M.Me.Now.At + (Way * 0.5f - (Gone - Way * Dot(Gone, Way)).Unit()) * 300.f;
@@ -45,6 +47,14 @@ namespace fp
 			const Place Slot = M.Slot();
 			Along = Dot(Slot.At - M.Me.Now.At, Slot.X);
 			To = Slot.Point({80.f + M.LedSpeed * 0.7f + std::max(0.f, -Along), 0.f, 0.f});
+		}
+		if (M.Shooting())
+		{
+			// Quicker on the stick than anybody flying in formation
+			const V3 In = M.Me.Now.InsideWay(To - M.Me.Now.At);
+			Do.Right = Clamp(std::atan2(In.Y, In.X) * 5.f - M.Me.Spin.X * 0.5f, -1.f, 1.f);
+			Do.Up = Clamp(std::atan2(In.Z, std::sqrt(In.X * In.X + In.Y * In.Y)) * 5.f - M.Me.Spin.Y * 0.5f, -1.f, 1.f);
+			return Do;
 		}
 		const V3 In = M.Me.Now.InsideWay(To - M.Me.Now.At);
 		const float Right = std::atan2(In.Y, In.X), Up = std::atan2(In.Z, std::sqrt(In.X * In.X + In.Y * In.Y));

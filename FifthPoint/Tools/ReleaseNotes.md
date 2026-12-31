@@ -6,13 +6,26 @@
 4. If Windows says it protected your PC, choose More info, then Run anyway. It says that because the game is not signed.
 5. If it asks to install something from Microsoft or Unreal, say yes. It only asks once.
 
-The mouse steers, W and S are the throttle, Q and E roll, A and D go sideways, Shift is the burner, M matches the leader. In the second mission the left button is guns and the right button missiles. Controllers work too.
+The mouse steers, W and S are the throttle, Q and E roll, A and D go sideways, Shift is the burner, M matches the leader. In the second mission the left button is lasers and the right button missiles. Controllers work too.
 
 For a new version, download it again and delete the old folder.
 
 Stars: the HYG catalogue 4.1 by David Nash, CC BY-SA 4.0. Planets: the Open Exoplanet Catalogue.
 
 # What is new
+
+## v0.009 - 31 December 2026
+
+- The words are Damien's, from the script sheet, and the briefings are written up round them. Everybody says who they are the first time you meet them.
+- New voices. They talk at the pace people do on a radio, one sentence at a time, lower and more level, and the radio itself sounds like one.
+- Mission 1: the mission board comes up once you are through to Saturn, because that is where everybody on it is. Alpha One is Sergeant Ruairi of the 53rd Crows, who also leads you in the second mission.
+- Mission 2 starts again. The Warthog comes out of subspace with you in her bay, and both wings deploy. They stand off three kilometres apart, damage is off, and then it is Alpha against Beta, four against four. The Warthog keeps score on estimated damage: ten laser hits, or two missiles. Then you fly back and land.
+- Missiles are dumbfire, twenty to a bank. Nobody steers them. The diamond shows where to point.
+- The other pilots fight: they pick somebody, get behind them, shoot in bursts, and break away when somebody is behind them or has just hit them.
+- Capital ships come out of subspace slowly. The Warthog takes half a minute, and you only see the part of her that is through.
+- Fighters do not use jump points. They launch from bays, and big ships take them between the stars.
+- The lit path is gone. There are four waypoints in the first mission and three in the second.
+- The fighter is the Ulysses class, multi-role, and getting on a bit.
 
 ## v0.008 - 31 December 2026
 

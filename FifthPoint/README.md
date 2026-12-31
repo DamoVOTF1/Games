@@ -1,8 +1,8 @@
 # Fifth Point
 
 A space story told from the cockpit, for Unreal Engine 5.9. You are Alpha Four, on your first posting. In the first mission you cross into
-Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog. In the second you are one of the 53rd Crows, her
-fighter wing: out of Sol, through a jump point to a system with two suns, and then weapons free on the range.
+Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog. In the second she takes you to a system with
+two suns, and you launch from her bay with the 53rd Crows for a training fight: Alpha wing against Beta wing.
 
 An original game in the spirit of the big-ship space sims of the 1990s. The story, ships, places, pictures and music are its own.
 
@@ -10,7 +10,6 @@ An original game in the spirit of the big-ship space sims of the 1990s. The stor
 
 ![In formation, with Saturn ahead, and passing the Warthog](Docs/Mission.jpg)
 
-![The second mission: the jump point out of Sol, and the range](Docs/Crows.jpg)
 
 ![UTA Warthog, after fifteen years](Docs/Warthog.jpg)
 
@@ -53,7 +52,8 @@ somebody says, run `Tools/make_voices.py` to record it again.
 | Area | File | Code |
 |---|---|---|
 | The missions and what is said | `Mission01.ini`, `Mission02.ini` | `Mission/` |
-| Guns and missiles | `Flight.ini` | `Mission/Arms.cpp` |
+| Lasers and missiles | `Flight.ini` | `Mission/Arms.cpp` |
+| How the other pilots fight, and the score | `Mission02.ini` | `Dog`, `Score` and `Judge` in `Mission/Mission.cpp` |
 | The jets that ships turn with | `Content/Models/*.jets` | `Flight/Jets.cpp`, and `corners` and `outrigger` in `Tools/models` |
 | Battle damage and wear | `Content/Models` | `Tools/models/wear.py` |
 | Drones, rocks and missiles | `Content/Models` | `Tools/models/targets.py` |
