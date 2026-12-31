@@ -16,6 +16,8 @@
 #include "World/PilotCamera.h"
 #include "World/Style.h"
 
+#include <initializer_list>
+
 #include <algorithm>
 
 namespace
@@ -174,6 +176,24 @@ void APilotHUD::AddEvents(const fp::Mission& M)
 		{
 			HurtAge = 0.f;
 		}
+		else if (Event.What == fp::Happening::Held)
+		{
+			Notice = TEXT("FORMATION HOLD ON");
+			NoticeUnder = TEXT("The computer keeps you there.  N to let go");
+			NoticeAge = 0.f;
+		}
+		else if (Event.What == fp::Happening::LetGo)
+		{
+			Notice = TEXT("YOU HAVE CONTROL");
+			NoticeUnder = Event.Which == 1 ? TEXT("Formation hold is off.  This part is yours") : TEXT("Formation hold is off.  N to turn it back on");
+			NoticeAge = 0.f;
+		}
+		else if (Event.What == fp::Happening::Go)
+		{
+			Notice = TEXT("BURNERS");
+			NoticeUnder = M.bHeld || M.bMatched ? TEXT("Matching the wing") : TEXT("Hold Shift.  Everybody goes at the same speed");
+			NoticeAge = 0.f;
+		}
 		else if (Event.What == fp::Happening::Waypoint)
 		{
 			WayAge = 0.f;
@@ -252,7 +272,7 @@ void APilotHUD::DrawGauges(const fp::Mission& M)
 		// How fast the leader is going, on the same scale
 		const float His = FMath::Sqrt(FMath::Clamp(M.LedSpeed / Most, 0.f, 1.f));
 		Stroke(Left - 6.f, Top + Tall * (1.f - His), Left + 11.f, Top + Tall * (1.f - His), Mint, 2.5f);
-		Write(M.bMatched ? TEXT("MATCHING ") + Style::ToFString(M.Leader).ToUpper() : FString(TEXT("M  MATCH SPEED")), Left - 20.f, Top - 26.f, 17.f, M.bMatched ? Mint : Fade(Paper, 0.85f), EAlign::Right);
+		Write(M.bHeld ? FString(TEXT("N  FORMATION HOLD")) : M.bMatched ? TEXT("MATCHING ") + Style::ToFString(M.Leader).ToUpper() : FString(TEXT("M  MATCH SPEED")), Left - 20.f, Top - 26.f, 17.f, M.bMatched ? Mint : Fade(Paper, 0.85f), EAlign::Right);
 	}
 	if (M.bHarbour && !M.bGuided && M.Dock <= 0.f)
 	{
@@ -782,6 +802,128 @@ void APilotHUD::DrawArms(const fp::Mission& M)
 	}
 }
 
+void APilotHUD::DrawPlan(float X, float Y, float Size, const int (&Parts)[static_cast<int>(fp::Part::Count)], int32 Last, float Flash, int32 Need)
+{
+	// The nose at the top. Each piece is a few lines, and goes from pale to red as it is hit
+	const auto Shade = [&](fp::Part Which) {
+		const int32 I = static_cast<int32>(Which);
+		if (I == Last && Flash < 0.35f)
+		{
+			return FLinearColor::White;
+		}
+		const float Much = FMath::Clamp(static_cast<float>(Parts[I]) / FMath::Max(1.f, Need * 0.4f), 0.f, 1.f);
+		return Much <= 0.f ? Fade(Mint, 0.75f) : FMath::Lerp(Orange, Alarm, Much);
+	};
+	const auto Draw = [&](fp::Part Which, std::initializer_list<FVector2D> Points) {
+		const FLinearColor Tint = Shade(Which);
+		const FVector2D* Was = nullptr;
+		for (const FVector2D& P : Points)
+		{
+			if (Was)
+			{
+				Stroke(X + static_cast<float>(Was->X) * Size, Y + static_cast<float>(Was->Y) * Size, X + static_cast<float>(P.X) * Size, Y + static_cast<float>(P.Y) * Size, Tint, 3.f);
+			}
+			Was = &P;
+		}
+	};
+	using D = FVector2D;
+	Draw(fp::Part::Nose, {D(-0.15, -0.42), D(-0.09, -0.86), D(0.0, -1.0), D(0.09, -0.86), D(0.15, -0.42)});
+	Draw(fp::Part::Left, {D(-0.15, -0.38), D(-0.20, -0.18), D(-0.62, -0.02), D(-0.62, 0.20), D(-0.20, 0.26), D(-0.18, 0.44)});
+	Draw(fp::Part::Right, {D(0.15, -0.38), D(0.20, -0.18), D(0.62, -0.02), D(0.62, 0.20), D(0.20, 0.26), D(0.18, 0.44)});
+	Draw(fp::Part::Tail, {D(-0.18, 0.48), D(-0.22, 0.86), D(-0.06, 0.92), D(0.0, 0.80), D(0.06, 0.92), D(0.22, 0.86), D(0.18, 0.48)});
+	Draw(fp::Part::Middle, {D(0.0, -0.22), D(0.10, 0.04), D(0.0, 0.32), D(-0.10, 0.04), D(0.0, -0.22)});
+	const auto Count = [&](fp::Part Which, float Dx, float Dy) {
+		if (const int32 Many = Parts[static_cast<int32>(Which)]; Many > 0)
+		{
+			Write(FString::FromInt(Many), X + Dx * Size, Y + Dy * Size - 10.f, 18.f, Shade(Which), EAlign::Centre, true);
+		}
+	};
+	Count(fp::Part::Nose, 0.32f, -0.80f);
+	Count(fp::Part::Tail, 0.42f, 0.78f);
+	Count(fp::Part::Left, -0.80f, 0.10f);
+	Count(fp::Part::Right, 0.80f, 0.10f);
+	Count(fp::Part::Middle, 0.24f, 0.12f);
+}
+
+void APilotHUD::DrawTargeting(const fp::Mission& M)
+{
+	if (!M.Shooting())
+	{
+		return;
+	}
+	const float X = Wide - 350.f;
+	constexpr float Y = 330.f;
+	Box(X - 16.f, Y - 12.f, 326.f, 522.f, Fade(Ink, 0.62f));
+	Box(X + 307.f, Y - 12.f, 3.f, 522.f, Orange);
+	const bool bAny = M.Guns.Target >= 0;
+	Write(TEXT("TARGET"), X, Y - 8.f, 19.f, Fade(Paper, 0.6f));
+	Write(bAny ? Style::ToFString(M.Things[M.Guns.Target].Name).ToUpper() : FString(TEXT("NONE")), X, Y + 10.f, 38.f, bAny ? Orange : Fade(Paper, 0.6f), EAlign::Left, true);
+	if (bAny)
+	{
+		static const TCHAR* const Names[] = {TEXT("Nose"), TEXT("Tail"), TEXT("Port side"), TEXT("Starboard side"), TEXT("Middle")};
+		const fp::Thing& T = M.Things[M.Guns.Target];
+		const fp::V3 Gone = T.Now.At - M.Me.Now.At;
+		const float Far = Gone.Length();
+		const float Closing = -fp::Dot(T.Going - M.Me.Going, Gone.Unit());
+		Write(TEXT("Ulysses class fighter"), X, Y + 56.f, 21.f, Fade(Paper, 0.85f));
+		const auto Row = [&](int32 I, const TCHAR* Name, const FString& What, const FLinearColor& Tint) {
+			Write(Name, X, Y + 90.f + 27.f * I, 20.f, Fade(Paper, 0.6f));
+			Write(What, X + 150.f, Y + 90.f + 27.f * I, 21.f, Tint, EAlign::Right);
+		};
+		Row(0, TEXT("Range"), Metres(Far), Far < 700.f ? Mint : Paper);
+		Row(1, TEXT("Speed"), FString::Printf(TEXT("%d m/s"), FMath::RoundToInt32(T.Going.Length())), Paper);
+		Row(2, Closing >= 0.f ? TEXT("Closing") : TEXT("Opening"), FString::Printf(TEXT("%d m/s"), FMath::RoundToInt32(FMath::Abs(Closing))), Paper);
+		Row(3, TEXT("After"), T.Foe == -1 ? FString(TEXT("YOU")) : T.Foe >= 0 ? Style::ToFString(M.Things[T.Foe].Name) : FString(TEXT("Nobody")), T.Foe == -1 ? Alarm : Paper);
+		Row(4, TEXT("Damage"), FString::Printf(TEXT("%d%%"), 100 * T.Hits / FMath::Max(1, T.Need)), T.Hits > 0 ? Orange : Paper);
+		DrawPlan(X + 232.f, Y + 148.f, 62.f, T.Parts, T.Last, T.Struck, T.Need);
+		Box(X, Y + 236.f, 292.f, 6.f, Fade(Paper, 0.22f));
+		Box(X, Y + 236.f, 292.f * (1.f - static_cast<float>(T.Hits) / FMath::Max(1, T.Need)), 6.f, Orange);
+		if (T.Last >= 0)
+		{
+			Write(TEXT("Last hit"), X, Y + 250.f, 20.f, Fade(Paper, 0.6f));
+			Write(Names[T.Last], X + 292.f, Y + 250.f, 21.f, T.Struck < 0.35f ? FLinearColor::White : Paper, EAlign::Right);
+		}
+	}
+	const TCHAR* const Keys[][2] = {{TEXT("T"), TEXT("Next target")}, {TEXT("R"), TEXT("Nearest target")}, {TEXT("G"), TEXT("Whoever is on you")}, {TEXT("Left mouse"), TEXT("Lasers.  Aim at the circle")}, {TEXT("Right mouse"), TEXT("Missile.  Aim at the diamond")}, {TEXT("Tab"), TEXT("Look at the target")}};
+	float At = Y + 296.f;
+	for (const TCHAR* const (&Key)[2] : Keys)
+	{
+		const float W = WidthOf(Key[0], 19.f) + 14.f;
+		Box(X, At + 2.f, W, 25.f, Fade(Paper, 0.16f));
+		Write(Key[0], X + 7.f, At + 2.f, 19.f, Paper);
+		Write(Key[1], X + W + 9.f, At + 2.f, 19.f, Fade(Paper, 0.85f));
+		At += 34.f;
+	}
+}
+
+void APilotHUD::DrawNotice(const fp::Mission& M)
+{
+	const float Dt = GetWorld()->GetDeltaSeconds();
+	NoticeAge += Dt;
+	const float Middle = Wide * 0.5f;
+	if (NoticeAge < 4.f)
+	{
+		const float Light = fp::Smooth(0.f, 0.15f, NoticeAge) * (1.f - fp::Smooth(3.2f, 4.f, NoticeAge));
+		const float W = FMath::Max(WidthOf(Notice, 46.f, true), WidthOf(NoticeUnder, 24.f)) + 80.f;
+		Box(Middle - W * 0.5f, 306.f, W, 96.f, Fade(Ink, 0.6f * Light));
+		Box(Middle - W * 0.5f, 306.f, W, 3.f, Fade(Mint, Light));
+		Write(Notice, Middle, 308.f, 46.f, Fade(Mint, Light), EAlign::Centre, true);
+		Write(NoticeUnder, Middle, 362.f, 24.f, Fade(Paper, Light), EAlign::Centre);
+		return;
+	}
+	// Somebody who is not where they should be is told that there is a way to get there
+	const bool bLost = M.WithWing() && !M.bHeld && M.Off > M.Near;
+	Lagging = bLost ? Lagging + Dt : 0.f;
+	if (bLost && (M.Doing()->Kind == "Form" || Lagging > 1.5f))
+	{
+		const float Beat = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f);
+		Box(Middle - 215.f, 306.f, 430.f, 46.f, Fade(Ink, 0.6f));
+		Box(Middle - 200.f, 312.f, 34.f, 34.f, Fade(Orange, Beat));
+		Write(TEXT("N"), Middle - 183.f, 311.f, 30.f, Ink, EAlign::Centre, true);
+		Write(TEXT("Join the formation and hold it"), Middle + 20.f, 313.f, 27.f, Paper, EAlign::Centre);
+	}
+}
+
 void APilotHUD::DrawScore(const fp::Mission& M)
 {
 	HurtAge += GetWorld()->GetDeltaSeconds();
@@ -839,6 +981,7 @@ void APilotHUD::DrawScore(const fp::Mission& M)
 		Box(Middle - 110.f + I * One, 800.f, One - 3.f, 8.f, I < M.MyNeed - M.MyHits ? Mine : Fade(Paper, 0.2f));
 	}
 	Write(FString::Printf(TEXT("ESTIMATED DAMAGE %d%%"), 100 * M.MyHits / FMath::Max(1, M.MyNeed)), Middle, 812.f, 18.f, Mine, EAlign::Centre);
+	DrawPlan(Middle - 176.f, 806.f, 44.f, M.MyParts, M.MyLast, HurtAge, M.MyNeed);
 	if (HurtAge < 0.5f)
 	{
 		const float Light = 0.32f * FMath::Square(1.f - HurtAge / 0.5f);
@@ -898,10 +1041,6 @@ void APilotHUD::DrawGoal(const fp::Mission& M)
 	const fp::Step* Now = M.Doing();
 	const TCHAR* const Keys = !Now ? TEXT("") : Now->Kind == "Form" ? TEXT("Mouse steers.  W and S throttle.  Q and E roll.  A and D sideways.  Shift burner.")
 		: TEXT("");
-	if (Now && Now->Kind == "Fight" && GoalAge < 16.f && !M.bOut)
-	{
-		Write(TEXT("Left mouse lasers, on the circle.  Right mouse missiles, on the diamond.  T next target."), Middle, 172.f, 25.f, Fade(Paper, 0.9f * fp::Smooth(0.7f, 1.2f, GoalAge) * (1.f - fp::Smooth(14.f, 16.f, GoalAge))), EAlign::Centre);
-	}
 	if (*Keys)
 	{
 		Write(Keys, Middle, 112.f, 25.f, Fade(Paper, 0.9f * fp::Smooth(0.7f, 1.2f, GoalAge)), EAlign::Centre);
@@ -944,17 +1083,19 @@ void APilotHUD::DrawFlying(const APointGameMode& Game)
 		DrawThings(M);
 		DrawTarget(M);
 		DrawArms(M);
+		DrawTargeting(M);
 		DrawAim(Game, M);
 		DrawGauges(M);
 		DrawWing(M);
 		DrawWarning(M);
 		DrawGoal(M);
 		DrawScore(M);
+		DrawNotice(M);
 	}
 	else if (M.bAboard && !M.Watching())
 	{
 		const float Middle = Wide * 0.5f;
-		Write(M.Thrown >= 0.f ? TEXT("LAUNCH") : TEXT("STAND BY TO LAUNCH"), Middle, 150.f, 40.f, M.Thrown >= 0.f ? Mint : Orange, EAlign::Centre, true);
+		Write(M.Thrown >= 0.f ? TEXT("LAUNCH") : TEXT("ON THE RAIL.  STAND BY"), Middle, 150.f, 40.f, M.Thrown >= 0.f ? Mint : Orange, EAlign::Centre, true);
 		Write(TEXT("Deck control has your throttle"), Middle, 198.f, 22.f, Fade(Paper, 0.8f), EAlign::Centre);
 	}
 	DrawRadio(M);
@@ -1318,7 +1459,7 @@ void APilotHUD::DrawBriefing(const APointGameMode& Game)
 		DrawBoardPath(M, Show == TEXT("Fight"), X, Y, W, H, Age);
 	}
 	const FLinearColor Dim = Fade(Paper, 0.7f * fp::Smooth(0.3f, 1.f, Shown));
-	const TCHAR* const Keys[] = {TEXT("Mouse  steer"), TEXT("W S  throttle"), TEXT("Q E  roll"), TEXT("A D  sideways"), TEXT("Shift  burner"), TEXT("M  match speed"), TEXT("Left mouse  lasers"), TEXT("Right mouse  missiles"), TEXT("T  next target"), TEXT("Tab  look"), TEXT("V  view")};
+	const TCHAR* const Keys[] = {TEXT("Mouse  steer"), TEXT("W S  throttle"), TEXT("Q E  roll"), TEXT("A D  sideways"), TEXT("Shift  burner"), TEXT("N  hold formation"), TEXT("Left mouse  lasers"), TEXT("Right mouse  missiles"), TEXT("T  next target"), TEXT("Tab  look"), TEXT("V  view")};
 	float At = Left;
 	for (const TCHAR* Key : Keys)
 	{

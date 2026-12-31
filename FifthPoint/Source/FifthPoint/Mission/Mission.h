@@ -60,10 +60,11 @@ namespace fp
 		int Worth = 1;
 		float Most = 0.f, After = 0.f;     // seconds: the longest it can last, and how much longer once the player is out
 		std::vector<int> Won, Lost;
+		int Mark = -1;      // for Follow: the line that says go. Nobody speeds up before it has been said
 	};
 
 	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue, Strayed, Formed, Through, Opened, Shot, Launched, Struck, Blast, Empty, Tagged,
-		Waypoint, Thrown, Hurt, Lost, TheirShot, TheirMissile };
+		Waypoint, Held, LetGo, Go, Thrown, Hurt, Lost, TheirShot, TheirMissile };
 
 	struct Event
 	{
@@ -91,7 +92,6 @@ namespace fp
 		std::string Leader;          // what the display calls whoever leads
 		std::string Bound;           // the system everybody is on the way to, for the star map on the board
 		std::vector<Page> Pages;
-		bool bBoardAfter = false;    // the mission board comes up once the player is through the crossing, and not before it
 		Craft Me;
 		Handling Mine;
 		std::vector<Thing> Things;
@@ -126,6 +126,11 @@ namespace fp
 		float LedSpeed = 0.f;
 		bool bFormed = false;        // has been in position since the wing arrived
 		bool bMatched = false;       // the ship is keeping to the leader's speed by itself
+		bool bHeld = false;          // the computer is flying, and keeps the player in their place
+		/** Waiting for somebody to say go. */
+		bool bWaitsForGo() const { return Doing() && Doing()->Mark >= 0 && !bGone; }
+		/** The leader is going faster than anybody can without the burner. */
+		bool bFast() const { return WithWing() && LedSpeed > Mine.Cruise * 1.03f; }
 		float Off = 0.f;             // how far the player is from their place
 		int Strayed = 0;             // 0 is in hand, 1 is too far, 2 is much too far
 		int Warnings = 0;
@@ -138,6 +143,8 @@ namespace fp
 		bool Fighting() const;
 		bool Shooting() const { return Fighting() && !bOut; }
 		int MyHits = 0, MyNeed = 10, MyKills = 0;
+		int MyParts[static_cast<int>(Part::Count)] = {};
+		int MyLast = -1;
 		bool bOut = false;           // the player would have been destroyed
 		bool bFought = false, bWon = false;
 		float FightFor = 0.f, OutFor = 0.f;
@@ -179,8 +186,8 @@ namespace fp
 		/** The door of the launch bay: X points in, and it is at the middle of the opening. */
 		Place Door() const;
 		Place Pad() const;
-		/** The same place, facing out, for whoever is about to leave. */
-		Place Berth() const;
+		/** On a rail in the bay, facing out. Along is how far down it. */
+		Place Berth(float Rail, float Along = 0.f) const;
 
 	private:
 		void Begin(int Which);
@@ -194,6 +201,7 @@ namespace fp
 		void Watch(float Dt, const Hands& Do);
 		void Emerge(float Dt);
 		void Throw(float Dt);
+		void Hold(float Dt);
 		void Fly(Thing& T, const V3& Want, float Dt);
 		void Dog(Thing& T, int Self, float Dt);
 		void Score(const Arms::Report& R, const Step& S);
@@ -215,6 +223,10 @@ namespace fp
 		float SinceSix = 0.f, Chased = 0.f;
 		bool bFlewOut = false;       // launched from her, so her speed limit is only for coming back
 		bool bJoined = false;        // has been on the way in to land, so that it means something to be off it
+		bool bShifted = false;       // holding the burner key while the whole wing is on theirs
+		bool bGone = false;          // go has been said
+		float PaceWas = 0.f;
+		float RailAt = 0.f, RailPush = 90.f, RailClear = 200.f, RailGap = 1.2f, Counting = -1.f;
 		bool bCounted = false;       // the countdown has been asked for
 		Random Dice{2296};
 		V3 Stand;                    // where the wing waits while the player shoots, from the middle of the range

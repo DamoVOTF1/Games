@@ -32,13 +32,15 @@ Play. The level looks empty until you do: the game builds everything when it sta
 | Roll | Q and E | Bumpers |
 | Sideways | A and D | Right stick, left and right |
 | Throttle | W and S | Right stick, up and down |
-| Guns | Left mouse | Right trigger |
+| Lasers | Left mouse | Right trigger |
 | Missiles | Right mouse | Left trigger |
 | Next target | T | D-pad right |
 | Full throttle, stop | F, X | D-pad up, down |
 | Burner | Shift | A |
 | Drift: engines off, keep going | Space | B |
+| Join the formation, and hold it | N | Press the left stick |
 | Match the leader's speed | M | Press the right stick |
+| Next target, nearest, whoever is on you | T, R, G | D-pad right, D-pad left |
 | Look at where you are going next | Tab | X |
 | Cockpit or behind the ship | V | Y |
 | Pause | Escape or P | Menu |

@@ -80,8 +80,6 @@ public:
 	float GetPageAge() const { return PageAge; }
 	/** Counting from 0. */
 	int32 GetNumber() const { return Number; }
-	/** Whether the mission has begun already, and the board has only come up in the middle of it. */
-	bool IsUnderWay() const { return bUnderWay; }
 	/** The system that has been picked on the star map. */
 	int32 GetPicked() const { return Picked; }
 
@@ -137,8 +135,6 @@ private:
 	int32 Number = 0;           // which mission
 	int32 Page = 0;
 	float PageAge = 0.f;
-	bool bUnderWay = false;     // the board is up, and the mission is waiting behind it
-	bool bBoarded = false;      // the board has been up already
 	TArray<FString> Gallery;
 	int32 Ship = 0;
 

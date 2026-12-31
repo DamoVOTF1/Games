@@ -510,7 +510,7 @@ void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 {
 	Tracers->ClearInstances();
 	const FLinearColor Mint(0.30f, 1.0f, 0.55f);
-	const FLinearColor Amber(1.0f, 0.34f, 0.10f); // the other side
+	const FLinearColor Red(1.0f, 0.045f, 0.03f);
 	const FLinearColor White(0.85f, 1.0f, 0.92f);
 	const FLinearColor Blue(0.25f, 0.62f, 1.0f);
 	const auto Streak = [&](const FVector& At, const FVector& Way, float Wide, float Long, const FLinearColor& Colour) {
@@ -525,12 +525,11 @@ void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 		// Never thinner than a screen can show
 		const float Away = static_cast<float>((At - Eyes).Size() / Style::Metre);
 		const float Wide = 0.34f + 0.0022f * Away;
-		const FLinearColor& Tint = B.Team == 2 ? Amber : Mint;
-		Streak(At, Way, Wide * 2.4f, 19.f, Tint * 1.5f);
-		Streak(At, Way, Wide, 13.f, (B.Team == 2 ? FLinearColor(1.f, 0.80f, 0.62f) : White) * 5.f);
+		Streak(At, Way, Wide * 2.6f, 21.f, Red * 2.6f);
+		Streak(At, Way, Wide, 14.f, FLinearColor(1.f, 0.30f, 0.24f) * 6.f);
 		if (B.Left > M.Guns.Lasts - 0.035f)
 		{
-			Ball(B.By >= 0 ? At : Style::ToWorld(M.Me.Now.Point({6.4f, fp::Dot(B.At - M.Me.Now.At, M.Me.Now.Y) > 0.f ? 1.2f : -1.2f, 0.f})), 1.5f, Tint * 2.2f);
+			Ball(B.By >= 0 ? At : Style::ToWorld(M.Me.Now.Point({6.4f, fp::Dot(B.At - M.Me.Now.At, M.Me.Now.Y) > 0.f ? 1.2f : -1.2f, 0.f})), 1.5f, Red * 3.f);
 		}
 	}
 	for (const fp::Puff& P : M.Guns.Smoke)
@@ -561,7 +560,7 @@ void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 			if (B.Age < 0.35f)
 			{
 				const float Left = 1.f - B.Age / 0.35f;
-				Ball(At, 2.4f + 5.f * B.Age, Mint * (5.f * Left * Left));
+				Ball(At, 2.4f + 5.f * B.Age, Red * (6.f * Left * Left));
 				for (int32 K = 0; K < 7; ++K)
 				{
 					const FVector Way = Style::ToWay(Dice.Way());

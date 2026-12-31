@@ -52,7 +52,7 @@ namespace fp
 	void Arms::Shoot(const Place& From, const V3& Going, const V3& Way, int By, int Team)
 	{
 		Bolts.push_back({From.Point({5.6f, By % 2 ? 1.2f : -1.2f, 0.f}), Going + Way * Speed, Lasts, By, Team});
-		Reports.push_back({Did::Shot, -2, false, By});
+		Reports.push_back({Did::Shot, -2, false, By, {}});
 	}
 
 	void Arms::Launch(const Place& From, const V3& Going, int By, int Team)
@@ -64,7 +64,7 @@ namespace fp
 		M.By = By;
 		M.Team = Team;
 		Missiles.push_back(M);
-		Reports.push_back({Did::Launched, -2, true, By});
+		Reports.push_back({Did::Launched, -2, true, By, {}});
 	}
 
 	void Arms::Choose(const Hands& Do, const Craft& Me, const std::vector<Thing>& Things)
@@ -80,6 +80,20 @@ namespace fp
 				{
 					Target = Next;
 					break;
+				}
+			}
+		}
+		if (Do.bNear || Do.bWho)
+		{
+			// The nearest there is, or the nearest of those who are after the player
+			float Best = 1e18f;
+			for (int I = 0; I < Count; ++I)
+			{
+				const float Far = (Things[static_cast<size_t>(I)].Now.At - Me.Now.At).Length();
+				if (Good(I) && Far < Best && (Do.bNear || Things[static_cast<size_t>(I)].Foe == -1))
+				{
+					Best = Far;
+					Target = I;
 				}
 			}
 		}
@@ -170,7 +184,7 @@ namespace fp
 			T.Struck = 0.f;
 		}
 		Bursts.push_back({bMissile ? Burst::Kinds::Blast : Burst::Kinds::Spark, At, 0.f});
-		Reports.push_back({bMissile ? Did::Blast : Did::Struck, Which, bMissile, By});
+		Reports.push_back({bMissile ? Did::Blast : Did::Struck, Which, bMissile, By, At});
 	}
 
 	void Arms::Advance(float Dt, const Hands& Do, bool bFree, const Craft& Me, std::vector<Thing>& Things)
@@ -271,7 +285,7 @@ namespace fp
 			const V3 Way = (Me.Now.At + Aim * Far - From).Unit();
 			Bolts.push_back({From, Me.Going + Way * Speed, Lasts, -1, 1});
 			++Shots;
-			Reports.push_back({Did::Shot, -2, false, -1});
+			Reports.push_back({Did::Shot, -2, false, -1, {}});
 		}
 		if (Do.bMissile && !bHeld && bFree)
 		{
@@ -285,11 +299,11 @@ namespace fp
 				++Launched;
 				--Rack;
 				Reload = ReloadFor;
-				Reports.push_back({Did::Launched, -2, true, -1});
+				Reports.push_back({Did::Launched, -2, true, -1, {}});
 			}
 			else
 			{
-				Reports.push_back({Did::Empty, -2, true, -1});
+				Reports.push_back({Did::Empty, -2, true, -1, {}});
 			}
 		}
 		bHeld = Do.bMissile;

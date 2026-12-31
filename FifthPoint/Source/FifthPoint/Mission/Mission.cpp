@@ -1,6 +1,8 @@
 #include "Mission/Mission.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <iterator>
 
 namespace fp
 {
@@ -15,6 +17,7 @@ namespace fp
 		// Where things are in the Warthog, in her own metres. The same as in Tools/models/warthog.py.
 		constexpr V3 DoorAt{-5.f, 112.f, 0.5f};
 		constexpr V3 PadAt{-5.f, 74.f, -11.87f};
+		constexpr V3 RailFrom{0.f, 74.f, -5.2f};
 	}
 
 	Mission::Mission(const Tuning& Tune, const std::string& Area)
@@ -29,7 +32,6 @@ namespace fp
 		System = Text("Mission", "System");
 		Arrived = Text("Mission", "Arrived");
 		Sky = Tune.Has(Area, "Mission", "Sky") ? Text("Mission", "Sky") : std::string();
-		bBoardAfter = Text("Mission", "Board") == "After";
 		Mine.Read(Tune, Flown);
 		Theirs.Read(Tune, "Ulysses");
 		Guns.Read(Tune);
@@ -47,6 +49,11 @@ namespace fp
 		BayWithin = Tune.Number("Flight", "Bay", "Within");
 		BaySpeed = Tune.Number("Flight", "Bay", "Speed");
 		BaySeconds = Tune.Number("Flight", "Bay", "Seconds");
+
+		RailAt = Tune.Number("Flight", "Launch", "Rail");
+		RailPush = Tune.Number("Flight", "Launch", "Push");
+		RailClear = Tune.Number("Flight", "Launch", "Clear");
+		RailGap = Tune.Number("Flight", "Launch", "Gap");
 
 		HarbourWithin = Tune.Number("Flight", "Harbour", "Within");
 		HarbourSpeed = Tune.Number("Flight", "Harbour", "Speed");
@@ -139,6 +146,8 @@ namespace fp
 				T.Rest = Facing(Three(List(S, "Post")), Three(List(S, "PostFacing")));
 			}
 			T.bWaits = bWing || T.Does == Thing::Ways::Post || T.Does == Thing::Ways::Emerge;
+			T.bRail = Tune.Has(Area, S, "Rail");
+			T.Rail = T.bRail ? Number(S, "Rail") : 0.f;
 			T.bHere = !T.bWaits;
 			Epitaphs.push_back(-1);
 			if (Tune.Has(Area, S, "Team"))
@@ -162,6 +171,7 @@ namespace fp
 			if (One.Kind == "Follow")
 			{
 				One.Upto = static_cast<int>(Number(S, "Upto"));
+				One.Mark = Tune.Has(Area, S, "Mark") ? Named(Text(S, "Mark")) : -1;
 			}
 			One.Cues = List(S, "Cues");
 			if (One.Kind == "Reach" || One.Kind == "Near" || One.Kind == "Look")
@@ -257,15 +267,16 @@ namespace fp
 		{
 			// In the bay, with the door ahead
 			bAboard = true;
-			Me.Now = Berth();
+			Me.Now = Berth(RailAt);
 			Me.Throttle = 0.35f;
+			Led = Path.Nearest(Berth(RailAt, RailClear).At, 0.f, 1e6f) + Behind + std::max(0.f, Ahead);
 		}
 		else
 		{
 			Cross = 0.f;
 			Me.Now = Facing({}, {1.f, 0.f, 0.f});
 			Me.Throttle = 0.35f;
-			Me.Going = Me.Now.X * 320.f; // thrown out, and slowing down
+			Me.Going = Me.Now.X * 200.f; // thrown out, and slowing down
 		}
 		Begin(0);
 	}
@@ -337,10 +348,10 @@ namespace fp
 		return Ship * Facing(PadAt, {0.f, -1.f, 0.f});
 	}
 
-	Place Mission::Berth() const
+	Place Mission::Berth(float Rail, float Along) const
 	{
 		const Place Ship = Home >= 0 ? Things[static_cast<size_t>(Home)].Now : Place();
-		return Ship * Facing(PadAt, {0.f, 1.f, 0.f});
+		return Ship * Facing({Rail, RailFrom.Y + Along, RailFrom.Z}, {0.f, 1.f, 0.f});
 	}
 
 	void Mission::Begin(int Which)
@@ -348,6 +359,8 @@ namespace fp
 		Now = Which;
 		InStep = 0.f;
 		Held = 0.f;
+		bGone = false;
+		PaceWas = LedSpeed;
 		if (const Step* S = Doing())
 		{
 			Queue.insert(Queue.end(), S->Say.begin(), S->Say.end());
@@ -363,17 +376,21 @@ namespace fp
 				FightFor = OutFor = SinceSix = Chased = 0.f;
 				MyHits = MyKills = 0;
 				MyNeed = S->Hits;
+				MyLast = -1;
+				std::fill(std::begin(MyParts), std::end(MyParts), 0);
 				for (Thing& T : Things)
 				{
 					if (T.Team > 0)
 					{
 						T.Hits = T.Kills = 0;
 						T.Need = S->Hits;
+						T.Last = -1;
+						std::fill(std::begin(T.Parts), std::end(T.Parts), 0);
 						T.bOut = false;
 						T.Foe = -2;
 						T.Rockets = Guns.Bank;
 						T.Rounds = 0;
-						T.Think = T.Dodge = 0.f;
+						T.Think = T.Dodge = T.Idle = 0.f;
 						T.Trigger = Dice.In(1.f, 2.5f);
 						T.Rocket = Dice.In(9.f, 20.f);
 					}
@@ -392,6 +409,10 @@ namespace fp
 				}
 				Thing& T = Things[static_cast<size_t>(Who)];
 				T.Age = 0.f;
+				if (T.bHere && (T.Does == Thing::Ways::Lead || T.Does == Thing::Ways::Wing))
+				{
+					continue; // came out ahead of the player, and is waiting
+				}
 				T.bHere = true;
 				if (T.Does == Thing::Ways::Lead)
 				{
@@ -415,7 +436,7 @@ namespace fp
 					// Comes up from behind, so that they are first seen going past
 					T.Now = Me.Now;
 					T.Now.At = Me.Now.Point({-420.f + T.Slot.X, T.Slot.Y * 2.f, 34.f});
-					T.Going = Me.Going + Me.Now.X * 130.f;
+					T.Going = Me.Going + Me.Now.X * 90.f;
 				}
 				Events.push_back({Happening::Cue, Who});
 			}
@@ -550,7 +571,11 @@ namespace fp
 		case Thing::Ways::Lead:
 		case Thing::Ways::Wing:
 		{
-			if (WithWing())
+			if (T.bRail)
+			{
+				return; // Throw does this
+			}
+			if (WithWing() || bAboard)
 			{
 				const Place To = Post(T.Slot);
 				Steer(T, To, To.X * LedSpeed, Dt);
@@ -624,14 +649,14 @@ namespace fp
 	void Mission::Fly(Thing& T, const V3& Going, float Dt)
 	{
 		V3 Want = Going;
-		constexpr float Top = 420.f;
+		const float Top = Theirs.Burn * 1.15f; // a little in hand, to catch up with
 		if (Want.Length() > Top)
 		{
 			Want = Want.Unit() * Top;
 		}
 		// Hard along the nose, where the engine is, and less hard any other way, where there are only jets
 		V3 Push = T.Now.InsideWay((Want - T.Going) * 2.4f);
-		Push = {Clamp(Push.X, -150.f, 260.f), Clamp(Push.Y, -95.f, 95.f), Clamp(Push.Z, -95.f, 95.f)};
+		Push = {Clamp(Push.X, -90.f, 120.f), Clamp(Push.Y, -70.f, 70.f), Clamp(Push.Z, -70.f, 70.f)};
 		T.Push = Ease(T.Push, Push, 20.f, Dt);
 		T.Going = T.Going + T.Now.Way(Push) * Dt;
 		T.Now.At = T.Now.At + T.Going * Dt;
@@ -668,7 +693,7 @@ namespace fp
 		V3 Want = Pace + Gone * (1.1f * Clamp(T.Age / 6.f, 0.25f, 1.f));
 		// Never on top of the player, who has less practice
 		const V3 Clear = T.Now.At - Me.Now.At;
-		if (Clear.Length() < 27.f)
+		if (Clear.Length() < 27.f && Clear.Length() > 0.01f)
 		{
 			Want = Want + Clear.Unit() * ((27.f - Clear.Length()) * 16.f);
 		}
@@ -719,6 +744,10 @@ namespace fp
 		{
 			Want = std::min(Want, 50.f);
 		}
+		if (bWaitsForGo())
+		{
+			Want = std::min(Want, std::max(45.f, PaceWas));
+		}
 		if (Doing()->Kind == "Hold")
 		{
 			// To the end of it, and there he stops
@@ -727,7 +756,7 @@ namespace fp
 		// He does not leave anybody behind, but he does not stop for them either until they are a long way back.
 		const float Back = Led - Behind - Path.Nearest(Me.Now.At, Led - Behind, 1600.f);
 		Want *= 1.f - 0.88f * Smooth(80.f, 650.f, std::max(Back, Off - 100.f));
-		LedSpeed += Clamp(Want - LedSpeed, -62.f * Dt, 42.f * Dt);
+		LedSpeed += Clamp(Want - LedSpeed, -62.f * Dt, 60.f * Dt);
 		Led = std::min(Path.Length(), Led + LedSpeed * Dt);
 	}
 
@@ -819,8 +848,10 @@ namespace fp
 		{
 			bMatched = false;
 		}
+		// When the wing is on its burners, so is the player if they ask for it, and at the same speed as everybody else
+		const bool bAll = bFast() && bShifted;
 		// The leader's speed, and a bit more or less to close up
-		Me.Hold = bMatched ? std::max(0.f, LedSpeed + Clamp(Dot(Mine_.At - Me.Now.At, Me.Now.X) * 0.55f, -60.f, 85.f)) : -1.f;
+		Me.Hold = bMatched || bAll ? std::max(0.f, LedSpeed + Clamp(Dot(Mine_.At - Me.Now.At, Me.Now.X) * 0.55f, -60.f, 85.f)) : -1.f;
 
 		if (Doing()->Kind == "Form")
 		{
@@ -1010,13 +1041,18 @@ namespace fp
 			if (SaidFor > Lines[static_cast<size_t>(Saying)].Seconds)
 			{
 				Events.push_back({Happening::Quiet, Saying});
+				if (bWaitsForGo() && Saying == Doing()->Mark)
+				{
+					bGone = true;
+					Events.push_back({Happening::Go});
+				}
 				Saying = -1;
 				Gap = 0.45f;
 			}
 			return;
 		}
 		Gap -= Dt;
-		if (Gap <= 0.f && !Queue.empty() && Cross > Crossing + (bBoardAfter ? 0.3f : -0.6f))
+		if (Gap <= 0.f && !Queue.empty() && Cross > Crossing - 0.6f)
 		{
 			Saying = Queue.front();
 			Queue.erase(Queue.begin());
@@ -1064,20 +1100,70 @@ namespace fp
 		}
 	}
 
+	void Mission::Hold(float Dt)
+	{
+		// Flown by the same hands as the rest of the wing, with the same jets
+		Thing T;
+		T.Now = Me.Now;
+		T.Going = Me.Going;
+		T.Spin = Me.Spin;
+		T.Twist = Me.Twist;
+		T.Push = Me.Push;
+		T.Age = 99.f;
+		const Place To = Slot();
+		Steer(T, To, To.X * LedSpeed, Dt);
+		Me.Now = T.Now;
+		Me.Going = T.Going;
+		Me.Spin = T.Spin;
+		Me.Twist = T.Twist;
+		Me.Push = T.Push;
+		Me.bBurning = Me.Speed() > Mine.Cruise * 1.05f;
+		Me.Throttle = Clamp(Me.Speed() / Mine.Cruise, 0.f, 1.f);
+		Me.Fuel = std::min(1.f, Me.Fuel + Dt / Mine.BurnBack);
+	}
+
 	void Mission::Throw(float Dt)
 	{
+		const Step* S = Doing();
+		const auto Down_ = [this](float For) { return 0.5f * RailPush * For * For; };
+		const V3 Ship = Home >= 0 ? Things[static_cast<size_t>(Home)].Going : V3{};
+		// ---- The wing goes first, one after another, as they are called
+		if (Counting >= 0.f)
+		{
+			Counting += Dt;
+		}
+		int Order = 0;
+		for (Thing& T : Things)
+		{
+			if (!T.bRail)
+			{
+				continue;
+			}
+			const float For = Counting - 2.0f - RailGap * static_cast<float>(Order++);
+			const float Along = For > 0.f && Counting >= 0.f ? Down_(For) : 0.f;
+			const V3 Was = T.Now.At;
+			T.bHere = Home >= 0 && Things[static_cast<size_t>(Home)].bHere;
+			T.Now = Berth(T.Rail, Along);
+			T.Going = Along > 0.f && Dt > 0.f ? (T.Now.At - Was) * (1.f / Dt) : Ship;
+			T.Plume = Along > 0.f ? 1.f : 0.12f;
+			T.Spin = T.Push = T.Twist = {};
+			if (Along > RailClear)
+			{
+				T.bRail = false;
+				T.Age = 3.f;
+			}
+		}
 		if (!bAboard)
 		{
 			return;
 		}
-		const Step* S = Doing();
-		const Place Pad_ = Berth();
 		const V3 Was = Me.Now.At;
-		Me.Now = Pad_;
 		Me.Spin = {};
 		if (Thrown < 0.f)
 		{
 			// Not until she has all but stopped, and everybody has said what they have to
+			Me.Now = Berth(RailAt);
+			Me.Going = Ship;
 			const bool bSlow = Home >= 0 && Things[static_cast<size_t>(Home)].bHere && Things[static_cast<size_t>(Home)].Going.Length() < 16.f && !Watching();
 			if (S && S->Kind == "Launch" && bSlow && Saying < 0 && Queue.empty())
 			{
@@ -1092,18 +1178,19 @@ namespace fp
 					Events.push_back({Happening::Thrown});
 				}
 			}
-			Me.Going = Home >= 0 ? Things[static_cast<size_t>(Home)].Going : V3{};
+			if (bCounted && Counting < 0.f && Saying >= 0)
+			{
+				Counting = 0.f;
+			}
 			return;
 		}
-		// Up off the deck, and then pushed out of the door, hard
+		// Down the rail and out of the door, all in a second and a bit
 		Thrown += Dt;
-		const float Up = 12.4f * Smooth(0.f, 1.0f, Thrown);
-		const float Run = std::max(0.f, Thrown - 0.9f);
-		const float Along = 0.5f * 34.f * Run * Run;
-		Me.Now.At = Pad_.At + Pad_.X * Along + Pad_.Z * Up;
+		const float Along = Down_(Thrown);
+		Me.Now = Berth(RailAt, Along);
 		Me.Going = Dt > 0.f ? (Me.Now.At - Was) * (1.f / Dt) : V3{};
-		Me.Throttle = 0.45f;
-		if (Along > 190.f)
+		Me.Throttle = 0.55f;
+		if (Along > RailClear)
 		{
 			bAboard = false;
 			bFlewOut = true;
@@ -1135,6 +1222,14 @@ namespace fp
 		T.Dodge -= Dt;
 		T.Trigger -= Dt;
 		T.Rocket -= Dt;
+		T.Idle += Dt;
+		if (T.Idle > 8.f && T.Dodge < -3.f)
+		{
+			// Going round and round after each other gets nobody anywhere. Out, and back in again
+			T.Dodge = Dice.In(2.2f, 4.2f);
+			T.Jink = (T.Now.X + T.Now.Y * Dice.In(-1.1f, 1.1f) + T.Now.Z * Dice.In(-1.1f, 1.1f)).Unit();
+			T.Idle = 0.f;
+		}
 
 		// ---- Who to go after: somebody near, ahead, and without too many on them already
 		if (T.Think <= 0.f || !Of(T.Foe).bGood)
@@ -1154,6 +1249,10 @@ namespace fp
 				{
 					On += K != Self && Things[static_cast<size_t>(K)].Team == T.Team && !Things[static_cast<size_t>(K)].bOut && Things[static_cast<size_t>(K)].Foe == I ? 1 : 0;
 				}
+				if (I == -1 && On > 0 && Left(1) > 1)
+				{
+					continue; // one at a time is enough for somebody's first day
+				}
 				const V3 Gone_ = O.At - T.Now.At;
 				const float Cost = Gone_.Length() - 350.f * Dot(Gone_.Unit(), T.Now.X) + 900.f * static_cast<float>(On) + Dice.In(0.f, 400.f);
 				if (Cost < Best)
@@ -1172,7 +1271,7 @@ namespace fp
 		}
 
 		// ---- Is anybody behind, with their nose on this one?
-		if (T.Dodge < -1.2f)
+		if (T.Dodge < -4.f)
 		{
 			for (int I = -1; I < Count; ++I)
 			{
@@ -1181,9 +1280,9 @@ namespace fp
 				if (O.bGood && Here.Length() < 620.f && Dot(Here.Unit(), O.X) > 0.985f && Dot(Here.Unit(), T.Now.X) > 0.2f)
 				{
 					// Not everybody notices at once
-					if (Dice.Share() < (0.6f + 1.6f * T.Skill) * Dt)
+					if (Dice.Share() < (0.15f + 0.6f * T.Skill) * Dt)
 					{
-						T.Dodge = Dice.In(1.6f, 3.2f);
+						T.Dodge = Dice.In(1.4f, 2.4f);
 						T.Jink = T.Now.Way({0.25f, Dice.In(-1.f, 1.f), Dice.In(-1.f, 1.f)}).Unit();
 					}
 					break;
@@ -1196,18 +1295,22 @@ namespace fp
 		V3 Aim = Foe.At;
 		const bool bCan = Arms::Lead(T.Now.At, T.Going, Foe.At, Foe.Going, Guns.Speed, 1.f, Aim);
 		V3 Way = (Aim - T.Now.At).Unit();
-		float Pace = Clamp(Foe.Going.Length() + (Far_ - 260.f) * 0.32f, 75.f, 215.f);
+		float Pace = Clamp(Foe.Going.Length() + (Far_ - 240.f) * 0.25f, 60.f, Far_ > 900.f ? Theirs.Burn : Theirs.Cruise * 1.15f);
+		if (Dot(Gone_.Unit(), T.Now.X) < 0.75f)
+		{
+			Pace = 62.f; // nobody turns inside anybody at full throttle
+		}
 		if (T.Dodge > 0.f)
 		{
 			Way = (T.Jink + T.Now.X * 0.4f).Unit();
-			Pace = 205.f;
+			Pace = Theirs.Burn * 0.9f;
 		}
 		else if (Far_ < 95.f + 0.5f * std::max(0.f, Dot(T.Going - Foe.Going, Gone_.Unit())))
 		{
 			// About to run into each other
 			const V3 Side = (T.Now.Y * (Dot(Gone_, T.Now.Y) > 0.f ? -1.f : 1.f) + T.Now.Z * 0.5f).Unit();
 			Way = (Side + T.Now.X * 0.5f).Unit();
-			Pace = 170.f;
+			Pace = Theirs.Cruise;
 		}
 		// Back towards the middle at the edge, and round anything solid
 		if (const V3 In = Middle - T.Now.At; In.Length() > 1500.f)
@@ -1239,15 +1342,16 @@ namespace fp
 		const float Straight = Dot((Aim - T.Now.At).Unit(), T.Now.X);
 		if (T.Rounds > 0 && T.Trigger <= 0.f)
 		{
-			const float Wild = (0.016f + 0.050f * (1.f - T.Skill)) * (T.Foe == -1 ? 1.2f : 1.f);
-			const V3 To = ((Straight > 0.996f ? (Aim - T.Now.At).Unit() : T.Now.X) + T.Now.Y * Dice.In(-Wild, Wild) + T.Now.Z * Dice.In(-Wild, Wild)).Unit();
+			const float Wild = (0.012f + 0.040f * (1.f - T.Skill)) * (T.Foe == -1 ? 1.25f : 1.f);
+			const V3 To = ((Straight > 0.990f ? (Aim - T.Now.At).Unit() : T.Now.X) + T.Now.Y * Dice.In(-Wild, Wild) + T.Now.Z * Dice.In(-Wild, Wild)).Unit();
 			Guns.Shoot(T.Now, T.Going, To, Self, T.Team);
 			--T.Rounds;
-			T.Trigger = T.Rounds > 0 ? 0.13f : Dice.In(0.7f, 2.0f) + 0.8f * (1.f - T.Skill);
+			T.Trigger = T.Rounds > 0 ? 0.13f : Dice.In(0.9f, 2.4f) + 0.8f * (1.f - T.Skill) + (T.Foe == -1 ? 0.8f : 0.f);
 		}
-		else if (T.Rounds == 0 && T.Trigger <= 0.f && bCan && T.Dodge <= 0.f && Straight > 0.9965f && Far_ < 720.f)
+		else if (T.Rounds == 0 && T.Trigger <= 0.f && bCan && T.Dodge <= 0.f && Straight > 0.990f && Far_ < 850.f)
 		{
 			T.Rounds = 4 + static_cast<int>(Dice.Share() * 4.f);
+			T.Idle = 0.f;
 		}
 		if (T.Rocket <= 0.f && T.Rockets > 0 && T.Dodge <= 0.f && Far_ < 480.f && Far_ > 120.f)
 		{
@@ -1278,6 +1382,8 @@ namespace fp
 				return;
 			}
 			MyHits = std::min(MyNeed, MyHits + Much);
+			MyLast = static_cast<int>(PartOf(Me.Now, R.At));
+			MyParts[MyLast] += Much;
 			Events.push_back({Happening::Hurt, R.By, static_cast<float>(Much)});
 			if (MyHits >= MyNeed)
 			{
@@ -1309,9 +1415,11 @@ namespace fp
 			++(R.bMissile ? Guns.Landed : Guns.Struck);
 		}
 		T.Hits = std::min(T.Need, T.Hits + Much);
+		T.Last = static_cast<int>(PartOf(T.Now, R.At));
+		T.Parts[T.Last] += Much;
 		if (T.Hits < T.Need)
 		{
-			if (T.Dodge <= 0.f && Dice.Share() < 0.25f + 0.5f * T.Skill)
+			if (T.Dodge < -2.f && Dice.Share() < 0.15f + 0.4f * T.Skill)
 			{
 				// Nobody sits still for that
 				T.Dodge = Dice.In(1.4f, 2.8f);
@@ -1409,6 +1517,36 @@ namespace fp
 			return;
 		}
 		const float Before = Cross;
+		if (Do.bForm)
+		{
+			if (bHeld)
+			{
+				bHeld = false;
+				Events.push_back({Happening::LetGo});
+			}
+			else if (WithWing() && HasStick() && Chief >= 0 && Things[static_cast<size_t>(Chief)].bHere)
+			{
+				bHeld = true;
+				Events.push_back({Happening::Held});
+			}
+		}
+		if (bHeld && !WithWing())
+		{
+			// There is nothing left to hold on to, so it is the player's again
+			bHeld = false;
+			Me.Hold = -1.f;
+			Events.push_back({Happening::LetGo, 1});
+		}
+		if (bHeld || (bFast() && Do.bBurn))
+		{
+			Do.bBurn = false; // the speed is taken care of
+			Do.bDrift = Do.bDrift && !bHeld;
+			bShifted = !bHeld;
+		}
+		else
+		{
+			bShifted = false;
+		}
 		Clock += Dt;
 		Cross += Dt;
 		Emerge(Dt);
@@ -1427,7 +1565,14 @@ namespace fp
 		// Nothing moves until it is all the way through
 		if (Dock <= 0.f && Cross >= Gate::Out && !bAboard)
 		{
-			Me.Fly(Mine, Do, Dt);
+			if (bHeld)
+			{
+				Hold(Dt);
+			}
+			else
+			{
+				Me.Fly(Mine, Do, Dt);
+			}
 			Bump();
 		}
 		for (Thing& T : Things)
