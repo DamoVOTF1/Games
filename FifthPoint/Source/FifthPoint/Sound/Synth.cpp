@@ -72,26 +72,28 @@ namespace fp
 		case Noise::Cross:
 		{
 			// The same clock as the picture: a dead place that groans, thunder, light coming, and then being let out of it
-			Ends(16.4f);
-			const float Coming = Clamp(1.f - (Gate::Mouth - T) / 4.f, 0.f, 1.f);
-			const bool bDark = T < Gate::Mouth;
-			const float Flash = bDark ? Gate::Thunder(T) : 0.f;
+			const float Real = S.Age;
+			const float Way = Real * Gate::Rate;
+			S.Age = Way > 16.4f ? -1.f : Real + Dt;
+			const float Coming = Clamp(1.f - (Gate::Mouth - Way) / 4.f, 0.f, 1.f);
+			const bool bDark = Way < Gate::Mouth;
+			const float Flash = bDark ? Gate::Thunder(Way) : 0.f;
 			S.Low += (bDark ? 0.010f + 0.05f * Flash + 0.16f * Coming * Coming * Coming : 0.05f) * (N - S.Low);
 			if (bDark)
 			{
-				const float Begin = std::min(1.f, T * 1.5f);
-				const float Groan = std::sin(2.f * Pi * 31.f * T + 2.2f * std::sin(T * 1.3f)) * (0.55f + 0.45f * std::sin(T * 0.8f)) + 0.45f * std::sin(2.f * Pi * 46.6f * T + 1.7f * std::sin(T * 2.1f + 1.f));
-				const float Rise = 0.16f * std::sin(2.f * Pi * (90.f * T + 14.f * T * T)) * Coming * Coming;
-				return Begin * (0.30f * Groan + 3.0f * S.Low * (0.5f + 0.5f * std::sin(T * 0.7f + 2.f)) + 3.4f * S.Low * Flash + 2.6f * S.Low * Coming * Coming + Rise);
+				const float Begin = std::min(1.f, Way * 1.5f);
+				const float Groan = std::sin(2.f * Pi * 31.f * Way + 2.2f * std::sin(Way * 1.3f)) * (0.55f + 0.45f * std::sin(Way * 0.8f)) + 0.45f * std::sin(2.f * Pi * 46.6f * Way + 1.7f * std::sin(Way * 2.1f + 1.f));
+				const float Rise = 0.16f * std::sin(2.f * Pi * (90.f * Way + 14.f * Way * Way)) * Coming * Coming;
+				return Begin * (0.30f * Groan + 3.0f * S.Low * (0.5f + 0.5f * std::sin(Way * 0.7f + 2.f)) + 3.4f * S.Low * Flash + 2.6f * S.Low * Coming * Coming + Rise);
 			}
-			const float Torn = T - Gate::Mouth - 0.34f, Through = T - Gate::Out, Ended = T - (Gate::Shut - 0.55f);
+			const float Torn = Way - Gate::Mouth - 0.34f, Through = Way - Gate::Out, Ended = Way - (Gate::Shut - 0.55f);
 			float Out = 0.f;
 			const auto Boom = [&](float After, float Low, float High, float Fade_) { return After < 0.f ? 0.f : std::sin(2.f * Pi * (Low * After + High / 8.f * (1.f - std::exp(-8.f * After)))) * std::exp(-After * Fade_); };
 			Out += 1.5f * Boom(Torn, 33.f, 90.f, 1.3f) + (Torn > 0.f ? 2.6f * S.Low * std::exp(-Torn * 1.5f) : 0.f);
 			Out += 1.3f * Boom(Through, 41.f, 130.f, 2.0f) + (Through > 0.f ? 2.6f * S.Low * std::exp(-Through * 1.9f) : 0.f);
 			// It sings while it is open
-			const float Open = Smooth(0.f, 0.6f, Torn) * (1.f - Smooth(Gate::Crossing - 0.6f, Gate::Shut - 0.5f, T)) * (0.45f + 0.55f * std::exp(-std::max(0.f, Through) * 0.8f));
-			Out += Open * (0.10f * std::sin(2.f * Pi * 392.f * T + 3.f * std::sin(T * 5.3f)) + 0.08f * std::sin(2.f * Pi * 587.f * T + 2.f * std::sin(T * 7.1f)) + 0.22f * std::sin(2.f * Pi * 65.f * T + 1.5f * std::sin(T * 3.f)));
+			const float Open = Smooth(0.f, 0.6f, Torn) * (1.f - Smooth(Gate::Crossing - 0.6f, Gate::Shut - 0.5f, Way)) * (0.45f + 0.55f * std::exp(-std::max(0.f, Through) * 0.8f));
+			Out += Open * (0.10f * std::sin(2.f * Pi * 392.f * Way + 3.f * std::sin(Way * 5.3f)) + 0.08f * std::sin(2.f * Pi * 587.f * Way + 2.f * std::sin(Way * 7.1f)) + 0.22f * std::sin(2.f * Pi * 65.f * Way + 1.5f * std::sin(Way * 3.f)));
 			Out += Ended < 0.f ? 1.4f * S.Low * Smooth(-0.9f, 0.f, Ended) : 0.9f * Boom(Ended, 38.f, 60.f, 2.6f);
 			return Out;
 		}

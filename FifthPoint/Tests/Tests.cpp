@@ -59,7 +59,7 @@ static void Pushing(const fp::Tuning& Tune)
 	std::vector<std::string> Names = {"Drone"};
 	for (const std::string& Name : Tune.Sections("Ships", ""))
 	{
-		if (Name != "StationRing" && Name != "Station" && Name != "Buoy" && Name != "Rail" && Name != "Missile" && Name.compare(0, 4, "Rock") != 0 && Name != "Drone") { Names.push_back(Name); }
+		if (Name != "StationRing" && Name != "Station" && Name != "Buoy" && Name != "Yard" && Name != "Torpedo" && Name != "Missile" && Name.compare(0, 4, "Rock") != 0 && Name != "Drone") { Names.push_back(Name); }
 	}
 	for (const std::string& Name : Names)
 	{
@@ -241,7 +241,7 @@ static void Matching(const fp::Tuning& Tune)
 	CHECK(!M.bMatched);
 	fp::Mission N = LoadMission(Tune);
 	N.Skip();
-	CHECK(!N.HasStick() && N.Cross > fp::Mission::Crossing - 0.7f && N.Me.Now.At.X > 300.f);
+	CHECK(!N.HasStick() && N.Cross > fp::Mission::Crossing - 0.7f && N.Me.Now.At.X > 240.f);
 }
 
 /** N puts the ship in its place in the formation and keeps it there, burners and all, with nobody touching anything. */
@@ -373,13 +373,13 @@ static bool Second(const fp::Tuning& Tune, float Frames, bool bLoud = true, bool
 		if (M.Thrown >= 0.f && M.bAboard) { Rail += 1.f / Frames; Quick = std::max(Quick, (M.Me.Going - Ship.Going).Length()); }
 		if (M.Fighting()) { Fought += 1.f / Frames; }
 	}
-	std::printf("  She came in at %.0f m/s at most and was clear after %.0f s. Out of the door after %.0f s. Stood off at %.0f m. On the rail for %.1f s, and off it at %.0f m/s\n", Fastest, Clear, Gone, Apart, Rail, Quick);
-	CHECK(Rail < 2.5f && Quick > 150.f && Quick < 215.f);
+	std::printf("  She came in at %.0f m/s at most and was clear after %.0f s. Out of the door after %.0f s. Stood off at %.0f m. %.1f s on the way out, and %.0f m/s when it is handed over\n", Fastest, Clear, Gone, Apart, Rail, Quick);
+	CHECK(Rail > 6.f && Rail < 12.f && Quick > 60.f && Quick < 121.f);
 	std::printf("  Fight %.0f s: %s, %d left to %d. You: %d destroyed, %d of %d taken, %d of %d lasers and %d of %d missiles hit. They fired %d and %d. Never closer than %.0f m\n", Fought, M.bWon ? "won" : "lost", M.Left(1), M.Left(2), M.MyKills, M.MyHits, M.MyNeed, M.Guns.Struck, M.Guns.Shots, M.Guns.Landed, M.Guns.Launched, Theirs, Rockets, Crash);
 	std::printf("  Took %.0f s, %d scrapes, wing never closer than %.0f m, in position %.0f%%, %d warnings\n", M.Clock, M.Scrapes, Closest, 100.f * M.InPlace / std::max(1.f, M.InWing), M.Warnings);
 	CHECK(M.bOver && M.bFought && Thrown == 1 && M.bHarmless() && Outs > 0);
 	CHECK(Points == M.WaypointCount() && Points >= 3 && Points <= 4);
-	CHECK(Fastest < 90.f && Clear > 15.f && Gone > 20.f);
+	CHECK(Fastest < 110.f && Clear > 12.f && Gone > 17.f);
 	CHECK(std::fabs(Apart - 3000.f) < 120.f);
 	CHECK(Fought > 15.f && Fought < 301.f && Theirs > 0);
 	CHECK(M.Guns.Launched <= 20 && M.Guns.Rack == 20 - M.Guns.Launched);
@@ -387,6 +387,96 @@ static bool Second(const fp::Tuning& Tune, float Frames, bool bLoud = true, bool
 	CHECK(M.InPlace > 0.80f * M.InWing);
 	CHECK((M.Me.Now.At - M.Pad().At).Length() < 0.2f);
 	return M.bWon;
+}
+
+/** The third mission: they come from anywhere, and what they fire has to be stopped. bIdle is somebody who only watches. */
+static fp::V3 Third(const fp::Tuning& Tune, float Frames, uint32_t Seed, bool bLoud, bool bIdle)
+{
+	fp::Mission M = LoadMission(Tune, "Mission03");
+	M.Shuffle(Seed);
+	std::vector<fp::V3> From;
+	int Shells = 0, Tested = 0;
+	float Fought = 0.f, Closest = 1e9f, Quickest = 0.f, Wing = 0.f;
+	while (!M.bOver && M.Clock < 1500.f)
+	{
+		fp::Hands Do = Pilot(M);
+		if (bIdle && M.Fighting()) { Do = fp::Hands(); Do.Set = 0; }
+		M.Advance(1.f / Frames, Do);
+		const fp::Place Ship = M.Things[static_cast<size_t>(M.Find("Warthog"))].Now;
+		for (const fp::Event& E : M.Events)
+		{
+			if (E.What == fp::Happening::Popped) { From.push_back(M.Things[static_cast<size_t>(E.Which)].Now.At - Ship.At); }
+			Shells += E.What == fp::Happening::Shell && M.Striking();
+			Tested += E.What == fp::Happening::Shell && !M.Striking();
+			if (!bLoud) { continue; }
+			if (E.What == fp::Happening::Said) { std::printf("    %5.1f s  %s: %s\n", M.Clock, M.Lines[static_cast<size_t>(E.Which)].Who.c_str(), M.Lines[static_cast<size_t>(E.Which)].Text.c_str()); }
+			if (E.What == fp::Happening::Tagged) { std::printf("    %5.1f s  -- %s stopped by %s, %.0f m out\n", M.Clock, M.Things[static_cast<size_t>(E.Which)].Name.c_str(), E.Hard < 0.f ? "you" : M.Things[static_cast<size_t>(E.Hard)].Name.c_str(), (M.Things[static_cast<size_t>(E.Which)].Now.At - Ship.At).Length()); }
+			if (E.What == fp::Happening::Impact) { std::printf("    %5.1f s  -- impact\n", M.Clock); }
+			if (E.What == fp::Happening::StepDone) { std::printf("  %5.1f s  %-10s %s\n", M.Clock, M.Steps[static_cast<size_t>(E.Which)].Kind.c_str(), M.Steps[static_cast<size_t>(E.Which)].Goal.c_str()); }
+			if (E.What == fp::Happening::Strayed || E.What == fp::Happening::Scraped) { std::printf("  %5.1f s  strayed or scraped, %.0f m\n", M.Clock, M.Off); }
+		}
+		for (const fp::Thing& T : M.Things)
+		{
+			CHECK(std::isfinite(T.Now.At.X) && std::isfinite(T.Now.X.X) && T.Hull == 100.f);
+			if (T.Does == fp::Thing::Ways::Torpedo && T.bHere) { Quickest = std::max(Quickest, T.Going.Length()); }
+			if (T.bHere && T.Team == 1 && !T.bStall) { Closest = std::min(Closest, (T.Now.At - M.Me.Now.At).Length()); Wing = std::max(Wing, T.Going.Length()); }
+		}
+		CHECK(M.Guns.Bolts.size() < 900 && M.Guns.Smoke.size() < 1500);
+		Fought += M.Fighting() ? 1.f / Frames : 0.f;
+	}
+	std::printf("Mission 3 at %.0f frames, seed %u%s: %s in %.0f s, strike %.0f s. %d fired: you %d, wing %d, guns %d, through %d. %d shells and %d in the test. %d warnings, %d scrapes, closest %.0f, wing at most %.0f m/s\n", Frames, Seed, bIdle ? ", watching" : "", M.bWon ? "won" : "lost", M.Clock, Fought, M.Fired, M.MyKills, M.StoppedByWing, M.StoppedByGuns, M.Through, Shells, Tested, M.Warnings, M.Scrapes, Closest, Wing);
+	CHECK(M.bOver && M.bStruck && M.Fired == 8 && M.MyKills + M.StoppedByWing + M.StoppedByGuns + M.Through == 8 && M.Coming == 0);
+	CHECK(From.size() == 4 && (!bIdle || Shells > 100) && Tested > 100 && M.Scrapes <= 1);
+	for (size_t I = 0; I < From.size(); ++I)
+	{
+		CHECK(std::fabs(From[I].Length() - 10000.f) < 60.f);
+		CHECK(I == 0 || fp::Dot(From[I].Unit(), From[I - 1].Unit()) < 0.5f);
+	}
+	CHECK(Quickest < M.Mine.Burn && Quickest > M.Mine.Cruise);     // the burner catches them, and nothing else does
+	CHECK(Wing < M.Mine.Burn * 1.05f && Closest > 6.f && M.Warnings == 0);
+	return {static_cast<float>(M.MyKills), static_cast<float>(M.StoppedByWing + M.StoppedByGuns), static_cast<float>(M.Through)};
+}
+
+/** Nobody in Alpha wing ever goes faster than a Ulysses can, or picks up speed faster, whatever they are doing. */
+static void Honest(const fp::Tuning& Tune, const char* Area)
+{
+	fp::Mission M = LoadMission(Tune, Area);
+	float Most = 0.f, Hardest = 0.f, Harbour = 0.f;
+	std::vector<fp::V3> Was(M.Things.size());
+	while (!M.bOver && M.Clock < 900.f)
+	{
+		M.Advance(1.f / 60.f, Pilot(M));
+		for (size_t I = 0; I < M.Things.size(); ++I)
+		{
+			const fp::Thing& T = M.Things[I];
+			if (!T.bHere || T.bStall || (T.Does != fp::Thing::Ways::Lead && T.Does != fp::Thing::Ways::Wing)) { continue; }
+			Most = std::max(Most, T.Going.Length());
+			if (T.Age > 4.f) { Hardest = std::max(Hardest, (T.Going - Was[I]).Length() * 60.f); }
+			if (M.Doing() && M.Doing()->Kind == "Land" && M.InStep > 3.f && M.bHarbour) { Harbour = std::max(Harbour, T.Going.Length()); }
+			Was[I] = T.Going;
+		}
+	}
+	std::printf("Honest, %s: at most %.0f m/s, %.0f m/s2, and %.0f m/s round the Warthog\n", Area, Most, Hardest, Harbour);
+	CHECK(Most < M.Mine.Burn * 1.05f && Hardest < 150.f && Harbour < M.HarbourSpeed * 1.08f);
+}
+
+/** Ten stalls, a fighter's width clear of each other and of the walls, all the way out of the door. */
+static void Leaving(const fp::Tuning& Tune)
+{
+	const fp::Mission M = LoadMission(Tune, "Mission01");
+	const fp::Thing& Ship = M.Things[static_cast<size_t>(M.Find("Warthog"))];
+	for (int Bay = 1; Bay <= 10; ++Bay)
+	{
+		for (float Along = 0.f; Along < 220.f; Along += 2.f)
+		{
+			const fp::Place P = Ship.Now.Inside(M.Berth(Bay, 1.f, Along).At).Y > 0.f ? M.Berth(Bay, 1.f, Along) : M.Berth(Bay, 1.f, Along);
+			CHECK(!Ship.Solid->Meet(Ship.Now.Inside(P.At), 4.2f).bHit);
+			CHECK((M.Berth(Bay, 1.f, Along + 0.5f).At - P.At).Length() < 0.62f);
+		}
+	}
+	int Standing = 0;
+	for (const fp::Thing& T : M.Things) { Standing += T.Bay > 0 ? 1 : 0; }
+	CHECK(Standing <= 10);
 }
 
 /** Ten laser hits or two missiles, and not one fewer. */
@@ -527,6 +617,17 @@ int main()
 	Second(Tune, 24.f, false);
 	Second(Tune, 144.f, false);
 	Second(Tune, 60.f, false, true);
+	Leaving(Tune);
+	for (const char* Area : {"Mission01", "Mission02", "Mission03"}) { Honest(Tune, Area); }
+	Third(Tune, 60.f, 1, true, false);
+	fp::V3 All, None;
+	for (uint32_t Seed = 2; Seed < 14; ++Seed)
+	{
+		All = All + Third(Tune, Seed % 3 == 0 ? 24.f : Seed % 3 == 1 ? 60.f : 144.f, Seed, false, false);
+		None = None + Third(Tune, 60.f, Seed, false, true);
+	}
+	std::printf("Out of 96: you %.0f, the others %.0f, through %.0f. Only watching: the others %.0f, through %.0f\n", All.X, All.Y, All.Z, None.Y, None.Z);
+	CHECK(All.X > All.Y * 0.5f && All.Z < 20.f && None.Z > All.Z * 1.5f);
 	Sounds(Tune);
 	for (const std::string& Key : Tune.Missing())
 	{

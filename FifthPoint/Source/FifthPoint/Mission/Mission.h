@@ -45,7 +45,7 @@ namespace fp
 	struct Step
 	{
 		std::string Goal;   // as the player reads it. Nothing if they are only being talked to
-		std::string Kind;   // Wait, Throttle, Reach, Near, Look, Launch, Form, Follow, Hold, Fight or Land
+		std::string Kind;   // Wait, Throttle, Reach, Near, Look, Launch, Form, Follow, Hold, Fight, Strike or Land
 		std::vector<int> Say;
 		std::vector<int> Then;       // for Land: said when deck control takes over. For Launch: said just before
 		std::vector<std::string> Cues;
@@ -60,11 +60,17 @@ namespace fp
 		int Worth = 1;
 		float Most = 0.f, After = 0.f;     // seconds: the longest it can last, and how much longer once the player is out
 		std::vector<int> Won, Lost;
+		// ---- For Strike: who jumps in to fire torpedoes at the ship everybody belongs to. Marks says who, and Hits and Worth are about the torpedoes
+		int Torpedoes = 2;  // each
+		float Away = 10000.f, First = 6.f, Between = 30.f, Stay = 9.f;     // metres and seconds
+		int Allowed = 0;    // this many may get through before it counts as lost
+		int Test = -1;      // the line after which she tries out her guns
 		int Mark = -1;      // for Follow: the line that says go. Nobody speeds up before it has been said
 	};
 
 	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue, Strayed, Formed, Through, Opened, Shot, Launched, Struck, Blast, Empty, Tagged,
-		Waypoint, Held, LetGo, Go, Thrown, Hurt, Lost, TheirShot, TheirMissile };
+		Waypoint, Held, LetGo, Go, Thrown, Hurt, Lost, TheirShot, TheirMissile,
+		Popped, Loosed, Impact, Shell };
 
 	struct Event
 	{
@@ -83,6 +89,8 @@ namespace fp
 		void Time(int Line, float Seconds) { Lines[static_cast<size_t>(Line)].Seconds = Seconds; }
 
 		void Advance(float Dt, Hands Do);
+		/** So that what is up to chance is not the same every time. */
+		void Shuffle(uint32_t Seed) { Dice = Random(Seed); }
 
 		// What everybody else needs to know
 		std::string Title, System;
@@ -141,7 +149,14 @@ namespace fp
 		// ---- The fight. Nothing in it does any harm: the hits are only counted
 		/** Whether there is one going on, and whether the player is allowed to shoot. */
 		bool Fighting() const;
-		bool Shooting() const { return Fighting() && !bOut; }
+		bool Shooting() const { return Fighting() && !bOut && (!Striking() || Fired > 0); }
+		/** Whether it is torpedoes, and what has become of them. */
+		bool Striking() const;
+		bool bStruck = false;        // there has been a strike in this mission
+		int Fired = 0, Coming = 0;   // torpedoes so far, and those still on their way
+		int StoppedByWing = 0, StoppedByGuns = 0, Through = 0;
+		/** Seconds until a torpedo gets there. */
+		float Until(const Thing& T) const;
 		int MyHits = 0, MyNeed = 10, MyKills = 0;
 		int MyParts[static_cast<int>(Part::Count)] = {};
 		int MyLast = -1;
@@ -186,8 +201,10 @@ namespace fp
 		/** The door of the launch bay: X points in, and it is at the middle of the opening. */
 		Place Door() const;
 		Place Pad() const;
-		/** On a rail in the bay, facing out. Along is how far down it. */
-		Place Berth(float Rail, float Along = 0.f) const;
+		/** On the way out of one of the stalls in the bay: how far up off its rack, and how far along. */
+		Place Berth(int Bay, float Up = 0.f, float Along = 0.f) const;
+		/** The stall the player starts in. */
+		int MyBay = 4;
 
 	private:
 		void Begin(int Which);
@@ -202,7 +219,20 @@ namespace fp
 		void Emerge(float Dt);
 		void Throw(float Dt);
 		void Hold(float Dt);
-		void Fly(Thing& T, const V3& Want, float Dt);
+		void Fly(Thing& T, const V3& Want, float Dt, float Hard = 1.f);
+		/** To a place and stop there, the way somebody would fly it: turn towards it, push, and ease off. Never faster than Top. */
+		void Go(Thing& T, const Place& To, float Top, float Dt);
+		/** Another way than Way, if there is something solid in it. */
+		V3 Around(const Thing& T, const V3& Way, float Room) const;
+		/** How fast anybody may go here. */
+		float TopAt(const V3& At, float Top) const;
+		bool Taxi(float& Lift, float& Gone, float& Pace, float Dt) const;
+		void Strike(float Dt);
+		void Bomb(Thing& T, float Dt);
+		void Run(Thing& T, float Dt);
+		void Chase(Thing& T, int Self, float Dt);
+		void Defend(float Dt);
+		void Intercept(const Arms::Report& R, const Step& S);
 		void Dog(Thing& T, int Self, float Dt);
 		void Score(const Arms::Report& R, const Step& S);
 		void Judge(const Step& S, float Dt);
@@ -214,6 +244,8 @@ namespace fp
 		// What is said when the player strays, when they come back, when they miss the way in, leave the range, or shoot at a friend.
 		// The first three are in order, from patient to not
 		std::vector<int> Mild, Firm, Returned, Missed, Leaving, Careful, Six, Cheers, Obituary;
+		// And in a strike: where they came from (forward, aft, starboard, port, high, low), torpedoes, her guns, and one of them getting through
+		std::vector<int> Bearing, Loosed_, Engaging, Impacts, Released;
 		std::vector<int> Epitaphs;   // for each thing, what the Warthog says when it is out, or -1
 		int Told = 0;
 		bool bScolded = false;
@@ -226,7 +258,22 @@ namespace fp
 		bool bShifted = false;       // holding the burner key while the whole wing is on theirs
 		bool bGone = false;          // go has been said
 		float PaceWas = 0.f;
-		float RailAt = 0.f, RailPush = 90.f, RailClear = 200.f, RailGap = 1.2f, Counting = -1.f;
+		float LiftFor = 1.5f, TaxiAt = 20.f, TaxiPush = 9.f, LaunchClear = 200.f, LaunchGap = 1.2f, Counting = -1.f;
+		float MyLift = 0.f, MyPace = 0.f, MyGone = 0.f;
+		// ---- The strike
+		int Wave = 0;                // how many have come
+		float NextWave = 0.f, Last_ = 0.f;
+		V3 CameFrom;
+		bool bEngaged = false;
+		float TestFor = 0.f;
+		float TorpedoSpeed = 140.f, Guard = 3000.f;
+		struct Gun
+		{
+			float Wait = 0.f, Burst = 0.f, Pause = 0.f;
+			int On = -1;
+		};
+		std::vector<Gun> Battery;
+		float GunReach = 2000.f, GunWild = 0.05f, GunEvery = 0.1f;
 		bool bCounted = false;       // the countdown has been asked for
 		Random Dice{2296};
 		V3 Stand;                    // where the wing waits while the player shoots, from the middle of the range

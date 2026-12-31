@@ -34,6 +34,8 @@ namespace fp
 	public:
 		/** Seconds: in the dark until Mouth, outside from then on, and the ship comes through at Out. */
 		static constexpr float Mouth = 8.0f, Out = 9.75f, Crossing = 13.0f, Shut = 15.6f;
+		/** How fast that clock runs against a real one. */
+		static constexpr float Rate = 1.2f;
 		/** How far it is, in metres, from where the picture starts to the way out. The same as in Tools/models/passage.py. */
 		static constexpr float Length = 5200.f;
 		static constexpr int Veils = 5;
