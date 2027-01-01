@@ -9,12 +9,14 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "models"))
 import capitals
 import carriers
+import fighters
 import passage
 import targets
 import ships
 import warthog
+import works
 
 if __name__ == "__main__":
-    for name, make in {**warthog.ALL, **ships.ALL, **capitals.ALL, **carriers.ALL, **passage.ALL, **targets.ALL}.items():
+    for name, make in {**warthog.ALL, **ships.ALL, **fighters.ALL, **capitals.ALL, **carriers.ALL, **passage.ALL, **targets.ALL, **works.ALL}.items():
         if len(sys.argv) < 2 or name.startswith(tuple(sys.argv[1:])):
             print(make(), flush=True)

@@ -8,6 +8,8 @@
 #include "SpaceWorld.generated.h"
 
 class UDirectionalLightComponent;
+class USceneCaptureComponent2D;
+class UTextureRenderTarget2D;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -33,6 +35,8 @@ public:
 	void Show(const fp::Mission& M, const FVector& Eye, const FQuat& Turn, bool bInside, bool bFlying, float Seconds, float DeltaSeconds);
 	/** One ship by itself, far from everything, for the ship viewer. An empty name puts it away. */
 	void Display(const FString& Model);
+	/** A small picture of a ship made of light, for the pilot's display: 0 is the player's own, and 1 is whoever is being aimed at. Null if there is not one. */
+	UTextureRenderTarget2D* GetScope(int32 Which) const { return Which >= 0 && Which < 2 && bScope[Which] ? Screens[Which].Get() : nullptr; }
 	static FVector DisplayAt() { return FVector(-3000000.0, 2000000.0, 300000.0); }
 
 private:
@@ -41,7 +45,11 @@ private:
 	UDirectionalLightComponent* AddSun(const TCHAR* Name);
 	void Sprite(UInstancedStaticMeshComponent* To, const FTransform& At, const FLinearColor& Colour);
 	void Glow(const FVector& At, float Metres, const FLinearColor& Colour);
-	void Fire(const FVector& At, const FVector& Way, float Long, float Wide, float Much);
+	void Fire(const FVector& At, const FVector& Way, float Long, float Wide, float Much, bool bBlue = false);
+	/** Takes one of those pictures. Turn is how it is seen, from behind something that looks along X. */
+	void Scope(int32 Which, const FString& Model, const FQuat& Turn, const FLinearColor& Tint);
+	/** The parts of a ship that go round by themselves. Owner is which thing it is, or -1 for the one in the viewer. */
+	void AddTurning(const FString& Model, int32 Owner);
 	/** The small jets, for whatever way it is being pushed. bOnlyAhead leaves out the ones the pilot could not see from the seat. */
 	void Puffs(const FString& Model, const FTransform& At, const fp::V3& Push, const fp::V3& Twist, float Seconds, bool bOnlyAhead);
 	void Shots(const fp::Mission& M, float Seconds);
@@ -87,6 +95,24 @@ private:
 	/** Goes with Mission::Things. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Ships;
+	/** What goes round on some of them. Which ship, and which line of the table, go with it. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Turning;
+	TArray<int32> TurningOn;
+	TArray<int32> TurningHow;
+
+	UPROPERTY()
+	TObjectPtr<USceneCaptureComponent2D> Lenses[2];
+	UPROPERTY()
+	TObjectPtr<UTextureRenderTarget2D> Screens[2];
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Figures[2];
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Ghosts[2];
+	FString FigureIs[2];
+	bool bScope[2] = {false, false};
+	uint32 Frame = 0;
+
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Mine;
 	UPROPERTY()

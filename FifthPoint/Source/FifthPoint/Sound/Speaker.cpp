@@ -61,13 +61,13 @@ void ASpeaker::Hear(const fp::Mission& M)
 {
 	fp::Synth& Out = Stream->Out;
 	const bool bThrough = M.Cross > fp::Gate::Out;
-	const float Work = M.bAboard ? (M.Thrown > 0.9f ? 1.f : 0.05f) : M.Dock > 0.f ? 0.3f * (1.f - M.Dock) : M.Me.bBurning ? 1.f : 0.15f + 0.65f * M.Me.Throttle;
+	const float Work = M.bAboard ? (M.Me.Speed() > 24.f ? 0.9f : M.Thrown > 1.4f ? 0.22f : 0.05f) : M.Dock > 0.f ? 0.3f * (1.f - M.Dock) : M.Me.bBurning ? 1.f : 0.15f + 0.65f * M.Me.Throttle;
 	// There is no sound in space. Nothing of hers can be heard but from inside her, through the deck
 	const float Big = M.bAboard || M.Dock > 0.f ? 0.35f : 0.f;
 	Out.SetShip(bThrough ? Work : M.Cross < fp::Gate::Mouth ? 0.10f : 0.f, M.Me.bBurning ? 1.f : 0.f, Big, M.bAboard ? 1.f : fp::Smooth(0.f, 0.3f, M.Dock));
 	Out.SetMusic(bThrough ? 0.72f : 0.f);
 	const float Jets = FMath::Max(M.Me.Twist.Length() / 3.2f, fp::V3{FMath::Min(0.f, M.Me.Push.X), M.Me.Push.Y, M.Me.Push.Z}.Length() / 70.f);
-	Out.SetJets(bThrough && M.Dock <= 0.f && !M.bAboard ? FMath::Clamp(Jets - 0.05f, 0.f, 1.f) : 0.f);
+	Out.SetJets(bThrough && M.Dock <= 0.f && (!M.bAboard || M.Thrown > 0.f) ? FMath::Clamp(Jets - 0.05f, 0.f, 1.f) : 0.f);
 
 	for (const fp::Event& Event : M.Events)
 	{
@@ -94,7 +94,9 @@ void ASpeaker::Hear(const fp::Mission& M)
 		case fp::Happening::LetGo: Out.Play(fp::Noise::Pick, 0.8f); break;
 		case fp::Happening::Go: Out.Play(fp::Noise::Tag, 0.6f); break;
 		case fp::Happening::Waypoint: Out.Play(fp::Noise::Tag, 0.45f); break;
-		case fp::Happening::Thrown: Out.Play(fp::Noise::Clamp, 0.9f); Out.Play(fp::Noise::Launch, 1.f); break;
+		case fp::Happening::Thrown: Out.Play(fp::Noise::Clamp, 0.9f); break;
+		case fp::Happening::Popped: Out.Play(fp::Noise::Warn, 0.8f); break;
+		case fp::Happening::Impact: Out.Play(fp::Noise::Warn, 1.f); break;
 		case fp::Happening::Hurt: Out.Play(fp::Noise::Scrape, Event.Hard > 1.f ? 1.f : 0.45f); Out.Play(fp::Noise::Hit, 1.f); break;
 		case fp::Happening::Lost: Out.Play(fp::Noise::Warn, 1.f); break;
 		case fp::Happening::Shot: Out.Play(fp::Noise::Shot, 0.55f); break;

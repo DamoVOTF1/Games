@@ -32,7 +32,7 @@ namespace fp
 		bool bShown = true; // whether it is on the display
 		bool bHere = true;  // whether it has arrived yet
 
-		enum class Ways { Still, Drift, Route, Lead, Wing, Round, Parked, Turning, Emerge, Post } Does = Ways::Still;
+		enum class Ways { Still, Drift, Route, Lead, Wing, Round, Parked, Turning, Emerge, Post, Bomber, Torpedo } Does = Ways::Still;
 		std::vector<V3> Route;
 		float Speed = 0.f;
 		float Along = 0.f;
@@ -52,8 +52,16 @@ namespace fp
 		float From = 0.f;   // coming out of subspace: how far back the way out is, and how long it takes to slow down
 		float Slow = 1.f;
 		bool bWaits = false; // not here until a step says so
-		bool bRail = false;  // still on a rail in the bay, or on its way off it
-		float Rail = 0.f;
+		bool bStall = false; // still in its stall in the bay, or on its way out of it
+		int Bay = 0;         // which stall is its own, counting from 1
+		float Lift = 0.f;    // off its rack: 0 to 1
+		float Gone = 0.f;    // how far along the way out it is, and how fast it is going there
+		float Pace = 0.f;
+
+		// ---- A torpedo on its way
+		V3 Aim;              // the place it is going for, inside the ship it is going for
+		float Trail = 0.f;   // seconds since it last left some of its trail behind
+		int Loose = 0;       // for a bomber: how many it has let go
 
 		// ---- Being shot at
 		bool bMark = false;  // there is something left to do to it

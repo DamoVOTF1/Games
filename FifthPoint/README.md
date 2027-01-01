@@ -2,7 +2,8 @@
 
 A space story told from the cockpit, for Unreal Engine 5.9. You are Alpha Four, on your first posting. In the first mission you cross into
 Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog. In the second she takes you to a system with
-two suns, and you launch from her bay with the 53rd Crows for a training fight: Alpha wing against Beta wing.
+two suns, and you launch from her bay with the 53rd Crows for a training fight: Alpha wing against Beta wing. In the third you learn what
+torpedoes do to a cruiser, and what fighters are for.
 
 An original game in the spirit of the big-ship space sims of the 1990s. The story, ships, places, pictures and music are its own.
 
@@ -13,7 +14,11 @@ An original game in the spirit of the big-ship space sims of the 1990s. The stor
 
 ![UTA Warthog, after fifteen years](Docs/Warthog.jpg)
 
-![The two carriers](Docs/Carriers.jpg)
+![Her launch bay: ten stalls](Docs/LaunchBay.jpg)
+
+![Two carriers, a destroyer and a dreadnought](Docs/Fleet.jpg)
+
+![UTA Owl, and Kronos Yard](Docs/OwlAndYard.jpg)
 
 ![The small ships](Docs/SmallShips.jpg)
 
@@ -34,31 +39,35 @@ Play. The level looks empty until you do: the game builds everything when it sta
 | Throttle | W and S | Right stick, up and down |
 | Lasers | Left mouse | Right trigger |
 | Missiles | Right mouse | Left trigger |
-| Next target | T | D-pad right |
 | Full throttle, stop | F, X | D-pad up, down |
 | Burner | Shift | A |
 | Drift: engines off, keep going | Space | B |
 | Join the formation, and hold it | N | Press the left stick |
 | Match the leader's speed | M | Press the right stick |
-| Next target, nearest, whoever is on you | T, R, G | D-pad right, D-pad left |
+| Nearest target, the next one, whoever is on you | T, Y, G | D-pad left, D-pad right |
+| Look round the cockpit | Hold Ctrl and move the mouse | |
 | Look at where you are going next | Tab | X |
 | Cockpit or behind the ship | V | Y |
 | Pause | Escape or P | Menu |
 
 ## Change the story
 
-`Content/Tuning/Mission01.ini` and `Mission02.ini` are the missions: what is said on the mission board and what is shown on it, who is there and
+`Content/Tuning/Mission01.ini`, `Mission02.ini` and `Mission03.ini` are the missions: what is said on the mission board and what is shown on it, who is there and
 what they do, each thing the player is asked to do, and every word on the radio. The top of each file says how it works. After changing what
 somebody says, run `Tools/make_voices.py` to record it again.
 
 | Area | File | Code |
 |---|---|---|
-| The missions and what is said | `Mission01.ini`, `Mission02.ini` | `Mission/` |
+| The missions and what is said | `Mission01.ini`, `Mission02.ini`, `Mission03.ini` | `Mission/` |
+| Torpedoes and point defence | `Flight.ini`, `Mission03.ini` | `Strike`, `Run`, `Chase` and `Defend` in `Mission/Mission.cpp` |
+| The ten stalls in the launch bay | | `Mission/Stalls.h`, and `stall` in `Tools/models/warthog.py` |
+| Faces on the radio | `Content/Textures/Face_*.png` | `Tools/make_faces.py` |
+| Who holds which system, and their planets | `Content/Stars/Story.csv` | `Map/Chart.cpp` |
 | Lasers and missiles | `Flight.ini` | `Mission/Arms.cpp` |
 | How the other pilots fight, and the score | `Mission02.ini` | `Dog`, `Score` and `Judge` in `Mission/Mission.cpp` |
 | The jets that ships turn with | `Content/Models/*.jets` | `Flight/Jets.cpp`, and `corners` and `outrigger` in `Tools/models` |
 | Battle damage and wear | `Content/Models` | `Tools/models/wear.py` |
-| Drones, rocks and missiles | `Content/Models` | `Tools/models/targets.py` |
+| Rocks and missiles | `Content/Models` | `Tools/models/targets.py` |
 | How ships fly, the harbour limit, landing | `Flight.ini` | `Flight/` |
 | Ship facts and descriptions | `Ships.ini` | |
 | The sun, the sky, brightness, the camera | `World.ini` | `World/` |
@@ -70,7 +79,9 @@ somebody says, run `Tools/make_voices.py` to record it again.
 | The crossing | `Content/Models`, `Content/Textures` | `Flight/Gate.cpp`, `Tools/models/passage.py` |
 | The star map, and the stars in the sky | `Content/Stars` | `Map/`, `Tools/make_stars.py` |
 | Light cruiser, destroyer, dreadnought | `Content/Models` | `Tools/models/capitals.py` |
-| The small ships, freighter and station | `Content/Models` | `Tools/models/ships.py` |
+| Ulysses, Odysseus, Hermes and the torpedo | `Content/Models` | `Tools/models/fighters.py` |
+| UTA Owl and Kronos Yard | `Content/Models` | `Tools/models/works.py` |
+| The trainer, heavy bomber, shuttle, freighter, station and cockpits | `Content/Models` | `Tools/models/ships.py` |
 | Guns, tanks, rockets, bays and frames they share | | `Tools/models/parts.py` |
 | The Milky Way, Saturn and Titan | `Content/Textures` | `Tools/make_sky.py` |
 | Hull surface and lights | `Content/Textures` | `Tools/make_textures.py` |

@@ -111,12 +111,12 @@ namespace fp
 		const float Rush = Sq(Clamp((Clock - (Mouth - 1.6f)) / 1.6f, 0.f, 1.f));
 		for (int I = 0; I < 420; ++I)
 		{
-			const float R = 9.f + 300.f * std::pow(Line.Share(), 0.75f), A = Line.In(0.f, 2.f * Pi), From = Line.Share() * Reach, Rate = Line.In(1.1f, 2.2f), Turn = Line.Share(), Tint = Line.Share(), Size = Line.In(0.6f, 1.7f);
+			const float R = 9.f + 300.f * std::pow(Line.Share(), 0.75f), A = Line.In(0.f, 2.f * Pi), From = Line.Share() * Reach, Pace_ = Line.In(1.1f, 2.2f), Turn = Line.Share(), Tint = Line.Share(), Size = Line.In(0.6f, 1.7f);
 			if (Turn > Many)
 			{
 				continue;
 			}
-			float X = std::fmod(From - S * Rate, Reach);
+			float X = std::fmod(From - S * Pace_, Reach);
 			X += X < 0.f ? Reach : 0.f;
 			const float Long = (90.f + 0.24f * Fast) * Size * (1.f + 4.f * Rush);
 			// Comes up out of nothing in the distance. Never thinner than a screen can show
@@ -214,8 +214,8 @@ namespace fp
 		Random Ray(19);
 		for (int I = 0; I < 46; ++I)
 		{
-			const float Angle = Ray.In(0.f, 2.f * Pi) + 0.22f * Real, Rate = Ray.In(0.5f, 1.1f), From = Ray.Share(), Slope = Ray.In(0.30f, 0.62f);
-			const float P = std::fmod(From + Real * Rate, 1.f);
+			const float Angle = Ray.In(0.f, 2.f * Pi) + 0.22f * Real, Pace_ = Ray.In(0.5f, 1.1f), From = Ray.Share(), Slope = Ray.In(0.30f, 0.62f);
+			const float P = std::fmod(From + Real * Pace_, 1.f);
 			const V3 Go = V3{1.f, std::cos(Angle) * Slope, std::sin(Angle) * Slope}.Unit();
 			Sparks.push_back({V3{-330.f, 0.f, 0.f} + Go * (120.f + 420.f * P), Go, 2.4f, 190.f * Open, Lerp(Pale, Bright, From) * (0.42f * Open * Hot * std::sin(P * Pi))});
 		}

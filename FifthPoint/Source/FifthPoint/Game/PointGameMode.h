@@ -12,6 +12,7 @@ class APilotController;
 class APilotHUD;
 class ASpaceWorld;
 class ASpeaker;
+class UTextureRenderTarget2D;
 
 /** What is on the screen. */
 enum class EPointScreen : uint8
@@ -30,6 +31,7 @@ enum class EPointRow : uint8
 {
 	Mission1,
 	Mission2,
+	Mission3,
 	Page,
 	Next,
 	Ships,
@@ -43,7 +45,8 @@ enum class EPointRow : uint8
 	Leave,
 	Ship,
 	Map,
-	System
+	System,
+	Fleet
 };
 
 struct FPointRow
@@ -82,6 +85,15 @@ public:
 	int32 GetNumber() const { return Number; }
 	/** The system that has been picked on the star map. */
 	int32 GetPicked() const { return Picked; }
+	/** What has been typed into the search on the star map, what it finds, and which of those is next. */
+	const FString& GetSearch() const { return Search; }
+	const TArray<int32>& GetMatches() const { return Matches; }
+	int32 GetMatch() const { return Match; }
+	/** Which mission the star map shows the fleet in, counting from 0, where it is by then, and where it is going. Either may be -1. */
+	int32 GetFleet() const { return Fleet; }
+	void GetFleetAt(int32& At, int32& Bound) const;
+	/** A small picture of a ship for the display: 0 is the player's, and 1 the target. */
+	UTextureRenderTarget2D* GetScope(int32 Which) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -96,6 +108,8 @@ private:
 	void Home();
 	void RunMenu(const APilotController& Player, const APilotHUD& Display);
 	void RunMap(const APilotController& Player, const APilotHUD& Display, float DeltaSeconds);
+	void RunSearch(const APilotController& Player, const APilotHUD& Display);
+	void Look(const FString& For);
 	void Pick(int32 Which);
 	void Choose(const FPointRow& Row, int32 Step);
 	void SetVolume();
@@ -141,6 +155,10 @@ private:
 	fp::Chart Chart;
 	fp::Watcher Watcher;
 	int32 Picked = 0;
+	int32 Fleet = 0;            // the last mission that was started
+	FString Search;
+	TArray<int32> Matches;
+	int32 Match = 0;
 	bool bDragging = false;
 	bool bDragged = false;
 	float Untouched = 9.f; // seconds since anybody turned the map

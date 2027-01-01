@@ -44,9 +44,10 @@ def nozzle(s, at, r, long, sides=24, rib=STEEL):
     s.turned((x - long * 0.2, y, z), (-1, 0, 0), [(0, r * 0.52), (0.03, r * 0.3), (0.05, 0)], SHINE, sides=sides)
 
 
-def chiron():
+def chiron(open_=False):
     """The trainer. Two seats behind flat glass, a tank on each side, a rocket at the back, and a bumper for when it goes wrong."""
     s = Ship(3, tile=5.0)
+    s.open = open_
     body = [(5, P.CREAM), (1, P.GREY)]
     band = lambda m, n: P.ORANGE if 2.0 < m[0] < 2.5 else None
     # The nose: blunt, because there is nothing to push through
@@ -114,129 +115,6 @@ def chiron():
     W.soot(s)
     W.burn(s, (-6.4, 0, -0.1), 1.3, 0.75)
     W.campaign(s, 107, 0.16, 0.55)
-    return s
-
-
-def ulysses():
-    """The interceptor: two long rockets, one over the other, and somebody sitting between them at the front. From ahead there is
-    hardly anything to aim at."""
-    s = Ship(4, tile=5.0)
-    hull = [(4, P.SLATE), (2, P.GREY)]
-    band = lambda m, n: P.ORANGE if 0.35 < m[0] < 0.95 else None
-    # The rockets
-    for up in (1, -1):
-        z = up * 1.42
-        P.armoured(s, cut([P.cham(-4.6, 0.74, 0.60, 0.26, z=z), P.cham(-3.8, 0.86, 0.72, 0.30, z=z), P.cham(0.9, 0.86, 0.72, 0.30, z=z), P.cham(1.9, 0.66, 0.50, 0.24, z=z - up * 0.12)], (0.35, 0.95)), hull, greeble=0.10, stripe=band)
-        P.bell(s, (-4.6, 0, z), 0.78, 1.9)
-        s.block((1.93, 0, z - up * 0.12), (0.05, 0.42, 0.28), COAL)
-        for y in (-0.2, 0.2):
-            s.turned((1.97, y, z - up * 0.12), (1, 0, 0), [(0, 0.12), (0.05, 0.12), (0.05, 0.09), (0.02, 0)], [STEEL, STEEL, BLACK], sides=14)
-        for x in (-4.0, 1.2):
-            P.jets(s, (x, 0, z + up * 0.78), (0, 0, up), 0.95)
-        # Pipes along the outside
-        for y in (-0.45, 0.45):
-            s.tube([(-3.7, y, z + up * 0.78), (0.6, y, z + up * 0.78)], 0.055, GUTS[2], sides=8)
-    # What is between them: a frame, with the works showing
-    P.truss(s, -4.2, 1.2, 0.50, 0.66, 5, 0.05)
-    P.tank(s, (-4.0, 0, 0), (0.4, 0, 0), 0.46, P.CREAM, P.ORANGE)
-    # The pilot
-    P.armoured(s, [P.cham(0.8, 0.82, 0.72, 0.28, z=-0.06), P.cham(2.6, 0.92, 0.70, 0.30, z=-0.10), P.cham(4.6, 0.76, 0.46, 0.24, z=-0.30), P.cham(5.2, 0.54, 0.30, 0.18, z=-0.40)], hull, greeble=0.05)
-    half = lambda x, low, wide, mid, top: Ship.section(x, [(wide * 0.52, top), (wide * 0.92, mid), (wide, low)])
-    P.cabin(s, [half(4.75, 0.10, 0.60, 0.14, 0.20), half(3.95, 0.30, 0.72, 0.62, 0.92), half(2.70, 0.44, 0.76, 0.80, 1.14), half(1.70, 0.48, 0.70, 0.78, 1.04)], COAL, r=0.05)
-    s.loft([half(1.70, 0.40, 0.70, 0.78, 1.04), half(0.9, 0.40, 0.60, 0.62, 0.72)], P.SLATE, solid=False)
-    s.block((2.35, 0, 0.62), (0.10, 0.24, 0.34), COAL, taper=(1, 0.8))
-    s.block((5.24, 0, -0.40), (0.05, 0.34, 0.18), COAL)
-    s.turned((5.27, 0, -0.40), (1, 0, 0), [(0, 0.13), (0.06, 0.13), (0.06, 0.10), (0.02, 0)], [STEEL, STEEL, P.BEAMDIM], sides=16)
-    start = len(s.quads)
-    # A gun on each side, close in, with its magazine behind it
-    P.armoured(s, [P.cham(-1.4, 0.24, 0.36, 0.10, y=1.20, z=0.0), P.cham(2.2, 0.24, 0.34, 0.10, y=1.20, z=0.0)], [(1, P.GREY)], size=(1.0, 0.6), greeble=0.12)
-    P.gun(s, (2.2, 1.20, 0.0), 3.1, 0.085, 0.15)
-    for x in (-0.8, 1.4):
-        s.block((x, 0.86, 0), (0.16, 0.16, 0.12), STEEL)
-    # Flat radiators, edge on to whoever you are chasing
-    for k in range(6):
-        s.block((-4.1 + k * 0.42, 1.02, 0), (0.16, 0.045, 0.60), COAL, spin((0, 0, 1), 16))
-    s.tube([(-4.35, 1.02, 0.62), (-1.75, 1.02, 0.62)], 0.04, STEEL, sides=6)
-    s.tube([(-4.35, 1.02, -0.62), (-1.75, 1.02, -0.62)], 0.04, STEEL, sides=6)
-    P.rail(s, [(3.9, 0.84, -0.2), (2.9, 0.93, -0.2)], (0, 0.12, 0))
-    s.block((-4.2, 0.80, 1.42), (0.14, 0.09, 0.09), GREEN)
-    # Four arms, as far out as the hangar door allows: there is nothing out here to bank on, so this is what it turns with
-    for up in (1, -1):
-        P.outrigger(s, (-2.6, 0.62, up * 1.72), (-2.9, 2.75, up * 2.55), 1.35)
-    P.jets(s, (4.1, 0.80, -0.30), (0, 1, 0.1), 0.85)
-    # Missiles, two each side, clamped to a rail under the guns
-    s.block((0.1, 1.30, -0.52), (1.5, 0.09, 0.07), STEEL)
-    for y, z in ((1.12, -0.80), (1.52, -0.80)):
-        s.turned((-1.4, y, z), (1, 0, 0), [(0, 0.10), (0.05, 0.15), (2.4, 0.15), (2.5, 0.13), (2.8, 0.13), (3.05, 0.08), (3.15, 0)], [COAL, WHITE, STEEL, Paint("2f8fd0", 0.1, 0.4), COAL, COAL], sides=14)
-        for x in (-0.7, 0.8):
-            s.block((x, y, z + 0.17), (0.10, 0.17, 0.08), COAL)
-    s.mirrored(start)
-    s.block((-4.2, -0.80, 1.42), (0.15, 0.10, 0.10), P.PORT)
-    for side in (1, -1):
-        s.block((-1.4, side * 0.87, 1.42), (0.62, 0.03, 0.26), COAL)
-        s.lettering("53", (-1.4, side * 0.90, 1.42), (side, 0, 0), (0, 0, 1), 0.40, WHITE, lift=0.012, rows=24)
-        # The Crows' mark on the lower rocket: a beak and two feathers
-        crow = [((-0.62, 0.02), (0.28, 0.20), (0.28, -0.12)), ((0.28, 0.20), (0.62, 0.02), (0.28, -0.06)), ((-0.30, 0.12), (-0.95, 0.34), (0.02, 0.18)), ((-0.36, -0.02), (-1.00, -0.02), (-0.02, -0.10))]
-        for three in crow:
-            s.tri(*[V(-1.2 + a * 0.9, side * 0.874, -1.42 + b * 0.9) for a, b in three], WHITE, out=V(0, side, 0))
-    W.soot(s)
-    for z in (1.42, -1.42):
-        W.burn(s, (-5.0, 0, z), 1.3, 0.8, seed=z)
-    for y in (1.2, -1.2):
-        W.burn(s, (4.6, y, 0), 0.8, 0.6, seed=y)
-    W.campaign(s, 53, 0.17, 0.8)
-    return s
-
-
-def griffin():
-    """The light bomber: a wide cab for two, a frame with a torpedo clamped to each corner of it, and two rockets."""
-    s = Ship(22, tile=6.0)
-    hull = [(4, P.OLIVE), (2, P.GREY)]
-    band = lambda m, n: P.ORANGE if 5.0 < m[0] < 5.6 or -7.6 < m[0] < -7.1 else None
-    P.armoured(s, cut([P.cham(3.9, 1.60, 1.20, 0.46, z=-0.10), P.cham(6.2, 1.85, 1.30, 0.50, z=-0.10), P.cham(8.3, 1.65, 0.95, 0.42, z=-0.40), P.cham(9.2, 1.25, 0.62, 0.34, z=-0.62)], (5.0, 5.6)), hull, size=(1.8, 1.1), stripe=band)
-    half = lambda x, low, wide, mid, top: Ship.section(x, [(wide * 0.66, top), (wide * 0.95, mid), (wide, low)])
-    P.cabin(s, [half(8.95, 0.00, 1.15, 0.05, 0.12), half(7.90, 0.42, 1.42, 1.02, 1.42), half(6.30, 0.95, 1.55, 1.42, 1.86), half(5.35, 1.00, 1.45, 1.36, 1.74)], P.ORANGE, r=0.055)
-    s.loft([half(5.35, 0.9, 1.45, 1.36, 1.74), half(4.4, 0.9, 1.15, 1.10, 1.30)], P.OLIVE, solid=False)
-    s.tube([(8.95, 0, 0.12), (7.90, 0, 1.42), (6.30, 0, 1.86), (5.35, 0, 1.74)], 0.05, P.ORANGE, sides=6)
-    for y in (-0.62, 0.62):
-        s.block((6.3, y, 1.10), (0.12, 0.28, 0.46), COAL, taper=(1, 0.8))
-    s.block((9.24, 0, -0.62), (0.05, 0.86, 0.34), COAL)
-    for y in (-0.5, 0.5):
-        s.turned((9.28, y, -0.62), (1, 0, 0), [(0, 0.22), (0.06, 0.22), (0.06, 0.17), (0.02, 0)], [STEEL, STEEL, COOL], sides=18)
-    P.gun(s, (8.6, 0.0, -1.18), 2.3, 0.09, 0.0)
-    # Frame and tank
-    P.truss(s, -5.2, 4.0, 0.85, 0.80, 6, 0.075)
-    P.tank(s, (-5.0, 0, 0), (3.6, 0, 0), 0.68, P.CREAM, P.ORANGE)
-    # A roof and a floor of armour over the torpedoes
-    for up in (1, -1):
-        P.armoured(s, [[V(x, y, up * (1.72 + t)) for y, t in ((-2.35, 0.0), (-1.9, 0.16), (1.9, 0.16), (2.35, 0.0), (2.35, -0.08), (-2.35, -0.08))] for x in (-4.4, 3.2)], hull, size=(1.7, 1.0), greeble=0.10)
-        for x in (-3.6, -0.6, 2.4):
-            s.block((x, 0, up * 1.24), (0.12, 0.9, 0.44), STEEL, taper=(1, 1))
-    start = len(s.quads)
-    for z in (0.86, -0.86):
-        P.torpedo(s, (-0.4, 1.80, z), 8.2, 0.50)
-        for x in (-2.9, -0.2, 2.0):
-            s.turned((x, 1.80, z), (1, 0, 0), [(-0.12, 0.50), (-0.12, 0.60), (0.12, 0.60), (0.12, 0.50)], P.YELLOW, sides=20)
-            s.block((x, 1.12, z), (0.10, 0.30, 0.10), STEEL)
-    P.bell(s, (-8.3, 1.05, 0), 0.86, 2.0)
-    for up in (1, -1):
-        P.outrigger(s, (-6.4, 1.75, up * 0.85), (-6.6, 3.45, up * 2.35), 1.8)
-        P.jets(s, (4.7, 1.72, up * 0.72), (0, 1, up * 0.5), 1.2)
-    P.ladder(s, (4.4, 1.68, -0.9), (0, 0, 1), (1, 0, 0), 5)
-    P.rail(s, [(7.8, 1.76, -0.1), (6.3, 1.90, -0.1)], (0, 0.14, 0))
-    s.block((-7.3, 2.0, 0.0), (0.16, 0.10, 0.10), GREEN)
-    s.mirrored(start)
-    s.block((-7.3, -2.0, 0.0), (0.17, 0.11, 0.11), P.PORT)
-    P.armoured(s, cut([P.cham(-8.3, 1.80, 1.05, 0.44), P.cham(-7.5, 1.95, 1.20, 0.48), P.cham(-5.1, 1.75, 1.10, 0.44)], (-7.6, -7.1)), hull, size=(1.6, 1.0), greeble=0.18, stripe=band)
-    # A turret behind the cab
-    s.turned((3.1, 0, 1.86), (0, 0, 1), [(-0.1, 0.62), (0.18, 0.62), (0.22, 0.54), (0.56, 0.46), (0.76, 0.2), (0.80, 0)], [STEEL, STEEL, P.OLIVE, P.OLIVE, P.OLIVE], sides=22)
-    for y in (-0.17, 0.17):
-        s.tube([(2.9, y, 2.24), (1.3, y, 2.44)], [0.06, 0.045], STEEL, sides=8)
-    for side in (1, -1):
-        s.lettering("B-4", (-6.3, side * 1.88, 0.0), (side, 0, 0), (0, 0, 1), 0.80, WHITE, lift=0.09, rows=26)
-    W.soot(s)
-    W.burn(s, (-8.6, -1, 0), 1.7, 0.8, (-8.6, 1, 0))
-    W.campaign(s, 204, 0.24, 0.7)
     return s
 
 
@@ -542,21 +420,51 @@ def cockpit(fighter=False):
         s.block(at + face @ V(-0.017, w * 0.72, 0.0), (0.002, 0.012, 0.075), p, face)
     for k in range(9):
         s.block(V(0.815, -0.40 + k * 0.10, -0.495), (0.012, 0.018, 0.010), (amber, trim, trim)[k % 3], face)
-    # The nose, seen over the dash
-    if not fighter:
-        P.armoured(s, [P.cham(1.9, 1.00, 0.62, 0.30, z=-1.46), P.cham(3.3, 0.84, 0.50, 0.26, z=-1.54), P.cham(3.75, 0.62, 0.36, 0.20, z=-1.58)], [(1, P.ORANGE)], greeble=0, first=False)
-        return s
-    P.armoured(s, [P.cham(1.6, 0.86, 0.60, 0.26, z=-1.36), P.cham(2.5, 0.66, 0.42, 0.22, z=-1.46), P.cham(3.0, 0.50, 0.30, 0.17, z=-1.52)], [(3, P.SLATE), (1, P.GREY)], greeble=0, first=False)
+    # ---- What is behind and below the pilot, for when they look round: the seat, the walls, and a bulkhead
+    wall, soft = Paint("2f3538", 0.3, 0.5, vary=0.03), Paint("3a3326", 0.0, 0.9, vary=0.03)
+    strip = Paint("6fc7ff", 0, 0.4, 0.07)
     for side in (-1, 1):
-        # The guns, one over the other, out past the nose on each side
-        P.gun(s, (0.9, side * 1.18, -0.86), 3.0, 0.075, 0.13)
-        s.block((0.6, side * 1.18, -0.86), (0.5, 0.16, 0.26), P.GREY)
-        # And something to say whose it is
-        s.block((0.86, side * 0.52, -0.40), (0.05, 0.05, 0.004), P.ORANGE)
+        # The side of the tub, under the rail
+        rows = [[V(x, side * y, z) for x in (1.00, 0.55, 0.0, -0.60, -1.10)] for y, z in ((0.90, -0.235), (0.90, -0.46), (0.80, -0.72), (0.66, -1.05))]
+        for r0, r1 in zip(rows, rows[1:]):
+            for k in range(4):
+                t = 0.72 if k == 0 else 1.0
+                c0, c1 = V(1, 0.97 if k == 0 else 1, 1), V(1, 1, 1)
+                s.quad(r0[k] * c0, r0[k + 1] * c1, r1[k + 1] * c1, r1[k] * c0, wall, out=V(0, -side, 0))
+        s.block((-0.30, side * 0.885, -0.33), (0.40, 0.008, 0.005), strip)
+        for k in range(3):
+            s.block((-0.62 + k * 0.30, side * 0.875, -0.47), (0.11, 0.015, 0.065), pad)
+            s.block((-0.62 + k * 0.30, side * 0.858, -0.47), (0.085, 0.004, 0.045), (teal, amber, trim)[k])
+    s.quad(V(1.5, -0.6, -1.05), V(-1.1, -0.66, -1.05), V(-1.1, 0.66, -1.05), V(1.5, 0.6, -1.05), pad, out=V(0, 0, 1))
+    s.block((-0.52, 0, -0.58), (0.06, 0.24, 0.40), soft, spin((0, 1, 0), -9), taper=(0.9, 0.80))
+    for k in range(4):
+        s.block((-0.445 - k * 0.025, 0, -0.82 + k * 0.17), (0.022, 0.20 - k * 0.012, 0.072), soft, spin((0, 1, 0), -7))
+    s.block((-0.60, 0, -0.10), (0.05, 0.12, 0.085), soft, spin((0, 1, 0), -4), taper=(0.9, 0.8))
+    s.block((-0.05, 0, -0.86), (0.34, 0.27, 0.07), soft)
+    # The bulkhead, leaning back, with what nobody has time to look at on it
+    lean = spin((0, 1, 0), -16)
+    s.block((-1.12, 0, -0.55), (0.05, 0.88, 0.56), wall, lean, taper=(1, 0.90))
+    for y, z, w, h, p in ((-0.55, -0.30, 0.16, 0.10, teal), (0.55, -0.30, 0.16, 0.10, amber), (-0.55, -0.62, 0.20, 0.13, trim), (0.55, -0.62, 0.20, 0.13, trim)):
+        s.block(V(-1.12, 0, -0.55) + lean @ V(0.055, y, z + 0.55), (0.012, w, h), pad, lean)
+        s.block(V(-1.12, 0, -0.55) + lean @ V(0.069, y, z + 0.55), (0.003, w * 0.85, h * 0.8), p, lean)
+    for side in (-1, 1):
+        s.tube([(-1.16, side * 0.30, -0.10), (-1.14, side * 0.34, -0.55), (-1.02, side * 0.40, -1.0)], 0.035, GUTS[2], sides=8)
+    s.tube([(-0.95, -0.80, -0.02), (-0.95, 0.80, -0.02)], 0.028, frame, sides=8)
+    # ---- And the rest of the ship, as it is from here, without the glass or anything that would be in the way
+    import fighters
+    whole = fighters.ulysses(True) if fighter else chiron(True)
+    eye = V(3.0, 0.0, 1.18)
+    low, high = (V(0.25, -0.96, 0.05), V(4.35, 0.96, 3.0)) if fighter else (V(-1.3, -1.02, 0.10), V(4.75, 1.02, 3.0))
+    for q, n, look in zip(whole.quads, whole.norms, whole.look):
+        mid = sum(q) / 4
+        if not (np.all(mid > low) and np.all(mid < high)):
+            s.quads.append(tuple(p - eye for p in q))
+            s.norms.append(n)
+            s.look.append(look)
     return s
 
 
-ALL = {"Chiron": lambda: chiron().save("Chiron", reach=1.6, rays=64), "Ulysses": lambda: ulysses().save("Ulysses", reach=1.8, rays=64), "Griffin": lambda: griffin().save("Griffin", reach=2.4, rays=64), "Hydra": lambda: hydra().save("Hydra", reach=3.5, rays=64),
+ALL = {"Chiron": lambda: chiron().save("Chiron", reach=1.6, rays=64), "Hydra": lambda: hydra().save("Hydra", reach=3.5, rays=64),
        "Iris": lambda: iris().save("Iris", reach=2.5, rays=48),
        "Atlas": lambda: atlas().save("Atlas", reach=14), "Buoy": lambda: buoy().save("Buoy", reach=1.5), "Station": lambda: station().save("Station", reach=26), "StationRing": lambda: station_ring().save("StationRing", reach=26),
        "Cockpit": lambda: cockpit().save("Cockpit", reach=0.35, rays=64), "CockpitUlysses": lambda: cockpit(True).save("CockpitUlysses", reach=0.35, rays=64)}

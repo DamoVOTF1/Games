@@ -21,6 +21,8 @@ public:
 	FVector2D Cursor() const;
 	/** The mouse is a stick while flying, and a pointer the rest of the time. */
 	void SetFlying(bool bNow);
+	/** How far the pilot has turned their head while the key for it is held, in degrees to the right and up. Nothing as soon as it is not. */
+	const FVector2D& GetHead() const { return Head; }
 	/** Where the mouse has the stick, for the display. */
 	FVector2D GetStick() const { return Stick; }
 	void Centre() { Stick = FVector2D::ZeroVector; }
@@ -33,6 +35,7 @@ private:
 	static float Bend(float Raw);
 
 	FVector2D Stick = FVector2D::ZeroVector;
+	FVector2D Head = FVector2D::ZeroVector;
 	bool bFlying = false;
 	bool bSet = false;
 };

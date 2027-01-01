@@ -14,6 +14,7 @@ namespace fp
 		float Left = 1.f;    // seconds
 		int By = -1;         // who fired it: a thing, or -1 for the player
 		int Team = 1;
+		bool bShell = false; // out of one of the big ship's own guns, and heavier than what a fighter fires
 	};
 
 	struct Missile
@@ -32,13 +33,17 @@ namespace fp
 		enum class Kinds { Spark, Blast, Jump } Kind = Kinds::Spark;
 		V3 At;
 		float Age = 0.f;
+		float Size = 1.f;
 	};
 
-	/** What a missile leaves behind it. */
+	/** What a missile leaves behind it, or what a torpedo does, which is blue and stays for longer. */
 	struct Puff
 	{
 		V3 At;
 		float Age = 0.f;
+		float Lasts = 1.6f;
+		bool bBlue = false;
+		V3 Way;              // along it, for the ones that are blue
 	};
 
 	class Arms
@@ -67,6 +72,8 @@ namespace fp
 		/** Somebody other than the player fires. */
 		void Shoot(const Place& From, const V3& Going, const V3& Way, int By, int Team);
 		void Launch(const Place& From, const V3& Going, int By, int Team);
+		/** One of the guns on a big ship. */
+		void Spray(const V3& From, const V3& Going, const V3& Way, int By, int Team);
 
 		std::vector<Bolt> Bolts;
 		std::vector<Missile> Missiles;

@@ -17,8 +17,9 @@ public:
 	APilotCamera();
 
 	void Setup(const fp::Tuning& Tune);
-	/** With the player. bGlance turns their head towards whatever they have been sent to. */
-	void Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds);
+	/** With the player. bGlance turns their head towards whatever they have been sent to. Head is where they are looking by themselves, in degrees to the
+	 *  right and up, and nothing when they are not. */
+	void Fly(const fp::Mission& M, bool bGlance, const FVector2D& Head, float DeltaSeconds);
 	/** Slowly round something, in metres. */
 	void Circle(const FVector& Middle, float Out, float Up, float Seconds, float Shift, float DeltaSeconds);
 	void NextView() { bChase = !bChase; bSnap = bCut = true; }
@@ -45,6 +46,7 @@ private:
 	bool bWasFar = false;
 	float Shaking = 0.f;
 	float Glance = 0.f;
+	FVector2D Turned = FVector2D::ZeroVector;
 	float View = 78.f;
 	float Back = 24.f;
 	float Rise = 6.5f;

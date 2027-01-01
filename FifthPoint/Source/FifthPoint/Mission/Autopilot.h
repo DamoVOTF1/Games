@@ -11,6 +11,17 @@ namespace fp
 		Hands Do;
 		V3 To;
 		const Step* S = M.Doing();
+		if (M.Striking() && M.Guns.Target < 0)
+		{
+			// Back to where they are all going to
+			const Place Ship = M.Things[static_cast<size_t>(M.Find("Warthog"))].Now;
+			To = Ship.Point({200.f, 700.f, 220.f});
+			const V3 In = M.Me.Now.InsideWay(To - M.Me.Now.At);
+			Do.Right = Clamp(std::atan2(In.Y, In.X) * 2.2f, -1.f, 1.f);
+			Do.Up = Clamp(std::atan2(In.Z, std::sqrt(In.X * In.X + In.Y * In.Y)) * 2.2f, -1.f, 1.f);
+			Do.Set = In.Length() > 900.f ? 10 : In.Length() > 250.f ? 4 : 0;
+			return Do;
+		}
 		if (!M.Target(To))
 		{
 			Do.Set = M.bFought ? 3 : 5;
@@ -23,6 +34,9 @@ namespace fp
 			const float Far = (T.Now.At - M.Me.Now.At).Length();
 			V3 Aim, There;
 			if (M.Guns.Lead(M.Me, T, Aim)) { To = Aim; }
+			// Something that runs has to be cut off, and not followed
+			if (M.Striking() && Far > 800.f && Arms::Lead(M.Me.Now.At, {}, T.Now.At, T.Going, M.Mine.Burn, 0.f, Aim)) { To = Aim; }
+			Do.bNear = M.Striking() && std::fmod(M.Clock, 6.f) < 0.02f;
 			const bool bOn = Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9950f;
 			Do.bGun = bOn && Far < 900.f && std::fmod(M.Clock, 1.3f) < 0.8f;
 			// No help with these at all: they go where the nose points
@@ -34,7 +48,7 @@ namespace fp
 			for (const Thing& Rock : M.Things)
 			{
 				const V3 Gone = Rock.Now.At - M.Me.Now.At;
-				if (Rock.bHere && Rock.Solid && Gone.Length() < Rock.Long * 0.9f + 120.f && Dot(Gone, M.Me.Going) > 0.f)
+				if (Rock.bHere && Rock.Solid && Rock.Long < 2000.f && Gone.Length() < Rock.Long * 0.9f + 120.f && Dot(Gone, M.Me.Going) > 0.f)
 				{
 					const V3 Way = M.Me.Going.Unit();
 					To = M.Me.Now.At + (Way * 0.5f - (Gone - Way * Dot(Gone, Way)).Unit()) * 300.f;

@@ -2,6 +2,27 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.011 - 1 January 2027
+
+What Damien asked for on New Year's Eve.
+
+- Mission 3, Point Defence. The Warthog jumps to Gliese 661, and Ruairi briefs you on how the Kral fight: torpedoes, from a long way off. Fighters chase them down.
+- The Warthog fires her point defence: thirty-two small guns round her hull, in bursts, at whatever is coming.
+- Torpedoes are twelve metres long and leave a blue trail. They are faster than you are with the throttle open, and slower than you are on the burner. The display says how long each one has to run.
+- The launch rails are gone. The Warthog carries ten fighters and no more, and each has a stall of its own, with a rack, a service arm, a workbench, missiles on a trolley and a number on the wall. Deck control flies you out of yours, across to the lane and through the door, and then the ship is yours. The officers' transport has the back of the deck.
+- Whoever speaks on the radio has their name and face at the top right, and the mission board has the face too. Mouths move with the voice.
+- The ship you are aiming at is on the display in three dimensions, turned the way it really is. So is your own.
+- T is the nearest target and Y the next one.
+- Hold Ctrl to look round the cockpit. Let go and you are looking ahead again. There is a cockpit to look at now: a seat, walls, and the rest of your ship behind you.
+- Alpha wing obeys the same physics as you do, all the time. Nobody shoots off when you get to the Warthog: they keep to her speed limit, turn towards where they are going, and ease off when they get there.
+- Jumps are a fifth quicker.
+- Every word on the radio is military, with Damien's own edits in it, and recorded again.
+- The fleet has been redrawn. Armour is curved and the plates follow it, canopies are one piece of glass, and there are lines of light along the hulls. The Ulysses, the light bomber and everything that turns a ship with jets are new designs.
+- The light bomber is the Odysseus class. New ships: the Hermes class transport, and the UTA Owl, a science ship 353 metres long with a ring, a bar and a drum of scanners that never stop turning. She is in the first mission, and in the ship viewer.
+- Kronos Yard, seven kilometres of it, is off to port in the first mission, with four ships on the slips.
+- The star map has a search: start typing. It shows where the fleet is and where it is going, for each mission. UTA space is green. The Kral are red, and only where they are known to touch it. Systems that belong to somebody have planets with names. What used to be lines of sight are Lagrange point connections.
+- If you are on the far side of the Warthog when you are told to land, the marker takes you round her and not through her.
+
 ## v0.010 - 31 December 2026
 
 What Damien said after flying v0.009.

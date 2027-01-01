@@ -51,8 +51,20 @@ namespace fp
 
 	void Arms::Shoot(const Place& From, const V3& Going, const V3& Way, int By, int Team)
 	{
-		Bolts.push_back({From.Point({5.6f, By % 2 ? 1.2f : -1.2f, 0.f}), Going + Way * Speed, Lasts, By, Team});
+		Bolts.push_back({From.Point({5.6f, By % 2 ? 1.2f : -1.2f, 0.f}), Going + Way * Speed, Lasts, By, Team, false});
 		Reports.push_back({Did::Shot, -2, false, By, {}});
+	}
+
+	void Arms::Spray(const V3& From, const V3& Going, const V3& Way, int By, int Team)
+	{
+		Bolt B;
+		B.At = From;
+		B.Going = Going + Way * Speed;
+		B.Left = Lasts * 1.15f;
+		B.By = By;
+		B.Team = Team;
+		B.bShell = true;
+		Bolts.push_back(B);
 	}
 
 	void Arms::Launch(const Place& From, const V3& Going, int By, int Team)
@@ -140,7 +152,7 @@ namespace fp
 		for (int I = 0; I < static_cast<int>(Things.size()); ++I)
 		{
 			const Thing& T = Things[static_cast<size_t>(I)];
-			if (!T.bHere || T.Does == Thing::Ways::Parked || I == By || (By >= 0 && T.Team == Team))
+			if (!T.bHere || T.Does == Thing::Ways::Parked || T.bStall || I == By || (By >= 0 && T.Team == Team))
 			{
 				continue;
 			}
@@ -183,7 +195,7 @@ namespace fp
 			T.Hull = std::max(0.f, T.Hull - Much);
 			T.Struck = 0.f;
 		}
-		Bursts.push_back({bMissile ? Burst::Kinds::Blast : Burst::Kinds::Spark, At, 0.f});
+		Bursts.push_back({bMissile ? Burst::Kinds::Blast : Burst::Kinds::Spark, At, 0.f, 1.f});
 		Reports.push_back({bMissile ? Did::Blast : Did::Struck, Which, bMissile, By, At});
 	}
 
@@ -241,7 +253,9 @@ namespace fp
 			if (M.Puffed > 0.03f)
 			{
 				M.Puffed = 0.f;
-				Smoke.push_back({M.Now.Point({-1.6f, 0.f, 0.f}), 0.f});
+				Puff P;
+				P.At = M.Now.Point({-1.6f, 0.f, 0.f});
+				Smoke.push_back(P);
 			}
 			int Which = -1;
 			V3 Where;
@@ -252,7 +266,7 @@ namespace fp
 			}
 			else if (M.Age > Flies)
 			{
-				Bursts.push_back({Burst::Kinds::Blast, M.Now.At, 0.f});
+				Bursts.push_back({Burst::Kinds::Blast, M.Now.At, 0.f, 1.f});
 			}
 			if (bHit || M.Age > Flies)
 			{
@@ -283,7 +297,7 @@ namespace fp
 			const V3 From = Me.Now.Point({5.6f, bOther ? 1.2f : -1.2f, 0.f});
 			const float Far = Target >= 0 ? std::max(60.f, (Things[static_cast<size_t>(Target)].Now.At - Me.Now.At).Length()) : 1200.f;
 			const V3 Way = (Me.Now.At + Aim * Far - From).Unit();
-			Bolts.push_back({From, Me.Going + Way * Speed, Lasts, -1, 1});
+			Bolts.push_back({From, Me.Going + Way * Speed, Lasts, -1, 1, false});
 			++Shots;
 			Reports.push_back({Did::Shot, -2, false, -1, {}});
 		}
@@ -308,14 +322,15 @@ namespace fp
 		}
 		bHeld = Do.bMissile;
 
-		const auto Old = [Dt](auto& List, float Last) {
-			for (auto& One : List)
-			{
-				One.Age += Dt;
-			}
-			List.erase(std::remove_if(List.begin(), List.end(), [Last](const auto& One) { return One.Age > Last; }), List.end());
-		};
-		Old(Bursts, 1.2f);
-		Old(Smoke, 1.6f);
+		for (Burst& B : Bursts)
+		{
+			B.Age += Dt;
+		}
+		for (Puff& P : Smoke)
+		{
+			P.Age += Dt;
+		}
+		Bursts.erase(std::remove_if(Bursts.begin(), Bursts.end(), [](const Burst& B) { return B.Age > 1.2f; }), Bursts.end());
+		Smoke.erase(std::remove_if(Smoke.begin(), Smoke.end(), [](const Puff& P) { return P.Age > P.Lasts; }), Smoke.end());
 	}
 }

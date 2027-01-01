@@ -1,5 +1,6 @@
 #include "Map/Chart.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <queue>
 #include <sstream>
@@ -84,6 +85,110 @@ namespace fp
 			Lines.push_back(L);
 		}
 		return Count > 0;
+	}
+
+	bool Chart::Tell(const std::string& Story)
+	{
+		for (const std::vector<std::string>& C : CellsOf(Story))
+		{
+			const int Which = C.empty() ? -1 : Find(C[0]);
+			if (C.size() < 5 || Which < 0)
+			{
+				return false;
+			}
+			System& S = All[static_cast<size_t>(Which)];
+			S.bHome = C[1] == "HOME";
+			S.Side = C[1] == "UTA" ? System::Sides::UTA : System::Sides::Kral;
+			S.Since = std::atoi(C[2].c_str());
+			std::istringstream Places(C[3]);
+			std::string One;
+			while (std::getline(Places, One, ';'))
+			{
+				const size_t From = One.find_first_not_of(' ');
+				if (From != std::string::npos)
+				{
+					S.Places.push_back(One.substr(From));
+				}
+			}
+			S.About = C[4];
+			// Somebody may put a comma in what it says
+			for (size_t I = 5; I < C.size(); ++I)
+			{
+				S.About += "," + C[I];
+			}
+		}
+		return true;
+	}
+
+	System::Sides Chart::Known(int Which, int Mission) const
+	{
+		if (Which < 0 || Which >= static_cast<int>(All.size()))
+		{
+			return System::Sides::Nobody;
+		}
+		const System& S = All[static_cast<size_t>(Which)];
+		if (S.Since > Mission || S.bHome)
+		{
+			return System::Sides::Nobody;
+		}
+		if (S.Side == System::Sides::Kral)
+		{
+			for (const int To : S.Links)
+			{
+				if (All[static_cast<size_t>(To)].Side == System::Sides::UTA && All[static_cast<size_t>(To)].Since <= Mission)
+				{
+					return System::Sides::Kral;
+				}
+			}
+			return System::Sides::Nobody;
+		}
+		return S.Side;
+	}
+
+	std::vector<int> Chart::Search(const std::string& Letters, size_t Most) const
+	{
+		const auto Low = [](const std::string& Text) {
+			std::string Out;
+			for (const char C : Text)
+			{
+				Out += C >= 'A' && C <= 'Z' ? static_cast<char>(C - 'A' + 'a') : C;
+			}
+			return Out;
+		};
+		const std::string For = Low(Letters);
+		if (For.empty())
+		{
+			return {};
+		}
+		std::vector<std::pair<int, int>> Found;
+		for (int I = 0; I < static_cast<int>(All.size()); ++I)
+		{
+			const System& S = All[static_cast<size_t>(I)];
+			const std::string Name = Low(S.Name);
+			const size_t At = Name.find(For);
+			int Score = At == 0 ? (Name.size() == For.size() ? 0 : 1) : At != std::string::npos ? (Name[At - 1] == ' ' ? 2 : 3) : 9;
+			for (const std::string& Place : S.Places)
+			{
+				const std::string Called = Low(Place.substr(0, Place.find(':')));
+				Score = std::min(Score, Called.compare(0, For.size(), For) == 0 ? 2 : Called.find(For) != std::string::npos ? 4 : 9);
+			}
+			if (Score == 9 && Low(S.Between).find(For) != std::string::npos)
+			{
+				Score = 5;
+			}
+			if (Score < 9)
+			{
+				// The ones that can be crossed to come before the ones that cannot. All of them are nearest first already
+				Found.push_back({Score * 2 + (S.Gate == System::Gates::None ? 1 : 0), I});
+			}
+		}
+		std::sort(Found.begin(), Found.end());
+		std::vector<int> Out;
+		for (size_t I = 0; I < Found.size() && I < Most; ++I)
+		{
+			Out.push_back(Found[I].second);
+		}
+		return Out;
 	}
 
 	int Chart::Find(const std::string& Name) const
