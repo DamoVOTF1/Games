@@ -221,6 +221,7 @@ TArray<FPointRow> APointGameMode::GetRows() const
 		Rows.Add({EPointRow::Mission1, TEXT("Mission 1:  ") + Style::ToFString(Tune->Text("Mission01", "Mission", "Title")), FString()});
 		Rows.Add({EPointRow::Mission2, TEXT("Mission 2:  ") + Style::ToFString(Tune->Text("Mission02", "Mission", "Title")), FString()});
 		Rows.Add({EPointRow::Mission3, TEXT("Mission 3:  ") + Style::ToFString(Tune->Text("Mission03", "Mission", "Title")), FString()});
+		Rows.Add({EPointRow::Mission4, TEXT("Mission 4:  ") + Style::ToFString(Tune->Text("Mission04", "Mission", "Title")), FString()});
 		Rows.Add({EPointRow::Ships, TEXT("Ships"), FString()});
 		Rows.Add({EPointRow::Map, TEXT("Star map"), FString()});
 		Rows.Add({EPointRow::Invert, TEXT("Invert pitch"), Inverted});
@@ -278,8 +279,9 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 	case EPointRow::Mission1:
 	case EPointRow::Mission2:
 	case EPointRow::Mission3:
+	case EPointRow::Mission4:
 	case EPointRow::Next:
-		Number = Row.Does == EPointRow::Mission1 ? 0 : Row.Does == EPointRow::Mission2 ? 1 : Row.Does == EPointRow::Mission3 ? 2 : Number + 1;
+		Number = Row.Does == EPointRow::Mission1 ? 0 : Row.Does == EPointRow::Mission2 ? 1 : Row.Does == EPointRow::Mission3 ? 2 : Row.Does == EPointRow::Mission4 ? 3 : Number + 1;
 		Fleet = Number;
 		Speaker->Cut();
 		Begin();
@@ -615,7 +617,7 @@ void APointGameMode::RunTour(float DeltaSeconds)
 			TourNotes += FString::Printf(TEXT("Mission %d took %d s, %d warnings, %d scrapes, %d lasers hit, %d missiles hit, %d destroyed\n"), Number + 1, FMath::RoundToInt32(Mission->Clock), Mission->Warnings, Mission->Scrapes, Mission->Guns.Struck, Mission->Guns.Landed, Mission->MyKills);
 			Go();
 		}
-		else if (TourAge > 600.f)
+		else if (TourAge > 720.f)
 		{
 			TourNotes += FString::Printf(TEXT("Mission %d never ended\n"), Number + 1);
 			Go();
@@ -700,6 +702,9 @@ void APointGameMode::RunTour(float DeltaSeconds)
 	case 9: Board(2); break;
 	case 10: Fly(2); break;
 	case 11: Flown(TEXT("mission3")); break;
+	case 12: Board(3); break;
+	case 13: Fly(3); break;
+	case 14: Flown(TEXT("mission4")); break;
 	default:
 		if (TourAge > 3.f)
 		{

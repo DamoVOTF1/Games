@@ -14,13 +14,13 @@ namespace fp
 
 	const std::vector<std::string>& Tuning::Areas()
 	{
-		static const std::vector<std::string> All = {"Flight", "World", "Mission01", "Mission02", "Mission03", "Ships", "Controls", "Sounds"};
+		static const std::vector<std::string> All = {"Flight", "World", "Mission01", "Mission02", "Mission03", "Mission04", "Ships", "Controls", "Sounds"};
 		return All;
 	}
 
 	const std::vector<std::string>& Tuning::Missions()
 	{
-		static const std::vector<std::string> All = {"Mission01", "Mission02", "Mission03"};
+		static const std::vector<std::string> All = {"Mission01", "Mission02", "Mission03", "Mission04"};
 		return All;
 	}
 

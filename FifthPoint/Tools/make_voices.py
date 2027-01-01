@@ -30,9 +30,11 @@ CAST = {
     "Deck Control": ("am_fenrir", 1.0),
     "Captain Marsh": ("af_sarah", 0.96),
     "Lt Commander Oskker": ("bm_george", 0.98),
+    "Fleet Control": ("bm_daniel", 0.98),
 }
 CAST["Ruairi M"] = CAST["Alpha One"]
 RATE = 24000
+LINK = 16000        # nothing over the radio is higher than 4.8 kHz, so there is no need to keep more than this of it
 
 
 def band(low, high, order=2):
@@ -75,6 +77,15 @@ def room(a):
     return a * 0.80
 
 
+def save(name, a, rate, link):
+    """Sixteen bits, but only the top thirteen of them are used. Nobody can hear the other three, and it zips to half the size without."""
+    if link and rate != LINK:
+        part = int(np.gcd(rate, LINK))
+        a, rate = signal.resample_poly(a, LINK // part, rate // part), LINK
+    with open(os.path.join(HERE, "Voices", name + ".voice"), "wb") as out:
+        out.write(b"FPV1" + struct.pack("<II", rate, len(a)) + (np.round(np.clip(a, -1, 1) * 4000) * 8).astype("<i2").tobytes())
+
+
 if __name__ == "__main__":
     model = Kokoro(os.path.join(sys.argv[1], "kokoro-v1.0.onnx"), os.path.join(sys.argv[1], "voices-v1.0.bin"))
     os.makedirs(os.path.join(HERE, "Voices"), exist_ok=True)
@@ -96,8 +107,7 @@ if __name__ == "__main__":
                 continue
             a = say(model, words, key["Who"])
             a = radio(a) if kind == "Line" else room(a)
-            with open(os.path.join(HERE, "Voices", name + ".voice"), "wb") as out:
-                out.write(b"FPV1" + struct.pack("<II", RATE, len(a)) + (np.clip(a, -1, 1) * 32000).astype("<i2").tobytes())
+            save(name, a, RATE, kind == "Line")
             print("%-10s %-20s %4.1f s  %s" % (name, key["Who"], len(a) / RATE, words), flush=True)
     for old in set(os.listdir(os.path.join(HERE, "Voices"))) - wanted:
         os.remove(os.path.join(HERE, "Voices", old))

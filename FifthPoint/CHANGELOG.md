@@ -2,6 +2,24 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.012 - 1 January 2027
+
+What Damien said after flying v0.011, and Mission 4.
+
+- Mission 4, Fleet Liaison. The Warthog joins the 5th Fleet at Mu Herculis. Alpha wing launches on point defence, flies the length of the fleet, escorts Captain Marsh to the flagship, and comes home over the top of it.
+- The 5th Fleet is all there: the dreadnought UTA Mammoth, which is the flagship, the carrier UTA Lion, four destroyers and seven cruisers, with the old carrier, the science ship, freighters, shuttles and patrols round them. Each has her own name on her side. Look at a ship and the display says what class she is.
+- A new class: the Diomedes class heavy cruiser, 1,215 metres, mostly gun.
+- Stand Fast, the 5th Fleet's home station: a fortress 5,400 metres tall, with eight piers.
+- Deianira, a world that people live on, with seas, storms and ice, and towns that light up on the night side.
+- Landing gear. Two halves of the hull slide back, there is a proper bay behind them, and the legs come down out of it. Fighters stand on them in the hangar, fold them away on the way out, and put them down again when deck control takes over. Three lamps by your own ship say what they are doing, and you can hear them through the floor.
+- The faces on the radio are new, and meant to look like people. Badges go by rank: four bars for a captain, two and a thin one for a lieutenant commander, three chevrons for a sergeant, and nothing for anybody whose rank nobody has said.
+- Mission 2 ends with Lieutenant Commander Oskker's appraisal, which depends on how many you shot down.
+- Mission 3 says that it is another training exercise. It does not say any more than that.
+- The display says when your target is in laser range. Lasers reach two kilometres. It used to be 1.7.
+- Nobody tells you to use missiles on torpedoes any more, because they are no good at it.
+- Jumps are 15% quicker again, and so are the big ships coming out of them.
+- The download is smaller for what is in it: the big models and the recordings take up less room, with nothing missing that can be seen or heard.
+
 ## v0.011 - 1 January 2027
 
 What Damien asked for on New Year's Eve.

@@ -157,7 +157,7 @@ def painted(name, strength, cut=False):
     return m
 
 
-def sky(eye):
+def sky(eye, planets=(("Giant", (0.86, 0.44, -0.10), 50, 0.95), ("Moon", (0.90, -0.36, 0.20), 6, 1.1))):
     """The same dome and sheets as World/SpaceWorld.cpp."""
     def put(points, faces, places, material):
         me = bpy.data.meshes.new("Sky")
@@ -182,7 +182,7 @@ def sky(eye):
             a = j * (round_ + 1) + i
             faces.append((a, a + 1, a + round_ + 2, a + round_ + 1))
     put(points, faces, places, painted("Sky", 0.75))
-    for name, way, wide, strength in (("Giant", (0.86, 0.44, -0.10), 50, 0.95), ("Moon", (0.90, -0.36, 0.20), 6, 1.1)):
+    for name, way, wide, strength in planets:
         way = np.array(way) / np.linalg.norm(way)
         right = np.cross((0, 0, 1), way)
         right /= np.linalg.norm(right)
@@ -217,12 +217,16 @@ def scene(shot, path, eye=None, to=None, wide=78, cockpit=True, samples=48, size
         eye = at + x * 3.0 + z * 1.18
         to, up = eye + x * 100, z
         if cockpit:
-            ship("Cockpit", eye, x, z)
+            ship("CockpitUlysses" if shot.get("flown") == "Ulysses" else "Cockpit", eye, x, z)
     else:
-        ship("Chiron", at, x, z)
+        ship(shot.get("flown", "Chiron"), at, x, z)
         up = (0, 0, 1)
-    sky(np.array(eye, float))
-    for way, energy, colour in (((0.35, 0.75, 0.55), 0.55, (0.36, 0.72, 0.88)), ((0.86, 0.44, -0.10), 0.75, (1.0, 0.72, 0.48))):
+    mu = shot.get("sky") == "Mu"
+    if mu:
+        sky(np.array(eye, float), (("Home", (0.70, 0.54, -0.46), 64, 1.0),))
+    else:
+        sky(np.array(eye, float))
+    for way, energy, colour in (((-0.30, 0.60, 0.70), 0.55, (0.50, 0.64, 0.95)), ((0.70, 0.54, -0.46), 1.1, (0.52, 0.72, 1.0))) if mu else (((0.35, 0.75, 0.55), 0.55, (0.36, 0.72, 0.88)), ((0.86, 0.44, -0.10), 0.75, (1.0, 0.72, 0.48))):
         fill = bpy.data.lights.new("Fill", "SUN")
         fill.energy, fill.color, fill.use_shadow = energy, colour, False
         o = bpy.data.objects.new("Fill", fill)

@@ -11,7 +11,7 @@ namespace fp
 {
 	class Tuning;
 
-	enum class Noise { Tick, Pick, Step, RadioOn, RadioOff, Scrape, Cross, Clamp, Door, Warn, Lock, Open, Through, Shot, Launch, Hit, Blast, Tag, Empty, Count };
+	enum class Noise { Tick, Pick, Step, RadioOn, RadioOff, Scrape, Cross, Clamp, Door, Warn, Lock, Open, Through, Shot, Launch, Hit, Blast, Tag, Empty, Servo, Count };
 
 	class Synth
 	{

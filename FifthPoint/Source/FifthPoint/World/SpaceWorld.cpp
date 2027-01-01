@@ -59,6 +59,9 @@ namespace
 		{TEXT("Bison"), FVector(-942.0, 78.0, 30.0), 70.f, 320.f},
 		{TEXT("Bison"), FVector(-930.0, 78.0, -52.0), 59.f, 280.f},
 		{TEXT("Bison"), FVector(-946.0, 178.0, -4.0), 80.f, 340.f},
+		{TEXT("Jackal"), FVector(-521.0, 116.0, 0.0), 51.f, 230.f},
+		{TEXT("Jackal"), FVector(-491.0, 44.0, 10.0), 47.f, 210.f},
+		{TEXT("Jackal"), FVector(-485.0, 0.0, -30.0), 42.f, 190.f},
 		{TEXT("Lion"), FVector(-1538.0, 82.0, 74.0), 100.f, 470.f},
 		{TEXT("Lion"), FVector(-1538.0, 82.0, -78.0), 100.f, 470.f},
 		{TEXT("Lion"), FVector(-1520.0, 190.0, -2.0), 80.f, 400.f},
@@ -97,6 +100,13 @@ namespace
 		{TEXT("Yard"), FVector(0.0, 0.0, 1335.0), 230.f, FLinearColor(1.f, 0.10f, 0.05f), 3.6f, 0.0f},
 		{TEXT("Yard"), FVector(3430.0, 0.0, 0.0), 200.f, FLinearColor(0.9f, 0.95f, 1.f), 3.6f, 0.3f},
 		{TEXT("Yard"), FVector(-3430.0, 0.0, 0.0), 200.f, FLinearColor(0.9f, 0.95f, 1.f), 3.6f, 0.6f},
+		{TEXT("Jackal"), FVector(-357.0, 0.0, 239.0), 34.f, FLinearColor(1.f, 0.10f, 0.05f), 2.5f, 0.0f},
+		{TEXT("Jackal"), FVector(210.0, 157.0, -4.0), 26.f, FLinearColor(0.9f, 0.95f, 1.f), 2.5f, 0.5f, true},
+		{TEXT("StandFast"), FVector(63.0, 0.0, 3000.0), 260.f, FLinearColor(1.f, 0.10f, 0.05f), 3.4f, 0.0f},
+		{TEXT("StandFast"), FVector(2014.0, 834.0, 660.0), 220.f, FLinearColor(0.10f, 1.f, 0.35f), 3.4f, 0.4f, true},
+		{TEXT("StandFast"), FVector(-2014.0, 834.0, 660.0), 220.f, FLinearColor(0.10f, 1.f, 0.35f), 3.4f, 0.6f, true},
+		{TEXT("StandFast"), FVector(945.0, 2282.0, -560.0), 220.f, FLinearColor(1.f, 0.10f, 0.05f), 3.4f, 0.8f, true},
+		{TEXT("StandFast"), FVector(-945.0, 2282.0, -560.0), 220.f, FLinearColor(1.f, 0.10f, 0.05f), 3.4f, 0.2f, true},
 		{TEXT("Odysseus"), FVector(-6.3, 2.78, 0.52), 3.0f, FLinearColor(0.9f, 0.95f, 1.f), 1.7f, 0.0f, true},
 		{TEXT("Hydra"), FVector(-9.2, 5.5, 0.0), 4.5f, FLinearColor(0.9f, 0.95f, 1.f), 1.9f, 0.0f, true},
 		{TEXT("Stoat"), FVector(77.7, 0.0, 88.5), 16.f, FLinearColor(1.f, 0.10f, 0.05f), 2.2f, 0.0f},
@@ -127,6 +137,25 @@ namespace
 		{TEXT("Owl"), TEXT("OwlBar"), FVector(-66.0, 0.0, 67.0), FVector(0.0, 0.0, 1.0), 38.f},
 		{TEXT("Owl"), TEXT("OwlDrum"), FVector(-96.0, 0.0, -35.0), FVector(0.0, 0.0, 1.0), -19.f},
 		{TEXT("Station"), TEXT("StationRing"), FVector(0.0, 0.0, 0.0), FVector(0.0, 0.0, 1.0), 4.f},
+	};
+
+	/** A leg of the landing gear: where its hinge is, how high up the middle is that the halves of the hull go round, how far that is from the skin, and how wide
+	 *  each half is. The same numbers are in Tools/models/gear.py. */
+	struct FLeg
+	{
+		FVector Hinge;
+		float Round;
+		float Skin;
+		float Wide;
+	};
+	struct FGear
+	{
+		const TCHAR* Model;
+		FLeg Legs[3];
+	};
+	const FGear Gears[] = {
+		{TEXT("Ulysses"), {{FVector(3.60, 0.0, -0.52), 0.55f, 1.39f, 0.34f}, {FVector(-2.05, 1.68, -0.38), 0.f, 0.70f, 0.34f}, {FVector(-2.05, -1.68, -0.38), 0.f, 0.70f, 0.34f}}},
+		{TEXT("Chiron"), {{FVector(4.20, 0.0, -0.68), 9.f, 10.02f, 0.36f}, {FVector(-1.60, 1.62, -0.34), -0.10f, 0.56f, 0.34f}, {FVector(-1.60, -1.62, -0.34), -0.10f, 0.56f, 0.34f}}},
 	};
 }
 
@@ -312,7 +341,8 @@ void ASpaceWorld::Build(const fp::Tuning& Tune, const FString& Which)
 	}
 	if (Sky("GiantWide") > 0.f)
 	{
-		Hang(TEXT("Far"), TEXT("Giant"), ToGiant, PlanetFar, Sky("GiantWide"), Sky("GiantStrength"), -3);
+		const FString Planet = Style::ToFString(Tune.Text("World", In("Sky", "Planet"), "Planet"));
+		Hang(TEXT("Far"), *Planet, ToGiant, PlanetFar, Sky("GiantWide"), Sky("GiantStrength"), -3);
 	}
 	if (Sky("MoonWide") > 0.f)
 	{
@@ -461,6 +491,20 @@ void ASpaceWorld::Fill(const fp::Mission& M)
 	Turning.Reset();
 	TurningOn.Reset();
 	TurningHow.Reset();
+	for (TObjectPtr<UStaticMeshComponent>& One : Legs)
+	{
+		Drop(One);
+	}
+	for (TObjectPtr<UStaticMeshComponent>& One : Badges)
+	{
+		Drop(One);
+	}
+	Badges.Reset();
+	BadgesOn.Reset();
+	Legs.Reset();
+	Kept.Reset();
+	LegsOn.Reset();
+	LegsHow.Reset();
 	Drop(Mine);
 	Drop(Seat);
 	for (const fp::Thing& T : M.Things)
@@ -472,9 +516,19 @@ void ASpaceWorld::Fill(const fp::Mission& M)
 		{
 			AddTurning(Model, Ships.Num() - 1);
 		}
+		if (T.Bay > 0)
+		{
+			AddLegs(Model, Ships.Num() - 1);
+		}
+		if (!T.Badge.empty())
+		{
+			Badges.Add(AddPart(Style::Model(Style::ToFString(T.Badge)), Hull, true));
+			BadgesOn.Add(Ships.Num() - 1);
+		}
 	}
 	Flown = Style::ToFString(M.Flown);
 	Mine = AddPart(Style::Model(Flown), Hull, true);
+	AddLegs(Flown, -1);
 	Seat = AddPart(Style::Model(Flown == TEXT("Ulysses") ? TEXT("CockpitUlysses") : TEXT("Cockpit")), Hull, true);
 }
 
@@ -495,10 +549,26 @@ void ASpaceWorld::Display(const FString& Model)
 			TurningHow.RemoveAt(I);
 		}
 	}
+	for (int32 I = Badges.Num() - 1; I >= 0; --I)
+	{
+		if (BadgesOn[I] < 0)
+		{
+			Badges[I]->DestroyComponent();
+			Badges.RemoveAt(I);
+			BadgesOn.RemoveAt(I);
+		}
+	}
 	if (!Model.IsEmpty())
 	{
 		Shown = AddPart(Style::Model(Model), Hull, true);
 		Shown->SetWorldLocation(DisplayAt());
+		if (Model == TEXT("Bison") || Model == TEXT("Jackal") || Model == TEXT("Stoat"))
+		{
+			// The one that the class is shown by has its name on
+			Badges.Add(AddPart(Style::Model(TEXT("Name") + Model), Hull, true));
+			Badges.Last()->SetWorldLocation(DisplayAt());
+			BadgesOn.Add(-1);
+		}
 		AddTurning(Model, -1);
 	}
 	ShownModel = Model;
@@ -513,6 +583,77 @@ void ASpaceWorld::AddTurning(const FString& Model, int32 On)
 			Turning.Add(AddPart(Style::Model(Turns[I].Part), Hull, true));
 			TurningOn.Add(On);
 			TurningHow.Add(I);
+		}
+	}
+}
+
+void ASpaceWorld::AddLegs(const FString& Model, int32 On)
+{
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Gears); ++I)
+	{
+		if (Model != Gears[I].Model)
+		{
+			continue;
+		}
+		for (int32 Which = 0; Which < 3; ++Which)
+		{
+			Legs.Add(AddPart(Style::Model(Model + FString::Printf(TEXT("Door%d"), 2 * Which)), Hull, true));
+			Legs.Add(AddPart(Style::Model(Model + FString::Printf(TEXT("Door%d"), 2 * Which + 1)), Hull, true));
+			Legs.Add(AddPart(Style::Model(Model + (Which == 0 ? TEXT("LegNose") : TEXT("LegMain"))), Hull, true));
+		}
+		LegsOn.Add(On);
+		LegsHow.Add(I);
+		Kept.AddUnique(Style::Model(Model));
+		Kept.AddUnique(Style::Model(Model + TEXT("Open")));
+	}
+}
+
+void ASpaceWorld::MoveLegs(const fp::Mission& M)
+{
+	for (int32 I = 0; I < LegsOn.Num(); ++I)
+	{
+		const int32 On = LegsOn[I];
+		const FGear& Gear = Gears[LegsHow[I]];
+		UStaticMeshComponent* const Body = On >= 0 ? Ships[On].Get() : Mine.Get();
+		const float Down = On >= 0 ? M.Things[On].Gear : M.Gear;
+		// With holes in it while they are down, and in one piece when they are not
+		UStaticMesh* const Mesh = Style::Model(Down > 0.f ? FString(Gear.Model) + TEXT("Open") : FString(Gear.Model));
+		if (Body->GetStaticMesh() != Mesh)
+		{
+			Body->SetStaticMesh(Mesh);
+		}
+		const bool bSeen = Down > 0.f && Body->IsVisible();
+		const FTransform Ship = Body->GetComponentTransform();
+		// The hull first: in a little, and round to the side under the skin. Then the leg
+		const float Open = fp::Smooth(0.f, 0.36f, Down);
+		const float In = 0.06f * fp::Smooth(0.f, 0.25f, Open);
+		const float Out = fp::Smooth(0.30f, 1.f, Down);
+		for (int32 Which = 0; Which < 3; ++Which)
+		{
+			const FLeg& Leg = Gear.Legs[Which];
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				UStaticMeshComponent* const Door = Legs[I * 9 + Which * 3 + Side];
+				Door->SetVisibility(bSeen);
+				if (bSeen)
+				{
+					const double Angle = (Side == 0 ? -1.0 : 1.0) * fp::Smooth(0.12f, 1.f, Open) * Leg.Wide / Leg.Skin;
+					const double C = FMath::Cos(Angle), S = FMath::Sin(Angle);
+					const FMatrix Turn = FRotationMatrix::MakeFromXZ(FVector(1.0, 0.0, 0.0), FVector(0.0, -S, C));
+					const FVector Middle(0.0, Leg.Hinge.Y, Leg.Round);
+					const FVector Moved = Middle - FVector(0.0, C * Middle.Y - S * Middle.Z, S * Middle.Y + C * Middle.Z) + FVector(0.0, 0.0, In);
+					Door->SetWorldTransform(FTransform(FQuat(Turn), Moved * Style::Metre) * Ship);
+				}
+			}
+			UStaticMeshComponent* const Strut = Legs[I * 9 + Which * 3 + 2];
+			Strut->SetVisibility(bSeen && Open > 0.05f);
+			if (bSeen)
+			{
+				// Folded, its foot is towards the tail
+				const double Back = 0.5 * UE_DOUBLE_PI * (1.0 - Out);
+				const FMatrix Turn = FRotationMatrix::MakeFromXZ(FVector(FMath::Cos(Back), 0.0, -FMath::Sin(Back)), FVector(FMath::Sin(Back), 0.0, FMath::Cos(Back)));
+				Strut->SetWorldTransform(FTransform(FQuat(Turn), Leg.Hinge * Style::Metre) * Ship);
+			}
 		}
 	}
 }
@@ -963,6 +1104,14 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 		}
 	}
 
+	for (int32 I = 0; I < Badges.Num(); ++I)
+	{
+		if (const int32 On = BadgesOn[I]; On >= 0)
+		{
+			Badges[I]->SetWorldTransform(Ships[On]->GetComponentTransform());
+			Badges[I]->SetVisibility(Ships[On]->IsVisible());
+		}
+	}
 	for (int32 I = 0; I < Turning.Num(); ++I)
 	{
 		const FTurns& How = Turns[TurningHow[I]];
@@ -989,6 +1138,7 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 	Mine->SetVisibility(!bInside && bArrived);
 	Seat->SetWorldTransform(FTransform(Me.GetRotation(), Me.TransformPosition(Style::ToWorld(APilotCamera::Eyes))));
 	Seat->SetVisibility(bInside);
+	MoveLegs(M);
 	if (!bInside && bArrived)
 	{
 		const float Work = M.bAboard ? (M.Me.Speed() > 24.f ? 0.9f : M.Thrown > 1.4f ? 0.22f : 0.05f) : M.Dock > 0.f ? 0.25f * (1.f - M.Dock) : M.Me.bBurning ? 1.5f : 0.25f + 0.6f * M.Me.Throttle;

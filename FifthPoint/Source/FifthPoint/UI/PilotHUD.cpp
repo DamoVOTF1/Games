@@ -329,7 +329,9 @@ void APilotHUD::DrawThings(const fp::Mission& M)
 		{
 			continue; // it has a box of its own
 		}
-		const bool bOurs = T.Does == fp::Thing::Ways::Lead || T.Does == fp::Thing::Ways::Wing;
+		// Whoever the wing is looking after counts as well
+		const bool bWith = T.Does == fp::Thing::Ways::Ferry && T.Stage != fp::Thing::Trip::Aboard && T.Stage != fp::Thing::Trip::There;
+		const bool bOurs = T.Does == fp::Thing::Ways::Lead || T.Does == fp::Thing::Ways::Wing || bWith;
 		if (T.Does == fp::Thing::Ways::Bomber)
 		{
 			// Somebody who is not supposed to be here, and a long way off
@@ -403,10 +405,17 @@ void APilotHUD::DrawThings(const fp::Mission& M)
 			{
 				Write(Style::ToFString(T.Name), X, Y + H + 4.f, 15.f, Fade(Ice, 0.6f), EAlign::Centre);
 			}
-			else if (I == Seen && Half < 400.f)
+			else if (I == Seen && (Half < 400.f || T.Long > 400.f))
 			{
-				Write(Style::ToFString(T.Name), X, Y + H + 4.f, 19.f, Paper, EAlign::Centre);
-				Write(Metres(Far), X, Y + H + 27.f, 17.f, Fade(Paper, 0.75f), EAlign::Centre);
+				// What it is, and what kind. One that fills the view has it written across the middle
+				const float Down = Half < 400.f ? FMath::Min(Y + H + 4.f, 860.f) : FMath::Clamp(Y + 60.f, 300.f, 800.f);
+				const float Across = FMath::Clamp(X, 420.f, Wide - 420.f);
+				Write(Style::ToFString(T.Name), Across, Down, 21.f, Paper, EAlign::Centre, true);
+				if (!T.Kind.empty())
+				{
+					Write(Style::ToFString(T.Kind), Across, Down + 25.f, 17.f, Fade(Ice, 0.9f), EAlign::Centre);
+				}
+				Write(Metres(Far), Across, Down + 47.f, 17.f, Fade(Paper, 0.75f), EAlign::Centre);
 			}
 		}
 	}
@@ -565,6 +574,17 @@ void APilotHUD::DrawWing(const fp::Mission& M)
 	}
 	Box(X + 1.f, Row + 9.f, 8.f, 8.f, Mine);
 	Write(TEXT("Alpha Four  you"), X + 18.f, Row, 20.f, Mine);
+	// Somebody to look after, at the bottom of the same box
+	for (const fp::Thing& T : M.Things)
+	{
+		if (T.Does == fp::Thing::Ways::Ferry && T.Stage != fp::Thing::Trip::Aboard && T.Stage != fp::Thing::Trip::There)
+		{
+			Box(X - 14.f, Y - 10.f + Tall + 8.f, W + 28.f, 40.f, Fade(Ink, 0.50f));
+			Box(X - 14.f, Y - 10.f + Tall + 8.f, 3.f, 40.f, Orange);
+			Write(Style::ToFString(T.Name) + TEXT("  escort"), X + 18.f, Y + Tall + 4.f, 20.f, Orange);
+			Write(Metres((T.Now.At - M.Me.Now.At).Length()), X + W, Y + Tall + 4.f, 20.f, Fade(Paper, 0.8f), EAlign::Right);
+		}
+	}
 	if (bWing)
 	{
 		Write(M.Off < M.Near ? FString(TEXT("In position")) : Metres(M.Off) + TEXT(" off"), X + W, Row, 20.f, Mine, EAlign::Right);
@@ -813,7 +833,13 @@ void APilotHUD::DrawArms(const fp::Mission& M)
 		// Where to aim, so that the rounds and the target get there together
 		fp::V3 Lead;
 		FVector2D L;
-		if (Far < M.Guns.Speed * M.Guns.Lasts && M.Guns.Lead(M.Me, T, Lead) && Spot(Style::ToWorld(Lead), L))
+		const float Near = M.Guns.Speed * M.Guns.Lasts;
+		if (Far < Near * 2.f)
+		{
+			// Whether the lasers get that far yet
+			Write(Far < Near ? FString(TEXT("IN LASER RANGE")) : TEXT("Lasers in ") + Metres(Far - Near), Tx, Ty + Half + (Cells > 1 ? 36.f : 23.f), 18.f, Far < Near ? Mint : Fade(Paper, 0.75f), EAlign::Centre, Far < Near);
+		}
+		if (Far < Near && M.Guns.Lead(M.Me, T, Lead) && Spot(Style::ToWorld(Lead), L))
 		{
 			const float Lx = static_cast<float>(L.X);
 			const float Ly = static_cast<float>(L.Y);
@@ -827,7 +853,7 @@ void APilotHUD::DrawArms(const fp::Mission& M)
 			}
 		}
 		// And where to aim for a missile, which nobody is going to steer. It is slower, so it is further on
-		if (M.Guns.Rack > 0 && Far < 900.f && M.Guns.Lead(M.Me, T, Lead, true) && Spot(Style::ToWorld(Lead), L))
+		if (M.Guns.Rack > 0 && !bTorpedo && Far < 900.f && M.Guns.Lead(M.Me, T, Lead, true) && Spot(Style::ToWorld(Lead), L))
 		{
 			const float Lx = static_cast<float>(L.X);
 			const float Ly = static_cast<float>(L.Y);
@@ -931,7 +957,8 @@ void APilotHUD::DrawTargeting(const APointGameMode& Game, const fp::Mission& M)
 			Write(Name, X, Top + Tall + 20.f + 24.f * I, 19.f, Fade(Paper, 0.6f));
 			Write(What, X + 292.f, Top + Tall + 20.f + 24.f * I, 20.f, Tint, EAlign::Right);
 		};
-		Row(0, TEXT("Range"), Metres(Far), Far < 700.f ? Mint : Paper);
+		const float Near = M.Guns.Speed * M.Guns.Lasts;
+		Row(0, TEXT("Range"), Metres(Far) + (Far < Near ? TEXT("   LASERS") : TEXT("")), Far < Near ? Mint : Paper);
 		Row(1, TEXT("Speed"), FString::Printf(TEXT("%d m/s"), FMath::RoundToInt32(T.Going.Length())), Paper);
 		Row(2, Closing >= 0.f ? TEXT("Closing") : TEXT("Opening"), FString::Printf(TEXT("%d m/s"), FMath::RoundToInt32(FMath::Abs(Closing))), Closing >= 0.f ? Paper : Orange);
 		if (bTorpedo)
@@ -945,13 +972,13 @@ void APilotHUD::DrawTargeting(const APointGameMode& Game, const fp::Mission& M)
 		}
 		Row(4, TEXT("Damage"), FString::Printf(TEXT("%d%%"), 100 * T.Hits / FMath::Max(1, T.Need)) + (T.Last >= 0 && !bTorpedo ? FString(TEXT(".  ")) + Names[T.Last] : FString()), T.Struck < 0.35f ? FLinearColor::White : T.Hits > 0 ? Orange : Paper);
 	}
-	const TCHAR* const Keys[][2] = {{TEXT("T"), TEXT("Nearest target")}, {TEXT("Y"), TEXT("Next target")}, {TEXT("G"), TEXT("Whoever is on you")}, {TEXT("Left mouse"), TEXT("Lasers.  Aim at the circle")}, {TEXT("Right mouse"), TEXT("Missile.  Aim at the diamond")}, {TEXT("Tab"), TEXT("Look at the target")}, {TEXT("Ctrl"), TEXT("Look round")}};
+	const TCHAR* const Keys[][2] = {{TEXT("T"), TEXT("Nearest target")}, {TEXT("Y"), TEXT("Next target")}, {TEXT("G"), TEXT("Whoever is on you")}, {TEXT("Left mouse"), TEXT("Lasers, 2 km.  Aim at the circle")}, {TEXT("Right mouse"), TEXT("Missile.  Aim at the diamond")}, {TEXT("Tab"), TEXT("Look at the target")}, {TEXT("Ctrl"), TEXT("Look round")}};
 	float At = Top + Tall + 150.f;
 	for (const TCHAR* const (&Key)[2] : Keys)
 	{
-		if (M.Striking() && Key[0][0] == TEXT('G'))
+		if (M.Striking() && (Key[0][0] == TEXT('G') || Key[0][0] == TEXT('R')))
 		{
-			continue; // nobody is after anybody but the Warthog
+			continue; // nobody is after anybody but the Warthog, and a missile is no good against a torpedo
 		}
 		const float W = WidthOf(Key[0], 18.f) + 14.f;
 		Box(X, At + 2.f, W, 23.f, Fade(Paper, 0.16f));
@@ -979,6 +1006,16 @@ void APilotHUD::DrawOwn(const APointGameMode& Game, const fp::Mission& M)
 	Write(TEXT("Alpha Four"), X + 14.f, Y + 33.f, 18.f, Fade(Paper, 0.7f));
 	Write(TEXT("Hull"), X + 14.f, Y + 92.f, 18.f, Fade(Paper, 0.6f));
 	Write(FString::Printf(TEXT("%d%%"), 100 - Much), X + 14.f, Y + 106.f, 34.f, Tint, EAlign::Left, true);
+	// The landing gear: a lamp for each leg, laid out the way they are
+	if (M.Gear > 0.f)
+	{
+		const bool bLocked = M.Gear >= 1.f;
+		const FLinearColor Lamp = bLocked ? Mint : Fade(Orange, FMath::Frac(GetWorld()->GetTimeSeconds() * 3.f) < 0.5f ? 1.f : 0.35f);
+		Write(bLocked ? TEXT("GEAR DOWN") : M.bGearDown ? TEXT("GEAR") : TEXT("GEAR UP"), X + 232.f, Y + 6.f, 17.f, bLocked ? Mint : Orange, EAlign::Right, true);
+		Box(X + 205.f, Y + 29.f, 9.f, 9.f, Lamp);
+		Box(X + 193.f, Y + 43.f, 9.f, 9.f, Lamp);
+		Box(X + 217.f, Y + 43.f, 9.f, 9.f, Lamp);
+	}
 }
 
 void APilotHUD::DrawFace(const FString& Who, const FString& Said, float For, float X, float Y, float Size, float Light)
@@ -1326,10 +1363,10 @@ void APilotHUD::DrawRows(const APointGameMode& Game, float X, float Y, float W)
 void APilotHUD::DrawTitle(const APointGameMode& Game)
 {
 	DrawShade(0.f, 1100.f, 0.88f);
-	Write(TEXT("FIFTH"), 116.f, 150.f, 190.f, Paper, EAlign::Left, true);
-	Write(TEXT("POINT"), 116.f, 300.f, 190.f, Orange, EAlign::Left, true);
-	Write(TEXT("Sol system. Saturn."), 122.f, 506.f, 25.f, Fade(Paper, 0.8f));
-	DrawRows(Game, 122.f, 572.f, 470.f);
+	Write(TEXT("FIFTH"), 116.f, 96.f, 190.f, Paper, EAlign::Left, true);
+	Write(TEXT("POINT"), 116.f, 246.f, 190.f, Orange, EAlign::Left, true);
+	Write(TEXT("Sol system. Saturn."), 122.f, 452.f, 25.f, Fade(Paper, 0.8f));
+	DrawRows(Game, 122.f, 512.f, 470.f);
 	FString Version;
 	GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni);
 	Write(TEXT("v") + Version, Wide - 40.f, 1036.f, 19.f, Fade(Paper, 0.6f), EAlign::Right);

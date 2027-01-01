@@ -10,7 +10,7 @@ namespace fp
 	{
 		constexpr int Count = 10;
 		constexpr float Lane = -5.f;          // the middle of the lane, and of the door
-		constexpr float Floor = -10.75f;      // where a fighter is when it stands on its rack
+		constexpr float Floor = -11.40f;      // where a fighter is when it stands on its gear
 		constexpr float DoorY = 118.f;        // clear of the frame
 
 		/** Counting from 1. Odd ones are forward of the lane, and even ones aft of it. 1 and 2 are nearest the door. */
@@ -23,7 +23,7 @@ namespace fp
 		/** Standing in it, with the nose to the lane. */
 		inline Place Stand(int Which) { return Facing(At(Which), {-Side(Which), 0.f, 0.f}); }
 
-		/** Along the way out: up off the rack first, by Up from 0 to 1, then across to the lane, round, and out of the door. Along is in metres,
+		/** Along the way out: up off the floor first, by Up from 0 to 1, then across to the lane, round, and out of the door. Along is in metres,
 		 *  and past the end of the curve it is a straight line. */
 		inline Place WayOut(int Which, float Up, float Along)
 		{
@@ -60,7 +60,7 @@ namespace fp
 			// Smoothly round, and not one bit of the curve at a time
 			const float Before = Clamp(Along / 6.f, 0.f, 1.f);
 			Way = Lerp(V3{-Side(Which), 0.f, 0.f}, Way, Before).Unit();
-			P.Z = Floor + 3.6f * Smooth(0.f, 1.f, Up) + 7.2f * Smooth(16.f, 62.f, Along);
+			P.Z = Floor + 4.25f * Smooth(0.f, 1.f, Up) + 7.2f * Smooth(16.f, 62.f, Along);
 			return Facing(P, Way);
 		}
 	}

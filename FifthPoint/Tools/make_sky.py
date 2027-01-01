@@ -1,4 +1,4 @@
-"""Paints everything behind the ships into Content/Textures: the Milky Way all the way round, Saturn with its rings, and Titan.
+"""Paints everything behind the ships into Content/Textures: the Milky Way all the way round, Saturn with its rings, Titan, and Deianira.
 
 The giant and the moon are traced from the player's side with the same sun as the ships, so their shadows fall the right way. They are
 so far off that they never look any different, which is why pictures will do. Needs numpy, scipy and Pillow, and takes a few minutes.
@@ -20,6 +20,8 @@ unit = lambda v: np.asarray(v, float) / np.linalg.norm(v)
 SUN = unit((-0.25, -0.85, 0.40))
 GIANT, GIANT_WIDE = unit((0.86, 0.44, -0.10)), 50.0       # where it is, and how many degrees the picture covers
 MOON, MOON_WIDE = unit((0.90, -0.36, 0.20)), 6.0
+# The one that people live on, in the fourth mission, and the sun there. They are in [Light Mu] and [Sky Mu]
+HOME, HOME_SUN = unit((0.70, 0.54, -0.46)), unit((0.45, -0.80, 0.40))
 # The middle of the galaxy, and its north. The stars in World/SpaceWorld.cpp are turned by the same two, so the band runs through them
 CORE = unit((0.90, -0.10, 0.34))
 NORTH = unit(np.array((-0.10, 0.62, 0.70)) - CORE * (CORE @ np.array((-0.10, 0.62, 0.70))))
@@ -275,7 +277,118 @@ def moon():
     save("Moon", np.concatenate([srgb(col), alpha[..., None]], -1))
 
 
-ALL = {"Sky": sky, "Giant": giant, "Moon": moon}
+def home():
+    """Deianira: seas, weather, ice, and towns that can be seen from up here once it is dark."""
+    size = 2048
+    right, up = frame(HOME)
+    way = [right, up, -HOME]
+    py, px = np.meshgrid((0.5 - (np.arange(size) + 0.5) / size) * 2, ((np.arange(size) + 0.5) / size - 0.5) * 2, indexing="ij")
+    ball = 0.90
+    r = np.hypot(px, py) / ball
+    k = np.sqrt(np.clip(1 - r * r, 0, 1))
+    q = np.stack([px / ball, py / ball, k], -1)
+    q /= np.maximum(np.linalg.norm(q, axis=-1, keepdims=True), 1e-9)
+    sun = np.array([HOME_SUN @ a for a in way])
+    light = q @ sun
+    pole = unit((0.34, 0.90, 0.27))
+    lat = q @ pole
+    n, m = Noise3(204), Noise3(77)
+    p = [q[..., 0] + 2.1, q[..., 1] + 0.4, q[..., 2] + 5.3]
+    # Land: bent out of shape twice, so that the coasts look as if something had happened to them
+    wx, wy = n.fractal(p, 0.55, 5), n.fractal([c + 11.3 for c in p], 0.55, 5)
+    bent = [p[0] + 0.30 * wx, p[1] + 0.30 * wy, p[2] - 0.22 * wx]
+    high = n.fractal(bent, 0.80, 10, 0.56) + 0.16 * m.fractal(bent, 0.20, 7, 0.55, ridged=True) - 0.02
+    land = np.clip((high - 0.03) / 0.012, 0, 1)
+    wet = m.fractal([c + 3.1 for c in bent], 0.42, 6) - 0.9 * np.exp(-((np.abs(lat) - 0.36) / 0.15) ** 2) * 0.28 + 0.06
+    mix = lambda a, b, t: linear(a) * (1 - np.clip(t, 0, 1)[..., None]) + linear(b) * np.clip(t, 0, 1)[..., None]
+    sea = mix("06203c", "0f4a66", np.clip((high + 0.10) / 0.12, 0, 1) ** 3)
+    ground = mix("8c7348", "2f4a22", (wet + 0.05) / 0.16)
+    hills = np.clip((high - 0.16) / 0.20, 0, 1)
+    ground = ground * (1 - hills[..., None] * 0.55) + linear("7d6a55") * (hills * 0.55)[..., None]
+    grain = n.fractal(bent, 0.045, 5, 0.6)
+    rough = high + 0.05 * grain + 0.05 * m.fractal(bent, 0.10, 6, 0.6, ridged=True)
+    gy, gx = np.gradient(ndimage.gaussian_filter(rough, 0.8))
+    relief = np.clip(1 + 34 * (gy * sun[1] - gx * sun[0]) * np.clip(1.3 - 0.9 * r, 0.2, 1), 0.45, 1.6)
+    ground = ground * ((1 + 0.75 * grain) * relief)[..., None]
+    ice = np.clip((np.abs(lat) + 0.10 * wx + 0.05 * grain + 0.14 * np.clip(high, 0, 1) + 0.10 * m.fractal(bent, 0.10, 6, 0.6) - 0.91) / 0.030, 0, 1)
+    ice = np.maximum(ice, np.clip((high - 0.34) / 0.05, 0, 1) * 0.9)
+    skin = sea * (1 - land)[..., None] + ground * land[..., None]
+    skin = skin * (1 - ice)[..., None] + linear("dfe8ee") * ice[..., None]
+    # Weather: long fronts, drawn out along the winds, with a hole in the middle of anything that is turning
+    swirl = np.zeros(r.shape)
+    spun = [c.copy() for c in p]
+    for a, b, wide, hard in ((0.30, -0.12, 0.17, 6.5), (-0.46, 0.42, 0.13, -6.0), (-0.12, -0.60, 0.15, 5.5), (0.62, 0.34, 0.10, -5.5)):
+        eye = np.array([a, b, np.sqrt(1 - a * a - b * b)])
+        d = np.arccos(np.clip(q @ eye, -1, 1))
+        turn = hard * np.exp(-(d / wide) ** 1.5)
+        c, s = np.cos(turn), np.sin(turn)
+        cross = np.cross(np.broadcast_to(eye, q.shape), q)
+        moved = q * c[..., None] + cross * s[..., None] + eye * ((q @ eye) * (1 - c))[..., None]
+        for i in range(3):
+            spun[i] += moved[..., i] - q[..., i]
+        swirl += 0.30 * np.exp(-(d / (wide * 0.9)) ** 2) - 0.75 * np.exp(-(d / 0.014) ** 2)
+    fx = m.fractal([c * 1.0 for c in spun], 0.6, 4)
+    along = [spun[0] + 0.25 * fx, (spun[1] + 0.20 * fx) * 1.9, spun[2]]
+    cloud = m.fractal(along, 0.50, 9, 0.60) + 0.30 * swirl + 0.10 * np.cos(lat * 9.0)
+    cloud = np.clip((cloud + 0.075) / 0.34, 0, 1) ** 0.95
+    cloud *= 0.55 + 0.45 * np.clip(0.6 + 1.6 * n.fractal(spun, 0.06, 5, 0.6), 0, 1)
+    shade = ndimage.shift(cloud, (-5 * np.sign(sun[1]) * 0 + 4, -4 if sun[0] > 0 else 4), order=1, mode="nearest")
+    # Day, dusk and night
+    day = np.clip((light + 0.03) / 1.03, 0, 1) ** 0.8
+    half = unit(sun + np.array([0, 0, 1.0]))
+    glint = np.clip(q @ half, 0, 1) ** 700 * (1 - land) * (1 - cloud) * 0.9 + np.clip(q @ half, 0, 1) ** 40 * (1 - land) * (1 - cloud) * 0.07
+    dusk = np.exp(-((light - 0.05) / 0.085) ** 2)[..., None]
+    col = skin * (day * (1 - 0.55 * shade * (1 - cloud)))[..., None] * 1.35 + (linear("ffe9c8") * glint[..., None]) * day[..., None]
+    col = col * (1 - 0.94 * cloud)[..., None] + linear("eef2f5") * (cloud * day)[..., None] * 1.05
+    col += (skin * 0.5 + cloud[..., None] * 0.55) * dusk * np.array([0.30, 0.11, 0.035])
+    # Towns: on land, near the water, not on the ice, and joined up by roads
+    dark = np.clip((0.02 - light) / 0.10, 0, 1) * (1 - 0.72 * cloud)
+    coast = np.exp(-((high - 0.065) / 0.05) ** 2)
+    rng = np.random.default_rng(9)
+    towns = np.zeros((size, size), np.float32)
+    want = (land * (1 - ice) * (0.15 + coast) * (light < 0.10) * (r < 0.97)).astype(float)
+    at = rng.choice(size * size, 250, p=(want / want.sum()).ravel())
+    ys, xs = np.unravel_index(at, (size, size))
+    big = rng.pareto(1.25, 250) + 0.10
+    hubs = np.argsort(big)[::-1][:34]
+    for i, (y, x, b) in enumerate(zip(ys, xs, big)):
+        b = min(b, 9)
+        count = int(3 + b * 22)
+        wide = 0.8 + 1.9 * np.sqrt(b)
+        yy = np.clip(np.round(y + rng.normal(0, wide, count)).astype(int), 0, size - 1)
+        xx = np.clip(np.round(x + rng.normal(0, wide, count)).astype(int), 0, size - 1)
+        np.add.at(towns, (yy, xx), rng.uniform(0.2, 0.9, count))
+    for i in hubs:
+        # To the two nearest others
+        d = np.hypot(ys[hubs] - ys[i], xs[hubs] - xs[i])
+        for j in hubs[np.argsort(d)[1:3]]:
+            long = int(np.hypot(ys[j] - ys[i], xs[j] - xs[i]))
+            if 8 < long < 260:
+                t = np.linspace(0, 1, long)
+                bow = np.sin(t * np.pi) * rng.normal(0, 0.10) * long
+                yy = np.clip((ys[i] + (ys[j] - ys[i]) * t + bow).astype(int), 0, size - 1)
+                xx = np.clip((xs[i] + (xs[j] - xs[i]) * t - bow).astype(int), 0, size - 1)
+                np.add.at(towns, (yy, xx), rng.uniform(0.01, 0.10, long))
+    towns *= land * (1 - ice)
+    lamps = np.clip(towns, 0, 1.4) + 0.9 * ndimage.gaussian_filter(towns, 1.2) + 0.7 * ndimage.gaussian_filter(towns, 5)
+    col += linear("ffbf73") * (lamps * dark * 1.5)[..., None]
+    col += skin * (0.010 * (1 - day))[..., None] + np.array([0.0016, 0.0026, 0.0050])
+    # The air: a blue veil that gets thicker towards the edge, and stands a little way off it
+    thick = np.clip(1 - k, 0, 1) ** 3.0
+    sunny = np.clip((light + 0.20) / 0.75, 0, 1)
+    col = col * (1 - 0.72 * thick * sunny)[..., None] + linear("7fb8f2") * (thick * sunny * 1.05)[..., None] + linear("3f7fd0") * (0.07 * sunny * day)[..., None]
+    out = np.clip(r - 1, 0, 1)
+    edge = (np.stack([px, py], -1) @ sun[:2]) / np.maximum(np.hypot(px, py), 1e-9)
+    lit = np.clip((edge + 0.22) / 0.8, 0, 1)
+    halo = np.exp(-out / 0.013) * lit
+    a = np.clip((1 - r) * ball * size / 2 + 0.5, 0, 1)
+    alpha = np.maximum(a, np.clip(halo * 0.92, 0, 1))
+    col = np.where((r > 1)[..., None], linear("6fb0ff") * (0.35 + 0.75 * lit)[..., None], col)
+    alpha *= np.clip((1.0 - np.maximum(np.abs(px), np.abs(py))) / 0.02, 0, 1)
+    save("Home", np.concatenate([srgb(col), alpha[..., None]], -1))
+
+
+ALL = {"Sky": sky, "Giant": giant, "Moon": moon, "Home": home}
 
 if __name__ == "__main__":
     for name, make in ALL.items():

@@ -18,7 +18,7 @@ namespace fp
 
 		// Where things are in the Warthog, in her own metres. The same as in Tools/models/warthog.py.
 		constexpr V3 DoorAt{-5.f, 112.f, 0.5f};
-		constexpr V3 PadAt{-5.f, 74.f, -11.87f};
+		constexpr V3 PadAt{-5.f, 74.f, Stalls::Floor};
 
 		// Her small guns, and which way each of them looks. All but the last few have another on the port side
 		struct Mount
@@ -79,6 +79,7 @@ namespace fp
 		BaySeconds = Tune.Number("Flight", "Bay", "Seconds");
 
 		LiftFor = Tune.Number("Flight", "Launch", "Lift");
+		GearFor = Tune.Number("Flight", "Launch", "Gear");
 		TaxiAt = Tune.Number("Flight", "Launch", "Taxi");
 		TaxiPush = Tune.Number("Flight", "Launch", "Push");
 		LaunchClear = Tune.Number("Flight", "Launch", "Clear");
@@ -132,9 +133,11 @@ namespace fp
 			T.Model = Text(S, "Model");
 			T.Long = Tune.Number("Ships", T.Model, "Long");
 			T.bShown = !T.Name.empty();
+			T.Kind = Tune.Has("Ships", T.Model, "Class") ? Tune.Text("Ships", T.Model, "Class") : std::string();
+			T.Badge = Tune.Has(Area, S, "Badge") ? Text(S, "Badge") : std::string();
 			const auto What = [](const std::string& Does) {
 				return Does == "Drift" ? Thing::Ways::Drift : Does == "Route" ? Thing::Ways::Route : Does == "Lead" ? Thing::Ways::Lead : Does == "Wing" ? Thing::Ways::Wing : Does == "Round" ? Thing::Ways::Round
-					: Does == "Parked" ? Thing::Ways::Parked : Does == "Turning" ? Thing::Ways::Turning : Does == "Emerge" ? Thing::Ways::Emerge : Does == "Post" ? Thing::Ways::Post : Does == "Bomber" ? Thing::Ways::Bomber : Thing::Ways::Still;
+					: Does == "Parked" ? Thing::Ways::Parked : Does == "Turning" ? Thing::Ways::Turning : Does == "Emerge" ? Thing::Ways::Emerge : Does == "Post" ? Thing::Ways::Post : Does == "Bomber" ? Thing::Ways::Bomber : Does == "Ferry" ? Thing::Ways::Ferry : Thing::Ways::Still;
 			};
 			T.Does = What(Text(S, "Does"));
 			T.Now = T.Rest = Facing(Three(List(S, "At")), Three(List(S, "Facing")));
@@ -170,10 +173,18 @@ namespace fp
 					T.Now = T.Rest = Stalls::Stand(T.Bay);
 				}
 				T.Slot = T.Now.At;
+				T.Gear = T.Bay > 0 ? 1.f : 0.f;
 				if (T.Does == Thing::Ways::Parked && T.Parent >= 0)
 				{
 					T.Now = Things[static_cast<size_t>(T.Parent)].Now * T.Now;
 				}
+			}
+			if (T.Does == Thing::Ways::Ferry)
+			{
+				T.Parent = Find(Text(S, "Of"));
+				T.Host = Find(Text(S, "To"));
+				T.Berth = Facing(Three(List(S, "Into")), Three(List(S, "IntoFacing")));
+				T.Slot = Three(List(S, "Slot"));
 			}
 			if (T.Does == Thing::Ways::Emerge)
 			{
@@ -192,6 +203,7 @@ namespace fp
 				// Has to get out of there first
 				T.Bay = static_cast<int>(Number(S, "Bay"));
 				T.bStall = true;
+				T.Gear = 1.f;
 			}
 			T.bHere = !T.bWaits;
 			Epitaphs.push_back(-1);
@@ -209,7 +221,15 @@ namespace fp
 			One.Goal = Text(S, "Goal");
 			One.Kind = Text(S, "Kind");
 			One.Say = Several(S, "Say");
-			if (One.Kind == "Land" || One.Kind == "Launch")
+			if (Tune.Has(Area, S, "Send"))
+			{
+				One.Send = Find(Text(S, "Send"));
+			}
+			if (One.Kind == "Deliver")
+			{
+				One.Upto = static_cast<int>(Number(S, "Upto"));
+			}
+			if (One.Kind == "Land" || One.Kind == "Launch" || One.Kind == "Deliver")
 			{
 				One.Then = Several(S, "Then");
 			}
@@ -285,6 +305,10 @@ namespace fp
 			if (One.Kind == "Wait")
 			{
 				One.Seconds = Number(S, "Seconds");
+				if (Tune.Has(Area, S, "Appraise"))
+				{
+					One.Appraise = Several(S, "Appraise");
+				}
 			}
 			Steps.push_back(One);
 		}
@@ -363,7 +387,9 @@ namespace fp
 			MyBay = static_cast<int>(Number("Start", "Bay"));
 			Me.Now = Berth(MyBay);
 			Me.Throttle = 0.35f;
-			Led = Path.Nearest(Berth(MyBay, 1.f, 60.f + LaunchClear).At, 0.f, 1e6f) + Behind + std::max(0.f, Ahead);
+			Gear = 1.f;
+			bGearDown = true;
+			Led = Path.Nearest(Berth(MyBay, 1.f, 60.f + LaunchClear).At, 0.f, 1500.f) + Behind + std::max(0.f, Ahead);
 		}
 		else
 		{
@@ -405,7 +431,7 @@ namespace fp
 	bool Mission::Watching() const
 	{
 		// Until she is nearly all the way in
-		return bAboard && Home >= 0 && (!Things[static_cast<size_t>(Home)].bHere || Things[static_cast<size_t>(Home)].Age < 17.5f);
+		return bAboard && Home >= 0 && (!Things[static_cast<size_t>(Home)].bHere || Things[static_cast<size_t>(Home)].Age < 15.2f);
 	}
 
 	int Mission::Waypoint(V3& Out) const
@@ -469,9 +495,25 @@ namespace fp
 		if (const Step* S = Doing())
 		{
 			Queue.insert(Queue.end(), S->Say.begin(), S->Say.end());
+			if (!S->Appraise.empty() && !S->Say.empty())
+			{
+				// After the first thing that is said, and before the rest
+				const int Best = static_cast<int>(S->Appraise.size()) - 1;
+				Queue.insert(Queue.end() - static_cast<std::ptrdiff_t>(S->Say.size()) + 1, S->Appraise[static_cast<size_t>(Within(MyKills, 0, Best))]);
+			}
 			for (Thing& T : Things)
 			{
 				T.bMark = false;
+			}
+			bBrought = false;
+			if (S->Send >= 0)
+			{
+				Thing& T = Things[static_cast<size_t>(S->Send)];
+				if (T.Stage == Thing::Trip::Aboard)
+				{
+					T.Stage = Thing::Trip::Leaving;
+					T.InStage = 0.f;
+				}
 			}
 			if (S->Kind == "Strike")
 			{
@@ -530,7 +572,7 @@ namespace fp
 				T.bHere = true;
 				if (T.Does == Thing::Ways::Lead)
 				{
-					Led = Path.Nearest(Me.Now.At, 0.f, 1e6f) + Behind + (Ahead >= 0.f ? Ahead : 160.f);
+					Led = Path.Nearest(Me.Now.At, 0.f, Ahead >= 0.f ? 1500.f : 1e6f) + Behind + (Ahead >= 0.f ? Ahead : 160.f);
 					LedSpeed = 45.f;
 				}
 				if (Ahead >= 0.f && (T.Does == Thing::Ways::Lead || T.Does == Thing::Ways::Wing))
@@ -615,6 +657,12 @@ namespace fp
 
 	void Mission::Move(Thing& T, float Dt)
 	{
+		if (T.Does == Thing::Ways::Ferry)
+		{
+			T.Age += Dt;
+			Carry(T, Dt); // which is here as soon as the ship that it is in is
+			return;
+		}
 		if (!T.bHere)
 		{
 			return;
@@ -753,6 +801,103 @@ namespace fp
 		{
 			Feel(T, Before, Dt);
 			T.Going = (T.Now.At - Was) * (1.f / Dt);
+		}
+	}
+
+	void Mission::Carry(Thing& T, float Dt)
+	{
+		if (T.Parent < 0 || T.Host < 0)
+		{
+			return;
+		}
+		const Place From_ = Things[static_cast<size_t>(T.Parent)].Now, Host = Things[static_cast<size_t>(T.Host)].Now;
+		const Place Was = T.Now;
+		const auto Next = [&T](Thing::Trip To) {
+			T.Stage = To;
+			T.InStage = 0.f;
+		};
+		T.InStage += Dt;
+		T.bHere = Things[static_cast<size_t>(T.Parent)].bHere;
+		switch (T.Stage)
+		{
+		case Thing::Trip::Aboard:
+			T.Now = From_ * T.Rest;
+			T.Going = Things[static_cast<size_t>(T.Parent)].Going;
+			T.Plume = 0.f;
+			return;
+		case Thing::Trip::Leaving:
+		{
+			// Off the floor, along the lane at a walk, and the engines only once it is outside
+			const float Up = Smooth(0.f, 3.f, T.InStage);
+			const float Out = std::max(0.f, T.InStage - 2.5f);
+			const float Top = T.Gone > 130.f ? 70.f : 16.f;
+			T.Pace = Out > 0.f ? std::min(Top, T.Pace + (T.Gone > 130.f ? 22.f : 6.f) * Dt) : 0.f;
+			T.Gone += T.Pace * Dt;
+			T.Now = From_ * T.Rest;
+			T.Now.At = T.Now.Point({T.Gone, 0.f, 7.f * Up + 6.f * Smooth(0.f, 90.f, T.Gone)});
+			T.Plume = T.Gone > 130.f ? 0.6f : 0.15f;
+			if (T.Gone > 300.f)
+			{
+				T.Age = 0.f;
+				Next(Thing::Trip::With);
+			}
+			break;
+		}
+		case Thing::Trip::With:
+		{
+			const Place To = Post(T.Slot);
+			if (WithWing() && (To.At - T.Now.At).Length() < 900.f && Doing()->Send < 0)
+			{
+				Steer(T, To, To.X * LedSpeed, Dt);
+			}
+			else
+			{
+				// Until they come by
+				Go(T, From_ * Facing({40.f, 400.f, 8.f}, {1.f, 0.2f, 0.f}), 50.f, Dt);
+			}
+			if (Doing() && Doing()->Kind == "Deliver")
+			{
+				Next(Thing::Trip::Going);
+			}
+			return;
+		}
+		case Thing::Trip::Going:
+		{
+			Place Mouth = Host * T.Berth;
+			Mouth.At = Mouth.Point({-210.f, 0.f, 9.f});
+			Go(T, Mouth, 80.f, Dt);
+			if ((Mouth.At - T.Now.At).Length() < 24.f && T.Going.Length() < 20.f)
+			{
+				T.Began = T.Now;
+				Next(Thing::Trip::Docking);
+			}
+			return;
+		}
+		case Thing::Trip::Docking:
+		{
+			// In over the sill, and down
+			constexpr float Long_ = 13.f;
+			const float Done_ = Clamp(T.InStage / Long_, 0.f, 1.f);
+			const Place To = Host * T.Berth;
+			T.Now = Blend(T.Began, To, Smooth(0.f, 0.45f, Done_));
+			T.Now.At = Lerp(T.Began.At, To.At + To.Z * 7.f, Smooth(0.f, 0.86f, Done_)) - To.Z * (7.f * Smooth(0.72f, 1.f, Done_));
+			T.Plume = 0.15f * (1.f - Done_);
+			if (Done_ >= 1.f)
+			{
+				Next(Thing::Trip::There);
+			}
+			break;
+		}
+		case Thing::Trip::There:
+			T.Now = Host * T.Berth;
+			T.Going = {};
+			T.Plume = 0.f;
+			return;
+		}
+		if (Dt > 0.f)
+		{
+			Feel(T, Was, Dt);
+			T.Going = (T.Now.At - Was.At) * (1.f / Dt);
 		}
 	}
 
@@ -899,7 +1044,7 @@ namespace fp
 	bool Mission::WithWing() const
 	{
 		const Step* S = Doing();
-		return S && !Path.IsEmpty() && (S->Kind == "Form" || S->Kind == "Follow" || S->Kind == "Hold");
+		return S && !Path.IsEmpty() && (S->Kind == "Form" || S->Kind == "Follow" || S->Kind == "Hold" || S->Kind == "Deliver");
 	}
 
 	Place Mission::Post(const V3& In) const
@@ -942,6 +1087,11 @@ namespace fp
 		{
 			// To the end of it, and there he stops
 			Want = std::min(Want, (Path.Length() - Led) * 0.3f);
+		}
+		if (Doing()->Kind == "Deliver")
+		{
+			// He waits outside until it is in
+			Want = std::min(Want, std::max(0.f, Path.Corner(Doing()->Upto - 1) - Led) * 0.3f);
 		}
 		// He does not leave anybody behind, but he does not stop for them either until they are a long way back.
 		const float Back = Led - Behind - Path.Nearest(Me.Now.At, Led - Behind, 1600.f);
@@ -1159,6 +1309,16 @@ namespace fp
 		{
 			return Led > Path.Length() - 12.f && LedSpeed < 6.f && Off < Warn && bQuiet;
 		}
+		if (S.Kind == "Deliver")
+		{
+			if (!bBrought && std::any_of(Things.begin(), Things.end(), [](const Thing& T) { return T.Does == Thing::Ways::Ferry && T.Stage == Thing::Trip::There; }))
+			{
+				bBrought = true;
+				Queue.insert(Queue.end(), S.Then.begin(), S.Then.end());
+				return false;
+			}
+			return bBrought && bQuiet;
+		}
 		if (S.Kind == "Follow")
 		{
 			return Led - Behind >= Path.Corner(S.Upto - 1) && Off < Far;
@@ -1168,6 +1328,33 @@ namespace fp
 			return bOver_ && bQuiet;
 		}
 		return S.Kind == "Land" && Dock >= 1.f;
+	}
+
+	void Mission::Legs(float Dt)
+	{
+		// Down for whoever is standing on it, and up again once they are off the floor and moving
+		const float By = Dt / GearFor;
+		const auto Swing_ = [By](float& Now_, bool bDown) { Now_ = Clamp(Now_ + (bDown ? By : -By), 0.f, 1.f); };
+		for (Thing& T : Things)
+		{
+			if (T.Bay > 0)
+			{
+				Swing_(T.Gear, T.Does == Thing::Ways::Parked || (T.bStall && T.Gone < 3.f));
+			}
+		}
+		// The player's comes down when deck control takes over
+		const bool bDown = bAboard ? MyGone < 3.f : bGuided || Dock > 0.f;
+		if (bDown != bGearDown)
+		{
+			bGearDown = bDown;
+			Events.push_back({Happening::Gear, bDown ? 1 : 0});
+		}
+		const float Was = Gear;
+		Swing_(Gear, bDown);
+		if ((Was < 1.f && Gear >= 1.f) || (Was > 0.f && Gear <= 0.f))
+		{
+			Events.push_back({Happening::GearLocked, bDown ? 1 : 0});
+		}
 	}
 
 	void Mission::Land(float Dt)
@@ -1320,7 +1507,7 @@ namespace fp
 
 	bool Mission::Taxi(float& Lift, float& Gone_, float& Pace, float Dt) const
 	{
-		// Up off the rack on its jets, across to the lane at a walk, and the engine only once it is out of the door
+		// Up off the floor on its jets, across to the lane at a walk, and the engine only once it is out of the door
 		Lift = std::min(1.f, Lift + Dt / LiftFor);
 		if (Lift < 0.8f)
 		{
@@ -2193,6 +2380,7 @@ namespace fp
 		}
 		Throw(Dt);
 		Land(Dt);
+		Legs(Dt);
 		Strike(Dt);
 		Defend(Dt);
 		Fire(Dt, Do);

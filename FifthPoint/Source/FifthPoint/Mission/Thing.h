@@ -25,6 +25,8 @@ namespace fp
 		std::string Name;   // what the display calls it
 		std::string Id;     // its section in the file, without "Thing "
 		std::string Model;
+		std::string Kind;   // what sort of ship that is, in words
+		std::string Badge;  // a part with its name on it, for one of several ships that are otherwise the same
 		Place Now;
 		V3 Going;
 		float Long = 10.f;  // metres
@@ -32,7 +34,7 @@ namespace fp
 		bool bShown = true; // whether it is on the display
 		bool bHere = true;  // whether it has arrived yet
 
-		enum class Ways { Still, Drift, Route, Lead, Wing, Round, Parked, Turning, Emerge, Post, Bomber, Torpedo } Does = Ways::Still;
+		enum class Ways { Still, Drift, Route, Lead, Wing, Round, Parked, Turning, Emerge, Post, Bomber, Torpedo, Ferry } Does = Ways::Still;
 		std::vector<V3> Route;
 		float Speed = 0.f;
 		float Along = 0.f;
@@ -54,9 +56,17 @@ namespace fp
 		bool bWaits = false; // not here until a step says so
 		bool bStall = false; // still in its stall in the bay, or on its way out of it
 		int Bay = 0;         // which stall is its own, counting from 1
-		float Lift = 0.f;    // off its rack: 0 to 1
+		float Lift = 0.f;    // off the floor: 0 to 1
 		float Gone = 0.f;    // how far along the way out it is, and how fast it is going there
 		float Pace = 0.f;
+		float Gear = 0.f;    // its landing gear: 0 is folded away, and 1 is down and locked
+
+		// ---- Taking somebody from one ship to another. It goes with the wing in between
+		enum class Trip { Aboard, Leaving, With, Going, Docking, There } Stage = Trip::Aboard;
+		int Host = -1;       // the ship it is for, and the place in it
+		Place Berth;
+		Place Began;         // where it was when the way in began
+		float InStage = 0.f;
 
 		// ---- A torpedo on its way
 		V3 Aim;              // the place it is going for, inside the ship it is going for
