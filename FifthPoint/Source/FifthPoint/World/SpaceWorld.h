@@ -50,6 +50,9 @@ private:
 	void Scope(int32 Which, const FString& Model, const FQuat& Turn, const FLinearColor& Tint);
 	/** The parts of a ship that go round by themselves. On is which thing it is, or -1 for the one in the viewer. */
 	void AddTurning(const FString& Model, int32 On);
+	/** The landing gear of one ship, and the pieces of hull that get out of its way. On is which thing it belongs to, or -1 for the player's. */
+	void AddLegs(const FString& Model, int32 On);
+	void MoveLegs(const fp::Mission& M);
 	/** The small jets, for whatever way it is being pushed. bOnlyAhead leaves out the ones the pilot could not see from the seat. */
 	void Puffs(const FString& Model, const FTransform& At, const fp::V3& Push, const fp::V3& Twist, float Seconds, bool bOnlyAhead);
 	void Shots(const fp::Mission& M, float Seconds);
@@ -100,6 +103,18 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Turning;
 	TArray<int32> TurningOn;
 	TArray<int32> TurningHow;
+	/** Names, for ships of a class that only has one model. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Badges;
+	TArray<int32> BadgesOn;
+	/** Nine for each ship that has legs: two halves of hull and a leg, three times. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Legs;
+	/** Both kinds of hull, so that neither has to be read again while somebody is flying. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> Kept;
+	TArray<int32> LegsOn;
+	TArray<int32> LegsHow;
 
 	UPROPERTY()
 	TObjectPtr<USceneCaptureComponent2D> Lenses[2];

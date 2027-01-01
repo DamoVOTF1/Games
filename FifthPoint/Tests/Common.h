@@ -28,7 +28,7 @@ inline fp::Tuning LoadTuning()
 inline fp::Mission LoadMission(const fp::Tuning& Tune, const char* Area = "Mission01")
 {
 	fp::Mission M(Tune, Area);
-	for (const char* Name : {"Warthog", "Station", "StationRing", "Atlas", "RockA", "RockB", "RockC", "Yard", "Owl"})
+	for (const char* Name : {"Warthog", "Station", "StationRing", "Atlas", "RockA", "RockB", "RockC", "Yard", "Owl", "Mammoth", "Lion", "Bison", "Jackal", "Pelican", "Stoat", "StandFast"})
 	{
 		const std::string Bytes = ReadFile(std::string(CONTENT_DIR) + "/Models/" + Name + ".wall");
 		auto Solid = std::make_shared<fp::Walls>();

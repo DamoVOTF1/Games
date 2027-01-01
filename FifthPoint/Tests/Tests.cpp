@@ -59,7 +59,7 @@ static void Pushing(const fp::Tuning& Tune)
 	std::vector<std::string> Names = {"Drone"};
 	for (const std::string& Name : Tune.Sections("Ships", ""))
 	{
-		if (Name != "StationRing" && Name != "Station" && Name != "Buoy" && Name != "Yard" && Name != "Torpedo" && Name != "Missile" && Name.compare(0, 4, "Rock") != 0 && Name != "Drone") { Names.push_back(Name); }
+		if (Name != "StationRing" && Name != "Station" && Name != "Buoy" && Name != "Yard" && Name != "StandFast" && Name != "Torpedo" && Name != "Missile" && Name.compare(0, 4, "Rock") != 0 && Name != "Drone") { Names.push_back(Name); }
 	}
 	for (const std::string& Name : Names)
 	{
@@ -460,6 +460,73 @@ static void Honest(const fp::Tuning& Tune, const char* Area)
 	CHECK(Most < M.Mine.Burn * 1.05f && Hardest < 150.f && Harbour < M.HarbourSpeed * 1.08f);
 }
 
+/** The fourth mission: past everybody in the fleet, and the captain to the flagship. Nobody shoots at anybody. */
+static void Fourth(const fp::Tuning& Tune, float Frames, bool bLoud)
+{
+	fp::Mission M = LoadMission(Tune, "Mission04");
+	const int Hermes = M.Find("Hermes");
+	CHECK(Hermes >= 0);
+	int Said = 0;
+	float Hull = 1e9f, Together = 0.f, Escort = 0.f, Fastest = 0.f;
+	std::string Who;
+	while (!M.bOver && M.Clock < 1200.f)
+	{
+		const int Step = M.Now;
+		M.Advance(1.f / Frames, Pilot(M));
+		const fp::Thing& H = M.Things[static_cast<size_t>(Hermes)];
+		for (const fp::Event& E : M.Events)
+		{
+			Said += E.What == fp::Happening::Said;
+			if (bLoud && E.What == fp::Happening::Said) { std::printf("    %5.1f s  at %5.0f %5.0f %5.0f  %s: %s\n", M.Clock, M.Me.Now.At.X, M.Me.Now.At.Y, M.Me.Now.At.Z, M.Lines[static_cast<size_t>(E.Which)].Who.c_str(), M.Lines[static_cast<size_t>(E.Which)].Text.c_str()); }
+			if (bLoud && E.What == fp::Happening::StepDone) { std::printf("  %5.1f s  %s done, %.0f m/s, Hermes is %.0f m off at %.0f m/s\n", M.Clock, M.Steps[static_cast<size_t>(E.Which)].Goal.c_str(), M.Me.Speed(), (H.Now.At - M.Me.Now.At).Length(), H.Going.Length()); }
+		}
+		if (M.Doing() && M.Steps[static_cast<size_t>(Step)].Kind == "Follow" && H.Stage == fp::Thing::Trip::With && M.Doing()->Send < 0) { Escort += 1.f / Frames; Together += (H.Now.At - M.Me.Now.At).Length() < 420.f ? 1.f / Frames : 0.f; }
+		if (H.Stage != fp::Thing::Trip::Aboard) { Fastest = std::max(Fastest, H.Going.Length()); }
+		for (const fp::Thing& T : M.Things)
+		{
+			if (!T.Solid || T.Model == "Warthog" || (T.Now.At - M.Me.Now.At).Length() > T.Long * 0.5f + 700.f) { continue; }
+			// How far it is from the nearest wall: as big a ball as fits
+			for (float Room = 20.f; Room < Hull && Room < 400.f; Room += 20.f)
+			{
+				if (T.Solid->Meet(T.Now.Inside(M.Me.Now.At), Room).bHit) { Hull = Room; Who = T.Name; break; }
+			}
+		}
+	}
+	const fp::Thing& H = M.Things[static_cast<size_t>(Hermes)];
+	std::printf("Mission 4 at %.0f frames: %.0f s, %d lines, %d warnings, %d scrapes, in position %.0f%%. Nearest hull %.0f m (%s). Hermes with them %.0f of %.0f s, %.0f m/s at most\n", Frames, M.Clock, Said, M.Warnings, M.Scrapes, 100.f * M.InPlace / std::max(1.f, M.InWing), Hull, Who.c_str(), Together, Escort, Fastest);
+	CHECK(M.bOver && M.Clock < 720.f && M.Warnings == 0 && M.Scrapes == 0);
+	CHECK(H.Stage == fp::Thing::Trip::There && Said == Ordered(M));
+	CHECK(Hull > 100.f && Together > 0.8f * Escort && Fastest < M.Mine.Burn * 1.05f);
+	int Ships = 0, Destroyers = 0, Cruisers = 0;
+	for (const fp::Thing& T : M.Things) { Ships += T.Model == "Mammoth" || T.Model == "Lion"; Destroyers += T.Model == "Bison"; Cruisers += T.Model == "Jackal" || T.Model == "Stoat"; }
+	CHECK(Ships == 2 && Destroyers == 4 && Cruisers == 7);
+}
+
+/** Legs down to stand on, up on the way out, and down again before it lands. And what is made of the player afterwards goes by how many they got. */
+static void Gear(const fp::Tuning& Tune)
+{
+	fp::Mission M = LoadMission(Tune, "Mission02");
+	const size_t One = static_cast<size_t>(M.Find("Ruairi"));
+	CHECK(M.Gear == 1.f && M.Things[One].Gear == 1.f);
+	float Flying = 0.f, AtDoor = 0.f;
+	int Moves = 0, Rated = 0;
+	std::string Rate;
+	while (!M.bOver && M.Clock < 900.f)
+	{
+		M.Advance(1.f / 60.f, Pilot(M));
+		for (const fp::Event& E : M.Events)
+		{
+			Moves += E.What == fp::Happening::Gear;
+			if (E.What == fp::Happening::Said && M.Lines[static_cast<size_t>(E.Which)].Id.rfind("R2Rate", 0) == 0) { ++Rated; Rate = M.Lines[static_cast<size_t>(E.Which)].Id; }
+		}
+		if (M.HasStick() && M.Doing() && M.Doing()->Kind != "Land") { Flying = std::max(Flying, M.Gear); }
+		if (M.Dock > 0.f && AtDoor == 0.f) { AtDoor = M.Gear; }
+	}
+	std::printf("Gear: %.2f in flight, %.2f at the door, moved %d times. Appraisal %s for %d\n", Flying, AtDoor, Moves, Rate.c_str(), M.MyKills);
+	CHECK(Flying == 0.f && AtDoor == 1.f && Moves == 2 && M.Gear == 1.f && M.Things[One].Gear == 0.f);
+	CHECK(Rated == 1 && Rate == "R2Rate" + std::to_string(std::min(4, M.MyKills)));
+}
+
 /** Ten stalls, a fighter's width clear of each other and of the walls, all the way out of the door. */
 static void Leaving(const fp::Tuning& Tune)
 {
@@ -578,7 +645,7 @@ static void Stars()
 	CHECK(C.All[static_cast<size_t>(Home)].About.empty() && C.All[static_cast<size_t>(Home)].Places.empty());
 	CHECK(C.Search("mu her", 5).at(0) == C.Find("Mu Herculis") && C.Search("SOL", 5).at(0) == 0 && C.Search("titan", 3).at(0) == 0);
 	CHECK(C.Search("", 5).empty() && C.Search("zzz", 5).empty() && C.Search("gliese", 8).size() == 8);
-	for (const char* Area : {"Mission02", "Mission03"})
+	for (const char* Area : {"Mission02", "Mission03", "Mission04"})
 	{
 		// Each mission is on the way to where they are all going
 		const fp::Tuning T = LoadTuning();
@@ -639,8 +706,12 @@ int main()
 	Second(Tune, 144.f, false);
 	Second(Tune, 60.f, false, true);
 	Leaving(Tune);
-	for (const char* Area : {"Mission01", "Mission02", "Mission03"}) { Honest(Tune, Area); }
+	for (const char* Area : {"Mission01", "Mission02", "Mission03", "Mission04"}) { Honest(Tune, Area); }
 	Third(Tune, 60.f, 1, true, false);
+	Gear(Tune);
+	Fourth(Tune, 60.f, true);
+	Fourth(Tune, 24.f, false);
+	Fourth(Tune, 144.f, false);
 	fp::V3 All, None;
 	for (uint32_t Seed = 2; Seed < 14; ++Seed)
 	{

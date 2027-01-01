@@ -309,5 +309,117 @@ def yard():
     return s
 
 
-ALL = {"Owl": lambda: owl().save("Owl", reach=26, rays=48), "OwlRing": lambda: owl_ring().save("OwlRing", reach=14, rays=40), "OwlBar": lambda: owl_bar().save("OwlBar", reach=8, rays=40),
+# ---- Stand Fast -------------------------------------------------------------------------------------------------------
+
+def stand_fast():
+    """Where the 5th Fleet lives: a fortress on end, five kilometres tall, with two wheels round it and eight piers that the big ships lie alongside."""
+    s = Ship(131, tile=140.0, round=0.40, bend=50.0)
+    rng = np.random.default_rng(77)
+    up = V(0, 0, 1)
+
+    def lamps(z, r, n, share=0.7, size=(8, 3, 6)):
+        for k in range(n):
+            if rng.random() < share * (0.55 + 0.45 * np.sin(k * 0.37 + z * 0.01)):
+                a = 2 * np.pi * (k + 0.5) / n
+                o = V(np.cos(a), np.sin(a), 0)
+                s.block(up * z + o * r, size, LAMPS[rng.integers(3)].dyed(rng.uniform(0.55, 1)), np.stack([V(-o[1], o[0], 0), o, up], 1))
+    # The keep: eight sides, armoured, stepping in towards both ends
+    def ring(z, r, twist=0.0):
+        return [V(r * np.cos(a), r * np.sin(a), z) for a in np.linspace(0, 2 * np.pi, 9)[:-1] + np.pi / 8 + twist]
+    tiers = [(-2300, 120, -1900, 260), (-1900, 330, -1320, 430), (-1320, 300, -820, 300), (-820, 520, -240, 620), (-240, 560, 420, 560), (420, 640, 900, 520), (900, 400, 1500, 360), (1500, 430, 1760, 330), (1760, 220, 2250, 150)]
+    paints = [(5, HULL), (2, DARK), (2, PALE)]
+    for k, (z0, r0, z1, r1) in enumerate(tiers):
+        a, b = ring(z0, r0), ring(z1, r1)
+        for i in range(8):
+            j = (i + 1) % 8
+            out = unit((a[i] + a[j] + b[i] + b[j]) / 4 * V(1, 1, 0))
+            s.quad(a[i], a[j], b[j], b[i], UNDER, out=out)
+            s.armour((a[i], a[j], b[j], b[i]), out, paints, (150, 74), 4, (2, 9), 0.08, GUTS, 0.0, None, (lambda m, n, z0=z0, z1=z1: SAFETY if k in (3, 5) and abs(m[2] - z0 - 40) < 22 else None))
+            s.wall(a[i], a[j], b[j], b[i], out)
+        for z, pts, way in ((z0, a, -up), (z1, b, up)):
+            for i in range(1, 7):
+                s.tri(pts[0], pts[i], pts[i + 1], DARK, out=way)
+        rows = max(2, int((z1 - z0) / 62))
+        for q in range(rows):
+            t = (q + 0.5) / rows
+            r = (r0 + (r1 - r0) * t) * np.cos(np.pi / 8)
+            for i in range(8):
+                o = V(np.cos(2 * np.pi * i / 8), np.sin(2 * np.pi * i / 8), 0)
+                side = V(-o[1], o[0], 0)
+                wide = r * 2 * np.tan(np.pi / 8) - 30
+                for c in range(int(wide / 24)):
+                    if rng.random() < 0.62 * (0.35 + 0.65 * np.sin(c * 0.5 + q * 1.3 + i) ** 2):
+                        s.block(up * (z0 + (z1 - z0) * t) + o * (r + 9) + side * ((c + 0.5) * 24 - wide / 2), (7, 3, 4.5), LAMPS[rng.integers(3)].dyed(rng.uniform(0.55, 1)), np.stack([side, o, up], 1))
+    # A band of light where the piers start, and another under the crown
+    for z, r in ((-262, 640), (436, 655), (1490, 445)):
+        s.turned((0, 0, z), (0, 0, 1), [(-8, r - 30), (-6, r), (6, r), (8, r - 30)], P.COOL, sides=8)
+    # Two wheels that people live in
+    for z, r, w, h in ((180, 1520, 92, 74), (-1060, 1060, 76, 62)):
+        s.turned((0, 0, z), (0, 0, 1), [(-h, r - w * 0.4), (-h * 0.72, r + w * 0.5), (0, r + w), (h * 0.72, r + w * 0.5), (h, r - w * 0.4), (h * 0.8, r - w), (-h * 0.8, r - w), (-h, r - w * 0.4)], [HULL, PALE, PALE, HULL, DARK, DARK, DARK], sides=128)
+        for q in (-0.5, -0.25, 0.0, 0.25, 0.5):
+            lamps(z + q * h, r + w * (1 - abs(q) * 0.72) + 2, int(r / 6), 0.62, (8, 3, 5))
+        for k in range(8):
+            a = np.pi / 4 * k
+            o = V(np.cos(a), np.sin(a), 0)
+            s.tube([o * 300 + up * z, o * (r - w) + up * z], 30, PALE, sides=12)
+            s.turned(o * (r * 0.55) + up * z, o, [(-60, 30), (-50, 52), (50, 52), (60, 30)], HULL, sides=16)
+            for q in range(int((r - 700) / 70)):
+                s.block(o * (680 + q * 70) + up * (z + 32), (7, 7, 3), P.COOL)
+    # The piers: four at one level and four at another, each long enough for a destroyer
+    for k in range(8):
+        a = np.pi / 4 * k + np.pi / 8
+        o, side = V(np.cos(a), np.sin(a), 0), V(-np.sin(a), np.cos(a), 0)
+        z = -560 if k % 2 else 660
+        rot = np.stack([o, side, up], 1)
+        far = 2350 if k % 2 else 2050
+        for w, t in ((58, -44), (-58, -44), (58, 44), (-58, 44)):
+            s.block(o * (far + 500) / 2 + side * w + up * (z + t), ((far - 500) / 2, 11, 11), HULL, rot)
+        for q in range(int((far - 560) / 120)):
+            x = 560 + q * 120
+            for w in (-58, 58):
+                beam(s, o * x + side * w + up * (z - 44), o * (x + 120) + side * w + up * (z + 44), 5, GIRDER)
+            beam(s, o * x + side * 58 + up * (z + 44), o * (x + 120) - side * 58 + up * (z + 44), 5, GIRDER)
+            s.block(o * (x + 60) + side * 72 + up * z, (15, 3, 3), P.COOL if q % 3 else P.AMBER, rot)
+            s.block(o * (x + 60) - side * 72 + up * z, (15, 3, 3), P.COOL if q % 3 else P.AMBER, rot)
+        s.block(o * (far + 500) / 2 + up * z, ((far - 500) / 2, 34, 26), PALE, rot)
+        for x in (far * 0.52, far * 0.82):
+            # A clamp to hold a ship by, and the offices over it
+            s.block(o * x + up * z, (90, 190, 24), SAFETY, rot)
+            s.block(o * x + side * 190 + up * z, (110, 26, 60), DARK, rot)
+            s.block(o * x - side * 190 + up * z, (110, 26, 60), DARK, rot)
+            s.block(o * x + up * (z + 84), (70, 52, 46), HULL, rot, taper=(0.8, 0.8))
+            for w in (-1, 1):
+                for c in range(9):
+                    for h in (62, 78, 94):
+                        if rng.random() < 0.7:
+                            s.block(o * (x - 52 + c * 13) + side * w * (51 - (h - 84) * 0.1) + up * (z + h), (4, 3, 3), LAMPS[rng.integers(3)], rot)
+        s.turned(o * far + up * z, o, [(0, 70), (40, 96), (110, 96), (130, 60), (130, 0)], [DARK, SAFETY, HULL, DARK], sides=24)
+        s.block(o * (far + 134) + up * z, (9, 9, 9), P.PORT if k % 2 else P.STARBOARD)
+        s.wallbox(o * (far + 500) / 2 + up * z, ((far - 500) / 2, 80, 60), rot)
+    # Guns, because it is the front line, and a crown of aerials
+    for k in range(8):
+        a = np.pi / 4 * k
+        o = V(np.cos(a), np.sin(a), 0)
+        for z, r, size in ((905, 440, 62), (-1330, 395, 50)):
+            q = o * r + up * z
+            way = 1 if z > 0 else -1
+            s.turned(q, up * way, [(-10, size), (size * 0.5, size), (size * 0.9, size * 0.75), (size * 1.05, 0)], [DARK, HULL, PALE], sides=20)
+            for w in (-0.35, 0.35):
+                side = V(-o[1], o[0], 0)
+                s.tube([q + side * w * size + up * way * size * 0.55 + o * size * 0.6, q + side * w * size + up * way * size * 0.75 + o * size * 2.8], [size * 0.13, size * 0.10], STEEL, sides=10)
+    for k in range(5):
+        a = 2 * np.pi * k / 5
+        x, y = 90 * np.cos(a), 90 * np.sin(a)
+        tall = (760, 420, 560, 340, 480)[k]
+        s.tube([(x, y, 2240), (x * 0.7, y * 0.7, 2240 + tall)], [13, 4], STEEL, sides=8)
+        s.block((x * 0.7, y * 0.7, 2240 + tall), (8, 8, 8), P.PORT)
+    for a in (0.4, 2.5, 4.6):
+        dish(s, (300 * np.cos(a), 300 * np.sin(a), 1790), (np.cos(a), np.sin(a), 0.5), 130)
+    for k in range(6):
+        a = np.pi / 3 * k
+        P.tank(s, (230 * np.cos(a), 230 * np.sin(a), -2360), (230 * np.cos(a), 230 * np.sin(a), -1960), 84, [PALE, HULL][k % 2], SAFETY)
+    return s
+
+
+ALL = {"StandFast": lambda: stand_fast().save("StandFast", reach=420, rays=36), "Owl": lambda: owl().save("Owl", reach=26, rays=48), "OwlRing": lambda: owl_ring().save("OwlRing", reach=14, rays=40), "OwlBar": lambda: owl_bar().save("OwlBar", reach=8, rays=40),
        "OwlDrum": lambda: owl_drum().save("OwlDrum", reach=8, rays=40), "Yard": lambda: yard().save("Yard", reach=260, rays=36)}

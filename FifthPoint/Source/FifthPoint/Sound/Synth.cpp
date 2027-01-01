@@ -136,6 +136,16 @@ namespace fp
 			Ends(2.4f);
 			S.Low += 0.05f * (N - S.Low);
 			return (1.6f * S.Low + 0.20f * Tone(48.f + 7.f * T)) * std::min(1.f, T * 5.f) * Clamp((2.4f - T) * 2.f, 0.f, 1.f);
+		case Noise::Servo:
+		{
+			// The legs. A latch, two motors that are not quite the same, and the whole thing comes through the floor
+			Ends(2.3f);
+			S.Low += 0.12f * (N - S.Low);
+			const float Turning = std::min(1.f, T * 6.f) * Clamp((2.3f - T) * 5.f, 0.f, 1.f);
+			const auto Whine = [T](float At) { return std::sin(2.f * Pi * At * (T + 0.03f * std::exp(-T * 3.f))); };
+			const float Motor = 0.5f * Whine(118.f) + 0.35f * Whine(173.f) + 0.18f * Whine(354.f);
+			return 0.9f * S.Low * std::exp(-T * 26.f) + Turning * (0.30f * Motor * (0.8f + 0.2f * Whine(11.f)) + 0.20f * S.Low);
+		}
 		default: S.Age = -1.f; return 0.f;
 		}
 	}

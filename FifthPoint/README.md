@@ -3,9 +3,11 @@
 A space story told from the cockpit, for Unreal Engine 5.9. You are Alpha Four, on your first posting. In the first mission you cross into
 Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog. In the second she takes you to a system with
 two suns, and you launch from her bay with the 53rd Crows for a training fight: Alpha wing against Beta wing. In the third you learn what
-torpedoes do to a cruiser, and what fighters are for.
+torpedoes do to a cruiser, and what fighters are for. In the fourth you meet the 5th Fleet, all of it at once.
 
 An original game in the spirit of the big-ship space sims of the 1990s. The story, ships, places, pictures and music are its own.
+
+![Down the middle of the 5th Fleet](Docs/FifthFleet.jpg)
 
 ![The crossing](Docs/Crossing.jpg)
 
@@ -52,13 +54,15 @@ Play. The level looks empty until you do: the game builds everything when it sta
 
 ## Change the story
 
-`Content/Tuning/Mission01.ini`, `Mission02.ini` and `Mission03.ini` are the missions: what is said on the mission board and what is shown on it, who is there and
+`Content/Tuning/Mission01.ini` to `Mission04.ini` are the missions: what is said on the mission board and what is shown on it, who is there and
 what they do, each thing the player is asked to do, and every word on the radio. The top of each file says how it works. After changing what
 somebody says, run `Tools/make_voices.py` to record it again.
 
 | Area | File | Code |
 |---|---|---|
-| The missions and what is said | `Mission01.ini`, `Mission02.ini`, `Mission03.ini` | `Mission/` |
+| The missions and what is said | `Mission01.ini` to `Mission04.ini` | `Mission/` |
+| Taking somebody from ship to ship | `Mission04.ini` | `Carry` in `Mission/Mission.cpp` |
+| Landing gear | `Content/Models` | `Tools/models/gear.py`, and `MoveLegs` in `World/SpaceWorld.cpp` |
 | Torpedoes and point defence | `Flight.ini`, `Mission03.ini` | `Strike`, `Run`, `Chase` and `Defend` in `Mission/Mission.cpp` |
 | The ten stalls in the launch bay | | `Mission/Stalls.h`, and `stall` in `Tools/models/warthog.py` |
 | Faces on the radio | `Content/Textures/Face_*.png` | `Tools/make_faces.py` |
@@ -78,12 +82,12 @@ somebody says, run `Tools/make_voices.py` to record it again.
 | Carriers | `Content/Models` | `Tools/models/carriers.py` |
 | The crossing | `Content/Models`, `Content/Textures` | `Flight/Gate.cpp`, `Tools/models/passage.py` |
 | The star map, and the stars in the sky | `Content/Stars` | `Map/`, `Tools/make_stars.py` |
-| Light cruiser, destroyer, dreadnought | `Content/Models` | `Tools/models/capitals.py` |
+| Light and heavy cruisers, destroyer, dreadnought, and names | `Content/Models` | `Tools/models/capitals.py` |
 | Ulysses, Odysseus, Hermes and the torpedo | `Content/Models` | `Tools/models/fighters.py` |
-| UTA Owl and Kronos Yard | `Content/Models` | `Tools/models/works.py` |
+| UTA Owl, Kronos Yard and Stand Fast | `Content/Models` | `Tools/models/works.py` |
 | The trainer, heavy bomber, shuttle, freighter, station and cockpits | `Content/Models` | `Tools/models/ships.py` |
 | Guns, tanks, rockets, bays and frames they share | | `Tools/models/parts.py` |
-| The Milky Way, Saturn and Titan | `Content/Textures` | `Tools/make_sky.py` |
+| The Milky Way, Saturn, Titan and Deianira | `Content/Textures` | `Tools/make_sky.py` |
 | Hull surface and lights | `Content/Textures` | `Tools/make_textures.py` |
 | Materials | | `Tools/make_material.py` |
 

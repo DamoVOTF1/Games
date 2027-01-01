@@ -1,6 +1,6 @@
 FIFTH POINT
 
-Three missions: cross into Sol and report aboard a cruiser 800 metres long, launch from her bay for a training fight between two suns, and then learn to keep torpedoes off her. For Windows.
+Four missions: cross into Sol and report aboard a cruiser 800 metres long, launch from her bay for a training fight between two suns, learn to keep torpedoes off her, and meet the rest of the fleet. For Windows.
 
 To play:
 
@@ -14,4 +14,4 @@ The mouse steers, W and S are the throttle, Q and E roll, A and D go sideways, S
 
 For a new version, download it again and delete the old folder.
 
-Stars: the HYG catalogue 4.1 by David Nash, CC BY-SA 4.0. Planets: the Open Exoplanet Catalogue.
+Faces: made from the MakeHuman community's models and skins, CC0. Stars: the HYG catalogue 4.1 by David Nash, CC BY-SA 4.0. Planets: the Open Exoplanet Catalogue.

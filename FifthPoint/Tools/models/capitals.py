@@ -122,7 +122,6 @@ def stoat():
     s.mirrored(start, solid)
     engine(s, (-194, 0, -2), 13, 32)
     for side in (1, -1):
-        name(s, "STOAT", (102, side * 48.6, -0.5), side, 10, 22)
         for x, number in ((-66, "4"), (-14, "5"), (38, "6")):
             s.block((x - 5, side * 48.2, 0), (7, 0.9, 9), DARK)
             s.lettering(number, (x - 5, side * 49.1, 0), (side, 0, 0), (0, 0, 1), 13, WHITE, lift=0.12)
@@ -209,13 +208,81 @@ def bison():
     P.emitter(s, (-560, 0, -108), (0.25, 0, -0.97), 1.3, HULL)
     s.armour([V(-842, y, z) for y, z in ((-230, 66), (230, 66), (212, -78), (-212, -78))], V(-1, 0, 0), [(1, DARK), (1, UNDER)], (26, 20), 0.8, (0.4, 2.6), 0.4, GUTS)
     for side in (1, -1):
-        name(s, "BISON", (110, side * 349, 2), side, 44, 78)
         name(s, "UTA", (-690, side * 284, 0), side, 34, 44)
     W.corners(s, (800, -760), 19, ways=((1, 0.42), (1, -0.42)), paint=PALE)
     W.corners(s, (800, -760), 19, ways=((0.42, 1), (0.42, -1)), paint=PALE)
     W.soot(s, 0.45)
     W.campaign(s, 72, 9, 0.8, holes=5, slashes=1, under=UNDER)
     return s
+
+
+def jackal():
+    """1,200 metres, and a heavy cruiser. All gun and engine: one long thin hull, a cannon on each shoulder, and as little as possible to hit from the front."""
+    s = ship(57, 3, 9)
+    big = dict(size=(26, 15), height=(0.3, 1.6), gap=0.55, window=0.28)
+    hull = [body(-430, (40, 56), (72, 42), (84, 16, -18), (70, -46), (34, -60), 10, 13), body(-360, (44, 62), (78, 46), (92, 17, -20), (76, -52), (36, -68), 10, 13), body(-210, (40, 58), (70, 42), (82, 16, -18), (68, -48), (32, -62), 10, 13),
+            body(-130, (30, 44), (50, 32), (58, 13, -15), (48, -36), (24, -46), 9, 10), body(60, (28, 42), (48, 31), (56, 13, -15), (46, -36), (22, -46), 9, 10), body(200, (32, 48), (56, 35), (66, 14, -16), (54, -40), (26, -52), 9, 11),
+            body(400, (28, 42), (50, 31), (60, 13, -15), (48, -36), (23, -46), 9, 10), body(560, (18, 28), (34, 20), (42, 11, -12), (33, -24), (16, -31), 8, 8), body(612, (12, 18), (24, 13), (31, 9, -10), (23, -16), (11, -20), 7, 7)]
+    boat(s, hull, [(-330, -304), (452, 474)], **big)
+    # A ridge along the top with everything on it that has to see, and the bridge at the back of it
+    s.plated([P.cham(x, w, h, 7, z=z) for x, w, h, z in ((-400, 22, 12, 66), (-300, 30, 17, 72), (40, 24, 13, 56), (330, 17, 9, 54), (420, 9, 4, 48))], PAINTS, size=(20, 11), height=(0.3, 1.3), gap=0.5, window=0.36, greeble=0.08, **KIT)
+    P.tower(s, [(-372, -250, 44, 84, 112, 9), (-340, -270, 30, 112, 134, 7)], PAINTS, dict(KIT, window=0.44, greeble=0.05, height=(0.2, 1.1), gap=0.4), (17, 9))
+    command(s, -262, 134, 1.05, KIT)
+    mast(s, -352, 134, 104)
+    domes(s, [(-300, y, 110) for y in (-34, 34)], 11)
+    # The cannon in the bow: a round source, and the jaws either side of it
+    P.emitter(s, (585, 0, -34), (0.86, 0, -0.51), 1.25, HULL)
+    start, solid = len(s.quads), len(s.solid)
+    # Jaws
+    s.plated([[V(x, y, z) for y, z in ((w - 8, 15), (w + 5, 11), (w + 9, 0), (w + 5, -12), (w - 8, -17))] for x, w in ((500, 47), (600, 36), (668, 24), (690, 20))], PAINTS, size=(18, 10), gap=0.5, height=(0.3, 1.4), greeble=0.05, window=0.1, **KIT)
+    P.tubes(s, (616, 17, 2), (1, 0, 0), 2, 2, 0.9)
+    # A shoulder on each side, out on two struts: a gun deck above, torpedoes below, and a beam cannon that looks sideways
+    pod = lambda x, w, h: P.cham(x, w, h, min(w, h) * 0.42, y=128, z=-4)
+    s.plated(cut([pod(-96, 14, 13), pod(-60, 25, 23), pod(190, 27, 25), pod(262, 21, 19), pod(300, 12, 11)], [150, 168]), PAINTS, size=(20, 12), gap=0.5, height=(0.3, 1.5), greeble=0.06, window=0.26, stripe=bands((150, 168)), **KIT)
+    for x in (-20, 130):
+        P.fairing(s, (x, 50, 0), (x, 106, -4), (34, 27), HULL, 0.24)
+        for z in (-9, 9):
+            s.tube([(x - 24, 54, z), (x - 20, 106, z - 4)], 1.9, GUTS[1], sides=8)
+    P.emitter(s, (60, 154, -6), (0.16, 0.97, -0.14), 0.8, HULL)
+    P.tubes(s, (301, 128, -4), (1, 0, 0), 2, 1, 1.0)
+    big_gun(s, (200, 128, 21), (0, 0, 1), (1, 0, 0), 0.85)
+    big_gun(s, (-20, 128, 19), (0, 0, 1), (1, 0.2, 0), 0.85)
+    big_gun(s, (110, 128, -28), (0, 0, -1), (1, 0, 0), 0.85)
+    for x, y, z, up in ((470, 42, 30, 1), (330, 50, 36, 1), (-170, 62, 42, 1), (-400, 74, 44, 1), (260, 52, -38, -1), (-60, 46, -36, -1), (-330, 78, -50, -1)):
+        turret(s, (x, y, z), (0, 0.45, up), (0.5, 1, 0), 1.5)
+    for k in range(7):
+        ball(s, (-390 + k * 62, 88 if k < 4 else 62, 30), (0, 0.8, 0.6), (0.3, 0.4, 1))
+    # Engines: one on each side out on a block of its own, and three in the hull
+    s.plated([P.cham(x, w, h, 11, y=116, z=0) for x, w, h in ((-452, 28, 31), (-410, 33, 36), (-300, 31, 33), (-236, 18, 18))], PAINTS, size=(20, 12), gap=0.5, height=(0.3, 1.5), greeble=0.10, window=0.1, **KIT)
+    P.fairing(s, (-350, 82, 0), (-350, 92, 0), (52, 50), DARK, 0.5)
+    engine(s, (-450, 116, 0), 29, 74)
+    engine(s, (-428, 44, 10), 27, 66)
+    aerial(s, (-440, 116, 36), (0, 0.2, 1), 46)
+    s.block((210, 155, -4), (5, 0.8, 1.2), P.STARBOARD)
+    s.mirrored(start, solid)
+    engine(s, (-428, 0, -30), 24, 60)
+    for x, z, way in ((380, 52, 1), (250, 64, 1), (120, 66, 1)):
+        big_gun(s, (x, 0, z), (0, 0, 1), (way, 0, 0), 1.0)
+    for x in (300, 110):
+        big_gun(s, (x, 0, -50), (0, 0, -1), (1, 0, 0), 1.0)
+    big_gun(s, (-420, 0, 76), (0, 0, 1), (-1, 0, 0), 0.9)
+    for side in (1, -1):
+        name(s, "5TH FLEET", (-262, side * 91, 0), side, 15, 62)
+    W.corners(s, (480, -400), 11, ways=((1, 0.42), (1, -0.42)), paint=PALE)
+    W.soot(s, 0.45)
+    W.campaign(s, 76, 6, 0.75, holes=4, slashes=2, under=UNDER)
+    return s
+
+
+def badge(words, x, y, z, tall, wide):
+    """The name on both sides of one of several ships that are otherwise the same. Mission files say who wears which."""
+    s = ship(3)
+    for side in (1, -1):
+        name(s, words, (x, side * y, z), side, tall, wide)
+    return s
+
+
+AJAX, DIOMEDES, THESEUS = ("BISON", "BUFFALO", "AUROCHS", "GAUR"), ("JACKAL", "WOLF", "LYNX", "HYENA", "LEOPARD"), ("STOAT", "FERRET")
 
 
 # ---- Dreadnought -----------------------------------------------------------------------------------------------------
@@ -304,4 +371,8 @@ def mammoth():
     return s
 
 
-ALL = {"Stoat": lambda: stoat().save("Stoat", reach=36, rays=48), "Bison": lambda: bison().save("Bison", reach=130, rays=40), "Mammoth": lambda: mammoth().save("Mammoth", reach=210, rays=36)}
+ALL = {"Stoat": lambda: stoat().save("Stoat", reach=36, rays=48), "Bison": lambda: bison().save("Bison", reach=130, rays=40), "Mammoth": lambda: mammoth().save("Mammoth", reach=210, rays=36),
+       "Jackal": lambda: jackal().save("Jackal", reach=85, rays=44),
+       **{"Name" + n.title(): lambda n=n: badge(n, 110, 349, 2, 44, 20 + 17 * len(n)).save("Name" + n.title(), reach=60, rays=24) for n in AJAX},
+       **{"Name" + n.title(): lambda n=n: badge(n, 470, 62.5, 0, 15, 8 + 5.8 * len(n)).save("Name" + n.title(), reach=30, rays=24) for n in DIOMEDES},
+       **{"Name" + n.title(): lambda n=n: badge(n, 102, 48.6, -0.5, 10, 4 + 3.6 * len(n)).save("Name" + n.title(), reach=20, rays=24) for n in THESEUS}}

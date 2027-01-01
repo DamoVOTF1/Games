@@ -85,7 +85,7 @@ def chiron(open_=False):
     # The number reads the right way round on this side as well
     s.block((1.35, -1.17, -0.30), (0.42, 0.045, 0.22), P.SLATE)
     s.lettering("07", (1.35, -1.215, -0.30), (-1, 0, 0), (0, 0, 1), 0.36, WHITE, lift=0.02, rows=24)
-    # The bumper: straight bars, with the turning jets at the corners. It stands on its two ends
+    # The bumper: straight bars, with the turning jets at the corners. It clears the deck when the gear is down
     corner = {q: V(-3.0, np.cos(np.radians(q)) * 2.75, -0.05 + np.sin(np.radians(q)) * 2.55) for q in (-48, 12, 62, 118, 168, 228)}
     ring = [corner[q] for q in (-48, 12, 62, 118, 168, 228)]
     for a, b in zip(ring, ring[1:]):
@@ -100,12 +100,6 @@ def chiron(open_=False):
         o = corner[q] - V(-3.0, 0, -0.05)
         for x in (-3.9, -2.2):
             s.tube([V(x, np.sign(o[1]) * 0.62, -0.12 + np.sign(o[2]) * 0.50), corner[q]], 0.05, STEEL, sides=8)
-    for q in (-48, 228):
-        s.block(corner[q] - V(-0.1, 0, 0.10), (0.55, 0.24, 0.08), COAL)
-    # And a leg at the front
-    s.tube([(4.2, 0, -0.9), (4.5, 0, -1.95)], 0.08, STEEL, sides=8)
-    s.tube([(3.4, 0, -0.95), (4.4, 0, -1.6)], 0.05, STEEL, sides=8)
-    s.block((4.55, 0, -2.02), (0.50, 0.26, 0.06), COAL)
     # Jets in the chin, to push against the ones on the bumper
     for y in (1, -1):
         P.jets(s, (5.5, y * 0.92, -0.36), (0, y, -0.25), 0.8, P.GREY)

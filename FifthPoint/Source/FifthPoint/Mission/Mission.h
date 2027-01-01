@@ -45,21 +45,23 @@ namespace fp
 	struct Step
 	{
 		std::string Goal;   // as the player reads it. Nothing if they are only being talked to
-		std::string Kind;   // Wait, Throttle, Reach, Near, Look, Launch, Form, Follow, Hold, Fight, Strike or Land
+		std::string Kind;   // Wait, Throttle, Reach, Near, Look, Launch, Form, Follow, Hold, Deliver, Fight, Strike or Land
 		std::vector<int> Say;
-		std::vector<int> Then;       // for Land: said when deck control takes over. For Launch: said just before
+		std::vector<int> Then;       // for Land: said when deck control takes over. For Launch: said just before. For Deliver: when it is in
 		std::vector<std::string> Cues;
 		std::string On;     // which thing At is measured from, or nothing for the world
 		V3 At;
 		float Size = 60.f;
 		float Speed = 0.f;
 		float Seconds = 0.f;
-		int Upto = 0;       // for Follow: which point of the path
+		int Upto = 0;       // for Follow: which point of the path. For Deliver: where the wing stops and waits
+		int Send = -1;      // a transport that sets off when the step begins
 		std::vector<int> Marks;      // for Fight: the other side
 		int Hits = 1;       // how many each of them can take, and how many of those a missile is worth
 		int Worth = 1;
 		float Most = 0.f, After = 0.f;     // seconds: the longest it can last, and how much longer once the player is out
 		std::vector<int> Won, Lost;
+		std::vector<int> Appraise;   // for Wait: what is made of the player after a fight, by how many they destroyed. The last one is for that many or more
 		// ---- For Strike: who jumps in to fire torpedoes at the ship everybody belongs to. Marks says who, and Hits and Worth are about the torpedoes
 		int Torpedoes = 2;  // each
 		float Away = 10000.f, First = 6.f, Between = 30.f, Stay = 9.f;     // metres and seconds
@@ -70,7 +72,8 @@ namespace fp
 
 	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue, Strayed, Formed, Through, Opened, Shot, Launched, Struck, Blast, Empty, Tagged,
 		Waypoint, Held, LetGo, Go, Thrown, Hurt, Lost, TheirShot, TheirMissile,
-		Popped, Loosed, Impact, Shell };
+		Popped, Loosed, Impact, Shell,
+		Gear, GearLocked };
 
 	struct Event
 	{
@@ -126,6 +129,9 @@ namespace fp
 		/** Close enough to the Warthog for her speed limit to count. */
 		bool bHarbour = false;
 		float HarbourSpeed = 0.f;
+		/** The player's landing gear: 0 is folded away, and 1 is down and locked. */
+		float Gear = 0.f;
+		bool bGearDown = false;      // which way it is going, or has gone
 
 		const Step* Doing() const { return Now < static_cast<int>(Steps.size()) ? &Steps[static_cast<size_t>(Now)] : nullptr; }
 		// ---- Flying with the wing. Somebody else leads, and the player has a place to keep
@@ -203,7 +209,7 @@ namespace fp
 		/** The door of the launch bay: X points in, and it is at the middle of the opening. */
 		Place Door() const;
 		Place Pad() const;
-		/** On the way out of one of the stalls in the bay: how far up off its rack, and how far along. */
+		/** On the way out of one of the stalls in the bay: how far up off the floor, and how far along. */
 		Place Berth(int Bay, float Up = 0.f, float Along = 0.f) const;
 		/** The stall the player starts in. */
 		int MyBay = 4;
@@ -220,6 +226,8 @@ namespace fp
 		void Watch(float Dt, const Hands& Do);
 		void Emerge(float Dt);
 		void Throw(float Dt);
+		void Carry(Thing& T, float Dt);
+		void Legs(float Dt);
 		void Hold(float Dt);
 		void Fly(Thing& T, const V3& Want, float Dt, float Hard = 1.f);
 		/** To a place and stop there, the way somebody would fly it: turn towards it, push, and ease off. Never faster than Top. */
@@ -260,6 +268,7 @@ namespace fp
 		bool bShifted = false;       // holding the burner key while the whole wing is on theirs
 		bool bGone = false;          // go has been said
 		float PaceWas = 0.f;
+		float GearFor = 2.4f;
 		float LiftFor = 1.5f, TaxiAt = 20.f, TaxiPush = 9.f, LaunchClear = 200.f, LaunchGap = 1.2f, LaunchCall = 2.7f, Counting = -1.f;
 		float MyLift = 0.f, MyPace = 0.f, MyGone = 0.f;
 		// ---- The strike
@@ -289,6 +298,7 @@ namespace fp
 		Place From;                  // where the way in began
 		V3 FromGoing;
 		bool bHanded = false;
+		bool bBrought = false;       // what was being taken somewhere has got there
 		float HarbourWithin = 0.f;
 		float BayWithin = 0.f, BaySpeed = 0.f, BaySeconds = 1.f;
 		int Home = -1;

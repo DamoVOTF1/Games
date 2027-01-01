@@ -655,6 +655,59 @@ class Ship:
 
     # ---- Finishing --------------------------------------------------------------------------
 
+    def hole(self, low, high, facing=(0, 0, -1)):
+        """Cuts everything out of a box that faces more or less that way, and gives back what was in it as a ship of its own, so that it can be a door."""
+        low, high, facing = V(*low), V(*high), V(*facing)
+        piece = Ship(1, tile=self.tile)
+        quads, norms, looks = self.quads, self.norms, self.look
+        self.quads, self.norms, self.look = [], [], []
+
+        def add(to, points, look):
+            for k in range(1, len(points) - 1):
+                three = (points[0], points[k], points[k + 1])
+                a, b, c = (p for p, _ in three)
+                if np.linalg.norm(np.cross(b - a, c - a)) > 1e-7:
+                    to.quads.append((a, b, c, c))
+                    to.norms.append((three[0][1], three[1][1], three[2][1], three[2][1]))
+                    to.look.append(look)
+
+        for q, n, look in zip(quads, norms, looks):
+            p = np.array(q)
+            if np.any(p.max(0) < low) or np.any(p.min(0) > high) or sum(n) @ facing < 0.4:
+                self.quads.append(q)
+                self.norms.append(n)
+                self.look.append(look)
+                continue
+            left = list(zip(q, n))[:3 if np.array_equal(q[2], q[3]) else 4]
+            for axis in range(3):
+                for edge, side in ((low[axis], 1), (high[axis], -1)):
+                    far = [(a[axis] - edge) * side for a, _ in left]
+                    inside, outside = [], []
+                    for k in range(len(left)):
+                        j = (k + 1) % len(left)
+                        (inside if far[k] >= 0 else outside).append(left[k])
+                        if (far[k] >= 0) != (far[j] >= 0):
+                            t = far[k] / (far[k] - far[j])
+                            new = (left[k][0] + (left[j][0] - left[k][0]) * t, unit(left[k][1] + (left[j][1] - left[k][1]) * t))
+                            inside.append(new)
+                            outside.append(new)
+                    add(self, outside, look)
+                    left = inside
+                    if len(left) < 3:
+                        break
+                if len(left) < 3:
+                    break
+            add(piece, left, look)
+        return piece
+
+    def backed(self, paint, thick):
+        """What can be seen of a thin piece from behind: the same again, a little further in, facing the other way."""
+        for k in range(len(self.quads)):
+            q, n = self.quads[k], self.norms[k]
+            self.quads.append(tuple(p - unit(sum(n)) * thick for p in q))
+            self.norms.append(tuple(-m for m in n))
+            self.look.append((*paint.colour, paint.glow, paint.metal, paint.rough, paint.detail))
+
     def include(self, other, at=(0, 0, 0), rot=None, scale=1.0):
         rot = np.eye(3) if rot is None else rot
         at = V(*at)
@@ -723,10 +776,12 @@ class Ship:
         # Rounded to what the eye could never tell, because round numbers squeeze into a much smaller download
         size = np.linalg.norm(d["v"].max(0) - d["v"].min(0))
         fine = 2.0 ** np.clip(np.floor(np.log2(90000 / size)), 4, 13)
-        rows["p"], rows["uv"], rows["big"] = np.round(d["v"] * fine) / fine, np.round(d["uv"] * 256) / 256, np.round(d["big"] * 512) / 512
+        rows["p"], rows["uv"], rows["big"] = np.round(d["v"] * fine) / fine, np.round(d["uv"] * (256 if size < 150 else 128)) / (256 if size < 150 else 128), np.round(d["big"] * (512 if size < 150 else 128)) / (512 if size < 150 else 128)
         rows["n"][:, :3], rows["t"][:, :3] = np.round(d["n"] * 127), np.round(d["t"] * 127)
         rows["c"][:, :3], rows["c"][:, 3] = np.round(c * 255), np.round(np.clip(d["look"][:, 3], 0, 1) * 255)
         rows["s"][:, 0], rows["s"][:, 1], rows["s"][:, 2] = np.round(d["look"][:, 4] * 255), np.round(d["look"][:, 5] * 255), np.round(d["ao"] * 255)
+        if size >= 150:
+            rows["c"][:, :3], rows["s"][:, 2] = np.clip(np.round(rows["c"][:, :3] / 3.0) * 3, 0, 255), np.clip(np.round(rows["s"][:, 2] / 4.0) * 4, 0, 255)
         os.makedirs(OUT, exist_ok=True)
         with open(os.path.join(OUT, name + ".ship"), "wb") as out:
             out.write(packed(rows, f))

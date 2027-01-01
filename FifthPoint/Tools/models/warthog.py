@@ -270,7 +270,7 @@ def person(s, at, turn, suit):
 
 
 def stall(s, which, mark):
-    """One of the ten: a rack for a fighter to stand on with its nose to the lane, and everything it takes to keep one flying round it. The same places are
+    """One of the ten: a place for a fighter to stand with its nose to the lane, and everything it takes to keep one flying round it. The same places are
     in Source/FifthPoint/Mission/Stalls.h."""
     side, row = (1 if which % 2 else -1), (which - 1) // 2
     y0 = 80.0 - 22.0 * row
@@ -290,12 +290,11 @@ def stall(s, which, mark):
     for k in range(8):
         strip(22, 23, -9.4 + k * 2.4, -8.2 + k * 2.4, line)
     s.lettering("%02d" % which, p(27.6, 0, 0.02), (0, -side, 0), (side, 0, 0), 3.4, pale, lift=0.10, rows=26)
-    # The rack: two arms that hold it under its pods, and a clamp for the nose
-    for a in (1.68, -1.68):
-        s.tube([p(39.5, a * 1.5, 0), p(39.5, a * 1.25, 1.0), p(39.5, a, 1.72)], [0.34, 0.26, 0.20], STEEL, sides=12)
-        s.tube([p(38.0, a, 1.80), p(41.6, a, 1.80)], 0.16, RUST, sides=12)
-        s.turned(p(39.5, a * 1.5, 0), (0, 0, 1), [(0, 0.75), (0.12, 0.72), (0.16, 0.4)], PALE, sides=20)
-        box((39.5, a * 1.02, 2.0), (0.5, 0.06, 0.05), EDGE)
+    # Where its three feet go: a plate that the magnets hold on to, and a ring on either side to tie it down with
+    for o, a in ((39.5 - 3.6, 0), (39.5 + 2.6, 1.68), (39.5 + 2.6, -1.68)):
+        s.turned(p(o, a, 0), (0, 0, 1), [(0, 0.78), (0.05, 0.74), (0.05, 0.60), (0.035, 0.58), (0.035, 0)], [STEEL, EDGE, STEEL, GUTS[0]], sides=24)
+    for a in (3.0, -3.0):
+        s.turned(p(39.5, a, 0), (0, 0, 1), [(0, 0.30), (0.10, 0.28), (0.14, 0.12), (0.14, 0)], STEEL, sides=16)
     # ---- Between it and the next one: a rib up to the ceiling, with light down its edge, and a half-height wall behind
     for a in (10.6, -10.6) if row in (0, 4) else ((10.6,) if side > 0 else (-10.6,)):
         s.plated([[p(o, a + q, z) for q, z in ((-0.5, 0), (0.5, 0), (0.42, HIGH - LOW), (-0.42, HIGH - LOW))] for o in (24.0, 25.6)], [(1, PALE)], UNDER, size=(4, 8), gap=0.08, height=(0.02, 0.07), greeble=0, solid=False, round=0.30)

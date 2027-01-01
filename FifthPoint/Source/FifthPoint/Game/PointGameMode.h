@@ -32,6 +32,7 @@ enum class EPointRow : uint8
 	Mission1,
 	Mission2,
 	Mission3,
+	Mission4,
 	Page,
 	Next,
 	Ships,

@@ -105,6 +105,8 @@ void ASpeaker::Hear(const fp::Mission& M)
 		case fp::Happening::Blast: Out.Play(fp::Noise::Hit, 0.9f); break; // the display says so. The bang does not get here
 		case fp::Happening::Tagged: Out.Play(fp::Noise::Tag, 1.f); break;
 		case fp::Happening::Empty: Out.Play(fp::Noise::Empty, 0.8f); break;
+		case fp::Happening::Gear: Out.Play(fp::Noise::Servo, 0.55f); break;
+		case fp::Happening::GearLocked: Out.Play(fp::Noise::Clamp, 0.45f); break;
 		case fp::Happening::Docking: Out.Play(fp::Noise::Door, 0.9f); break;
 		case fp::Happening::Docked: Out.Play(fp::Noise::Clamp, 1.f); break;
 		default: break;
