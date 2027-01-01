@@ -2,6 +2,10 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.014 - 1 January 2027
+
+- Sector Control and Fleet Control touched up.
+
 ## v0.013 - 1 January 2027
 
 - The final portraits of all nine people who speak: sharper, with better hair, skin and badges.
