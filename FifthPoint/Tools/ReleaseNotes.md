@@ -14,6 +14,10 @@ Faces: made from the MakeHuman community's models and skins, CC0. Stars: the HYG
 
 # What is new
 
+## v0.015 - 1 January 2027
+
+- A name that the Windows compiler would not have. Nothing else.
+
 ## v0.014 - 1 January 2027
 
 - Sector Control and Fleet Control touched up.
@@ -116,9 +120,4 @@ The first version that has looked at itself: the game can fly its own missions a
 - The first mission has half as many markers on its path.
 - Alpha One loses his patience. Each time he has to tell you, there is less of it, and it does not come back until the mission is over. It is in his report as well.
 - Fixed: faint lines down the dark side of the menus.
-
-## v0.005 - 30 December 2026
-
-- Subspace is a dead straight line now, and not a tunnel: black, empty, with straight lines of light running past from a blue point ahead. The walls and the bends are gone.
-- The way out is blue all through. The gold and the violet are gone.
 
