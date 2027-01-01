@@ -14,6 +14,10 @@ Faces: made from the MakeHuman community's models and skins, CC0. Stars: the HYG
 
 # What is new
 
+## v0.014 - 1 January 2027
+
+- Sector Control and Fleet Control touched up.
+
 ## v0.013 - 1 January 2027
 
 - The final portraits of all nine people who speak: sharper, with better hair, skin and badges.
@@ -117,8 +121,4 @@ The first version that has looked at itself: the game can fly its own missions a
 
 - Subspace is a dead straight line now, and not a tunnel: black, empty, with straight lines of light running past from a blue point ahead. The walls and the bends are gone.
 - The way out is blue all through. The gold and the violet are gone.
-
-## v0.004 - 30 December 2026
-
-- Fixed: v0.003 stopped as soon as it was opened. Everything listed under v0.003 is in this one.
 
