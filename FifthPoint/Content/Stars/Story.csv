@@ -1,0 +1,23 @@
+; What the story adds to the real stars. The stars, the giants and the crossings are real or worked out from real ones. Everything in here is made up, and yours to change
+; name, whose, from which mission, planets and stations with a semicolon between them, what the map says about it
+; Whose: UTA is green on the map. KRAL is red, but only once the mission has got that far, and only if it has a crossing straight into UTA space: the fleet
+; does not know about the rest. HOME is where the Kral come from. The game never says so, and never draws it red. It is five jumps from Sol
+Sol,UTA,1,Earth: home; Mars: shipping and heavy industry; Titan: fuel for everybody; Kronos Yard: where the fleet is built,The capital of the United Terran Alliance.
+Alpha Centauri,UTA,1,Eos: an ocean with four million people round the edge of it; Tartessos: mines,The first place anybody went.
+Gliese 65,UTA,1,Ember: one side always in daylight. The town is on the line between,Small and dim and handy. A refuelling stop.
+Sirius,UTA,1,Anchor: a station and nothing else,Too bright to live near. The 2nd Fleet winters here.
+Ran,UTA,1,Aegir: the giant; Halla: a cold moon with good farming under glass,Supplies half the fleet's food.
+61 Cygni,UTA,1,Leda: steppe and wind; Bessel: a shipbreaking yard,Two orange suns and an old quarrel about which of them is bigger.
+Procyon,UTA,1,Maera: hot and rich and hard to like,Metals mostly. Nobody stays longer than their contract.
+Struve 2398,UTA,1,Relay Nine: a beacon with nobody aboard,The road out to Mu Herculis starts here.
+Epsilon Indi,UTA,1,Tern: islands and fog,The southern edge of UTA space. Quiet for now.
+70 Ophiuchi,UTA,1,Ophion: a university and the town that feeds it,Home of the science service. The UTA Owl is registered here.
+Gliese 661,UTA,1,Cold Harbour: an ice world and a survey claim. Nobody lives there yet,Two jumps out. The last place on the road with nothing in it.
+Mu Herculis,UTA,1,Deianira: a garrison and two hundred thousand people who did not leave; Stand Fast: the 5th Fleet's anchorage,The front line. Nothing friendly beyond here.
+Gliese 649,KRAL,1,,Kral ships have been seen at the crossing. Nothing that went through to look has come back.
+Gliese 747,KRAL,3,,A Kral picket. It was not here a month ago.
+Gliese 745,KRAL,5,,
+Gliese 669,KRAL,1,,
+Gliese 660,KRAL,1,,
+Gliese 653,KRAL,1,,
+Zeta Herculis,HOME,1,,

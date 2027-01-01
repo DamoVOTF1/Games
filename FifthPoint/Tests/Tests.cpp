@@ -564,6 +564,27 @@ static void Stars()
 	const int Few = Counts[1] + Counts[2] + Counts[3], Many = Counts[4] + Counts[5] + Counts[6] + Counts[7];
 	std::printf("Stars: %zu systems, %zu links, %d with one to three, %d with four to seven, %d with none, %d reached from Sol\n", C.All.size(), C.Lines.size(), Few, Many, Counts[0], Reached);
 	CHECK(Few > 3 * Many && Many > 5);
+	// The story: green, red where it touches that, and one that nobody is told about
+	CHECK(C.Tell(ReadFile(Folder + "Story.csv")));
+	const int Home = C.Find("Zeta Herculis");
+	CHECK(C.All[static_cast<size_t>(Home)].bHome && C.All[static_cast<size_t>(Home)].Jumps >= 5 && C.All[static_cast<size_t>(Home)].Jumps <= 7);
+	for (int Mission = 1; Mission <= 9; ++Mission)
+	{
+		CHECK(C.Known(Home, Mission) == fp::System::Sides::Nobody && C.Known(0, Mission) == fp::System::Sides::UTA);
+		for (size_t I = 0; I < C.All.size(); ++I) { CHECK(C.Known(static_cast<int>(I), Mission) == fp::System::Sides::Nobody || C.All[I].Gate != fp::System::Gates::None); }
+	}
+	CHECK(C.Known(C.Find("Gliese 649"), 1) == fp::System::Sides::Kral && C.Known(C.Find("Gliese 669"), 9) == fp::System::Sides::Nobody);
+	CHECK(C.Known(C.Find("Gliese 747"), 1) == fp::System::Sides::Nobody && C.Known(C.Find("Gliese 747"), 3) == fp::System::Sides::Kral);
+	CHECK(C.All[static_cast<size_t>(Home)].About.empty() && C.All[static_cast<size_t>(Home)].Places.empty());
+	CHECK(C.Search("mu her", 5).at(0) == C.Find("Mu Herculis") && C.Search("SOL", 5).at(0) == 0 && C.Search("titan", 3).at(0) == 0);
+	CHECK(C.Search("", 5).empty() && C.Search("zzz", 5).empty() && C.Search("gliese", 8).size() == 8);
+	for (const char* Area : {"Mission02", "Mission03"})
+	{
+		// Each mission is on the way to where they are all going
+		const fp::Tuning T = LoadTuning();
+		const std::vector<int> Way = C.Route(0, C.Find(T.Text(Area, "Mission", "Bound")));
+		CHECK(std::find(Way.begin(), Way.end(), C.Find(T.Text(Area, "Mission", "System"))) != Way.end());
+	}
 	// Seen from the galaxy's north, with its middle at the top, the way it turns is to the left
 	fp::Watcher W;
 	W.Round = fp::Pi;

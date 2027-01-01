@@ -24,6 +24,13 @@ namespace fp
 		std::string Between;
 		int Jumps = -1;        // crossings from Sol, or -1 if there is no way
 		std::vector<int> Links;
+
+		// ---- What the story adds, from Stars/Story.csv
+		enum class Sides { Nobody, UTA, Kral } Side = Sides::Nobody;
+		int Since = 1;                     // which mission it is from
+		bool bHome = false;                // where the Kral come from. Nobody in the game knows, so nothing that is drawn may give it away
+		std::vector<std::string> Places;   // planets and stations, each with something about it after a colon
+		std::string About;
 	};
 
 	struct Link
@@ -36,7 +43,13 @@ namespace fp
 	{
 	public:
 		bool Read(const std::string& Systems, const std::string& Links);
+		/** What the story says about some of them. Read comes first. */
+		bool Tell(const std::string& Story);
 		int Find(const std::string& Name) const;
+		/** Everything that has these letters in its name, or in the name of somewhere in it, whatever case they are in: best first. */
+		std::vector<int> Search(const std::string& Letters, size_t Most) const;
+		/** Whose it is, as far as the fleet knows by that mission, counting from 1. The Kral are only known about where they touch UTA space. */
+		System::Sides Known(int Which, int Mission) const;
 		/** The fewest crossings from one to another, and the shortest of those. Both ends are in it. Empty if there is no way. */
 		std::vector<int> Route(int From, int To) const;
 
