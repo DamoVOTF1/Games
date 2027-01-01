@@ -142,9 +142,9 @@ namespace fp
 			Ends(2.3f);
 			S.Low += 0.12f * (N - S.Low);
 			const float Turning = std::min(1.f, T * 6.f) * Clamp((2.3f - T) * 5.f, 0.f, 1.f);
-			const auto Whine = [T](float At) { return std::sin(2.f * Pi * At * (T + 0.03f * std::exp(-T * 3.f))); };
-			const float Motor = 0.5f * Whine(118.f) + 0.35f * Whine(173.f) + 0.18f * Whine(354.f);
-			return 0.9f * S.Low * std::exp(-T * 26.f) + Turning * (0.30f * Motor * (0.8f + 0.2f * Whine(11.f)) + 0.20f * S.Low);
+			const auto Motor_ = [T](float At) { return std::sin(2.f * Pi * At * (T + 0.03f * std::exp(-T * 3.f))); };
+			const float Both = 0.5f * Motor_(118.f) + 0.35f * Motor_(173.f) + 0.18f * Motor_(354.f);
+			return 0.9f * S.Low * std::exp(-T * 26.f) + Turning * (0.30f * Both * (0.8f + 0.2f * Motor_(11.f)) + 0.20f * S.Low);
 		}
 		default: S.Age = -1.f; return 0.f;
 		}
