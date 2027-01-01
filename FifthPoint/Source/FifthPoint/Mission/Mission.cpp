@@ -1380,9 +1380,9 @@ namespace fp
 			return;
 		}
 		const V3 Was = Me.Now.At;
-		Me.Spin = {};
 		if (Thrown < 0.f)
 		{
+			Me.Spin = {};
 			// Not until she has all but stopped, and everybody has said what they have to
 			Me.Now = Berth(MyBay);
 			Me.Going = Ship;
@@ -1409,12 +1409,22 @@ namespace fp
 		// Deck control flies it out, and then it is the player's
 		Thrown += Dt;
 		Taxi(MyLift, MyGone, MyPace, Dt);
+		const Place Before = Me.Now;
+		const V3 WasGoing = Me.Going;
 		Me.Now = Berth(MyBay, MyLift, MyGone);
-		Me.Going = Dt > 0.f ? (Me.Now.At - Was) * (1.f / Dt) : V3{};
+		if (Dt > 0.f)
+		{
+			Me.Going = (Me.Now.At - Was) * (1.f / Dt);
+			const V3 Spin{Dot(Me.Now.X, Before.Y) / Dt, Dot(Me.Now.X, Before.Z) / Dt, 0.f};
+			Me.Twist = Ease(Me.Twist, (Spin - Me.Spin) * (1.f / Dt), 8.f, Dt);
+			Me.Push = Ease(Me.Push, Me.Now.InsideWay((Me.Going - WasGoing) * (1.f / Dt)), 8.f, Dt);
+			Me.Spin = Spin;
+		}
 		Me.Throttle = Clamp(MyPace / Theirs.Cruise, 0.f, 0.8f);
 		if (Outside(MyBay, MyGone))
 		{
 			bAboard = false;
+			Me.Spin = Me.Twist = {};
 			bFlewOut = true;
 		}
 	}
@@ -1559,6 +1569,7 @@ namespace fp
 			P.At = T.Now.Point({-T.Long * 0.5f - 1.f, 0.f, 0.f});
 			P.Lasts = 6.5f;
 			P.bBlue = true;
+			P.Way = T.Now.X;
 			Guns.Smoke.push_back(P);
 		}
 		const std::shared_ptr<Walls>& Skin = Home >= 0 ? Things[static_cast<size_t>(Home)].Solid : nullptr;

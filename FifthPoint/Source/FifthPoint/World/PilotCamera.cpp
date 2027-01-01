@@ -61,7 +61,7 @@ void APilotCamera::Look(const FVector& From, const FQuat& Turn, float Wide)
 	Lens->SetFieldOfView(Wide);
 }
 
-void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
+void APilotCamera::Fly(const fp::Mission& M, bool bGlance, const FVector2D& Head, float DeltaSeconds)
 {
 	Clock += DeltaSeconds;
 	Shaking = fp::Ease(Shaking, 0.f, 4.5f, DeltaSeconds);
@@ -104,8 +104,8 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 		const fp::Thing& Ship_ = M.Things[Her];
 		const float Bow = Ship_.bHere ? Out.Inside(Ship_.Now.At).X + Ship_.Long * 0.5f : 0.f;
 		const float Since = Ship_.bHere ? Ship_.Age : 0.f;
-		const bool bFar = Since > 10.f;
-		const fp::V3 Stand_ = bFar ? fp::V3{1240.f + 5.f * Since, 640.f, 190.f + 3.f * Since} : fp::V3{470.f + 6.f * Since, 330.f, -46.f};
+		const bool bFar = Since > 8.3f;
+		const fp::V3 Stand_ = bFar ? fp::V3{1240.f + 5.f * Since, 640.f, 190.f + 3.f * Since} : fp::V3{470.f + 7.f * Since, 330.f, -46.f};
 		const FVector Stand = Style::ToWorld(Out.Point(Stand_)) + FVector(0.0, Wave(33.f, 51.f), Wave(41.f, 63.f)) * (ShakeBy * (bFar ? 6.f : 26.f * FMath::Exp(-0.5f * Since)));
 		const fp::V3 At_ = bFar ? fp::V3{FMath::Max(160.f, Bow - 380.f), 0.f, 10.f} : fp::V3{FMath::Clamp(Bow * 0.72f, 0.f, 420.f), 0.f, 6.f};
 		if (bFar != bWasFar)
@@ -138,7 +138,10 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 	}
 
 	Glance = fp::Ease(Glance, bGlance ? 1.f : 0.f, 7.f, DeltaSeconds);
-	FQuat Head = FQuat::Identity;
+	// Straight to where they look, and straight back again when they let go
+	const float Quick = 1.f - FMath::Exp(-(Head.IsNearlyZero() ? 16.f : 24.f) * DeltaSeconds);
+	Turned += (Head - Turned) * static_cast<double>(Quick);
+	FQuat Neck = FRotator(Turned.Y, Turned.X, 0.0).Quaternion();
 	fp::V3 Target;
 	if (Glance > 0.01f && M.Target(Target))
 	{
@@ -146,7 +149,7 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 		FRotator To = Way.Rotation();
 		To.Yaw = FMath::Clamp(To.Yaw, -125.0, 125.0);
 		To.Pitch = FMath::Clamp(To.Pitch, -35.0, 80.0);
-		Head = FQuat::Slerp(FQuat::Identity, To.Quaternion(), Glance);
+		Neck = FQuat::Slerp(Neck, To.Quaternion(), Glance);
 	}
 	const float Fast = FMath::Clamp(M.Me.Speed() / M.Mine.Burn, 0.f, 1.f);
 	const float Trouble = ShakeBy * (Shaking + (M.Me.bBurning ? 0.10f : 0.f));
@@ -154,16 +157,16 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, float DeltaSeconds)
 	if (!bChase || M.bAboard)
 	{
 		bInside = true;
-		// Turning pushes the pilot about in the seat a little.
-		const FVector Push(-2.2 * Fast, -2.4 * M.Me.Spin.X, -2.0 * M.Me.Spin.Y);
+		// Turning pushes the pilot about in the seat a little, and looking round moves the head as well as turning it
+		const FVector Push(-2.2 * Fast - 5.0 * (1.0 - FMath::Cos(FMath::DegreesToRadians(Turned.X))), -2.4 * M.Me.Spin.X + 11.0 * FMath::Sin(FMath::DegreesToRadians(Turned.X)), -2.0 * M.Me.Spin.Y);
 		Lag = bSnap ? Push : FMath::Lerp(Push, Lag, FMath::Exp(-7.f * DeltaSeconds));
-		Look(At + Turn.RotateVector(Style::ToWorld(Eyes) + Lag + Jitter * (Trouble * 2.2f)), Turn * Head, View + 9.f * Fast * Fast);
+		Look(At + Turn.RotateVector(Style::ToWorld(Eyes) + Lag + Jitter * (Trouble * 2.2f)), Turn * Neck, View + 9.f * Fast * Fast);
 	}
 	else
 	{
 		bInside = false;
 		Trail = bSnap ? Turn : FQuat::Slerp(Trail, Turn, 1.f - FMath::Exp(-5.5f * DeltaSeconds));
-		const FQuat Way = Trail * Head;
+		const FQuat Way = Trail * Neck;
 		Look(At + Way.RotateVector(Style::ToWorld({-Back * (1.f + 0.22f * Fast), 0.f, Rise}) + Jitter * (Trouble * 14.f)), Way, View - 8.f + 10.f * Fast * Fast);
 	}
 	bSnap = false;

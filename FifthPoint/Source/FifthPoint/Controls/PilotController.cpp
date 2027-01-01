@@ -95,6 +95,20 @@ fp::Hands APilotController::Read(const fp::Tuning& Tune, bool bInvert, float Del
 	float Y = 0.f;
 	GetInputMouseDelta(X, Y);
 	const float Speed = Tune.Number("Controls", "Mouse", "Speed");
+	if (Held(Tune, "Head"))
+	{
+		// The mouse has the pilot's head now, and the ship goes on the way it was going
+		const float Quick = Tune.Number("Controls", "Mouse", "Head");
+		Head += FVector2D(X * Quick, Y * Quick * (bInvert ? -1.f : 1.f));
+		Head.X = FMath::Clamp(Head.X, -150.0, 150.0);
+		Head.Y = FMath::Clamp(Head.Y, -50.0, 80.0);
+		X = Y = 0.f;
+		Stick = FVector2D::ZeroVector;
+	}
+	else
+	{
+		Head = FVector2D::ZeroVector;
+	}
 	Stick += FVector2D(X * Speed, Y * Speed);
 	if (Stick.SizeSquared() > 1.0)
 	{

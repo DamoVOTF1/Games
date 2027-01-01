@@ -153,6 +153,8 @@ namespace fp
 		/** Whether it is torpedoes, and what has become of them. */
 		bool Striking() const;
 		bool bStruck = false;        // there has been a strike in this mission
+		/** How many bombers have come. */
+		int Waves() const { return Wave; }
 		int Fired = 0, Coming = 0;   // torpedoes so far, and those still on their way
 		int StoppedByWing = 0, StoppedByGuns = 0, Through = 0;
 		/** Seconds until a torpedo gets there. */

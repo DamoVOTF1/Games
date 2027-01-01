@@ -43,6 +43,7 @@ namespace fp
 		float Age = 0.f;
 		float Lasts = 1.6f;
 		bool bBlue = false;
+		V3 Way;              // along it, for the ones that are blue
 	};
 
 	class Arms

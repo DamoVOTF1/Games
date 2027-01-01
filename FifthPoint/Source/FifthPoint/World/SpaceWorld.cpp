@@ -3,10 +3,12 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Map/Chart.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "World/PilotCamera.h"
@@ -31,12 +33,16 @@ namespace
 		FVector At;
 		float Wide;
 		float Long;
+		bool bBlue = false;
 	};
 	const FEngine Engines[] = {
 		{TEXT("Chiron"), FVector(-7.0, 0.0, -0.10), 1.5f, 7.f},
-		{TEXT("Ulysses"), FVector(-6.3, 0.0, 1.42), 1.4f, 10.f},
-		{TEXT("Ulysses"), FVector(-6.3, 0.0, -1.42), 1.4f, 10.f},
-		{TEXT("Griffin"), FVector(-10.1, 1.05, 0.0), 1.6f, 10.f},
+		{TEXT("Ulysses"), FVector(-6.1, 1.68, 0.0), 1.15f, 9.f},
+		{TEXT("Odysseus"), FVector(-12.0, 1.75, 0.52), 1.7f, 13.f},
+		{TEXT("Hermes"), FVector(-8.4, 2.55, -0.35), 1.4f, 9.f},
+		{TEXT("Torpedo"), FVector(-5.8, 0.0, 0.0), 2.3f, 26.f, true},
+		{TEXT("Owl"), FVector(-194.0, 15.0, 1.0), 19.f, 85.f},
+		{TEXT("Owl"), FVector(-191.0, 0.0, -9.0), 14.f, 60.f},
 		{TEXT("Hydra"), FVector(-18.0, 1.45, 1.35), 2.3f, 15.f},
 		{TEXT("Hydra"), FVector(-18.0, 1.45, -1.35), 2.3f, 15.f},
 		{TEXT("Iris"), FVector(-10.2, 1.05, -0.45), 1.5f, 8.f},
@@ -83,9 +89,15 @@ namespace
 		{TEXT("Buoy"), FVector(0.0, 0.0, 4.5), 15.f, FLinearColor(1.f, 0.60f, 0.15f), 1.5f, 0.0f},
 		{TEXT("Atlas"), FVector(-96.0, 0.0, 11.4), 12.f, FLinearColor(1.f, 0.60f, 0.15f), 1.8f, 0.0f},
 		{TEXT("Iris"), FVector(-6.4, 0.0, 1.9), 5.f, FLinearColor(1.f, 0.60f, 0.15f), 1.3f, 0.0f},
-		{TEXT("Ulysses"), FVector(-4.2, 0.95, 1.42), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f, true},
+		{TEXT("Ulysses"), FVector(-4.35, 2.42, 0.0), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f, true},
 		{TEXT("Chiron"), FVector(-3.2, 2.35, 0.3), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f, true},
-		{TEXT("Griffin"), FVector(-7.3, 2.15, 0.0), 3.0f, FLinearColor(0.9f, 0.95f, 1.f), 1.7f, 0.0f, true},
+		{TEXT("Hermes"), FVector(-3.6, 3.42, -0.35), 2.4f, FLinearColor(0.9f, 0.95f, 1.f), 1.5f, 0.3f, true},
+		{TEXT("Owl"), FVector(-112.0, 6.0, 66.0), 12.f, FLinearColor(1.f, 0.10f, 0.05f), 2.6f, 0.0f},
+		{TEXT("Owl"), FVector(154.0, 0.0, 44.0), 10.f, FLinearColor(0.8f, 0.9f, 1.f), 2.6f, 0.5f},
+		{TEXT("Yard"), FVector(0.0, 0.0, 1335.0), 230.f, FLinearColor(1.f, 0.10f, 0.05f), 3.6f, 0.0f},
+		{TEXT("Yard"), FVector(3430.0, 0.0, 0.0), 200.f, FLinearColor(0.9f, 0.95f, 1.f), 3.6f, 0.3f},
+		{TEXT("Yard"), FVector(-3430.0, 0.0, 0.0), 200.f, FLinearColor(0.9f, 0.95f, 1.f), 3.6f, 0.6f},
+		{TEXT("Odysseus"), FVector(-6.3, 2.78, 0.52), 3.0f, FLinearColor(0.9f, 0.95f, 1.f), 1.7f, 0.0f, true},
 		{TEXT("Hydra"), FVector(-9.2, 5.5, 0.0), 4.5f, FLinearColor(0.9f, 0.95f, 1.f), 1.9f, 0.0f, true},
 		{TEXT("Stoat"), FVector(77.7, 0.0, 88.5), 16.f, FLinearColor(1.f, 0.10f, 0.05f), 2.2f, 0.0f},
 		{TEXT("Stoat"), FVector(-150.0, 55.0, 12.0), 12.f, FLinearColor(0.9f, 0.95f, 1.f), 2.2f, 0.5f, true},
@@ -99,6 +111,22 @@ namespace
 		{TEXT("Mammoth"), FVector(-316.5, 0.0, 860.0), 80.f, FLinearColor(1.f, 0.10f, 0.05f), 3.4f, 0.0f},
 		{TEXT("Mammoth"), FVector(1590.0, 60.0, 74.0), 60.f, FLinearColor(0.9f, 0.95f, 1.f), 3.4f, 0.3f, true},
 		{TEXT("Mammoth"), FVector(-1200.0, 330.0, 60.0), 60.f, FLinearColor(0.9f, 0.95f, 1.f), 3.4f, 0.6f, true},
+	};
+
+	/** What goes round on a ship: which model, where it is fixed, which way its own up points, and how many degrees a second. */
+	struct FTurns
+	{
+		const TCHAR* Model;
+		const TCHAR* Part;
+		FVector At;
+		FVector Up;
+		float Rate;
+	};
+	const FTurns Turns[] = {
+		{TEXT("Owl"), TEXT("OwlRing"), FVector(85.0, 0.0, 1.0), FVector(1.0, 0.0, 0.0), 11.f},
+		{TEXT("Owl"), TEXT("OwlBar"), FVector(-66.0, 0.0, 67.0), FVector(0.0, 0.0, 1.0), 38.f},
+		{TEXT("Owl"), TEXT("OwlDrum"), FVector(-96.0, 0.0, -35.0), FVector(0.0, 0.0, 1.0), -19.f},
+		{TEXT("Station"), TEXT("StationRing"), FVector(0.0, 0.0, 0.0), FVector(0.0, 0.0, 1.0), 4.f},
 	};
 }
 
@@ -426,12 +454,24 @@ void ASpaceWorld::Fill(const fp::Mission& M)
 		Drop(One);
 	}
 	Ships.Reset();
+	for (TObjectPtr<UStaticMeshComponent>& One : Turning)
+	{
+		Drop(One);
+	}
+	Turning.Reset();
+	TurningOn.Reset();
+	TurningHow.Reset();
 	Drop(Mine);
 	Drop(Seat);
 	for (const fp::Thing& T : M.Things)
 	{
 		const FString Model = Style::ToFString(T.Model);
 		Ships.Add(AddPart(Style::Model(Model), Model.StartsWith(TEXT("Rock")) ? Stone : Hull, true));
+		// The station in a mission has its ring as a thing of its own, because that one can be flown into
+		if (Model != TEXT("Station"))
+		{
+			AddTurning(Model, Ships.Num() - 1);
+		}
 	}
 	Flown = Style::ToFString(M.Flown);
 	Mine = AddPart(Style::Model(Flown), Hull, true);
@@ -445,12 +485,92 @@ void ASpaceWorld::Display(const FString& Model)
 		Shown->DestroyComponent();
 		Shown = nullptr;
 	}
+	for (int32 I = Turning.Num() - 1; I >= 0; --I)
+	{
+		if (TurningOn[I] < 0)
+		{
+			Turning[I]->DestroyComponent();
+			Turning.RemoveAt(I);
+			TurningOn.RemoveAt(I);
+			TurningHow.RemoveAt(I);
+		}
+	}
 	if (!Model.IsEmpty())
 	{
 		Shown = AddPart(Style::Model(Model), Hull, true);
 		Shown->SetWorldLocation(DisplayAt());
+		AddTurning(Model, -1);
 	}
 	ShownModel = Model;
+}
+
+void ASpaceWorld::AddTurning(const FString& Model, int32 Owner)
+{
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Turns); ++I)
+	{
+		if (Model == Turns[I].Model)
+		{
+			Turning.Add(AddPart(Style::Model(Turns[I].Part), Hull, true));
+			TurningOn.Add(Owner);
+			TurningHow.Add(I);
+		}
+	}
+}
+
+void ASpaceWorld::Scope(int32 Which, const FString& Model, const FQuat& Turn, const FLinearColor& Tint)
+{
+	bScope[Which] = false;
+	UStaticMesh* Mesh = Style::HasMaterial(TEXT("Holo")) ? Style::Model(Model) : nullptr;
+	if (!Mesh)
+	{
+		return;
+	}
+	const FVector Base(-3000000.0, -2500000.0 - 200000.0 * Which, -300000.0);
+	if (!Lenses[Which])
+	{
+		Screens[Which] = NewObject<UTextureRenderTarget2D>(this);
+		Screens[Which]->RenderTargetFormat = RTF_RGBA16f;
+		Screens[Which]->ClearColor = FLinearColor::Black;
+		Screens[Which]->InitAutoFormat(512, 512);
+		Screens[Which]->UpdateResourceImmediate(true);
+		Ghosts[Which] = Style::Material(this, TEXT("Holo"));
+		USceneCaptureComponent2D* Lens = NewObject<USceneCaptureComponent2D>(this);
+		Lens->SetupAttachment(RootComponent);
+		Lens->bCaptureEveryFrame = false;
+		Lens->bCaptureOnMovement = false;
+		Lens->ProjectionType = ECameraProjectionMode::Perspective;
+		Lens->FOVAngle = 27.f;
+		Lens->TextureTarget = Screens[Which];
+		Lens->CaptureSource = ESceneCaptureSource::SCS_SceneColorHDR;
+		Lens->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+		Lens->ShowFlags.SetAtmosphere(false);
+		Lens->ShowFlags.SetFog(false);
+		Lens->ShowFlags.SetBloom(false);
+		Lens->ShowFlags.SetMotionBlur(false);
+		Lens->ShowFlags.SetDynamicShadows(false);
+		Lens->RegisterComponent();
+		Lens->SetWorldLocationAndRotation(Base - FVector(260.0, 0.0, 0.0), FRotator::ZeroRotator);
+		Lenses[Which] = Lens;
+	}
+	if (!Figures[Which] || FigureIs[Which] != Model)
+	{
+		if (Figures[Which])
+		{
+			Figures[Which]->DestroyComponent();
+		}
+		Figures[Which] = AddPart(Mesh, Ghosts[Which], false);
+		Figures[Which]->SetVisibleInSceneCaptureOnly(true);
+		FigureIs[Which] = Model;
+		Lenses[Which]->ShowOnlyComponents.Reset();
+		Lenses[Which]->ShowOnlyComponents.Add(TWeakObjectPtr<UPrimitiveComponent>(Figures[Which].Get()));
+	}
+	// However big it really is, a metre across in front of the lens
+	const FBoxSphereBounds Size = Mesh->GetBounds();
+	const double Scale = 55.0 / FMath::Max(1.0, Size.SphereRadius);
+	Figures[Which]->SetWorldTransform(FTransform(Turn, Base - Turn.RotateVector(Size.Origin * Scale), FVector(Scale)));
+	Ghosts[Which]->SetVectorParameterValue(TEXT("Tint"), Tint);
+	Lenses[Which]->CaptureScene();
+	bScope[Which] = true;
 }
 
 void ASpaceWorld::Glow(const FVector& At, float Metres, const FLinearColor& Colour)
@@ -462,7 +582,7 @@ void ASpaceWorld::Glow(const FVector& At, float Metres, const FLinearColor& Colo
 	Sprite(Glows, FTransform(Facing, At + Way * (Near / FMath::Max(Away, 1.0)), FVector(Metres)), Colour);
 }
 
-void ASpaceWorld::Fire(const FVector& At, const FVector& Way, float Long, float Wide, float Much)
+void ASpaceWorld::Fire(const FVector& At, const FVector& Way, float Long, float Wide, float Much, bool bBlue)
 {
 	if (Much < 0.01f)
 	{
@@ -471,8 +591,9 @@ void ASpaceWorld::Fire(const FVector& At, const FVector& Way, float Long, float 
 	// Its top is at the nozzle and it lies along the ship, turned about that to face the camera
 	const FVector Middle = At - Way * (Long * Style::Metre * 0.5);
 	const FQuat Turn(FRotationMatrix::MakeFromZX(Way, Eyes - Middle));
-	Sprite(Fires, FTransform(Turn, Middle, FVector(1.0, Wide, Long)), Ember * (7.f * Much));
-	Glow(At, Wide * 3.6f, Ember * (1.6f * Much));
+	const FLinearColor Heat = bBlue ? FLinearColor(0.16f, 0.48f, 1.0f) : Ember;
+	Sprite(Fires, FTransform(Turn, Middle, FVector(1.0, Wide, Long)), Heat * (7.f * Much));
+	Glow(At, Wide * 3.6f, Heat * (1.6f * Much));
 }
 
 void ASpaceWorld::Puffs(const FString& Model, const FTransform& At, const fp::V3& Push, const fp::V3& Twist, float Seconds, bool bOnlyAhead)
@@ -525,6 +646,18 @@ void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 		// Never thinner than a screen can show
 		const float Away = static_cast<float>((At - Eyes).Size() / Style::Metre);
 		const float Wide = 0.34f + 0.0022f * Away;
+		if (B.bShell)
+		{
+			// Heavier, hotter, and seen from a long way off
+			const float Thick = 0.7f + 0.0030f * Away;
+			Streak(At, Way, Thick * 2.8f, 46.f, FLinearColor(1.f, 0.36f, 0.05f) * 2.2f);
+			Streak(At, Way, Thick, 30.f, FLinearColor(1.f, 0.78f, 0.38f) * 7.f);
+			if (B.Left > M.Guns.Lasts * 1.15f - 0.05f)
+			{
+				Ball(At, 15.f, FLinearColor(1.f, 0.62f, 0.22f) * 4.f);
+			}
+			continue;
+		}
 		Streak(At, Way, Wide * 2.6f, 21.f, Red * 2.6f);
 		Streak(At, Way, Wide, 14.f, FLinearColor(1.f, 0.30f, 0.24f) * 6.f);
 		if (B.Left > M.Guns.Lasts - 0.035f)
@@ -534,7 +667,16 @@ void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 	}
 	for (const fp::Puff& P : M.Guns.Smoke)
 	{
-		const float Life = P.Age / 1.6f;
+		const float Life = P.Age / P.Lasts;
+		if (P.bBlue)
+		{
+			// One length of the trail behind a torpedo, and the next begins where it ends
+			const FVector At = Style::ToWorld(P.At);
+			const float Away = static_cast<float>((At - Eyes).Size() / Style::Metre);
+			const float Thick = FMath::Max(1.3f + 2.4f * Life, 0.0026f * Away);
+			Streak(At, Style::ToWay(P.Way), Thick, 21.f, Blue * (2.4f * FMath::Square(1.f - Life)));
+			continue;
+		}
 		Ball(Style::ToWorld(P.At), 0.9f + 3.2f * Life, FLinearColor(0.50f, 0.60f, 0.72f) * (0.34f * FMath::Square(1.f - Life)));
 	}
 	for (int32 I = 0; I < Missiles.Num(); ++I)
@@ -572,22 +714,24 @@ void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 		{
 			// Dye and light, and nothing else in it
 			const float Left = FMath::Clamp(1.f - B.Age / 1.1f, 0.f, 1.f);
-			Ball(At, 10.f + 34.f * FMath::Sqrt(B.Age), White * (6.f * FMath::Exp(-B.Age * 9.f)));
-			Ball(At, 14.f + 46.f * FMath::Sqrt(B.Age), Mint * (0.9f * Left * Left));
-			Sprite(Rims, FTransform(Facing, At, FVector(8.f + 95.f * B.Age)), Mint * (1.6f * Left * Left * Left));
+			const float Big = B.Size;
+			Ball(At, Big * (10.f + 34.f * FMath::Sqrt(B.Age)), White * (6.f * FMath::Exp(-B.Age * 9.f)));
+			Ball(At, Big * (14.f + 46.f * FMath::Sqrt(B.Age)), (Big > 1.5f ? Blue : Mint) * (0.9f * Left * Left));
+			Sprite(Rims, FTransform(Facing, At, FVector(Big * (8.f + 95.f * B.Age))), (Big > 1.5f ? Blue : Mint) * (1.6f * Left * Left * Left));
 			for (int32 K = 0; K < 26; ++K)
 			{
 				const FVector Way = Style::ToWay(Dice.Way());
-				const float Fast = Dice.In(14.f, 46.f);
-				Streak(At + Way * (Fast * (1.f - FMath::Exp(-B.Age * 2.6f)) * 0.6f * Style::Metre), Way, 0.26f, 3.5f, (K % 3 ? Mint : White) * (3.2f * Left * Left));
+				const float Fast = Dice.In(14.f, 46.f) * Big;
+				Streak(At + Way * (Fast * (1.f - FMath::Exp(-B.Age * 2.6f)) * 0.6f * Style::Metre), Way, 0.26f * Big, 3.5f * Big, (K % 3 ? Mint : White) * (3.2f * Left * Left));
 			}
 		}
 		else
 		{
 			const float Left = FMath::Exp(-B.Age * 5.f);
-			Ball(At, 40.f + 160.f * B.Age, Blue * (5.f * Left));
-			Ball(At, 16.f, White * (8.f * Left));
-			Sprite(Rims, FTransform(Facing, At, FVector(30.f + 260.f * B.Age)), Blue * (2.2f * Left));
+			const float Big = B.Size;
+			Ball(At, Big * (40.f + 160.f * B.Age), Blue * (5.f * Left));
+			Ball(At, Big * 16.f, White * (8.f * Left));
+			Sprite(Rims, FTransform(Facing, At, FVector(Big * (30.f + 260.f * B.Age))), Blue * (2.2f * Left));
 		}
 	}
 	Tracers->MarkRenderStateDirty();
@@ -749,7 +893,7 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 						continue;
 					}
 					const float Flicker = 1.f + 0.08f * FMath::Sin(Seconds * 47.f + Offset * 3.f + Side);
-					Fire(At.TransformPosition(FVector(E.At.X, E.At.Y * Side, E.At.Z) * Style::Metre), At.GetUnitAxis(EAxis::X), E.Long * (0.35f + 0.65f * Plume) * Flicker, E.Wide, Plume);
+					Fire(At.TransformPosition(FVector(E.At.X, E.At.Y * Side, E.At.Z) * Style::Metre), At.GetUnitAxis(EAxis::X), E.Long * (0.35f + 0.65f * Plume) * Flicker, E.Wide, Plume, E.bBlue);
 				}
 			}
 		}
@@ -787,6 +931,13 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 			}
 		}
 		Ships[I]->SetVisibility(bSeen);
+		if (bSeen && T.Does == fp::Thing::Ways::Torpedo)
+		{
+			// A star that should not be there, for anybody who is looking the right way
+			const FVector Tail = At.TransformPosition(FVector(-6.5, 0.0, 0.0) * Style::Metre);
+			const float Away = static_cast<float>((Tail - Eyes).Size() / Style::Metre);
+			Glow(Tail, FMath::Max(9.f, Away * 0.013f) * (1.f + 0.12f * FMath::Sin(Seconds * 31.f + I)), FLinearColor(0.25f, 0.62f, 1.f) * 2.6f);
+		}
 		if (bSeen && T.Does != fp::Thing::Ways::Parked)
 		{
 			const FString Model = Style::ToFString(T.Model);
@@ -812,6 +963,17 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 		}
 	}
 
+	for (int32 I = 0; I < Turning.Num(); ++I)
+	{
+		const FTurns& How = Turns[TurningHow[I]];
+		const int32 On = TurningOn[I];
+		const FTransform Ship = On >= 0 ? Ships[On]->GetComponentTransform() : FTransform(FQuat::Identity, DisplayAt(), FVector(1.0));
+		const FQuat Base(FRotationMatrix::MakeFromZX(How.Up, FMath::Abs(How.Up.X) > 0.5 ? FVector(0.0, 1.0, 0.0) : FVector(1.0, 0.0, 0.0)));
+		const FQuat Spin(FVector(0.0, 0.0, 1.0), FMath::DegreesToRadians(FMath::Fmod(How.Rate * Seconds, 360.f)));
+		Turning[I]->SetWorldTransform(FTransform(Base * Spin, How.At * Style::Metre) * Ship);
+		Turning[I]->SetVisibility(On < 0 || Ships[On]->IsVisible());
+	}
+
 	if (Shown)
 	{
 		Light(ShownModel, FTransform(FQuat::Identity, DisplayAt(), FVector(1.0)), 0.4f, 0.f);
@@ -829,16 +991,44 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 	Seat->SetVisibility(bInside);
 	if (!bInside && bArrived)
 	{
-		const float Work = M.bAboard && M.Thrown < 0.9f ? 0.08f : M.Dock > 0.f ? 0.25f * (1.f - M.Dock) : M.Me.bBurning ? 1.5f : 0.25f + 0.6f * M.Me.Throttle;
+		const float Work = M.bAboard ? (M.Me.Speed() > 24.f ? 0.9f : M.Thrown > 1.4f ? 0.22f : 0.05f) : M.Dock > 0.f ? 0.25f * (1.f - M.Dock) : M.Me.bBurning ? 1.5f : 0.25f + 0.6f * M.Me.Throttle;
 		Light(Flown, Me, Work, 0.f);
 	}
-	if (bFlying && bArrived && M.Dock <= 0.f && !M.bAboard)
+	if (bFlying && bArrived && M.Dock <= 0.f && (!M.bAboard || M.Thrown > 0.f))
 	{
 		Puffs(Flown, Me, M.Me.Push, M.Me.Twist, Seconds, bInside);
 	}
 	Shots(M, Seconds);
 
-	Dust(M, Eye, bFlying && M.Cross >= fp::Gate::Out && M.Dock <= 0.24f && !M.bAboard);
+	// ---- The two small pictures on the display, one each frame in turn
+	++Frame;
+	if (bFlying && M.HasStick())
+	{
+		const float Mine_ = M.bStruck || !M.bFought ? 0.f : static_cast<float>(M.MyHits) / FMath::Max(1, M.MyNeed);
+		if (Frame % 2 == 0)
+		{
+			// From behind and above, leaning the way it is being turned
+			const FQuat Lean(FRotator(-5.0 * M.Me.Spin.Y / FMath::Max(0.1f, M.Mine.PitchRate) * -1.0, 8.0 * M.Me.Spin.X / FMath::Max(0.1f, M.Mine.TurnRate), 14.0 * M.Me.Spin.Z / FMath::Max(0.1f, M.Mine.RollRate)));
+			Scope(0, Flown, FQuat(FRotator(-34.0, 0.0, 0.0)) * FQuat(FRotator(0.0, 32.0, 0.0)) * Lean, FMath::Lerp(FLinearColor(0.16f, 0.80f, 0.42f), FLinearColor(1.f, 0.14f, 0.05f), FMath::Clamp(Mine_ * 1.2f, 0.f, 1.f)));
+		}
+		else if (const int32 On = M.Guns.Target; On >= 0 && M.Shooting())
+		{
+			// The way it really is, as it would look from the seat with the nose on it
+			const fp::Thing& T = M.Things[On];
+			const fp::Place Line = fp::Facing(M.Me.Now.At, T.Now.At - M.Me.Now.At, M.Me.Now.Z);
+			Scope(1, Style::ToFString(T.Model), Style::ToTurn(Line).Inverse() * Style::ToTurn(T.Now), T.Struck < 0.12f ? FLinearColor(1.f, 0.9f, 0.8f) : FMath::Lerp(FLinearColor(1.0f, 0.36f, 0.08f), FLinearColor(1.f, 0.05f, 0.03f), static_cast<float>(T.Hits) / FMath::Max(1, T.Need)));
+		}
+		else
+		{
+			bScope[1] = false;
+		}
+	}
+	else
+	{
+		bScope[0] = bScope[1] = false;
+	}
+
+	Dust(M, Eye, bFlying && M.Cross >= fp::Gate::Out && M.Dock <= 0.24f && (!M.bAboard || M.Me.Speed() > 24.f));
 	Glows->MarkRenderStateDirty();
 	Fires->MarkRenderStateDirty();
 	Rims->MarkRenderStateDirty();

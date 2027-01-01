@@ -2,6 +2,7 @@
 
 #include "Controls/PilotController.h"
 #include "Engine/Engine.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "InputCoreTypes.h"
@@ -50,6 +51,8 @@ void APointGameMode::BeginPlay()
 	Speaker = GetWorld()->SpawnActor<ASpeaker>();
 	GConfig->GetBool(Section, TEXT("Invert"), bInvert, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("Fleet"), Fleet, GGameUserSettingsIni);
+	Fleet = FMath::Clamp(Fleet, 0, static_cast<int32>(fp::Tuning::Missions().size()) - 1);
 	Volume = FMath::Clamp(Volume, 0, 10);
 	if (const UGameUserSettings* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
 	{
@@ -90,7 +93,7 @@ void APointGameMode::Load()
 			Gallery.Add(Style::ToFString(Name));
 		}
 	}
-	if (!Chart.Read(Style::Text(TEXT("Stars/Systems.csv")), Style::Text(TEXT("Stars/Links.csv"))))
+	if (!Chart.Read(Style::Text(TEXT("Stars/Systems.csv")), Style::Text(TEXT("Stars/Links.csv"))) || !Chart.Tell(Style::Text(TEXT("Stars/Story.csv"))))
 	{
 		UE_LOG(LogFifthPoint, Error, TEXT("The star map is missing or damaged. Run Tools/make_stars.py"));
 	}
@@ -109,6 +112,10 @@ void APointGameMode::Load()
 void APointGameMode::Begin()
 {
 	Mission = MakeUnique<fp::Mission>(*Tune, fp::Tuning::Missions()[Number]);
+	if (!bTour)
+	{
+		Mission->Shuffle(FPlatformTime::Cycles());
+	}
 	for (const fp::Thing& Thing : Mission->Things)
 	{
 		if (!Thing.Solid)
@@ -197,6 +204,7 @@ void APointGameMode::Save() const
 {
 	GConfig->SetBool(Section, TEXT("Invert"), bInvert, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Fleet"), Fleet, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
@@ -212,6 +220,7 @@ TArray<FPointRow> APointGameMode::GetRows() const
 	case EPointScreen::Title:
 		Rows.Add({EPointRow::Mission1, TEXT("Mission 1:  ") + Style::ToFString(Tune->Text("Mission01", "Mission", "Title")), FString()});
 		Rows.Add({EPointRow::Mission2, TEXT("Mission 2:  ") + Style::ToFString(Tune->Text("Mission02", "Mission", "Title")), FString()});
+		Rows.Add({EPointRow::Mission3, TEXT("Mission 3:  ") + Style::ToFString(Tune->Text("Mission03", "Mission", "Title")), FString()});
 		Rows.Add({EPointRow::Ships, TEXT("Ships"), FString()});
 		Rows.Add({EPointRow::Map, TEXT("Star map"), FString()});
 		Rows.Add({EPointRow::Invert, TEXT("Invert pitch"), Inverted});
@@ -229,6 +238,7 @@ TArray<FPointRow> APointGameMode::GetRows() const
 			Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
 			break;
 		}
+		Rows.Add({EPointRow::Fleet, TEXT("The fleet"), FString::Printf(TEXT("Mission %d"), Fleet + 1)});
 		Rows.Add({EPointRow::System, TEXT("System"), Style::ToFString(Chart.All[Picked].Name)});
 		Rows.Add({EPointRow::Leave, TEXT("Back"), FString()});
 		break;
@@ -267,8 +277,10 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 	{
 	case EPointRow::Mission1:
 	case EPointRow::Mission2:
+	case EPointRow::Mission3:
 	case EPointRow::Next:
-		Number = Row.Does == EPointRow::Mission1 ? 0 : Row.Does == EPointRow::Mission2 ? 1 : Number + 1;
+		Number = Row.Does == EPointRow::Mission1 ? 0 : Row.Does == EPointRow::Mission2 ? 1 : Row.Does == EPointRow::Mission3 ? 2 : Number + 1;
+		Fleet = Number;
 		Speaker->Cut();
 		Begin();
 		if (Mission->Pages.empty())
@@ -283,7 +295,26 @@ void APointGameMode::Choose(const FPointRow& Row, int32 Step)
 		break;
 	case EPointRow::Page: Turn(Page + Step); break;
 	case EPointRow::Ships: Show(EPointScreen::Ships); break;
-	case EPointRow::Map: Show(EPointScreen::Map); break;
+	case EPointRow::Map:
+	{
+		// Opens on wherever the fleet has got to
+		int32 At = -1;
+		int32 Bound = -1;
+		GetFleetAt(At, Bound);
+		Picked = At >= 0 ? At : Picked;
+		Look(FString());
+		Show(EPointScreen::Map);
+		break;
+	}
+	case EPointRow::Fleet:
+	{
+		Fleet = Round(Fleet + Step, static_cast<int32>(fp::Tuning::Missions().size()));
+		int32 At = -1;
+		int32 Bound = -1;
+		GetFleetAt(At, Bound);
+		Pick(At);
+		break;
+	}
 	case EPointRow::Launch:
 	case EPointRow::Again:
 		Speaker->Quiet(false);
@@ -351,7 +382,16 @@ void APointGameMode::RunMenu(const APilotController& Player, const APilotHUD& Di
 	{
 		return;
 	}
-	const auto Key = [&Player](const FKey& Which) { return Player.WasInputKeyJustPressed(Which); };
+	// On the star map every letter goes into the search
+	const bool bTyping = Screen == EPointScreen::Map;
+	if (bTyping && !Search.IsEmpty())
+	{
+		return;
+	}
+	const auto Key = [&Player, bTyping](const FKey& Which) {
+		const bool bLetter = Which == EKeys::W || Which == EKeys::A || Which == EKeys::S || Which == EKeys::D || Which == EKeys::SpaceBar;
+		return !(bTyping && bLetter) && Player.WasInputKeyJustPressed(Which);
+	};
 	const FVector2D Cursor = Player.Cursor();
 	const int32 Under = Display.RowAt(Cursor);
 	const int32 Was = Selected;
@@ -396,12 +436,90 @@ void APointGameMode::Pick(int32 Which)
 	}
 }
 
+void APointGameMode::GetFleetAt(int32& At, int32& Bound) const
+{
+	const std::string& Area = fp::Tuning::Missions()[Fleet];
+	At = Chart.Find(Tune->Text(Area, "Mission", "System"));
+	Bound = Chart.Find(Tune->Text(Area, "Mission", "Bound"));
+}
+
+UTextureRenderTarget2D* APointGameMode::GetScope(int32 Which) const
+{
+	return Space ? Space->GetScope(Which) : nullptr;
+}
+
+void APointGameMode::Look(const FString& For)
+{
+	Search = For;
+	Match = 0;
+	Matches.Reset();
+	for (const int One : Chart.Search(TCHAR_TO_UTF8(*Search), 9))
+	{
+		Matches.Add(One);
+	}
+}
+
+void APointGameMode::RunSearch(const APilotController& Player, const APilotHUD& Display)
+{
+	const auto Key = [&Player](const FKey& Which) { return Player.WasInputKeyJustPressed(Which); };
+	static const FKey Letters[] = {EKeys::A, EKeys::B, EKeys::C, EKeys::D, EKeys::E, EKeys::F, EKeys::G, EKeys::H, EKeys::I, EKeys::J, EKeys::K, EKeys::L, EKeys::M, EKeys::N, EKeys::O, EKeys::P, EKeys::Q,
+		EKeys::R, EKeys::S, EKeys::T, EKeys::U, EKeys::V, EKeys::W, EKeys::X, EKeys::Y, EKeys::Z, EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+	static const TCHAR* const Written = TEXT("abcdefghijklmnopqrstuvwxyz0123456789");
+	FString Now = Search;
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Letters); ++I)
+	{
+		if (Key(Letters[I]) && Now.Len() < 24)
+		{
+			Now.AppendChar(Written[I]);
+		}
+	}
+	if (Key(EKeys::SpaceBar) && !Now.IsEmpty() && Now.Len() < 24)
+	{
+		Now.AppendChar(TEXT(' '));
+	}
+	if (Key(EKeys::Period) && !Now.IsEmpty())
+	{
+		Now.AppendChar(TEXT('.'));
+	}
+	if (Key(EKeys::BackSpace) && !Now.IsEmpty())
+	{
+		Now.LeftChopInline(1);
+	}
+	if (Now != Search)
+	{
+		Look(Now);
+		Speaker->Play(fp::Noise::Tick);
+	}
+	if (Matches.IsEmpty())
+	{
+		return;
+	}
+	const int32 Under = Display.MatchAt(Player.Cursor());
+	if (Key(EKeys::Down) || Key(EKeys::Up))
+	{
+		Match = Round(Match + (Key(EKeys::Down) ? 1 : -1), Matches.Num());
+	}
+	const bool bClicked = Key(EKeys::LeftMouseButton) && Matches.IsValidIndex(Under);
+	if (bClicked || Key(EKeys::Enter))
+	{
+		const int32 To = Matches[bClicked ? Under : Match];
+		Look(FString());
+		Pick(To);
+		// Close enough to see what is round it
+		Watcher.Out = FMath::Min(Watcher.Out, 46.f);
+		Untouched = 0.f;
+		bDragging = false;
+		Selected = 1;
+		Shown = 0.f;
+	}
+}
+
 void APointGameMode::RunMap(const APilotController& Player, const APilotHUD& Display, float DeltaSeconds)
 {
 	const FVector2D Cursor = Player.Cursor();
 	const auto Down = [&Player](const FKey& Which) { return Player.IsInputKeyDown(Which); };
 	Untouched += DeltaSeconds;
-	if (Player.WasInputKeyJustPressed(EKeys::LeftMouseButton) && Display.RowAt(Cursor) < 0)
+	if (Player.WasInputKeyJustPressed(EKeys::LeftMouseButton) && Display.RowAt(Cursor) < 0 && Display.MatchAt(Cursor) < 0)
 	{
 		bDragging = true;
 		bDragged = false;
@@ -504,7 +622,7 @@ void APointGameMode::RunTour(float DeltaSeconds)
 		}
 	};
 	const auto Board = [&](int32 Which) {
-		if (!Tune->Has(fp::Tuning::Missions()[Which], "Page M2A", "Who"))
+		if (Tune->Sections(fp::Tuning::Missions()[Which], "Page ").empty())
 		{
 			Go(); // it is all on the radio
 			return;
@@ -579,6 +697,9 @@ void APointGameMode::RunTour(float DeltaSeconds)
 	case 6: Board(1); break;
 	case 7: Fly(1); break;
 	case 8: Flown(TEXT("mission2")); break;
+	case 9: Board(2); break;
+	case 10: Fly(2); break;
+	case 11: Flown(TEXT("mission3")); break;
 	default:
 		if (TourAge > 3.f)
 		{
@@ -621,7 +742,14 @@ void APointGameMode::Tick(float DeltaSeconds)
 		Load();
 		return;
 	}
-	if (Player->Pressed(*Tune, "Pause"))
+	// P is a letter on the star map, and not a way out of it
+	const bool bEscape = Screen == EPointScreen::Map ? Player->WasInputKeyJustPressed(EKeys::Escape) || Player->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right) : Player->Pressed(*Tune, "Pause");
+	if (bEscape && Screen == EPointScreen::Map && !Search.IsEmpty())
+	{
+		Look(FString());
+		return;
+	}
+	if (bEscape)
 	{
 		if (Screen == EPointScreen::Flying)
 		{
@@ -652,6 +780,7 @@ void APointGameMode::Tick(float DeltaSeconds)
 	}
 	if (Screen == EPointScreen::Map)
 	{
+		RunSearch(*Player, *Display);
 		RunMap(*Player, *Display, DeltaSeconds);
 	}
 	if (Screen == EPointScreen::Briefing)
@@ -687,7 +816,11 @@ void APointGameMode::Tick(float DeltaSeconds)
 			{
 				Camera->Jolt(0.45f);
 			}
-			if (Event.What == fp::Happening::Thrown || Event.What == fp::Happening::Lost)
+			if (Event.What == fp::Happening::Thrown)
+			{
+				Camera->Jolt(0.3f);
+			}
+			if (Event.What == fp::Happening::Lost)
 			{
 				Camera->Jolt(1.2f);
 			}
@@ -698,7 +831,7 @@ void APointGameMode::Tick(float DeltaSeconds)
 		}
 		Display->AddEvents(*Mission);
 		Speaker->Hear(*Mission);
-		Camera->Fly(*Mission, Player->Held(*Tune, "Look"), DeltaSeconds);
+		Camera->Fly(*Mission, Player->Held(*Tune, "Look"), Player->GetHead(), DeltaSeconds);
 		if (Mission->bOver && Screen == EPointScreen::Flying)
 		{
 			Show(EPointScreen::Debrief);
@@ -706,7 +839,7 @@ void APointGameMode::Tick(float DeltaSeconds)
 	}
 	else if (Screen == EPointScreen::Paused)
 	{
-		Camera->Fly(*Mission, false, 0.f);
+		Camera->Fly(*Mission, false, FVector2D::ZeroVector, 0.f);
 	}
 	else
 	{

@@ -2,6 +2,7 @@
 
 M_Hull   every ship: painted by the model, with panels, bolts and dirt from three pictures, and windows that shine
 M_Half   the same, but only what is on the near side of a plane, with a bright edge: a ship on its way out of subspace
+M_Holo   a ship drawn in light, for the small pictures of ships on the pilot's display
 M_Sky    the nebula, on the inside of a ball
 M_Far    the giant and the moon, with whatever is behind showing through the rings
 M_Shine  the sun: light added to what is behind it
@@ -116,7 +117,7 @@ def hull(g, cut=False):
     surface = g.picture("Surface", fine)
     grime = g.picture("Grime", broad)
     # Both are painted round a half, so twice each of them leaves the paint as it was.
-    worn = g.times(g.mask(surface, "r"), g.mask(grime, "r"), 4.0)
+    worn = g.mix(g.number(1.0), g.times(g.mask(surface, "r"), g.mask(grime, "r"), 4.0), g.number(0.72))
     corners = g.plus(g.times(open_, 0.65), 0.35)
     paint = g.painted()
     g.output(g.limit(g.times(paint, worn, corners)), prop.MP_BASE_COLOR, "colour")
@@ -127,6 +128,8 @@ def hull(g, cut=False):
     g.output(g.node("Normalize", {"": g.join(lean, g.number(1.0))}), prop.MP_NORMAL, "bumps")
     g.output(open_, prop.MP_AMBIENT_OCCLUSION, "corners")
     lit = g.times(paint, (g.node("VertexColor"), "A"), g.scalar("Glow", 7.0))
+    # A little cold light round the edges of everything, so that a ship has a shape even where the sun does not reach
+    lit = g.plus(lit, g.times(g.node("Constant3Vector", constant=unreal.LinearColor(0.20, 0.42, 0.70, 1.0)), g.node("Fresnel", exponent=5.0, base_reflect_fraction=0.0), open_, g.scalar("Edge", 0.045)))
     if cut:
         # How far this is out of the way in, in metres
         g.material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -136,6 +139,17 @@ def hull(g, cut=False):
         edge = g.node("OneMinus", {"": g.limit(g.times(out, 0.05))})
         lit = g.plus(lit, g.times(g.node("Constant3Vector", constant=unreal.LinearColor(0.12, 0.42, 1.0, 1.0)), edge, edge, edge, 14.0))
     g.output(lit, prop.MP_EMISSIVE_COLOR, "windows")
+
+
+def holo(g):
+    light_only(g, unreal.BlendMode.BLEND_OPAQUE)
+    g.material.set_editor_property("two_sided", False)
+    # Brighter where it turns away, and with just enough of its own paint left to tell what is what
+    edge = g.node("Fresnel", exponent=2.2, base_reflect_fraction=0.0)
+    facing = g.node("OneMinus", {"": g.node("Fresnel", exponent=1.0, base_reflect_fraction=0.0)})
+    shade = g.node("DotProduct", {"A": g.painted(), "B": g.node("Constant3Vector", constant=unreal.LinearColor(0.30, 0.55, 0.15, 1.0))})
+    much = g.plus(g.times(shade, facing, 0.55), g.times(edge, 0.95), g.times((g.node("VertexColor"), "A"), 1.2), 0.03)
+    g.output(g.times(g.colour("Tint", 0.3, 0.95, 0.52), much), prop.MP_EMISSIVE_COLOR, "light")
 
 
 def half(g):
@@ -177,7 +191,7 @@ def glow(g):
     g.output(g.times(g.picture("Surface", g.place()), g.own(0)), prop.MP_EMISSIVE_COLOR, "glow")
 
 
-for name, make, usages in (("M_Hull", hull, ()), ("M_Half", half, ()), ("M_Sky", sky, ()), ("M_Far", far, ()), ("M_Shine", shine, ()), ("M_Veil", veil, ()), ("M_Glow", glow, (INSTANCED,))):
+for name, make, usages in (("M_Hull", hull, ()), ("M_Half", half, ()), ("M_Holo", holo, ()), ("M_Sky", sky, ()), ("M_Far", far, ()), ("M_Shine", shine, ()), ("M_Veil", veil, ()), ("M_Glow", glow, (INSTANCED,))):
     if unreal.EditorAssetLibrary.does_asset_exist(FOLDER + "/" + name):
         unreal.log(name + " already exists")
         continue

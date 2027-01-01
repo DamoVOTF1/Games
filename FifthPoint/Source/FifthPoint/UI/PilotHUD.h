@@ -21,6 +21,8 @@ public:
 	int32 RowAt(const FVector2D& Cursor) const;
 	/** Which system on the star map the pointer is on, or -1. */
 	int32 StarUnder() const { return Star; }
+	/** Which line of what the search has found, or -1. */
+	int32 MatchAt(const FVector2D& Cursor) const;
 
 private:
 	enum class EAlign { Left, Centre, Right };
@@ -34,6 +36,15 @@ private:
 	void DrawBoardPath(const fp::Mission& M, bool bFight, float X, float Y, float W, float H, float Age);
 	void DrawBoardStars(const APointGameMode& Game, float X, float Y, float W, float H, float Age);
 	void DrawTalking(float X, float Y, float Light);
+	/** Somebody's face, as it arrives over the radio. Said is what they are saying, and For how long they have been at it. */
+	void DrawFace(const FString& Who, const FString& Said, float For, float X, float Y, float Size, float Light);
+	/** Who is on the radio: their name and face, at the top right. */
+	void DrawSpeaker(const fp::Mission& M);
+	/** The player's own ship, in light. */
+	void DrawOwn(const APointGameMode& Game, const fp::Mission& M);
+	/** Torpedoes: how many there have been, and what became of them. */
+	void DrawStrike(const fp::Mission& M);
+	void DrawSearch(const APointGameMode& Game);
 	void DrawFlying(const APointGameMode& Game);
 	void DrawAim(const APointGameMode& Game, const fp::Mission& M);
 	void DrawGauges(const fp::Mission& M);
@@ -55,7 +66,7 @@ private:
 	/** The guns, the missiles, and what they are pointed at. */
 	void DrawArms(const fp::Mission& M);
 	/** Who is being aimed at, and the keys that change it. */
-	void DrawTargeting(const fp::Mission& M);
+	void DrawTargeting(const APointGameMode& Game, const fp::Mission& M);
 	/** A fighter from above, with the parts of it that have been hit. Flash is how long since the last one. */
 	void DrawPlan(float X, float Y, float Size, const int (&Parts)[static_cast<int>(fp::Part::Count)], int32 Last, float Flash, int32 Need);
 	void DrawRing(float X, float Y, float R, const FLinearColor& Tint, float Thick = 2.f, float Share = 1.f, int32 Bits = 48);
@@ -82,6 +93,7 @@ private:
 	TObjectPtr<UFont> Small;
 
 	TArray<FBox2D> Rows;
+	TArray<FBox2D> Found;
 	float U = 1.f;
 	float Wide = 1920.f;
 	float GoalAge = 0.f;
