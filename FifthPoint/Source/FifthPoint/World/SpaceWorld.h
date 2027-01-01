@@ -48,8 +48,8 @@ private:
 	void Fire(const FVector& At, const FVector& Way, float Long, float Wide, float Much, bool bBlue = false);
 	/** Takes one of those pictures. Turn is how it is seen, from behind something that looks along X. */
 	void Scope(int32 Which, const FString& Model, const FQuat& Turn, const FLinearColor& Tint);
-	/** The parts of a ship that go round by themselves. Owner is which thing it is, or -1 for the one in the viewer. */
-	void AddTurning(const FString& Model, int32 Owner);
+	/** The parts of a ship that go round by themselves. On is which thing it is, or -1 for the one in the viewer. */
+	void AddTurning(const FString& Model, int32 On);
 	/** The small jets, for whatever way it is being pushed. bOnlyAhead leaves out the ones the pilot could not see from the seat. */
 	void Puffs(const FString& Model, const FTransform& At, const fp::V3& Push, const fp::V3& Twist, float Seconds, bool bOnlyAhead);
 	void Shots(const fp::Mission& M, float Seconds);
