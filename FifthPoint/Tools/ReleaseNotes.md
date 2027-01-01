@@ -14,6 +14,10 @@ Faces: made from the MakeHuman community's models and skins, CC0. Stars: the HYG
 
 # What is new
 
+## v0.013 - 1 January 2027
+
+- The final portraits of all nine people who speak: sharper, with better hair, skin and badges.
+
 ## v0.012 - 1 January 2027
 
 What Damien said after flying v0.011, and Mission 4.
@@ -117,18 +121,4 @@ The first version that has looked at itself: the game can fly its own missions a
 ## v0.004 - 30 December 2026
 
 - Fixed: v0.003 stopped as soon as it was opened. Everything listed under v0.003 is in this one.
-
-## v0.003 - 30 December 2026
-
-- The arrival is new. You fly eight seconds of a dead, dark passage with wreckage and rock in it, by the light of its own lightning, before a way out tears open as a spiral of light and throws you into the system. It closes behind you. Space skips it.
-- The mission is a military one. You are Alpha Four, and Alpha One leads. Form up behind him, hold your position all the way, and land when you are ordered to. The tour of the ship is gone.
-- Alpha wing is on the display: every ship marked, who is where from above, and your own place in the formation.
-- The path is lit up ahead of you, all the way to the launch bay door.
-- Stray too far and you are warned, on the display and by Alpha One. Stray further and it is an order.
-- M matches Alpha One's speed. It comes on by itself once you are in position, and lets go when you touch the throttle.
-- The system is Sol, and the planet is Saturn, with its rings where they really are, and Titan beside it. The stars are real ones too: all 9,981 that can be seen without a telescope, with the Milky Way behind them.
-- New: a star map of 839 real systems within 50 light years of the Sun. A system with two stars, or a star and a giant planet, has a jump point, and jump points link where there is a clear line of sight.
-- New: two carriers. UTA Lion, the flagship, three kilometres long, launches corvettes and anything smaller. UTA Pelican is a small one of an old class.
-- Ship classes have names from Greek mythology: the Chiron trainer, Harpy interceptor, Griffin and Hydra bombers, Iris shuttle, Atlas freighter, and the Theseus, Nestor, Calydon, Ajax, Olympus and Hyperion classes of the big ships.
-- The Warthog is spelt the way it should be, on her hull as well.
 
