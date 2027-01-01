@@ -62,9 +62,10 @@ def cannon(s, at, long, r):
     s.turned((x + long * 0.94, y, z), (1, 0, 0), [(0, r * 0.62), (0.02, 0)], RED, sides=12)
 
 
-def ulysses():
+def ulysses(open_=False):
     """The multi-role fighter. Everything it has is in two pods, close in on either side of the pilot."""
     s = Ship(4, tile=5.0)
+    s.open = open_
     pale = [(5, ASH), (2, SMOKE)]
     shell(s, [lens(-4.7, 0.78, 0.62, -0.62), lens(-3.4, 1.08, 0.90, -0.84), lens(0.2, 1.16, 1.00, -0.88), lens(2.4, 1.02, 0.80, -0.82), lens(4.2, 0.74, 0.42, -0.70, z=-0.05), lens(5.4, 0.40, 0.14, -0.46, z=-0.14)],
           pale, (2.2, 1.0), stripe=two_tone(lambda m: -3.05 < m[0] < -2.55), trim=((1, 0.80, 0.045, BLUE, -4.2, 1.6),))

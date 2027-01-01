@@ -125,6 +125,7 @@ class Ship:
     def __init__(self, seed=1, tile=16.0, round=0.42, bend=9.0):
         self.round, self.bend = round, bend      # how much of each edge a bend may take, and how many metres at most
         self.rng = np.random.default_rng(seed)
+        self.open = False         # left without its canopy, for a look at it from the pilot's seat
         self.tile = tile          # metres that the fine hull texture covers
         self.quads, self.norms, self.look = [], [], []
         self.solid = []           # triangles to bump into

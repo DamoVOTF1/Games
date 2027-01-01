@@ -83,6 +83,7 @@ namespace fp
 		TaxiPush = Tune.Number("Flight", "Launch", "Push");
 		LaunchClear = Tune.Number("Flight", "Launch", "Clear");
 		LaunchGap = Tune.Number("Flight", "Launch", "Gap");
+		LaunchCall = Tune.Number("Flight", "Launch", "Call");
 		TorpedoSpeed = Tune.Number("Flight", "Torpedo", "Speed");
 		GunReach = Tune.Number("Flight", "PointDefence", "Reach");
 		GunWild = Tune.Number("Flight", "PointDefence", "Wild");
@@ -1348,7 +1349,7 @@ namespace fp
 			{
 				continue;
 			}
-			const float For = Counting - 1.6f - LaunchGap * static_cast<float>(Order++);
+			const float For = Counting - LaunchCall - LaunchGap * static_cast<float>(Order++);
 			const Place Was = T.Now;
 			const V3 Before = T.Going;
 			T.bHere = Home >= 0 && Things[static_cast<size_t>(Home)].bHere;

@@ -44,9 +44,10 @@ def nozzle(s, at, r, long, sides=24, rib=STEEL):
     s.turned((x - long * 0.2, y, z), (-1, 0, 0), [(0, r * 0.52), (0.03, r * 0.3), (0.05, 0)], SHINE, sides=sides)
 
 
-def chiron():
+def chiron(open_=False):
     """The trainer. Two seats behind flat glass, a tank on each side, a rocket at the back, and a bumper for when it goes wrong."""
     s = Ship(3, tile=5.0)
+    s.open = open_
     body = [(5, P.CREAM), (1, P.GREY)]
     band = lambda m, n: P.ORANGE if 2.0 < m[0] < 2.5 else None
     # The nose: blunt, because there is nothing to push through
@@ -419,17 +420,47 @@ def cockpit(fighter=False):
         s.block(at + face @ V(-0.017, w * 0.72, 0.0), (0.002, 0.012, 0.075), p, face)
     for k in range(9):
         s.block(V(0.815, -0.40 + k * 0.10, -0.495), (0.012, 0.018, 0.010), (amber, trim, trim)[k % 3], face)
-    # The nose, seen over the dash
-    if not fighter:
-        P.armoured(s, [P.cham(1.9, 1.00, 0.62, 0.30, z=-1.46), P.cham(3.3, 0.84, 0.50, 0.26, z=-1.54), P.cham(3.75, 0.62, 0.36, 0.20, z=-1.58)], [(1, P.ORANGE)], greeble=0, first=False)
-        return s
-    P.armoured(s, [P.cham(1.6, 0.86, 0.60, 0.26, z=-1.36), P.cham(2.5, 0.66, 0.42, 0.22, z=-1.46), P.cham(3.0, 0.50, 0.30, 0.17, z=-1.52)], [(3, P.SLATE), (1, P.GREY)], greeble=0, first=False)
+    # ---- What is behind and below the pilot, for when they look round: the seat, the walls, and a bulkhead
+    wall, soft = Paint("2f3538", 0.3, 0.5, vary=0.03), Paint("3a3326", 0.0, 0.9, vary=0.03)
+    strip = Paint("6fc7ff", 0, 0.4, 0.07)
     for side in (-1, 1):
-        # The guns, one over the other, out past the nose on each side
-        P.gun(s, (0.9, side * 1.18, -0.86), 3.0, 0.075, 0.13)
-        s.block((0.6, side * 1.18, -0.86), (0.5, 0.16, 0.26), P.GREY)
-        # And something to say whose it is
-        s.block((0.86, side * 0.52, -0.40), (0.05, 0.05, 0.004), P.ORANGE)
+        # The side of the tub, under the rail
+        rows = [[V(x, side * y, z) for x in (1.00, 0.55, 0.0, -0.60, -1.10)] for y, z in ((0.90, -0.235), (0.90, -0.46), (0.80, -0.72), (0.66, -1.05))]
+        for r0, r1 in zip(rows, rows[1:]):
+            for k in range(4):
+                t = 0.72 if k == 0 else 1.0
+                c0, c1 = V(1, 0.97 if k == 0 else 1, 1), V(1, 1, 1)
+                s.quad(r0[k] * c0, r0[k + 1] * c1, r1[k + 1] * c1, r1[k] * c0, wall, out=V(0, -side, 0))
+        s.block((-0.30, side * 0.885, -0.33), (0.40, 0.008, 0.005), strip)
+        for k in range(3):
+            s.block((-0.62 + k * 0.30, side * 0.875, -0.47), (0.11, 0.015, 0.065), pad)
+            s.block((-0.62 + k * 0.30, side * 0.858, -0.47), (0.085, 0.004, 0.045), (teal, amber, trim)[k])
+    s.quad(V(1.5, -0.6, -1.05), V(-1.1, -0.66, -1.05), V(-1.1, 0.66, -1.05), V(1.5, 0.6, -1.05), pad, out=V(0, 0, 1))
+    s.block((-0.52, 0, -0.58), (0.06, 0.24, 0.40), soft, spin((0, 1, 0), -9), taper=(0.9, 0.80))
+    for k in range(4):
+        s.block((-0.445 - k * 0.025, 0, -0.82 + k * 0.17), (0.022, 0.20 - k * 0.012, 0.072), soft, spin((0, 1, 0), -7))
+    s.block((-0.60, 0, -0.10), (0.05, 0.12, 0.085), soft, spin((0, 1, 0), -4), taper=(0.9, 0.8))
+    s.block((-0.05, 0, -0.86), (0.34, 0.27, 0.07), soft)
+    # The bulkhead, leaning back, with what nobody has time to look at on it
+    lean = spin((0, 1, 0), -16)
+    s.block((-1.12, 0, -0.55), (0.05, 0.88, 0.56), wall, lean, taper=(1, 0.90))
+    for y, z, w, h, p in ((-0.55, -0.30, 0.16, 0.10, teal), (0.55, -0.30, 0.16, 0.10, amber), (-0.55, -0.62, 0.20, 0.13, trim), (0.55, -0.62, 0.20, 0.13, trim)):
+        s.block(V(-1.12, 0, -0.55) + lean @ V(0.055, y, z + 0.55), (0.012, w, h), pad, lean)
+        s.block(V(-1.12, 0, -0.55) + lean @ V(0.069, y, z + 0.55), (0.003, w * 0.85, h * 0.8), p, lean)
+    for side in (-1, 1):
+        s.tube([(-1.16, side * 0.30, -0.10), (-1.14, side * 0.34, -0.55), (-1.02, side * 0.40, -1.0)], 0.035, GUTS[2], sides=8)
+    s.tube([(-0.95, -0.80, -0.02), (-0.95, 0.80, -0.02)], 0.028, frame, sides=8)
+    # ---- And the rest of the ship, as it is from here, without the glass or anything that would be in the way
+    import fighters
+    whole = fighters.ulysses(True) if fighter else chiron(True)
+    eye = V(3.0, 0.0, 1.18)
+    low, high = (V(0.25, -0.96, 0.05), V(4.35, 0.96, 3.0)) if fighter else (V(-1.3, -1.02, 0.10), V(4.75, 1.02, 3.0))
+    for q, n, look in zip(whole.quads, whole.norms, whole.look):
+        mid = sum(q) / 4
+        if not (np.all(mid > low) and np.all(mid < high)):
+            s.quads.append(tuple(p - eye for p in q))
+            s.norms.append(n)
+            s.look.append(look)
     return s
 
 

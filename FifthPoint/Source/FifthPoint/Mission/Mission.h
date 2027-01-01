@@ -260,7 +260,7 @@ namespace fp
 		bool bShifted = false;       // holding the burner key while the whole wing is on theirs
 		bool bGone = false;          // go has been said
 		float PaceWas = 0.f;
-		float LiftFor = 1.5f, TaxiAt = 20.f, TaxiPush = 9.f, LaunchClear = 200.f, LaunchGap = 1.2f, Counting = -1.f;
+		float LiftFor = 1.5f, TaxiAt = 20.f, TaxiPush = 9.f, LaunchClear = 200.f, LaunchGap = 1.2f, LaunchCall = 2.7f, Counting = -1.f;
 		float MyLift = 0.f, MyPace = 0.f, MyGone = 0.f;
 		// ---- The strike
 		int Wave = 0;                // how many have come

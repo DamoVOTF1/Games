@@ -55,6 +55,8 @@ def armoured(s, sections, paints, size=(1.6, 1.0), gap=0.035, height=(0.012, 0.0
 
 def cabin(s, sections, frame, r=0.045, glass=GLASS):
     """One piece of smooth glass, or as good as, with a thin hoop where each section is and a rail along the bottom."""
+    if s.open:
+        return
     skin = Skin(sections, 0.46, 9.0)
     faces, _ = s.faces(sections)
     n = len(sections[0])
