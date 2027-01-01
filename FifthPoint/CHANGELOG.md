@@ -2,6 +2,10 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.013 - 1 January 2027
+
+- The final portraits of all nine people who speak: sharper, with better hair, skin and badges.
+
 ## v0.012 - 1 January 2027
 
 What Damien said after flying v0.011, and Mission 4.
