@@ -2,6 +2,10 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.016 - 1 January 2027
+
+- Everybody on the radio spoke one and a half times too fast. They do not any more.
+
 ## v0.015 - 1 January 2027
 
 - A name that the Windows compiler would not have. Nothing else.

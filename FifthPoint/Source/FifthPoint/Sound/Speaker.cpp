@@ -77,7 +77,9 @@ void ASpeaker::Hear(const fp::Mission& M)
 		{
 			int32 PerSecond = 24000;
 			Out.Play(fp::Noise::RadioOn, 0.8f);
-			Out.Speak(Style::Voice(Style::ToFString(M.Lines[Event.Which].Id), PerSecond), PerSecond);
+			// On a line of its own: how fast it was recorded is only known once it has been read
+			const std::vector<int16_t>* const Said = Style::Voice(Style::ToFString(M.Lines[Event.Which].Id), PerSecond);
+			Out.Speak(Said, PerSecond);
 			break;
 		}
 		case fp::Happening::Quiet: Out.Play(fp::Noise::RadioOff, 0.6f); break;
