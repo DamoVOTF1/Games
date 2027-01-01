@@ -504,14 +504,14 @@ void ASpaceWorld::Display(const FString& Model)
 	ShownModel = Model;
 }
 
-void ASpaceWorld::AddTurning(const FString& Model, int32 Owner)
+void ASpaceWorld::AddTurning(const FString& Model, int32 On)
 {
 	for (int32 I = 0; I < UE_ARRAY_COUNT(Turns); ++I)
 	{
 		if (Model == Turns[I].Model)
 		{
 			Turning.Add(AddPart(Style::Model(Turns[I].Part), Hull, true));
-			TurningOn.Add(Owner);
+			TurningOn.Add(On);
 			TurningHow.Add(I);
 		}
 	}
