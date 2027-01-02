@@ -1,9 +1,11 @@
-"""Makes the faces that come up on the display when somebody is on the radio, into Content/Textures/Face_*.png. None of them is anybody: each is the
+"""Makes the faces that come up on the display when somebody is on the radio, into Content/Textures/Face_*.jpg. None of them is anybody: each is the
 MakeHuman body shaped by the numbers in PEOPLE, with its photographed skin, and hair, clothes and helmets made here, photographed with Cycles.
 
-    python Tools/make_faces.py                          all of them, about three minutes each on two cores
+    python Tools/make_faces.py                          all of them, five or six minutes each on two cores
     python Tools/make_faces.py AlphaOne                 only the ones whose names start like that
     python Tools/make_faces.py AlphaOne --draft         small and rough, to look at, into the working folder and not into the game
+    python Tools/make_faces.py AlphaOne --rows=02 --looks=0     only some of the pictures, left in the working folder (FACES_WORK)
+    python Tools/make_faces.py AlphaOne --join                  only put together and save again what is in the working folder
     python Tools/make_faces.py --makehuman=/some/where  where the MakeHuman things are (or set MAKEHUMAN)
 
 Needs: pip install bpy scipy scikit-image numpy Pillow, and two sets of MakeHuman things unpacked anywhere under one folder (both CC0; only the finished
@@ -11,8 +13,13 @@ pictures go into the game, never these):
     the body and its shapes    https://github.com/makehumancommunity/makehuman      (makehuman/data/3dobjs/base.obj and makehuman/data/targets)
     skins, eyes, teeth         npm pack makehuman-data@0.0.2, then unpack it        (public/data/skins and public/data/proxies)
 
-Each picture is four side by side: mouth shut, half open, open, and eyes shut. UI/PilotHUD.cpp picks one by how loud the voice is. The first is taken whole;
-of the others only the part of the face that moves is taken again and laid over the first, so nothing else can jump.
+Each picture is 1536 by 1152: three rows of four, each 384 square, on pure black.
+    across   mouth shut, half open, open, eyes shut. UI/PilotHUD.cpp picks one by how loud the voice is.
+    down     facing us; just starting to look away (the eyes have nearly got there, the head has turned 6 degrees more); looking at something off screen
+             (16 degrees more, and a little down). ROWS has the numbers. Everybody looks to the side they already face: see turn and side in PEOPLE.
+The game fades from row to row, so the head is turned about the neck and keeps its size and height, hair, helmet and microphone go round with it, and the
+shoulders are the same picture in all three. In a row only the first is taken whole; of the others only the part of the face that moves is taken again and laid
+over the first, so nothing else can jump.
 
 Sizes are in tenths of a metre. In MakeHuman Y is up and Z towards us; here X is to their left, Y away from us, Z up, and 0,0,0 is between the eyes.
 """
@@ -56,11 +63,12 @@ FLAGS = dict((a[2:].split("=", 1) + [""])[:2] for a in sys.argv[1:] if a.startsw
 MH, NP = find(FLAGS.get("makehuman") or os.environ.get("MAKEHUMAN") or "/tmp/mh")
 
 # What makes each of them themselves. face: MakeHuman shapes and how much of each (* is both sides); skin: photographs and how much of each; tone: what the
-# skin ends up as; lid: how far the eyes are shut at rest; turn: of the head, in degrees; frame: the top and bottom of the picture.
+# skin ends up as; lid: how far the eyes are shut at rest; turn: of the head, in degrees, round (+ is to the right of the picture), down and over;
+# frame: the top and bottom of the picture.
 PEOPLE={
 'LtCommanderOskker':dict(seed=11,sex='male',age_y=46,race={'caucasian':.75,'asian':.1,'african':.15},muscle=.6,weight=.5,age=.55,skin={'middleage_asian_male/textures/middleage_lightskinned_male_diffuse2.png':1},tone='ae7f5f',hair='17110e',lip='9a5f52',shadow=.75,blotch=1.,tired=.7,
   face={'nose/nose-hump-incr':.5,'nose/nose-scale-vert-incr':.25,'chin/chin-width-incr':.35,'chin/chin-prominent-incr':.25,'head/head-rectangular':.35,'*cheek/cheek-bones-incr':.4,'*cheek/cheek-inner-decr':.35,'eyebrows/eyebrows-trans-down':.3,'mouth/mouth-scale-horiz-incr':.25,'mouth/mouth-lowerlip-volume-decr':.3,'mouth/mouth-trans-in':.15,'nose/nose-trans-out':.08,'eyes/r-eye-trans-down':.12},
-  rankz=-1.86,frame=(1.27,-2.26),pan=.06,wears='uniform',suit='3a4336',trim='1c211b',rank='ltcdr',eye='brown',eye_gain=(.9,1.05,1.0),eye_sat=.75,lid=.05,lidasym=.03,turn=(-7,1,1.5),brow=dict(n=500,w=.8,col='17110e',len=.075,lift=1.),beard=dict(n=9000,len=.011,lie=.5,grey=.15),hairline=.012,style='swept',grey=.03,temples=.30),
+  rankz=-1.86,roomy=.14,frame=(1.27,-2.26),pan=.06,wears='uniform',suit='3a4336',trim='1c211b',rank='ltcdr',eye='brown',eye_gain=(.9,1.05,1.0),eye_sat=.75,lid=.05,lidasym=.03,turn=(-7,1,1.5),brow=dict(n=500,w=.8,col='17110e',len=.075,lift=1.),beard=dict(n=9000,len=.011,lie=.5,grey=.15),hairline=.012,style='swept',grey=.03,temples=.30),
 
 'AlphaOne':dict(seed=23,sex='male',age_y=40,race={'caucasian':1.},muscle=.75,weight=.45,age=.55,skin={'middleage_caucasian_male/textures/middleage_lightskinned_male_diffuse.png':1},tone='c39a84',hair='4a2413',lip='a86c62',shadow=.35,blotch=1.9,flush=.7,tired=.8,freckles=.25,
   face={'nose/nose-curve-convex':.35,'nose/nose-scale-horiz-incr':.2,'nose/nose-point-width-incr':.3,'chin/chin-width-incr':.5,'chin/chin-cleft-incr':.5,'head/head-square':.55,'*cheek/cheek-bones-incr':.5,'*cheek/cheek-inner-decr':.45,'forehead/forehead-nubian-incr':.25,'mouth/mouth-upperlip-volume-decr':.5,'mouth/mouth-lowerlip-volume-decr':.25,'mouth/mouth-angles-down':.3,'nose/nose-trans-in':.15,'eyes/l-eye-trans-down':.12},
@@ -75,20 +83,34 @@ PEOPLE={
 'SectorControl':dict(seed=53,sex='female',age_y=29,race={'caucasian':.5,'asian':.3,'african':.2},muscle=.5,weight=.45,age=.15,skin={'young_asian_female/textures/young_lightskinned_female_diffuse3.png':1},tone='b58262',hair='1c110b',lip='9c5a52',shadow=0,blotch=1.,flush=.5,tired=.5,
   face={'head/head-oval':.6,'nose/nose-scale-horiz-decr':.2,'nose/nose-curve-concave':.2,'mouth/mouth-lowerlip-volume-incr':.25,'mouth/mouth-scale-horiz-decr':.15,'chin/chin-width-decr':.5,'neck/neck-scale-horiz-decr':.35,'*eyes/eye-scale-incr':.2,'*cheek/cheek-volume-incr':.25,'eyes/r-eye-trans-down':.1,'nose/nose-trans-out':.06,'*eyes/eye-corner2-up':.3},
   lashlen=1.15,mood={'mouth-corner-puller':.10,'eyebrows-left-inner-up':0.3,'eyebrows-right-inner-up':0.27},frame=(1.42,-2.10),wears='uniform',hat='headset',suit='46586a',trim='2b3743',col0=(-1.94,-1.50),eye='brown',eye_gain=(.62,.7,.66),eye_sat=.8,lid=-.06,turn=(9,1,-2),brow=dict(n=420,w=.58,col='1a100b',len=.065,arch=1.5,lift=.8),style='tied',hairline=.027,hairh=.12,micside=-1,cups=.82),
-'Warthog':dict(seed=61,sex='female',age_y=36,race={'african':.55,'caucasian':.35,'asian':.1},muscle=.45,weight=.55,age=.2,skin={'middleage_african_female/textures/middleage_darkskinned_female_diffuse.png':1},tone='8a5a3e',contrast=.8,hair='0f0b09',lip='80463f',shadow=0,blotch=.9,flush=.3,tired=.8,oil=1.,
-  face={'head/head-round':.3,'head/head-oval':.25,'nose/nose-point-down':.15,'mouth/mouth-scale-horiz-incr':.25,'chin/chin-width-decr':.55,'neck/neck-scale-horiz-decr':.4,'*eyes/eye-scale-incr':.25,'nose/nose-scale-horiz-decr':.3,'mouth/mouth-lowerlip-volume-incr':.2,'mouth/mouth-upperlip-volume-incr':.2,'nose/nose-width2-decr':.2,'chin/chin-prominent-incr':.2,'*cheek/cheek-volume-incr':.2,'eyes/l-eye-trans-down':.12,'head/head-scale-vert-decr':.15},
-  lashlen=1.15,mood={'eyebrows-left-inner-up':0.35,'eyebrows-right-inner-up':0.315},frame=(1.42,-2.10),wears='deck',stand=True,hat='headset',key=1.2,suit='9c4716',eye='brown',eye_gain=(.5,.5,.5),eye_sat=.7,lid=-.05,lidasym=.03,turn=(-8,0,2),brow=dict(n=430,w=.56,col='0f0b09',len=.06,arch=1.3),style='crop',cut=(.05,.12),curl=.9,lift=2.,hairline=.010,micside=1,cups=.9,cupcol='2c3134'),
+'Warthog':dict(seed=61,sex='female',age_y=34,race={'african':.55,'caucasian':.35,'asian':.1},muscle=.4,weight=.5,age=.15,skin={'middleage_african_female/textures/middleage_darkskinned_female_diffuse.png':.4,'young_african_female/textures/young_darkskinned_female_diffuse.png':.6},tone='8a5a3e',contrast=.8,hair='0f0b09',lip='84433f',shadow=0,blotch=.9,flush=.35,tired=.7,oil=.9,lines=.2,
+  face={'head/head-oval':.55,'nose/nose-point-down':.1,'mouth/mouth-scale-horiz-incr':.1,'chin/chin-width-decr':.75,'chin/chin-triangle':.2,'neck/neck-scale-horiz-decr':.5,'*eyes/eye-scale-incr':.35,'nose/nose-scale-horiz-decr':.3,'mouth/mouth-lowerlip-volume-incr':.4,'mouth/mouth-upperlip-volume-incr':.4,'nose/nose-width2-decr':.2,'*cheek/cheek-bones-incr':.5,'*cheek/cheek-inner-decr':.2,'eyes/l-eye-trans-down':.12,'*eyes/eye-corner2-up':.3,'eyebrows/eyebrows-trans-up':.4},
+  lashlen=1.3,mood={'eyebrows-left-inner-up':.14,'eyebrows-right-inner-up':.10},frame=(1.56,-2.14),wears='deck',stand=True,hat='headset',key=1.2,suit='9c4716',eye='brown',eye_gain=(.5,.5,.5),eye_sat=.7,lid=-.04,lidasym=.03,turn=(-8,0,2),brow=dict(n=380,w=.48,col='0f0b09',len=.055,arch=1.9,lift=1.2),style='tied',hairline=.030,hairh=.10,curl=.22,bun=np.array([.0,1.35,1.00]),puff=(.0,1.30,1.16,.40),micside=1,cups=.85,cupcol='2c3134'),
 'DeckControl':dict(seed=71,sex='male',age_y=62,race={'caucasian':1.},muscle=.6,weight=.82,age=.95,skin={'old_caucasian_male/textures/old_lightskinned_male_diffuse.png':.6,'middleage_caucasian_male/textures/middleage_lightskinned_male_diffuse.png':.4},tone='bd8c72',hair='6f6b66',lip='9c625a',shadow=.25,blotch=2.,flush=1.3,tired=1.,lines=1.05,
   face={'head/head-fat-incr':.35,'neck/neck-double-incr':.4,'nose/nose-volume-incr':.45,'nose/nose-scale-horiz-incr':.45,'nose/nose-point-width-incr':.5,'nose/nose-curve-convex':.2,'*eyes/eye-bag-incr':.6,'*ears/ear-scale-incr':.4,'chin/chin-width-incr':.4,'forehead/forehead-nubian-incr':.2,'eyes/r-eye-trans-down':.15,'mouth/mouth-trans-out':.12},
   frame=(1.46,-2.10),wears='deck',vest='b98d14',hat='headset',suit='26303a',eye='blue',eye_gain=(.45,.48,.50),eye_sat=.45,lid=.05,lidasym=.04,turn=(6,1,-1),brow=dict(n=420,w=1.05,col='77716a',len=.10,thick=1.2),beard=dict(n=15000,len=.13,lie=.55,grey=.55,col='4f4a45',thick=.0011),style='crop',cut=(.07,.17),nhair=30000,hairline=-.010,grey=.5,cups=1.18,cupcol='7d1d14',micside=-1),
-'CaptainMarsh':dict(seed=83,sex='female',age_y=49,race={'caucasian':1.},muscle=.5,weight=.42,age=.75,skin={'old_caucasian_female/textures/old_lightskinned_female_diffuse.png':.6,'middleage_caucasian_female/textures/middleage_lightskinned_female_diffuse.png':.4},tone='cb9b84',hair='8d8984',lip='a4504e',shadow=0,blotch=1.3,flush=.6,tired=.8,lines=.75,
-  face={'head/head-oval':.7,'head/head-scale-vert-decr':.2,'chin/chin-width-decr':.55,'chin/chin-height-decr':.3,'neck/neck-scale-horiz-decr':.4,'*eyes/eye-scale-incr':.3,'mouth/mouth-cupidsbow-incr':.3,'nose/nose-scale-vert-decr':.2,'nose/nose-scale-horiz-decr':.35,'nose/nose-curve-concave':.2,'nose/nose-width2-decr':.3,'*cheek/cheek-bones-incr':.6,'*cheek/cheek-inner-decr':.1,'mouth/mouth-lowerlip-volume-incr':.15,'chin/chin-prominent-incr':.2,'eyes/l-eye-trans-up':.1,'mouth/mouth-scale-horiz-incr':.15},
-  studs=True,rankz=-1.87,mood={'mouth-corner-puller':.16,'eyebrows-left-inner-up':0.35,'eyebrows-right-inner-up':0.315},frame=(1.36,-2.30),wears='uniform',suit='141d2f',trim='070a12',back='05070b',rank='captain',eye='blue',eye_gain=(.42,.50,.56),eye_sat=.6,lid=-.08,lidasym=.02,turn=(-6,1,1),brow=dict(n=330,w=.52,col='5d5148',len=.06,arch=1.5,lift=.8),style='tied',hairline=.026,hairh=.15,bun=np.array([0,1.85,-.35]),grey=.5,greycol='c9c6c1',lash='2a2320',lashlen=1.),
+'CaptainMarsh':dict(seed=83,sex='female',age_y=39,race={'caucasian':1.},muscle=.6,weight=.32,age=.3,skin={'middleage_caucasian_female/textures/middleage_lightskinned_female_diffuse.png':.65,'young_caucasian_female/textures/young_lightskinned_female_diffuse.png':.35},tone='cc9b82',hair='2e1a0e',lip='a8565a',shadow=0,blotch=1.2,flush=.6,tired=.8,lines=.48,brow_lines=.3,
+  face={'head/head-oval':.35,'head/head-rectangular':.35,'chin/chin-width-decr':.35,'neck/neck-scale-horiz-decr':.35,'*eyes/eye-scale-incr':.12,'nose/nose-scale-vert-incr':.15,'mouth/mouth-cupidsbow-incr':.3,'nose/nose-scale-horiz-decr':.3,'nose/nose-hump-incr':.3,'nose/nose-width2-decr':.3,'*cheek/cheek-bones-incr':.8,'*cheek/cheek-inner-decr':.7,'mouth/mouth-upperlip-volume-decr':.2,'chin/chin-prominent-incr':.3,'eyes/l-eye-trans-up':.1,'mouth/mouth-scale-horiz-incr':.25},
+  rankz=-1.87,mood={'mouth-corner-puller':.10,'eyebrows-left-inner-up':.10,'eyebrows-right-inner-up':.06},frame=(1.36,-2.30),wears='uniform',suit='141d2f',trim='070a12',back='05070b',rank='captain',eye='blue',eye_gain=(.42,.50,.56),eye_sat=.6,lid=-.02,lidasym=.02,turn=(-6,1,1),brow=dict(n=380,w=.56,col='3a2416',len=.06,arch=1.5,lift=1.),style='tied',hairline=.033,hairh=.17,bun=np.array([0,1.85,-.35]),grey=0,lashlen=1.05),
 'FleetControl':dict(seed=97,sex='male',age_y=52,race={'asian':.95,'caucasian':.05},muscle=.5,weight=.5,age=.55,skin={'middleage_asian_male/textures/middleage_lightskinned_male_diffuse2.png':.6,'old_asian_male/textures/old_lightskinned_male_diffuse2.png':.4},tone='c0946f',hair='14110f',lip='9f675a',shadow=.18,blotch=1.,flush=.5,tired=.7,lines=.6,
   face={'head/head-round':.3,'head/head-scale-horiz-incr':.15,'*cheek/cheek-bones-incr':.45,'*cheek/cheek-volume-incr':.2,'nose/nose-scale-horiz-incr':.1,'nose/nose-flaring-incr':.2,'chin/chin-width-incr':.15,'mouth/mouth-scale-horiz-incr':.1,'mouth/mouth-upperlip-volume-decr':.2,'eyes/l-eye-trans-down':.1,'nose/nose-trans-in':.06},
   mood={'mouth-corner-puller':.08,'eyebrows-left-inner-up':0.2,'eyebrows-right-inner-up':0.18},frame=(1.42,-2.10),wears='uniform',suit='141d2f',trim='070a12',hat='headset',eye='brown',eye_gain=(.5,.55,.52),eye_sat=.7,lid=.0,lidasym=.025,turn=(-5,0,1),brow=dict(n=400,w=.8,col='17130f',len=.07,arch=-.2,lift=.8),style='crop',cut=(.05,.15),lift=.6,hairline=.010,grey=.10,temples=1.,cups=.85,micside=1),
+'GammaOne':dict(seed=101,sex='female',age_y=35,race={'caucasian':.6,'asian':.2,'african':.2},muscle=.45,weight=.48,age=.2,skin={'middleage_african_female/textures/middleage_darkskinned_female_diffuse.png':.35,'young_asian_female/textures/young_lightskinned_female_diffuse3.png':.65},tone='a5704d',contrast=.85,hair='0d0908',lip='95504a',shadow=0,blotch=.9,flush=.35,tired=1.,oil=.9,lines=.25,
+  face={'head/head-oval':.5,'nose/nose-hump-incr':.35,'nose/nose-scale-vert-incr':.2,'nose/nose-point-down':.25,'nose/nose-scale-horiz-decr':.15,'chin/chin-width-decr':.7,'chin/chin-triangle':.2,'chin/chin-prominent-incr':.15,'*cheek/cheek-bones-incr':.45,'*cheek/cheek-inner-decr':.2,'*eyes/eye-scale-incr':.45,'mouth/mouth-lowerlip-volume-incr':.45,'mouth/mouth-upperlip-volume-incr':.3,'mouth/mouth-cupidsbow-incr':.2,'mouth/mouth-scale-horiz-incr':.1,'eyes/r-eye-trans-up':.1,'*eyes/eye-bag-incr':.25},
+  mood={'eyebrows-left-inner-up':.06,'mouth-corner-puller':.06},frame=(1.56,-2.20),wears='flightsuit',hat='helmet',keyz=3.4,key=1.08,suit='4b5148',mark='2f8a3c',eye='brown',eye_gain=(.45,.48,.48),eye_sat=.8,lid=.0,lidasym=-.03,turn=(-7,1,1.5),brow=dict(n=520,w=.72,col='0c0807',len=.062,arch=1.7,lift=1.1),lash='0a0706',lashlen=1.25,micside=1),
+'DeltaOne':dict(seed=113,sex='male',age_y=41,race={'caucasian':1.},muscle=.7,weight=.55,age=.5,skin={'middleage_caucasian_male/textures/middleage_lightskinned_male_diffuse.png':.35,'young_caucasian_male/textures/young_lightskinned_male_diffuse2.png':.65},tone='d3a68f',hair='8a6a40',lip='b07a70',shadow=.10,blotch=1.5,flush=1.,tired=.8,lines=.5,moles=0,broken=.05,
+  face={'head/head-rectangular':.25,'head/head-round':.35,'head/head-scale-horiz-incr':.2,'*cheek/cheek-volume-incr':.3,'nose/nose-width2-incr':.5,'nose/nose-point-width-incr':.2,'nose/nose-flaring-incr':.2,'chin/chin-height-incr':.35,'chin/chin-width-incr':.3,'*cheek/cheek-bones-incr':.6,'*cheek/cheek-inner-decr':.3,'forehead/forehead-trans-backward':.2,'*eyes/eye-scale-decr':.2,'mouth/mouth-scale-horiz-incr':.3,'mouth/mouth-upperlip-volume-decr':.35,'*eyes/eye-eyefold-down':.3,'eyes/r-eye-trans-down':.12},
+  rankz=-1.90,frame=(1.58,-2.28),wears='flightsuit',hat='helmet',keyz=3.4,key=.95,suit='4b5148',mark='dfe2e2',paint='4d555b',eye='blue',eye_gain=(.85,1.0,1.1),eye_sat=.42,lid=.05,lidasym=.02,turn=(5,0,-1),brow=dict(n=430,w=.8,col='9a7748',len=.07,arch=-.2),beard=dict(n=15000,len=.032,lie=.5,grey=.04,col='bd965c'),micside=-1),
 }
 LOOKS=[(0,0),(.17,0),(.34,0),(0,1)]      # how far the mouth is open, how far the eyes are shut
+# The rows: how much further round the head is than in the first one, how far down, how far over; then where the eyes look, from the camera: round and down; and
+# how much the lids come down after them. Everybody looks to the side they are already turned to (side: +1 is the right of the picture), and the eyes go first.
+ROWS=[((0,0,0),(0,0),0),((6,.8,.3),(25,6),.05),((16,2.5,.8),(32,10),.10)]
+
+def turned(p,row):
+    """the same person looking away: row 0 is at us"""
+    (yaw,down,over),gaze,lid=ROWS[row]; s=p.get('side') or (1 if p.get('turn',(1,))[0]>0 else -1); t=p.get('turn',(0,0,0)); k=p.get('away',1.)
+    return dict(p,turn=(t[0]+s*yaw*k,t[1]+down,t[2]+s*over),look=(s*gaze[0]*k,gaze[1]),lid=p.get('lid',.12)+lid)
 
 def load_base():
     V=[];T=[];F=[];FT=[];g=None
@@ -240,7 +262,8 @@ def hairmap(p):
             c=crop(NP+'/skins/'+f); l=lum(c); m=np.median(l[(GA>.02)&(GA<.06)&(GU>.86)&(GU<.90)]); d=smooth(ndi.gaussian_filter(l,3)/m,.62,.30); d*=(smooth(GU,.80,.785)+smooth(GA,.095,.11)>.5); _m[s_]=d
     M=_m['f' if p['sex']=='female' else 'm']; sh=p.get('hairline',0); w=np.clip(smooth(GA,.13,.09),0,1); r=np.random.default_rng(p['seed']+5)
     wob=ndi.gaussian_filter(r.standard_normal((HV,HU)),25); wob=wob/wob.std()*.0016
-    return ndi.map_coordinates(M,[_vv,_uu-(sh*w+wob)*S],order=1,mode='nearest')
+    M=ndi.map_coordinates(M,[_vv,_uu-(sh*w+wob)*S],order=1,mode='nearest')
+    return ndi.gaussian_filter(M,13) if p.get('style')=='tied' else M      # thins out at the edge instead of stopping
 def beardmap():
     if 'b' not in _m:
         # lower jaw, chin, lip; sideburn
@@ -260,6 +283,7 @@ TA=T
 UVOF={}
 for f,t in zip(F,FT):
     for a,b in zip(f,t): UVOF.setdefault(a,T[b])
+UVAT=np.array([UVOF.get(i,(0,0)) for i in range(13380)])
 def B(P): P=np.asarray(P,float); return np.stack([P[...,0],-P[...,2],P[...,1]],-1)
 LIDU=[6847,6844,6841,6838,6785,6784,6790,6793,6796,6799,6802,6805]; LIDL=[6837,6834,6831,6828,6825,6820,6817,6814]
 _body=V0[:13380]; _kd=cKDTree(_body)
@@ -276,6 +300,10 @@ def shape(p,mouth,shut):
     o=p.get('open',1.)
     add(V,U+'mouth-open',mouth*o)
     add(V,U+'mouth-corner-puller',.5*mouth*o); add(V,U+'mouth-retraction',.35*mouth*o)
+    # the corners would drop with the jaw, which looks worried: hold them where they are, a little firm
+    a,u=np.abs(UVAT[:,1]-SYM),UVAT[:,0]; w=np.exp(-((a-.0235)/.0105)**2-((u-.910)/.0075)**2)*(u>0); V[:13380,1]+=w*mouth*p.get('firm',.045)
+    if p.get('broken'):      # a nose that was broken once: the bridge goes to one side and the tip comes back
+        t=np.clip((u-.836)/(.883-.836),0,1); V[:13380,0]+=p['broken']*np.exp(-(a/.014)**2)*(u>.83)*(u<.89)*(np.sin(np.pi*t**.8)*1.-.35*np.sin(np.pi*t**2.5)); V[:13380,2]+=abs(p['broken'])*.9*np.exp(-(a/.010)**2)*np.exp(-((u-.851)/.0055)**2)
     a=p.get('lidasym',.03)
     add(V,U+'eye-left-closure',lid+a+(1-lid-a)*shut); add(V,U+'eye-right-closure',lid-a+(1-lid+a)*shut)
     for k,w in p.get('mood',{}).items(): add(V,U+k,w)
@@ -283,7 +311,8 @@ def shape(p,mouth,shut):
 def pose(P,p):
     """turn the head on the neck"""
     yaw,pitch,roll=[math.radians(a) for a in p.get('turn',(0,0,0))]
-    w=smooth(P[...,2],-2.0,-.85)[...,None]; c=np.array([0,.75,-1.1]); Q=P-c
+    # all of the skull and the jaw goes round together; the twist is in the neck, from under the chin and the back of the skull down to the collar
+    w=smooth(P[...,2]-.29*(P[...,1]+.2),-2.05,-1.25)[...,None]; c=np.array([0,.75,-1.1]); Q=P-c
     for ax,an in ((2,yaw),(0,pitch),(1,roll)):
         an=an*w[...,0]; i,j=[(1,2),(2,0),(0,1)][ax]; a,b=Q[...,i].copy(),Q[...,j].copy(); Q[...,i]=a*np.cos(an)-b*np.sin(an); Q[...,j]=a*np.sin(an)+b*np.cos(an)
     return Q+c
@@ -295,7 +324,7 @@ def mesh(name,P,F,uv=None,mat=None,smooth_=True):
     if mat: m.materials.append(mat)
     return link(bpy.data.objects.new(name,m))
 class Surf:
-    rest=None
+    rest=still=None      # the face as it is at rest in the first row, and in this one
     """a mesh after subdivision, as plain arrays, that hair can be planted on"""
     def __init__(s,o):
         e=o.evaluated_get(bpy.context.evaluated_depsgraph_get()); m=e.to_mesh(); n=len(m.vertices)
@@ -395,7 +424,9 @@ def eyes(p,P):
     for s,(i0,i1) in ((1,(14598,14668)),(-1,(14670,14740))):
         H=P[i0:i1]; c=H.mean(0); R=p.get('ball',.148)*.985
         # look at the camera
-        cam_=np.array([gx,-14.,gy]); f_=unit(cam_-c); f_=unit(f_+np.array([-.004*s,0,0])); rt=unit(np.cross(f_,[0,0,1.])); up=np.cross(rt,f_)
+        cam_=np.array([gx,-14.,gy]); f_=unit(cam_-c)
+        if p.get('look',(0,0))!=(0,0): ya,do=[math.radians(a) for a in p['look']]; f_=unit(np.array([math.sin(ya)*math.cos(do),-math.cos(ya)*math.cos(do),-math.sin(do)])*12-c)
+        f_=unit(f_+np.array([-.004*s,0,0])); rt=unit(np.cross(f_,[0,0,1.])); up=np.cross(rt,f_)
         ri=.0615*R/.146; th0=math.asin(ri/R)
         def rev(prof,m=64):
             a_=np.linspace(0,2*np.pi,m,endpoint=False); X=[];
@@ -487,7 +518,7 @@ def head(p,look,maps,W,rest=None):
 
 def setup(res,spp,seed=0):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    s=bpy.context.scene; s.render.engine='CYCLES'; c=s.cycles; c.device='CPU'; c.samples=spp; c.use_denoising=True; c.denoiser='OPENIMAGEDENOISE'; c.denoising_prefilter='ACCURATE'; c.use_adaptive_sampling=True; c.adaptive_threshold=.012; c.seed=seed
+    s=bpy.context.scene; s.render.engine='CYCLES'; c=s.cycles; c.device='CPU'; c.samples=spp; c.use_denoising=True; c.denoiser='OPENIMAGEDENOISE'; c.denoising_prefilter='ACCURATE'; c.use_adaptive_sampling=True; c.adaptive_threshold=.02; c.seed=seed
     c.max_bounces=10; c.transparent_max_bounces=24; c.caustics_reflective=c.caustics_refractive=False; c.sample_clamp_indirect=4; c.filter_width=1.3
     s.render.resolution_x=s.render.resolution_y=res; s.render.film_transparent=True; s.render.threads_mode='FIXED'; s.render.threads=2
     s.view_settings.view_transform='AgX'; s.view_settings.exposure=.22; s.view_settings.look='AgX - Medium High Contrast'; s.render.image_settings.file_format='PNG'; s.render.image_settings.color_mode='RGBA'; s.render.image_settings.color_depth='16'
@@ -501,7 +532,7 @@ def area(loc,e,size,col=(1,1,1),at=(0,-.2,-.2),shape=None):
 def lights(p):
     k=p.get('key',1); kz=p.get('keyz',5.2)
     area((-2.2,-13.,1.6),26*k,.9,(1,.97,.92))
-    area((-6.0,-9.5,kz),1500*k,3.2,(1,.93,.85)); area((5.5,-9,.5),260*k,6,(.75,.87,1)); area((7,5.5,4.5),800,2.6,(.55,.76,1)); area((-7.5,6,2.5),420,2,(.6,.8,1)); area((0,-7,-6.5),60*k,3,(.5,.85,1))
+    area((-6.0,-9.5,kz),1500*k,3.2,(1,.93,.85)); area((5.5,-9,.5),260*k,6,(.75,.87,1)); area((7,5.5,4.5),p.get('rim',800 if p.get('hat')=='helmet' else 420),2.6,(.55,.76,1)); area((-7.5,6,2.5),420,2,(.6,.8,1)); area((0,-7,-6.5),60*k,3,(.5,.85,1))
 def camera(p):
     c=bpy.data.cameras.new('c'); o=link(bpy.data.objects.new('c',c)); bpy.context.scene.camera=o; top,bot=p.get('frame',(1.36,-2.12)); d=14.; o.location=(p.get('pan',0),-d,(top+bot)/2); o.rotation_euler=(math.pi/2,0,0); c.angle=2*math.atan((top-bot)/2/(d-.1))
     c.dof.use_dof=True; c.dof.focus_distance=d-.16; c.dof.aperture_fstop=1.3
@@ -515,11 +546,13 @@ def noise3(P,f,seed=0,octaves=1):
     return r
 # ---------------------------------------------- what things are made of
 def cloth(name,col,rough=.88,sheen=.25,weave=48.,bump=.35,wear=.25):
-    M=Mat(name); b=M.principled(Roughness=rough,Sheen_Weight=sheen,Sheen_Roughness=.5,Sheen_Tint=(.9,.95,1.),IOR=1.35,Specular_IOR_Level=.25); c=M.n('TexCoord')
-    n=M.n('TexNoise',_Scale=3.,_Detail=6.,_Roughness=.65); M.l(c.outputs['Object'],n.inputs[0]); f=M.n('TexNoise',_Scale=weave,_Detail=3.); M.l(c.outputs['Object'],f.inputs[0])
+    """woven, so it is dull: no shine to speak of, a little fuzz at the edges, a thread too fine to see one by one and a colour that is never quite even"""
+    M=Mat(name); b=M.principled(Roughness=min(1,rough+.1),Sheen_Weight=sheen*1.1,Sheen_Roughness=.4,Sheen_Tint=(.9,.95,1.),IOR=1.3,Specular_IOR_Level=.07); c=M.n('TexCoord')
+    n=M.n('TexNoise',_Scale=3.,_Detail=6.,_Roughness=.65); M.l(c.outputs['Object'],n.inputs[0]); f=M.n('TexNoise',_Scale=weave*3.2,_Detail=2.,_Roughness=.7); M.l(c.outputs['Object'],f.inputs[0])
     r=M.n('ValToRGB'); e=r.color_ramp.elements; e[0].position=.3; e[1].position=.72; e[0].color=(*(np.array(col)*(1-wear)),1); e[1].color=(*(np.array(col)*(1+wear*.8)),1); M.l(n.outputs[0],r.inputs[0])
-    at=M.n('Attribute',attribute_name='seam'); mx=M.n('Mix',data_type='RGBA',blend_type='MULTIPLY'); M.l(at.outputs['Fac'],mx.inputs[0]); M.l(r.outputs[0],mx.inputs[6]); mx.inputs[7].default_value=(.50,.50,.50,1); M.l(mx.outputs[2],b.inputs['Base Color'])
-    bu=M.n('Bump',_Strength=min(1,bump*1.5),_Distance=.016); M.l(f.outputs[0],bu.inputs['Height']); M.l(bu.outputs[0],b.inputs['Normal']); return M.m
+    th=M.n('MapRange',_From_Min=.3,_From_Max=.7,_To_Min=.80,_To_Max=1.20); M.l(f.outputs[0],th.inputs[0]); t=M.n('VectorMath',operation='SCALE'); M.l(r.outputs[0],t.inputs[0]); M.l(th.outputs[0],t.inputs['Scale'])
+    at=M.n('Attribute',attribute_name='seam'); mx=M.n('Mix',data_type='RGBA',blend_type='MULTIPLY'); M.l(at.outputs['Fac'],mx.inputs[0]); M.l(t.outputs[0],mx.inputs[6]); mx.inputs[7].default_value=(.50,.50,.50,1); M.l(mx.outputs[2],b.inputs['Base Color'])
+    bu=M.n('Bump',_Strength=min(1,bump*.9),_Distance=.008); M.l(f.outputs[0],bu.inputs['Height']); M.l(bu.outputs[0],b.inputs['Normal']); return M.m
 def hard(name,col,rough=.4,metal=0.,coat=0.,wear=.5,scratch=True):
     M=Mat(name); b=M.principled(Base_Color=col,Roughness=rough,Metallic=metal,Coat_Weight=coat,Coat_Roughness=.12); 
     if scratch:
@@ -556,6 +589,9 @@ def blobby(name,c,r,e,mat,rot=None,n=40,tf=None):
     if rot is not None: P=P@np.array(rot).T
     P=P+np.array(c); P=tf(P) if tf else P
     m=2*n; f=[(i*m+j,i*m+(j+1)%m,(i+1)*m+(j+1)%m,(i+1)*m+j) for i in range(n-1) for j in range(m)]; return mesh(name,P.reshape(-1,3),f,mat=mat)
+def onwards(p,q):
+    """what takes a point of the head as p holds it to where it is as q holds it"""
+    a,b=rigid(p),rigid(q); c=a(np.zeros(3)[None])[0]; A=np.stack([a(np.eye(3)[i][None])[0]-c for i in range(3)],1); return lambda X: b((np.asarray(X)-c)@A)
 def rigid(p):
     def f(P):
         sh=P.shape; Q=P.reshape(-1,3); H=pose(np.concatenate([Q*[1,1,0]+[0,0,5.]]),p)  # far above the neck everything turns together
@@ -598,7 +634,15 @@ def torso(p,V,col,mat,loose=.07,folds=1.,seams=(),neck=(-1.62,-1.0),seed=3,name=
         d=np.array(d,float)/np.linalg.norm(d); D=np.stack([s*d[0],0*x+d[1],0*x+d[2]],-1); al=(v*D).sum(1)[:,None]*D; q=(v-al)*f1+al*f2; r=noise3(q,1.,sd); return 1-np.abs(r)*1.8
     h=.040*noise3(v,.9,seed)+.016*noise3(v,2.3,seed+1)
     h+=.040*ridge((.55,0,-1),2.6,.55,seed+2)*smooth(ax,.35,1.1)+.028*ridge((-.5,0,-1),3.4,.7,seed+3)*smooth(ax,.9,1.6)+.022*ridge((1,0,.25),3.0,.6,seed+4)*smooth(ax,1.2,.3)*smooth(z,-1.7,-2.3)
-    h+=.010*ridge((.8,0,-1),7,1.3,seed+5)*smooth(noise3(v,1.1,seed+6),-.2,.5)+.005*ridge((-.3,0,-1),9,1.8,seed+7)*smooth(noise3(v,1.3,seed+8),0,.6); h*=folds; seam=np.zeros(len(v))
+    h+=.010*ridge((.8,0,-1),7,1.3,seed+5)*smooth(noise3(v,1.1,seed+6),-.2,.5)+.005*ridge((-.3,0,-1),9,1.8,seed+7)*smooth(noise3(v,1.3,seed+8),0,.6); 
+    def crease(cx,cz,a0,a1,n,r0,r1,sd):
+        """cloth pulled out of one place: sharp folds that fan out from it, each its own length, between two angles (0 is outwards, 90 up)"""
+        dx,dz=ax-cx,z-cz; rr=np.hypot(dx,dz); an=np.degrees(np.arctan2(dz,dx))+14*noise3(v,1.3,sd); g=np.random.default_rng([seed,sd]); o=0
+        for q in (-1,1):
+            for c in np.linspace(a0,a1,n)+g.uniform(-9,9,n):
+                wd=g.uniform(3.,5.5)*(1+.5/np.maximum(rr,.3)); e=(an-c)/wd; L=g.uniform(.6,1.)*(r1-r0)+r0; o=o+(s==q)*g.uniform(.5,1)*(np.exp(-np.abs(e)**1.35)-.55*np.exp(-((e-1.7)/1.1)**2))*smooth(rr,r0,r0+.2)*smooth(rr,L,L-.45)
+        return o
+    k=p.get('creases',1.); h+=k*(.075*crease(1.42,-2.75,62,158,6,.18,1.15,21)+.050*crease(.95,-3.3,70,120,4,.3,1.3,22)+.055*crease(1.62,-1.50,205,290,5,.05,.75,23)); h=np.maximum(h*folds,-.04-.05*smooth(ax,.9,1.3)); seam=np.zeros(len(v))
     for kind,a in seams:
         if kind=='x': d=np.abs(x-a)
         elif kind=='ax': d=np.abs(ax-(a+.10*(z+2)))          # down the chest, both sides
@@ -731,18 +775,25 @@ def helmet(p,V,surf,rng):
         q=onshell(s*.86,-.62); n_=unit((q-C0)*[1,1,.3]); blobby('bayonet',q+n_*.03,(.05,.10,.075),.35,steel,tf=tf)
     # cup on the ear, and the microphone
     s=p.get('micside',-1); tip=np.array([s*.34,-.53,-.86]); q=onshell(s*.86,-.50); tube('boom',tf(np.array([q+[s*.06,.05,0],q+[s*.05,-.10,-.05],[s*.66,-.56,-.78],tip+[s*.05,.0,0]])),.022,dark); blobby('mic',tip,(.095,.05,.055),.55,dark,tf=tf,rot=None)
-    # chin strap
-    web=cloth('web',(.045,.05,.048),.9,.1,60.); pts=[]
+def chinstrap(p,V,surf):
+    """it lies on the jaw and goes down with it"""
+    if not p.get('chinstrap',True): return
+    tf=rigid(p); web=cloth('web',(.045,.05,.048),.9,.1,60.); pts=[]
     for a in np.linspace(-1,1,41): pts.append([a*.74,.34-.20*(1-abs(a)**2),-.74-.52*(1-abs(a)**2.4)])
-    pts=np.array(pts); still=surf.rest or surf; bv=BVHTree.FromPolygons(still.v.tolist(),still.t.tolist()); P=tf(pts); Q=[]
+    pts=np.array(pts); still=surf.still or surf; bv=BVHTree.FromPolygons(still.v.tolist(),still.t.tolist()); P=tf(pts); Q=[]
     for q in P:
         l,n,_,d=bv.find_nearest(Vector(q)); l=np.array(l); n=np.array(n); Q.append(l+n*.022 if (q-l)@n<.022 or d<.12 else q)
     for i,q in enumerate(Q):        # under the chin it is pulled up tight
         if abs(pts[i][0])<.60:
             l,n,_,_=bv.ray_cast(Vector((P[i][0],P[i][1]-.12,-2.0)),Vector((0,0,1)),1.6)
             if l is not None: Q[i]=np.array(l)+[0,0,-.02]
-    Q=ndi.gaussian_filter1d(np.array(Q),2.8,axis=0,mode='nearest'); T_=unit(np.gradient(Q,axis=0)); N=unit(np.array([np.array(bv.find_nearest(Vector(q))[1]) for q in Q])); ix=cKDTree(still.v).query(Q,k=12)[1]; Q=Q+ndi.gaussian_filter1d((surf.v-still.v)[ix].mean(1),3,axis=0,mode='nearest')*1.1; N=ndi.gaussian_filter1d(N,3,axis=0,mode='nearest'); S_=unit(np.cross(T_,N)); N=np.cross(S_,T_); 
-    if p.get('chinstrap',True): sweep('chin',Q,S_,N,outline(.13,.022,.009,3),web)
+    Q=np.array(Q)
+    for _ in range(4):      # smooth, and out of the skin again wherever that took it in
+        Q=ndi.gaussian_filter1d(Q,2.,axis=0,mode='nearest')
+        for i,q in enumerate(Q):
+            l,n,_,_=bv.find_nearest(Vector(q)); d=(q-np.array(l))@np.array(n); Q[i]=q+np.array(n)*max(0,.026-d)
+    T_=unit(np.gradient(Q,axis=0)); N=unit(np.array([np.array(bv.find_nearest(Vector(q))[1]) for q in Q])); ix=cKDTree(still.v).query(Q,k=12)[1]; Q=Q+ndi.gaussian_filter1d((surf.v-still.v)[ix].mean(1),3,axis=0,mode='nearest')*1.1; N=ndi.gaussian_filter1d(N,3,axis=0,mode='nearest'); S_=unit(np.cross(T_,N)); N=np.cross(S_,T_); 
+    sweep('chin',Q,S_,N,outline(.13,.022,.009,3),web)
 def arc_band(tf,rx,rz,cy,cz,w,t,mat,lo=0,hi=180,n=90,lean=0.):
     a=np.radians(np.linspace(lo,hi,n)); P=np.stack([rx*np.cos(a),cy+lean*np.sin(a),cz+rz*np.sin(a)],-1); N=unit(np.stack([np.cos(a)/rx,0*a,np.sin(a)/rz],-1)); T_=unit(np.gradient(P,axis=0)); S_=unit(np.cross(T_,N)); q=tf(np.concatenate([P,P+N,P+S_])); k=len(P); return sweep('band',q[:k],unit(q[2*k:]-q[:k]),unit(q[k:2*k]-q[:k]),outline(w,t,t*.45,3),mat)
 def headset(p,V,surf,rng):
@@ -763,7 +814,7 @@ def uniform(p,V):
     M=cloth('wool',hexc(p['suit']),.9,.35,46.,.4,.14); dk=cloth('dark',hexc(p.get('back','0a0c10')),.8,.1,60.,.3,.1)
     C=torso(p,V,None,M,.075,p.get('folds',.8),seams=[('x',.20),('arm',1.60)],seed=p['seed'])
     trim=cloth('trim',hexc(p.get('trim','20262c')),.7,.1,60.,.2,.1)
-    O=stand_collar(p,V,M,z0=p.get('col0',(-1.84,-1.20)),z1=p.get('col1',(-1.42,-.78)),seed=p['seed'])
+    O=stand_collar(p,V,M,z0=p.get('col0',(-1.84,-1.20)),z1=p.get('col1',(-1.42,-.78)),seed=p['seed'],gap=(.09,p.get('roomy',.085)))
     # piping along the top of the collar
     q=O[:,-2]; r=unit((q-np.array([0,.92,0]))*[1,1,0]); tube('piping',q+r*.012,.016,trim,k=200)
     # shoulder straps
@@ -771,12 +822,6 @@ def uniform(p,V):
     if p.get('rank'): rank(C,p['rank'],p.get('rankx',.74),p.get('rankz',-1.94),dk)
     return C
 
-def studs(p,V,surf):
-    """small plain studs in the ears"""
-    M=hard('pearl',(.75,.72,.68),.22,.2,.5,.1)
-    for s in (1,-1):
-        q=surf.v[(surf.v[:,0]*s>.62)&(surf.v[:,2]>-.62)&(surf.v[:,2]<-.25)&(surf.v[:,1]>.35)&(surf.v[:,1]<1.15)]
-        if len(q): l=q[q[:,2]<q[:,2].min()+.07]; c=l[np.argmin(l[:,1])]; blobby('stud',c+np.array([.006*s,-.012,.012]),(.027,.027,.027),.95,M,n=14)
 def flightsuit(p,V):
     """a flight suit with a zip, a folded collar and the seat harness over it"""
     M=cloth('suit',hexc(p['suit']),.86,.25,44.,.4,.22); C=torso(p,V,None,M,.085,p.get('folds',1.15),seams=[('ax',1.06),('yoke',-1.70),('arm',1.62)],seed=p['seed'])
@@ -788,7 +833,7 @@ def flightsuit(p,V):
         for e in (.105,-.105): sweep('stitch',P+S_*e+N*.002,S_,N,outline(.012,.008,.003,2),edge)
         i=p.get('buckle',15); rot=np.stack([S_[i],T_[i],N[i]],1); blobby('buckle',P[i]+N[i]*.01,(.185,.10,.028),.35,hard('buckle',(.30,.31,.32),.35,.85,0,.7),rot=rot,n=24); blobby('bar',P[i]+N[i]*.035,(.13,.030,.020),.4,edge,rot=rot,n=16)
         # unit colour on the shoulder
-        P,S_,N,T_=strap(C,[s*1.50,s*1.42,s*1.30],(40,82),.17,mk,.016,.012)
+        panel(C,[s*1.50,s*1.42,s*1.30],(40,82),.17,mk,.014,.026,8)
     if p.get('rank'): rank(C,p['rank'],p.get('rankx',1.02),p.get('rankz',-1.99),dk)
     return C
 def deck(p,V):
@@ -808,18 +853,23 @@ def deck(p,V):
 OUTFITS={'uniform':uniform,'flightsuit':flightsuit,'deck':deck}
 HATS={'helmet':helmet,'headset':headset}
 
-def scalp(p,surf,rng):
+def scalp(p,surf,rng,move=lambda X:X):
+    """grown on the head as it is in the first row, and then moved, so that it is the same hair in all of them"""
     col=hexc(p['hair']); M=hairmat('hair',col,p.get('hairrough',.34),.45,coat=.03,vary=.45); D=scalp_density(p); st=p['style']; grey=p.get('grey',.05); z0=p.get('hairtop',.35)
     def put(X,g,r0=.0013):
-        strands('hair',X[~g],r0,.0005,M); g.any() and strands('hair2',X[g],r0,.0005,hairmat('hairg',hexc(p.get('greycol','a8a49e')),.36,.45,vary=.3))
+        X=move(X); strands('hair',X[~g],r0,.0005,M); g.any() and strands('hair2',X[g],r0,.0005,hairmat('hairg',hexc(p.get('greycol','a8a49e')),.36,.45,vary=.3))
     if st=='tied':
-        D0=D; D=lambda u,v,P,n:smooth(D0(u,v,P,n),.22,.7)
+        D0=D; D=lambda u,v,P,n:smooth(D0(u,v,P,n),.12,.95)**1.6
         bun=p.get('bun',np.array([0,1.95,.10])); tf=rigid(p); bun=tf(np.array([bun]))[0]
         r=surf.sample(rng,p.get('nhair',46000),D); P,n,*_=surf.at(r); L=np.minimum(np.linalg.norm(P-bun,axis=1)*1.25,2.3)*rng.uniform(.85,1.1,len(P)); part=p.get('part',0)
         def f(q,nn): d=unit(bun-q); return unit(d+np.array([0,.25,.28])*smooth(q[:,1],.8,-.2)[:,None]+np.stack([.35*np.sign(q[:,0]-part)*smooth(np.abs(q[:,0]-part),.5,0)*(part!=0),0*q[:,0],0*q[:,0]],-1))
-        X=grow(surf,r,rng,L,f,k=22,lift=.25,stiff=.35,rough=.055,clump=60,pull=.35,offs=p.get('hairh',.07)*rng.random(len(P))**.8*(1 if not part else .3+.7*smooth(np.abs(P[:,0]-part),0,.45)),gap=.006)
+        X=grow(surf,r,rng,L,f,k=22,lift=.25,stiff=.35,rough=.05,clump=60,pull=.35-.2*(not p.get('puff')),curl=p.get('curl',0),offs=p.get('hairh',.07)*rng.random(len(P))**.8*(1 if not part else .3+.7*smooth(np.abs(P[:,0]-part),0,.45)),gap=.006)
         far=cKDTree(surf.v).query(X.reshape(-1,3))[0].reshape(X.shape[:2]).max(1); X=X[far<p.get('hairh',.07)+.10]; put(X,rng.random(len(X))<grey)
-        blobby('bun',p.get('bunat',[0,2.0,.1]),(.34,.26,.32),.9,hard('bunm',col,.5),tf=tf); return
+        if p.get('puff'):       # a knot of tight curls on the back of the crown
+            x,y,z,ra=p['puff']; n=9000; d=unit(rng.normal(0,1,(n,3))); a=unit(np.cross(d,unit(rng.normal(0,1,(n,3))))); b_=np.cross(d,a); t=np.linspace(0,1,14)[None,:,None]; q=rng.uniform(.020,.034,(n,1,1)); ph=rng.uniform(0,6.28,(n,1,1))
+            c=d[:,None]*(ra*rng.uniform(.72,1.,(n,1,1))*(1+.10*noise3(d*2,1.,9)[:,None,None])); X=np.array([x,y,z])+(c+a[:,None]*(q*np.cos(ph+t*15)+.06*(t-.5))+d[:,None]*q*np.sin(ph+t*15)+b_[:,None]*(t-.5)*.07)*np.array([1,.9,.8])
+            put(tf(X),np.zeros(n,bool),.0017); blobby('knot',[x,y,z],(ra*.80,ra*.72,ra*.64),1.,hard('bunm',col,.9),tf=lambda P:move(tf(P))); return
+        blobby('bun',p.get('bunat',[0,2.0,.1]),(.34,.26,.32),.9,hard('bunm',col,.5),tf=lambda P:move(tf(P))); return
     r=surf.sample(rng,p.get('nhair',42000),D); P,n,*_=surf.at(r); top=smooth(P[:,2],z0,z0+.5); edge=D(r[1][:,0]*0+surf.uv[r[0]].mean(1)[:,0],surf.uv[r[0]].mean(1)[:,1],P,n)
     if st=='swept':
         L=(.15+.42*top)*rng.uniform(.6,1.12,len(P))*(.45+.55*edge)
@@ -830,49 +880,75 @@ def scalp(p,surf,rng):
         def f(q,nn): t=smooth(q[:,2],.3,.9)[:,None]; return unit(np.array([.25,-.5,.1])*t+np.array([0,.45,-1])*(1-t))
         X=grow(surf,r,rng,L,f,k=6,lift=p.get('lift',1.3),stiff=.8,rough=.30,clump=12,pull=.3,offs=.01+L*.5,curl=p.get('curl',0))
     put(X,rng.random(len(X))<grey+p.get('temples',0)*(1-top)*smooth(P[:,1],1.3,.5))
-def portrait(name,look,res,spp,out,box=None):
-    """one picture of somebody; returns where the face is not as it is at rest (left, top, right, bottom, from 0 to 1)"""
-    p=dict(PEOPLE[name],name=name); setup(res,spp); rng=np.random.default_rng(p['seed']); maps,W=skin(name,p); moved=None
-    o,V,surf=head(p,LOOKS[0],maps,W); rest=V
-    if look:
-        s0=surf; bpy.data.objects.remove(o); o,V,surf=head(p,LOOKS[look],maps,W,rest); surf.rest=s0
-        d=np.linalg.norm(surf.v-s0.v,axis=1)>.0025; q=surf.v[d]; top,bot=p['frame']; h=top-bot; moved=((q[:,0].min()-p.get('pan',0))/h+.5-.04,(top-q[:,2].max())/h-.04,(q[:,0].max()-p.get('pan',0))/h+.5+.04,(top-q[:,2].min())/h+.05)
-    b=eyes(p,V); lashes(p,V,surf,rng,b); brows(p,surf,rng); beard(p,surf,rng); fuzz(p,surf,rng); mouth(p,V)
-    if p.get('hat')!='helmet': scalp(p,surf,rng)
-    OUTFITS[p['wears']](p,rest)
-    if p.get('studs'): studs(p,V,surf)
-    if p.get('hat'): HATS[p['hat']](p,V,surf,rng)
-    lights(p); camera(p); s=bpy.context.scene; s.render.filepath=out
-    if moved: R=s.render; R.use_border=True; R.use_crop_to_border=False; R.border_min_x,R.border_max_x=max(0,moved[0]),min(1,moved[2]); R.border_min_y,R.border_max_y=max(0,1-moved[3]),min(1,1-moved[1])
-    bpy.ops.render.render(write_still=True); return moved
+def portraits(name,res,spp,rows=(0,1,2),looks=(0,1,2,3)):
+    """takes all the pictures of somebody into the working folder; returns for each the part that was taken (left, top, right, bottom, from 0 to 1) or nothing for
+    the whole. The clothes are made once. Hair and helmet are made once for each row."""
+    p=dict(PEOPLE[name],name=name); setup(res,spp); maps,W=skin(name,p); top,bot=p['frame']; h=top-bot; boxes={}
+    o,V0,s0=head(p,LOOKS[0],maps,W); bpy.data.objects.remove(o); OUTFITS[p['wears']](p,V0); lights(p); camera(p); always=set(bpy.data.objects)
+    def rng(k): return np.random.default_rng([p['seed'],k])
+    def clear(keep):
+        for o in set(bpy.data.objects)-keep: bpy.data.objects.remove(o)
+        bpy.data.orphans_purge(do_recursive=True)
+    for row in rows:
+        clear(always); q=turned(p,row); still=None
+        if row: o,V,still=head(q,LOOKS[0],maps,W,V0); bpy.data.objects.remove(o); still.rest=s0
+        else: still=s0
+        if p.get('hat')!='helmet': scalp(p,s0,rng(1),onwards(p,q) if row else lambda X:X)
+        if p.get('hat'): HATS[p['hat']](q,None,still,rng(2))
+        kept=set(bpy.data.objects)
+        for look in looks:
+            clear(kept); o,V,surf=head(q,LOOKS[look],maps,W,V0); box=None
+            if row or look: surf.rest=s0
+            if look:
+                surf.still=still; d=np.linalg.norm(surf.v-still.v,axis=1)>.0025; m=surf.v[d]
+                box=((m[:,0].min()-p.get('pan',0))/h+.5-.04,(top-m[:,2].max())/h-.04,(m[:,0].max()-p.get('pan',0))/h+.5+.04,(top-m[:,2].min())/h+.05)
+            elif row: box=(-1,-1,2,(top+1.98)/h)      # the shoulders are the ones of the first row
+            b=eyes(q,V); lashes(q,V,surf,rng(3),b); brows(q,surf,rng(4)); beard(q,surf,rng(5)); fuzz(q,surf,rng(6)); mouth(q,V)
+            if p.get('hat')=='helmet': chinstrap(q,V,surf)
+            s=bpy.context.scene; R=s.render; R.filepath=f'{WORK}/{name}_{row}{look}.png'; R.use_border=bool(box); R.use_crop_to_border=False
+            if box: R.border_min_x,R.border_max_x=max(0,box[0]),min(1,box[2]); R.border_min_y,R.border_max_y=max(0,1-box[3]),min(1,1-box[1])
+            bpy.ops.render.render(write_still=True); boxes[f'{row}{look}']=box
+    return boxes
 def load(f):
     """the picture on black, from 0 to 1"""
     a=bpy.data.images.load(f,check_existing=False); a.colorspace_settings.name='Non-Color'; w,h=a.size; q=np.empty(w*h*4,np.float32); a.pixels.foreach_get(q); q=q.reshape(h,w,4)[::-1]; return q[...,:3]*q[...,3:]
-def finish(ims,boxes,size):
-    res=len(ims[0]); base=ims[0]; yy,xx=(np.mgrid[0:res,0:res]+.5)/res; out=[]
-    for a,b in zip(ims,boxes):
-        if b: m=smooth(np.minimum(np.minimum(xx-b[0],b[2]-xx),np.minimum(yy-b[1],b[3]-yy)),.004,.035)[...,None]; a=base*(1-m)+a*m
-        a=a*(smooth(np.minimum(xx,1-xx),.0,.06)*smooth(1-yy,.0,.05))[...,None]
-        im=np.stack([np.asarray(Image.fromarray(a[...,c]).resize((size,size),Image.LANCZOS)) for c in range(3)],-1); bl=ndi.gaussian_filter(im,(1.,1.,0)); im=np.clip(im+.25*(im-bl),0,1); im[im<.008]=0; out.append(im)
-    return np.concatenate(out,1)
+def finish(name,boxes,size):
+    """puts them together: three rows of four. Where only a part was taken the rest is from the row's first picture, and that one's shoulders are the first row's"""
+    first=load(f'{WORK}/{name}_00.png'); res=len(first); yy,xx=(np.mgrid[0:res,0:res]+.5)/res; rows=[]
+    for row in range(len(ROWS)):
+        out=[]; base=first
+        for look in range(len(LOOKS)):
+            a=load(f'{WORK}/{name}_{row}{look}.png'); b=boxes[f'{row}{look}']
+            if b: m=smooth(np.minimum(np.minimum(xx-b[0],b[2]-xx),np.minimum(yy-b[1],b[3]-yy)),.004,.035)[...,None]; a=base*(1-m)+a*m
+            if not look: base=a
+            a=a*(smooth(np.minimum(xx,1-xx),.0,.06)*smooth(1-yy,.0,.05))[...,None]
+            im=np.stack([np.asarray(Image.fromarray(a[...,c].astype(np.float32)).resize((size,size),Image.LANCZOS)) for c in range(3)],-1); bl=ndi.gaussian_filter(im,(1.,1.,0)); im=np.clip(im+.18*(im-bl),0,1); im[im<.008]=0; out.append(im)
+        rows.append(np.concatenate(out,1))
+    return np.concatenate(rows,0)
 
 
 def main():
     draft = "draft" in FLAGS
-    size, samples = (384, 20) if draft else (640, 40)
+    size, samples = (384, 20) if draft else (576, 26)
     size, samples = int(FLAGS.get("size") or size), int(FLAGS.get("samples") or samples)
+    rows = [int(a) for a in FLAGS.get("rows") or "012"]
+    looks = [int(a) for a in FLAGS.get("looks") or "0123"]
     os.makedirs(WORK, exist_ok=True)
-    for name in PEOPLE:
-        if ARGS and not any(name.startswith(a) for a in ARGS):
-            continue
-        began, pictures, boxes = time.time(), [], []
-        for look in range(len(LOOKS)):
-            part = os.path.join(WORK, f"{name}_{look}.png")
-            boxes.append(portrait(name, look, size, samples, part))
-            pictures.append(load(part))
-        out = os.path.join(WORK if draft else OUT, f"Face_{name}.png")
-        Image.fromarray((finish(pictures, boxes, SIZE) * 255 + 0.5).astype(np.uint8)).save(out, optimize=True)
-        print(f"{name}: {os.path.getsize(out) // 1024} KB, {time.time() - began:.0f} s, {out}", flush=True)
+    for name in [n for a in ARGS or [""] for n in PEOPLE if n.startswith(a)]:
+        began, notes = time.time(), os.path.join(WORK, f"{name}.json")
+        if "join" not in FLAGS:
+            boxes = portraits(name, size, samples, rows, looks)
+            if len(boxes) < len(ROWS) * len(LOOKS):
+                print(f"{name}: {time.time() - began:.0f} s, only {' '.join(boxes)}, in {WORK}", flush=True)
+                continue
+            json.dump(boxes, open(notes, "w"), default=float)
+        out = os.path.join(WORK if draft else OUT, f"Face_{name}.jpg")
+        picture = (finish(name, json.load(open(notes)), SIZE) * 255 + 0.5).astype(np.uint8)
+        for quality in range(int(FLAGS.get("quality") or 90), 74, -1):      # as good as it can be and still small: the download is nearly full
+            Image.fromarray(picture).save(out, quality=quality, subsampling=0, optimize=True)
+            if os.path.getsize(out) < 295 * 1024:
+                break
+        print(f"{name}: {os.path.getsize(out) // 1024} KB at quality {quality}, {time.time() - began:.0f} s, {out}", flush=True)
 
 
 if __name__ == "__main__":

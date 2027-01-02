@@ -353,7 +353,7 @@ void APilotHUD::DrawThings(const fp::Mission& M)
 			}
 			continue;
 		}
-		if (Far > 14000.f || (!bOurs && Far < T.Long * 0.35f) || !Spot(Style::ToWorld(T.Now.At), At))
+		if (Far > 30000.f || (!bOurs && Far < T.Long * 0.35f) || !Spot(Style::ToWorld(T.Now.At), At))
 		{
 			continue;
 		}
@@ -1020,15 +1020,14 @@ void APilotHUD::DrawOwn(const APointGameMode& Game, const fp::Mission& M)
 
 void APilotHUD::DrawFace(const FString& Who, const FString& Said, float For, float X, float Y, float Size, float Light)
 {
-	// Somebody can be called two things
-	FString Name = Who.Replace(TEXT(" "), TEXT(""));
-	Name = Name == TEXT("RuairiM") ? FString(TEXT("AlphaOne")) : Name;
+	const FString Name = Who.Replace(TEXT(" "), TEXT(""));
 	UTexture2D* const Face = Style::Picture(TEXT("Face_") + Name);
 	const float Now = GetWorld()->GetTimeSeconds();
 	Box(X, Y, Size, Size, FLinearColor(0.004f, 0.022f, 0.030f, 0.90f * Light));
 	if (Face)
 	{
-		// Four pictures side by side: mouth shut, half open, open, and eyes shut. How loud they are at this moment says which
+		// Four pictures side by side: mouth shut, half open, open, and eyes shut. How loud they are at this moment says which.
+		// And three rows of them: looking at us, beginning to look away, and looking at something off the screen
 		float Loud = 0.f;
 		int32 PerSecond = 24000;
 		if (const std::vector<int16_t>* Voice = Style::Voice(Said, PerSecond))
@@ -1051,7 +1050,21 @@ void APilotHUD::DrawFace(const FString& Who, const FString& Said, float For, flo
 		// Never quite still, as nobody is
 		const float Nod = 0.006f * FMath::Sin(Now * 1.9f) + 0.05f * FMath::Min(0.12f, Loud);
 		const float Sway = 0.005f * FMath::Sin(Now * 1.3f + 1.f);
-		DrawTexture(Face, X * U, Y * U, Size * U, Size * U, 0.25f * Which + 0.25f * (0.02f + Sway), 0.02f + Nod, 0.25f * 0.96f, 0.95f, FLinearColor(Light, Light, Light, 1.f), BLEND_Additive);
+		int32 Seed = 0;
+		for (int32 I = 0; I < Name.Len(); ++I)
+		{
+			Seed = (Seed * 31 + static_cast<int32>(Name[I])) % 9973;
+		}
+		const float Away = fp::Glance(Now, Seed) * fp::Smooth(0.5f, 0.8f, For);
+		const int32 Row = FMath::Min(1, FMath::FloorToInt32(Away));
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const float Much = K == 0 ? 1.f - (Away - Row) : Away - Row;
+			if (Much > 0.01f)
+			{
+				DrawTexture(Face, X * U, Y * U, Size * U, Size * U, 0.25f * Which + 0.25f * (0.02f + Sway), (Row + K + 0.02f + Nod) / 3.f, 0.25f * 0.96f, 0.95f / 3.f, FLinearColor(Light * Much, Light * Much, Light * Much, 1.f), BLEND_Additive);
+			}
+		}
 	}
 	// It comes in over a link, in lines, with a brighter one wandering down it
 	const int32 Lines = FMath::RoundToInt32(Size / 4.f);

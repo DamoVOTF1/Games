@@ -233,6 +233,13 @@ namespace fp
 			{
 				One.Then = Several(S, "Then");
 			}
+			if (One.Kind == "Launch" && Tune.Has(Area, S, "Times"))
+			{
+				for (const std::string& Word : Tune.List(Area, S, "Times"))
+				{
+					One.Times.push_back(std::strtof(Word.c_str(), nullptr));
+				}
+			}
 			if (One.Kind == "Follow")
 			{
 				One.Upto = static_cast<int>(Number(S, "Upto"));
@@ -846,7 +853,7 @@ namespace fp
 		case Thing::Trip::With:
 		{
 			const Place To = Post(T.Slot);
-			if (WithWing() && (To.At - T.Now.At).Length() < 900.f && Doing()->Send < 0)
+			if (WithWing() && (To.At - T.Now.At).Length() < 2600.f && Doing()->Send < 0)
 			{
 				Steer(T, To, To.X * LedSpeed, Dt);
 			}
@@ -1536,7 +1543,10 @@ namespace fp
 			{
 				continue;
 			}
-			const float For = Counting - LaunchCall - LaunchGap * static_cast<float>(Order++);
+			// As deck control says it, and every line says it at its own pace
+			const size_t Turn = static_cast<size_t>(Order++);
+			const bool bTimed = S && Turn < S->Times.size();
+			const float For = Counting - (bTimed ? S->Times[Turn] : LaunchCall + LaunchGap * static_cast<float>(Turn));
 			const Place Was = T.Now;
 			const V3 Before = T.Going;
 			T.bHere = Home >= 0 && Things[static_cast<size_t>(Home)].bHere;
@@ -1879,7 +1889,11 @@ namespace fp
 		const float Off_ = Gone_.Length();
 		V3 Aim = Foe.Now.At, Meet = Foe.Now.At;
 		const bool bCan = Arms::Lead(T.Now.At, T.Going, Foe.Now.At, Foe.Going, Guns.Speed, 1.f, Aim);
-		Arms::Lead(T.Now.At, {}, Foe.Now.At, Foe.Going, Theirs.Burn, 0.f, Meet);
+		// They are quicker than anybody, so there is no following one: get to where it has to come past
+		if (!Arms::Lead(T.Now.At, {}, Foe.Now.At, Foe.Going, Theirs.Burn, 0.f, Meet))
+		{
+			Meet = Ship.At + (Foe.Now.At - Ship.At).Unit() * 620.f;
+		}
 		V3 Way = ((Off_ > 900.f ? Meet : Aim) - T.Now.At).Unit();
 		float Pace = Off_ > 700.f ? Theirs.Burn : Clamp(Foe.Going.Length() + (Off_ - 260.f) * 0.3f, 60.f, Theirs.Burn);
 		if (Off_ < 70.f)

@@ -80,6 +80,10 @@ namespace fp
 	/** Part of the way from facing one way to facing another. */
 	Place Blend(const Place& A, const Place& B, float T);
 
+	/** How far somebody on the display is looking away from us: 0 is at us, and 2 is right off the screen. They do it now and again, and not for long.
+	    Who is any number that is theirs, so that two of them do not do it together. */
+	float Glance(float Now, int Who);
+
 	class Random
 	{
 	public:

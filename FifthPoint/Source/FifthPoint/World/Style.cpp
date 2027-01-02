@@ -384,7 +384,9 @@ namespace Style
 		{
 			return Known->Get();
 		}
-		const FString Path = FPaths::ProjectContentDir() / TEXT("Textures") / Name + TEXT(".png");
+		// What has no edges to keep sharp is a .jpg, because there is a limit to how big the download may be
+		const FString Stem = FPaths::ProjectContentDir() / TEXT("Textures") / Name;
+		const FString Path = Stem + (FPaths::FileExists(Stem + TEXT(".jpg")) ? TEXT(".jpg") : TEXT(".png"));
 		FImage Image;
 		if (!FImageUtils::LoadImage(*Path, Image))
 		{
@@ -393,7 +395,20 @@ namespace Style
 		}
 		Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
 		const bool bColour = !Name.EndsWith(TEXT("_N")) && !Name.EndsWith(TEXT("_D"));
-		UTexture2D* Made = MakePicture(TArray<FColor>(Image.AsBGRA8()), Image.SizeX, Image.SizeY, bColour);
+		TArray<FColor> Pixels(Image.AsBGRA8());
+		// A .jpg cannot be seen through, so how much of it is there has a picture of its own
+		const FString Clear = Stem + TEXT("_A.png");
+		FImage Share;
+		if (FPaths::FileExists(Clear) && FImageUtils::LoadImage(*Clear, Share) && Share.SizeX == Image.SizeX && Share.SizeY == Image.SizeY)
+		{
+			Share.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			const auto There = Share.AsBGRA8();
+			for (int32 I = 0; I < Pixels.Num(); ++I)
+			{
+				Pixels[I].A = There[I].R;
+			}
+		}
+		UTexture2D* Made = MakePicture(MoveTemp(Pixels), Image.SizeX, Image.SizeY, bColour);
 		if (Made)
 		{
 			Made->AddToRoot();

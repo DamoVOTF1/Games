@@ -14,6 +14,25 @@ Faces: made from the MakeHuman community's models and skins, CC0. Stars: the HYG
 
 # What is new
 
+## v0.017 - 2 January 2027
+
+What Damien said after flying v0.016.
+
+- Faces now and then look away at something off the screen, turn their heads a little, and come back. Not always, and never for long.
+- Captain Marsh is twenty years younger.
+- Alpha One has a new voice, and a cleaner headset. Every line of his is recorded again.
+- His ship says Alpha One - Ruairi, and everybody calls him Alpha One.
+- Mission 4 is about getting the captain to the flagship and coming home again. The fleet is 10 to 40 kilometres across instead of parked in a row, and nobody in the line is closer than 7 kilometres to anybody else.
+- Three other wings are out there with you, Beta, Gamma and Delta, and now and then you hear from them. Gamma One and Delta One are new people.
+- The captain's message on arrival: cooldown sequence, and take up our position in the fleet formation. The 5th Fleet is a deterrent and a rapid response unit, and nobody says much about the Kral.
+- The flagship has real bays: four of them, lit, and nearly 190 metres deep. The captain flies into one and lands on the circle.
+- Five new ships. Corvettes, with a crew of five each: the UTA Kestrel (Atalanta class) for fighters, the UTA Shrike (Medusa class) with eight heavy torpedoes, and the UTA Goshawk (Achilles class), a ship of the line with a beam cannon. Frigates: the UTA Otter (Orpheus class, 236 metres) and the UTA Marten (Jason class, 391 metres).
+- Civilians near the station: the liner Halcyon, two tankers, freighters and shuttles.
+- Mission 3: torpedoes do 300 metres a second. You cannot catch one from behind any more, so get in front of it. They start from further out, and the briefing says what to do.
+- Launching, forming up and being called in to land sound different in Missions 2, 3 and 4.
+- The display names big ships up to 30 kilometres away.
+- The planets and the sky take up less room in the download.
+
 ## v0.016 - 1 January 2027
 
 - Everybody on the radio spoke one and a half times too fast. They do not any more.
@@ -100,16 +119,4 @@ What Damien said after flying v0.009.
 ## v0.008 - 31 December 2026
 
 - UTA Warthog has as many scars to starboard as to port now, because that is the side you come in to land on: a beam scar down the bow, more holes, and a burnt stretch aft of the door.
-
-## v0.007 - 31 December 2026
-
-The first version that has looked at itself: the game can fly its own missions and take pictures on the way (Tools/Tour.bat), and this is what they showed.
-
-- The second mission begins alongside the Warthog, along the whole of her starboard side, and you are flying straight at the jump point when she comes through it.
-- Changing the view no longer smears the picture for a moment.
-- The name of the system is not covered by the radio any more.
-- The Warthog's damage shows better in sunlight, which was too bright. The system with two suns is not so dark.
-- The mission board shows whole ships, and nothing hangs over its edge.
-- The path fades out close to you, so there is less of it in the way.
-- The ship viewer shows ships, and not rocks.
 

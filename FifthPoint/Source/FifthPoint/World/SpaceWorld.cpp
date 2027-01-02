@@ -69,6 +69,21 @@ namespace
 		{TEXT("Mammoth"), FVector(-1626.0, 86.0, 78.0), 114.f, 520.f},
 		{TEXT("Mammoth"), FVector(-1626.0, 86.0, -88.0), 114.f, 520.f},
 		{TEXT("Mammoth"), FVector(-1616.0, 222.0, -6.0), 104.f, 480.f},
+		{TEXT("Kestrel"), FVector(-35.6, 7.6, 0.0), 4.6f, 24.f},
+		{TEXT("Kestrel"), FVector(-32.0, 0.0, 0.0), 5.4f, 26.f},
+		{TEXT("Shrike"), FVector(-30.4, 14.2, -0.6), 6.4f, 32.f},
+		{TEXT("Shrike"), FVector(-39.6, 2.9, 0.0), 5.0f, 26.f},
+		{TEXT("Goshawk"), FVector(-52.4, 5.4, 1.6), 7.0f, 36.f},
+		{TEXT("Goshawk"), FVector(-50.4, 0.0, -1.4), 4.8f, 26.f},
+		{TEXT("Otter"), FVector(-121.0, 11.0, 1.5), 13.f, 62.f},
+		{TEXT("Otter"), FVector(-118.0, 0.0, -6.5), 11.f, 54.f},
+		{TEXT("Marten"), FVector(-192.0, 52.0, -2.0), 22.f, 110.f},
+		{TEXT("Marten"), FVector(-142.0, 11.0, 0.0), 17.f, 84.f},
+		{TEXT("Halcyon"), FVector(-161.0, 42.0, 0.0), 13.5f, 60.f},
+		{TEXT("Halcyon"), FVector(-139.0, 0.0, 6.0), 9.5f, 44.f},
+		{TEXT("Halcyon"), FVector(-139.0, 0.0, -7.0), 9.5f, 44.f},
+		{TEXT("Bowser"), FVector(-109.0, 7.4, 5.0), 9.f, 44.f},
+		{TEXT("Bowser"), FVector(-109.0, 0.0, -7.0), 9.f, 44.f},
 	};
 
 	/** Lights that wink. Where on which ship, how big, what colour, how often, when in its turn, and whether the other side has one too. */
@@ -121,6 +136,14 @@ namespace
 		{TEXT("Mammoth"), FVector(-316.5, 0.0, 860.0), 80.f, FLinearColor(1.f, 0.10f, 0.05f), 3.4f, 0.0f},
 		{TEXT("Mammoth"), FVector(1590.0, 60.0, 74.0), 60.f, FLinearColor(0.9f, 0.95f, 1.f), 3.4f, 0.3f, true},
 		{TEXT("Mammoth"), FVector(-1200.0, 330.0, 60.0), 60.f, FLinearColor(0.9f, 0.95f, 1.f), 3.4f, 0.6f, true},
+		{TEXT("Kestrel"), FVector(-20.0, 10.6, 0.3), 7.f, FLinearColor(0.9f, 0.95f, 1.f), 1.6f, 0.0f, true},
+		{TEXT("Shrike"), FVector(-8.0, 21.5, 6.2), 8.f, FLinearColor(0.9f, 0.95f, 1.f), 1.7f, 0.0f, true},
+		{TEXT("Goshawk"), FVector(-38.0, 10.9, 3.0), 9.f, FLinearColor(0.9f, 0.95f, 1.f), 1.8f, 0.0f, true},
+		{TEXT("Otter"), FVector(-6.0, 39.2, 5.0), 13.f, FLinearColor(0.9f, 0.95f, 1.f), 2.0f, 0.4f, true},
+		{TEXT("Marten"), FVector(-80.0, 66.6, -2.0), 16.f, FLinearColor(0.9f, 0.95f, 1.f), 2.1f, 0.4f, true},
+		{TEXT("Halcyon"), FVector(-110.0, 51.3, 0.0), 16.f, FLinearColor(0.9f, 0.95f, 1.f), 2.6f, 0.0f, true},
+		{TEXT("Halcyon"), FVector(146.0, 0.0, -4.0), 15.f, FLinearColor(1.f, 0.85f, 0.6f), 2.6f, 0.5f},
+		{TEXT("Bowser"), FVector(-84.0, 15.5, 0.0), 15.f, FLinearColor(1.f, 0.60f, 0.15f), 1.8f, 0.0f, true},
 	};
 
 	/** What goes round on a ship: which model, where it is fixed, which way its own up points, and how many degrees a second. */

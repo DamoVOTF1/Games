@@ -700,6 +700,22 @@ class Ship:
             add(piece, left, look)
         return piece
 
+    def breach(self, low, high):
+        """An opening right through whatever is in a box, whichever way it faces, and through what can be bumped into as well."""
+        for way in np.concatenate([np.eye(3), -np.eye(3)]):
+            self.hole(low, high, way)
+        spare = Ship(1)
+        for a, b, c in self.solid:
+            out = unit(np.cross(b - a, c - a))
+            spare.quads.append((a, b, c, c))
+            spare.norms.append((out,) * 4)
+            spare.look.append((0,) * 7)
+        for way in np.concatenate([np.eye(3), -np.eye(3)]):
+            spare.hole(low, high, way)
+        self.solid = []
+        for q, n in zip(spare.quads, spare.norms):
+            self.wall(q[0], q[1], q[2], None if np.array_equal(q[2], q[3]) else q[3], n[0])
+
     def backed(self, paint, thick):
         """What can be seen of a thin piece from behind: the same again, a little further in, facing the other way."""
         for k in range(len(self.quads)):
