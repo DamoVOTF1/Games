@@ -56,6 +56,11 @@ private:
 	void DrawScore(const fp::Mission& M);
 	/** Something the player has to be told now, in the middle and large, for a few seconds. */
 	void DrawNotice(const fp::Mission& M);
+	/** What is broken, in the order in which it is repaired, and what is left of the armour. */
+	void DrawDamage(const fp::Mission& M);
+	/** What has become of the player, once there is no ship. */
+	void DrawLost(const fp::Mission& M);
+	static const TCHAR* NameOf(int32 Which);
 	/** Where the player belongs in the formation. */
 	void DrawSlot(const fp::Mission& M);
 	/** Who is in the wing, and where everybody is, from above. */
@@ -105,6 +110,9 @@ private:
 	FString Notice;
 	FString NoticeUnder;
 	float NoticeAge = 99.f;
+	bool bNoticeBad = false;
+	float CrashAge = 9.f;
+	float CrashHard = 0.f;
 	float Lagging = 0.f;
 	FString Tag;
 	int32 GoalWas = -1;

@@ -74,13 +74,23 @@ namespace fp
 	enum class Happening { Crossed, Said, Quiet, StepDone, Scraped, Docking, Docked, Cue, Strayed, Formed, Through, Opened, Shot, Launched, Struck, Blast, Empty, Tagged,
 		Waypoint, Held, LetGo, Go, Thrown, Hurt, Lost, TheirShot, TheirMissile,
 		Popped, Loosed, Impact, Shell,
-		Gear, GearLocked };
+		Gear, GearLocked,
+		Damaged, DeviceDown, DeviceUp, DeviceWhole, AllWhole, Destroyed, Failed };
 
 	struct Event
 	{
 		Happening What;
 		int Which = 0;      // the line, or the step
 		float Hard = 0.f;
+	};
+
+	/** A piece of something that used to be a ship. */
+	struct Scrap
+	{
+		Place Now;
+		V3 Going, Spin;
+		float Size = 1.f;
+		float Age = 0.f;
 	};
 
 	class Mission
@@ -123,6 +133,26 @@ namespace fp
 		bool bOver = false;
 		int Scrapes = 0;
 		float Fastest = 0.f;
+		// ---- Damage. What runs into what is in Crash.cpp
+		DamageRules Rules_;
+		Damage MyState;
+		std::vector<Ball> MyBalls;
+		float MyMass = 14.f, MyAround = 7.f;
+		bool Works(Device Which) const { return MyState.Works_(Which, Rules_); }
+		/** Seconds since the player was destroyed, or less than 0. Who it was that they ran into, and how fast. */
+		float Dead = -1.f, DeadSpeed = 0.f;
+		std::string DeadBy;
+		bool bNoAir = false;
+		/** Somebody else was lost who should not have been, and whether that was the player's doing. */
+		bool bFailed = false, bMine_ = false;
+		std::string LostName;
+		std::vector<Scrap> Scraps;
+		/** Whether anybody is flying it, and free to go where they like, and whether it can be run into at all. */
+		static bool Flying(const Thing& T);
+		static bool CanTouch(const Thing& T);
+		/** How a ship handles in the state that it is in. */
+		static Handling Limp(const Handling& Is, const Damage& State);
+
 		/** 0 until the way in begins, then to 1 as it comes down on the pad. */
 		float Dock = 0.f;
 		/** Deck control has the throttle. */
@@ -218,7 +248,23 @@ namespace fp
 	private:
 		void Begin(int Which);
 		void Move(Thing& T, float Dt);
-		void Bump();
+		void Touching(float Dt);
+		void Shift(Thing& T, float Dt);
+		void Knock(int One, int Other, const V3& Out, const V3& Where);
+		void Harm(int Who, float Much, const V3& Where, int By, float Speed);
+		void Kill(int Who, int By, float Speed);
+		void Fail(const std::string& Who, bool bMyFault);
+		void StandDown();
+		bool Silent(const std::string& Who) const;
+		void Remark(const std::vector<int>& Which);
+		void Repair(float Dt);
+		/** Another way than Want, if somebody is in it. */
+		V3 Avoid(const Thing& T, const V3& Want) const;
+		/** Thrown about by a knock, and not in charge of the ship again yet. */
+		float Reeling = 0.f;
+		float SinceRemark = 99.f, SinceSpark = 9.f, FailFor = 0.f;
+		int Remarks = 0;
+		std::vector<int> SayHit, SayFriend, SayFixed, SayDown, SayFail;
 		bool Done(const Step& S, float Dt);
 		void Land(float Dt);
 		void Radio(float Dt);

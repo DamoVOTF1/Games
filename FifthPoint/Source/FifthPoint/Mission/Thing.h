@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Flight/Walls.h"
+#include "Mission/Damage.h"
 #include "Rules/Basics.h"
 
 #include <cmath>
@@ -11,14 +12,12 @@
 
 namespace fp
 {
-	/** Where a ship was hit, as whoever is in it would say. Middle is from above or below. */
-	enum class Part { Nose, Tail, Left, Right, Middle, Count };
-	inline Part PartOf(const Place& Ship, const V3& At)
+	/** One of the balls that a small ship is made of, when it comes to running into things. */
+	struct Ball
 	{
-		const V3 In = Ship.InsideWay(At - Ship.At);
-		const float X = std::fabs(In.X), Y = std::fabs(In.Y) * 1.15f, Z = std::fabs(In.Z);
-		return X >= Y && X >= Z ? (In.X > 0.f ? Part::Nose : Part::Tail) : Y >= Z ? (In.Y > 0.f ? Part::Right : Part::Left) : Part::Middle;
-	}
+		V3 At;
+		float Size = 1.f;
+	};
 
 	struct Thing
 	{
@@ -43,7 +42,18 @@ namespace fp
 		int Parent = -1;
 		float Age = 0.f;
 		float Lean = 0.f;
+		// ---- Running into things. The big ones have walls, and the small ones have balls
 		std::shared_ptr<Walls> Solid;
+		std::vector<Ball> Balls;
+		float Mass = 10.f;  // tonnes
+		float Around = 5.f; // how far its furthest ball reaches
+		Damage State;
+		bool bDead = false; // there is nothing left of it but pieces
+		float SinceHit = 9.f;
+		// Knocked off its line, for whatever only follows one: how far, how fast, and which way it has been turned
+		bool bShoved = false;
+		V3 Shoved, Shoving, Tumbled, Tumbling;
+		Place Clean;        // where it would be if nobody had
 
 		// ---- How it is being pushed about, which is what its jets are for. In its own axes
 		V3 Spin;            // radians a second: right, up, lean

@@ -42,8 +42,10 @@ private:
 	bool bInside = false;
 	bool bSnap = true;
 	bool bCut = true;
+	bool bLost = false;
 	bool bWatched = false;
 	bool bWasFar = false;
+	float Side = 0.f;
 	float Shaking = 0.f;
 	float Glance = 0.f;
 	FVector2D Turned = FVector2D::ZeroVector;

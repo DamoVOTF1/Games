@@ -61,13 +61,22 @@ void ASpeaker::Hear(const fp::Mission& M)
 {
 	fp::Synth& Out = Stream->Out;
 	const bool bThrough = M.Cross > fp::Gate::Out;
-	const float Work = M.bAboard ? (M.Me.Speed() > 24.f ? 0.9f : M.Thrown > 1.4f ? 0.22f : 0.05f) : M.Dock > 0.f ? 0.3f * (1.f - M.Dock) : M.Me.bBurning ? 1.f : 0.15f + 0.65f * M.Me.Throttle;
+	const bool bDead = M.Dead >= 0.f;
+	const float Engine = M.Works(fp::Device::Engines) ? 1.f : 0.04f;
+	const float Work = bDead ? 0.f : Engine * (M.bAboard ? (M.Me.Speed() > 24.f ? 0.9f : M.Thrown > 1.4f ? 0.22f : 0.05f) : M.Dock > 0.f ? 0.3f * (1.f - M.Dock) : M.Me.bBurning ? 1.f : 0.15f + 0.65f * M.Me.Throttle);
 	// There is no sound in space. Nothing of hers can be heard but from inside her, through the deck
 	const float Big = M.bAboard || M.Dock > 0.f ? 0.35f : 0.f;
-	Out.SetShip(bThrough ? Work : M.Cross < fp::Gate::Mouth ? 0.10f : 0.f, M.Me.bBurning ? 1.f : 0.f, Big, M.bAboard ? 1.f : fp::Smooth(0.f, 0.3f, M.Dock));
+	Out.SetShip(bThrough ? Work : M.Cross < fp::Gate::Mouth ? 0.10f : 0.f, M.Me.bBurning && !bDead ? 1.f : 0.f, Big, M.bAboard ? 1.f : fp::Smooth(0.f, 0.3f, M.Dock));
 	Out.SetMusic(bThrough ? 0.72f : 0.f);
 	const float Jets = FMath::Max(M.Me.Twist.Length() / 3.2f, fp::V3{FMath::Min(0.f, M.Me.Push.X), M.Me.Push.Y, M.Me.Push.Z}.Length() / 70.f);
-	Out.SetJets(bThrough && M.Dock <= 0.f && (!M.bAboard || M.Thrown > 0.f) ? FMath::Clamp(Jets - 0.05f, 0.f, 1.f) : 0.f);
+	// Every couple of seconds for as long as there is no air coming
+	const int32 Beat = FMath::FloorToInt32(M.Clock / 2.4f);
+	if (!bDead && M.Dock <= 0.f && !M.Works(fp::Device::Life) && Beat != Beats)
+	{
+		Out.Play(fp::Noise::Siren, 0.7f);
+	}
+	Beats = Beat;
+	Out.SetJets(bThrough && !bDead && M.Dock <= 0.f && (!M.bAboard || M.Thrown > 0.f) ? FMath::Clamp(Jets - 0.05f, 0.f, 1.f) : 0.f);
 
 	for (const fp::Event& Event : M.Events)
 	{
@@ -110,6 +119,18 @@ void ASpeaker::Hear(const fp::Mission& M)
 		case fp::Happening::Gear: Out.Play(fp::Noise::Servo, 0.55f); break;
 		case fp::Happening::GearLocked: Out.Play(fp::Noise::Clamp, 0.45f); break;
 		case fp::Happening::Docking: Out.Play(fp::Noise::Door, 0.9f); break;
+		case fp::Happening::Damaged: Out.Play(fp::Noise::Crash, FMath::Clamp(0.25f + 1.1f * Event.Hard, 0.3f, 1.f)); break;
+		case fp::Happening::DeviceDown: Out.Play(fp::Noise::Siren, 0.9f); break;
+		case fp::Happening::DeviceUp: Out.Play(fp::Noise::Pick, 0.8f); break;
+		case fp::Happening::AllWhole: Out.Play(fp::Noise::Lock, 0.9f); break;
+		case fp::Happening::Failed: Out.Play(fp::Noise::Warn, 1.f); break;
+		case fp::Happening::Destroyed:
+			// Anybody else goes without a sound
+			if (Event.Which == -1)
+			{
+				Out.Play(fp::Noise::Boom, 1.f);
+			}
+			break;
 		case fp::Happening::Docked: Out.Play(fp::Noise::Clamp, 1.f); break;
 		default: break;
 		}

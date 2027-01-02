@@ -146,6 +146,27 @@ namespace fp
 			const float Both = 0.5f * Motor_(118.f) + 0.35f * Motor_(173.f) + 0.18f * Motor_(354.f);
 			return 0.9f * S.Low * std::exp(-T * 26.f) + Turning * (0.30f * Both * (0.8f + 0.2f * Motor_(11.f)) + 0.20f * S.Low);
 		}
+		case Noise::Crash:
+		{
+			// Two hulls meeting, from inside one of them: the blow, the frame ringing, and metal giving way after it
+			Ends(2.2f);
+			S.Low += (0.03f + 0.35f * std::exp(-T * 9.f)) * (N - S.Low);
+			const float Ring = 0.16f * std::sin(T * 1130.f) * std::exp(-T * 5.f) + 0.11f * std::sin(T * 2477.f) * std::exp(-T * 7.f) + 0.07f * std::sin(T * 4013.f) * std::exp(-T * 11.f);
+			const float Groan = 0.20f * std::sin(2.f * Pi * (71.f * T + 1.6f * std::sin(T * 9.f))) * Smooth(0.15f, 0.5f, T) * std::exp(-T * 1.6f);
+			return 1.5f * Tone(38.f + 80.f * std::exp(-T * 22.f)) * std::exp(-T * 5.f) + 2.0f * S.Low * std::exp(-T * 3.2f) + Ring + Groan;
+		}
+		case Noise::Siren:
+		{
+			// Something does not work any more
+			Ends(1.1f);
+			const float On = std::fmod(T, 0.36f);
+			return 0.24f * (Tone(740.f) + 0.35f * std::sin(2.f * Pi * 1480.f * T)) * (On < 0.20f ? std::min(1.f, On * 90.f) * std::min(1.f, (0.20f - On) * 60.f) : 0.f);
+		}
+		case Noise::Boom:
+			// The player's own ship. All of it at once, and then there is no air left to hear the rest through
+			Ends(1.4f);
+			S.Low += (0.02f + 0.5f * std::exp(-T * 7.f)) * (N - S.Low);
+			return (2.0f * Tone(28.f + 95.f * std::exp(-T * 10.f)) * std::exp(-T * 2.2f) + 2.8f * S.Low * std::exp(-T * 2.0f)) * Clamp((1.25f - T) * 3.f, 0.f, 1.f);
 		default: S.Age = -1.f; return 0.f;
 		}
 	}

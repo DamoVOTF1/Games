@@ -157,8 +157,15 @@ void APilotHUD::DrawShade(float From, float To, float Dark)
 
 // ---- Flying ---------------------------------------------------------------------------------
 
+const TCHAR* APilotHUD::NameOf(int32 Which)
+{
+	static const TCHAR* const Names[] = {TEXT("Life support"), TEXT("Engines"), TEXT("Radar"), TEXT("Primary weapons"), TEXT("Secondary weapons")};
+	return Names[FMath::Clamp(Which, 0, 4)];
+}
+
 void APilotHUD::AddEvents(const fp::Mission& M)
 {
+	FString Down;
 	for (const fp::Event& Event : M.Events)
 	{
 		if (Event.What == fp::Happening::Scraped)
@@ -178,6 +185,36 @@ void APilotHUD::AddEvents(const fp::Mission& M)
 				TagAge = 0.f;
 			}
 		}
+		else if (Event.What == fp::Happening::Damaged)
+		{
+			CrashAge = 0.f;
+			CrashHard = Event.Hard;
+		}
+		else if (Event.What == fp::Happening::DeviceDown)
+		{
+			Down += (Down.IsEmpty() ? TEXT("") : TEXT(".  ")) + FString(NameOf(Event.Which));
+		}
+		else if (Event.What == fp::Happening::DeviceUp)
+		{
+			Notice = FString(NameOf(Event.Which)).ToUpper() + TEXT(" ONLINE");
+			NoticeUnder = TEXT("Repairs continuing");
+			NoticeAge = 0.f;
+			bNoticeBad = false;
+		}
+		else if (Event.What == fp::Happening::AllWhole)
+		{
+			Notice = TEXT("SYSTEMS RESTORED");
+			NoticeUnder = TEXT("Armour and hull damage remains");
+			NoticeAge = 0.f;
+			bNoticeBad = false;
+		}
+		else if (Event.What == fp::Happening::Failed)
+		{
+			Notice = TEXT("MISSION ABORTED");
+			NoticeUnder = Style::ToFString(M.LostName) + TEXT(" destroyed");
+			NoticeAge = 0.f;
+			bNoticeBad = true;
+		}
 		else if (Event.What == fp::Happening::Hurt)
 		{
 			HurtAge = 0.f;
@@ -187,30 +224,45 @@ void APilotHUD::AddEvents(const fp::Mission& M)
 			Notice = TEXT("FORMATION HOLD ON");
 			NoticeUnder = TEXT("The computer keeps you there.  N to let go");
 			NoticeAge = 0.f;
+			bNoticeBad = false;
+		}
+		else if (Event.What == fp::Happening::LetGo && Event.Which == 2)
+		{
+			if (NoticeAge > 1.5f)
+			{
+				Notice = TEXT("FORMATION HOLD LOST");
+				NoticeUnder = TEXT("You have control");
+				NoticeAge = 0.f;
+				bNoticeBad = true;
+			}
 		}
 		else if (Event.What == fp::Happening::LetGo)
 		{
 			Notice = TEXT("YOU HAVE CONTROL");
 			NoticeUnder = Event.Which == 1 ? TEXT("Formation hold is off.  This part is yours") : TEXT("Formation hold is off.  N to turn it back on");
 			NoticeAge = 0.f;
+			bNoticeBad = false;
 		}
 		else if (Event.What == fp::Happening::Go)
 		{
 			Notice = TEXT("BURNERS");
 			NoticeUnder = M.bHeld || M.bMatched ? TEXT("Matching the wing") : TEXT("Hold Shift.  Everybody goes at the same speed");
 			NoticeAge = 0.f;
+			bNoticeBad = false;
 		}
 		else if (Event.What == fp::Happening::Popped)
 		{
 			Notice = TEXT("CONTACT");
 			NoticeUnder = TEXT("Jump signature.  Somebody has just come in");
 			NoticeAge = 0.f;
+			bNoticeBad = false;
 		}
 		else if (Event.What == fp::Happening::Impact)
 		{
 			Notice = TEXT("TORPEDO IMPACT");
 			NoticeUnder = TEXT("One got through to the Warthog");
 			NoticeAge = 0.f;
+			bNoticeBad = false;
 		}
 		else if (Event.What == fp::Happening::Waypoint)
 		{
@@ -221,6 +273,13 @@ void APilotHUD::AddEvents(const fp::Mission& M)
 			Done = Style::ToFString(M.Steps[Event.Which].Goal);
 			DoneAge = 0.f;
 		}
+	}
+	if (!Down.IsEmpty())
+	{
+		Notice = TEXT("SYSTEMS OFFLINE");
+		NoticeUnder = Down;
+		NoticeAge = 0.f;
+		bNoticeBad = true;
 	}
 }
 
@@ -538,6 +597,14 @@ void APilotHUD::DrawWing(const fp::Mission& M)
 	constexpr float X = 62.f;
 	constexpr float Y = 150.f;
 	constexpr float W = 268.f;
+	if (!M.Works(fp::Device::Radar))
+	{
+		Box(X - 14.f, Y - 10.f, W + 28.f, 74.f, Fade(Ink, 0.62f));
+		Box(X - 14.f, Y - 10.f, 3.f, 74.f, Alarm);
+		Write(TEXT("RADAR OFFLINE"), X, Y - 6.f, 26.f, Alarm, EAlign::Left, true);
+		Write(TEXT("No contacts.  Fly by eye"), X, Y + 28.f, 20.f, Fade(Paper, 0.8f));
+		return;
+	}
 	const bool bWing = M.WithWing();
 	const FLinearColor Mine = !bWing ? Paper : M.Strayed == 2 ? Alarm : M.Strayed == 1 || M.Off > M.Near ? Orange : Mint;
 	int32 Count = 0;
@@ -560,7 +627,7 @@ void APilotHUD::DrawWing(const fp::Mission& M)
 		{
 			continue;
 		}
-		Box(X + 1.f, Row + 9.f, 8.f, 8.f, Mint);
+		Box(X + 1.f, Row + 9.f, 8.f, 8.f, T.State.Frame < 0.5f ? Alarm : T.State.bHurt() ? Orange : Mint);
 		Write(Style::ToFString(T.Name) + (T.Does == fp::Thing::Ways::Lead ? TEXT("  lead") : TEXT("")), X + 18.f, Row, 20.f, Paper);
 		if (M.Fighting() && !M.Striking())
 		{
@@ -745,8 +812,10 @@ void APilotHUD::DrawArms(const fp::Mission& M)
 		Write(Name, X, Top, 22.f, Fade(Paper, bFree ? 1.f : 0.55f));
 		Write(State, X + 272.f, Top, 22.f, Tint, EAlign::Right);
 	};
-	Row(Y + 28.f, TEXT("Lasers"), bFree ? FString::Printf(TEXT("%d hits"), M.Guns.Struck) : FString(TEXT("Safe")), bFree ? Mint : Fade(Paper, 0.55f));
-	Row(Y + 56.f, TEXT("Missiles"), FString::Printf(TEXT("%d of %d"), M.Guns.Rack, M.Guns.Bank), M.Guns.Rack == 0 ? Alarm : bFree ? Mint : Fade(Paper, 0.55f));
+	const bool bGuns = M.Works(fp::Device::Primary);
+	const bool bRack = M.Works(fp::Device::Secondary);
+	Row(Y + 28.f, TEXT("Lasers"), !bGuns ? FString(TEXT("Offline")) : bFree ? FString::Printf(TEXT("%d hits"), M.Guns.Struck) : FString(TEXT("Safe")), !bGuns ? Alarm : bFree ? Mint : Fade(Paper, 0.55f));
+	Row(Y + 56.f, TEXT("Missiles"), !bRack ? FString(TEXT("Offline")) : FString::Printf(TEXT("%d of %d"), M.Guns.Rack, M.Guns.Bank), !bRack || M.Guns.Rack == 0 ? Alarm : bFree ? Mint : Fade(Paper, 0.55f));
 	// One mark for each of them
 	for (int32 I = 0; I < M.Guns.Bank; ++I)
 	{
@@ -924,7 +993,7 @@ void APilotHUD::DrawTargeting(const APointGameMode& Game, const fp::Mission& M)
 	Box(X + 307.f, Y - 12.f, 3.f, H, Orange);
 	const bool bAny = M.Guns.Target >= 0;
 	Write(TEXT("TARGET"), X, Y - 8.f, 19.f, Fade(Paper, 0.6f));
-	Write(bAny ? Style::ToFString(M.Things[M.Guns.Target].Name).ToUpper() : FString(TEXT("NONE")), X, Y + 8.f, 36.f, bAny ? Orange : Fade(Paper, 0.6f), EAlign::Left, true);
+	Write(bAny ? Style::ToFString(M.Things[M.Guns.Target].Name).ToUpper() : M.Works(fp::Device::Radar) ? FString(TEXT("NONE")) : FString(TEXT("NO RADAR")), X, Y + 8.f, 36.f, bAny ? Orange : Fade(Paper, 0.6f), EAlign::Left, true);
 	constexpr float Top = Y + 52.f;
 	constexpr float Tall = 196.f;
 	Box(X, Top, 292.f, Tall, FLinearColor(0.012f, 0.008f, 0.004f, 0.55f));
@@ -994,7 +1063,7 @@ void APilotHUD::DrawOwn(const APointGameMode& Game, const fp::Mission& M)
 	const float X = Wide - 608.f;
 	constexpr float Y = 854.f;
 	constexpr float W = 246.f;
-	const int32 Much = bCounted ? 100 * M.MyHits / FMath::Max(1, M.MyNeed) : 0;
+	const int32 Much = FMath::Max(bCounted ? 100 * M.MyHits / FMath::Max(1, M.MyNeed) : 0, 100 - FMath::CeilToInt32(100.f * M.MyState.Frame));
 	const FLinearColor Tint = Much >= 66 ? Alarm : Much > 0 ? Orange : Mint;
 	Box(X, Y, W, 150.f, Fade(Ink, 0.62f));
 	Box(X, Y, 3.f, 150.f, Tint);
@@ -1152,13 +1221,14 @@ void APilotHUD::DrawNotice(const fp::Mission& M)
 		const float Light = fp::Smooth(0.f, 0.15f, NoticeAge) * (1.f - fp::Smooth(3.2f, 4.f, NoticeAge));
 		const float W = FMath::Max(WidthOf(Notice, 46.f, true), WidthOf(NoticeUnder, 24.f)) + 80.f;
 		Box(Middle - W * 0.5f, 306.f, W, 96.f, Fade(Ink, 0.6f * Light));
-		Box(Middle - W * 0.5f, 306.f, W, 3.f, Fade(Mint, Light));
-		Write(Notice, Middle, 308.f, 46.f, Fade(Mint, Light), EAlign::Centre, true);
+		const FLinearColor Tint = bNoticeBad ? Alarm : Mint;
+		Box(Middle - W * 0.5f, 306.f, W, 3.f, Fade(Tint, Light));
+		Write(Notice, Middle, 308.f, 46.f, Fade(Tint, Light), EAlign::Centre, true);
 		Write(NoticeUnder, Middle, 362.f, 24.f, Fade(Paper, Light), EAlign::Centre);
 		return;
 	}
 	// Somebody who is not where they should be is told that there is a way to get there
-	const bool bLost = M.WithWing() && !M.bHeld && M.Off > M.Near;
+	const bool bLost = M.WithWing() && !M.bHeld && M.Off > M.Near && M.Works(fp::Device::Engines) && M.Works(fp::Device::Radar) && !M.bFailed;
 	Lagging = bLost ? Lagging + Dt : 0.f;
 	if (bLost && (M.Doing()->Kind == "Form" || Lagging > 1.5f))
 	{
@@ -1263,6 +1333,102 @@ void APilotHUD::DrawRadio(const fp::Mission& M)
 	WriteLong(Style::ToFString(L.Text), X, Y + 30.f, W, 24.f, Fade(Paper, Light));
 }
 
+void APilotHUD::DrawDamage(const fp::Mission& M)
+{
+	const float Dt = GetWorld()->GetDeltaSeconds();
+	CrashAge += Dt;
+	if (CrashAge < 0.7f)
+	{
+		const float Light = FMath::Clamp(0.25f + CrashHard, 0.3f, 0.8f) * FMath::Square(1.f - CrashAge / 0.7f);
+		for (int32 I = 0; I < 14; ++I)
+		{
+			const float A = Light * FMath::Square(1.f - I / 14.f);
+			Box(I * 18.f, 0.f, 18.f, 1080.f, Fade(Alarm, A));
+			Box(Wide - (I + 1) * 18.f, 0.f, 18.f, 1080.f, Fade(Alarm, A));
+		}
+	}
+	const fp::Damage& State = M.MyState;
+	if (!State.bHurt())
+	{
+		return;
+	}
+	constexpr float X = 62.f;
+	constexpr float Y = 546.f;
+	constexpr float W = 268.f;
+	int32 Broken = 0;
+	for (const float One : State.Works)
+	{
+		Broken += One < 1.f ? 1 : 0;
+	}
+	const bool bAir = M.Works(fp::Device::Life);
+	const float Tall = 42.f + (Broken > 0 ? 38.f * Broken : 28.f) + (bAir ? 0.f : 40.f) + 74.f;
+	const float Now_ = static_cast<float>(GetWorld()->GetTimeSeconds());
+	const float Beat = 0.6f + 0.4f * FMath::Sin(Now_ * 9.f);
+	Box(X - 14.f, Y - 10.f, W + 28.f, Tall, Fade(Ink, 0.62f));
+	Box(X - 14.f, Y - 10.f, 3.f, Tall, Broken > 0 ? Alarm : Orange);
+	Write(TEXT("DAMAGE CONTROL"), X, Y - 6.f, 26.f, Paper, EAlign::Left, true);
+	float Row = Y + 28.f;
+	if (!bAir)
+	{
+		Write(TEXT("AIR REMAINING"), X, Row + 5.f, 20.f, Fade(Alarm, Beat));
+		Write(FString::Printf(TEXT("%d s"), FMath::Max(0, FMath::CeilToInt32(State.Air))), X + W, Row - 4.f, 34.f, Fade(Alarm, Beat), EAlign::Right, true);
+		Row += 40.f;
+	}
+	if (Broken == 0)
+	{
+		Write(TEXT("All systems working"), X, Row, 20.f, Mint);
+		Row += 28.f;
+	}
+	// In the order in which they are seen to. The first one is being worked on, and the rest wait
+	int32 Waiting = 0;
+	for (int32 I = 0; I < fp::DeviceCount; ++I)
+	{
+		const float Is = State.Works[I];
+		if (Is >= 1.f)
+		{
+			continue;
+		}
+		const bool bWorks = Is >= M.Rules_.Dead;
+		const bool bNow = State.Mending == I;
+		const FLinearColor Tint = !bWorks ? Alarm : Is < 0.75f ? Orange : Mint;
+		Write(NameOf(I), X, Row, 20.f, bNow ? Paper : Fade(Paper, 0.75f));
+		const FString How = bNow ? FString::Printf(TEXT("Repairing %d s"), FMath::CeilToInt32((1.f - Is) * M.Rules_.Takes[I])) : Waiting == 0 ? FString(TEXT("Assessing")) : FString::Printf(TEXT("Queue %d"), Waiting);
+		Write(bWorks ? How : bNow ? How : TEXT("OFFLINE  ") + How, X + W, Row, 18.f, bNow ? Ice : bWorks ? Fade(Paper, 0.6f) : Alarm, EAlign::Right);
+		Box(X, Row + 25.f, W, 5.f, Fade(Paper, 0.18f));
+		Box(X, Row + 25.f, W * Is, 5.f, bNow ? Fade(Tint, 0.7f + 0.3f * Beat) : Tint);
+		// Where it begins to work again
+		Box(X + W * M.Rules_.Dead, Row + 23.f, 2.f, 9.f, Fade(Paper, 0.55f));
+		++Waiting;
+		Row += 38.f;
+	}
+	// ---- The armour, side by side, and it stays like that
+	Write(TEXT("ARMOUR"), X, Row + 2.f, 18.f, Fade(Paper, 0.8f));
+	Write(TEXT("No repair in flight"), X + W, Row + 2.f, 17.f, Fade(Paper, 0.5f), EAlign::Right);
+	static const TCHAR* const Sides[] = {TEXT("Nose"), TEXT("Tail"), TEXT("Port"), TEXT("Stbd"), TEXT("Belly")};
+	constexpr float Cell = W / 5.f;
+	for (int32 I = 0; I < fp::PartCount; ++I)
+	{
+		const float Left = State.Armour[I];
+		const FLinearColor Tint = Left < 0.05f ? Alarm : Left < 0.6f ? Orange : Mint;
+		Box(X + I * Cell, Row + 27.f, Cell - 5.f, 7.f, Fade(Paper, 0.18f));
+		Box(X + I * Cell, Row + 27.f, (Cell - 5.f) * Left, 7.f, Tint);
+		Write(Sides[I], X + I * Cell, Row + 36.f, 16.f, Left < 0.05f ? Alarm : Fade(Paper, 0.7f));
+	}
+}
+
+void APilotHUD::DrawLost(const fp::Mission& M)
+{
+	const float Middle = Wide * 0.5f;
+	if (M.Dead < 0.35f)
+	{
+		Box(0.f, 0.f, Wide, 1080.f, FLinearColor(1.f, 0.86f, 0.70f, FMath::Square(1.f - M.Dead / 0.35f)));
+	}
+	const float Light = fp::Smooth(0.9f, 1.6f, M.Dead);
+	Write(TEXT("SHIP DESTROYED"), Middle, 150.f, 84.f, Fade(Alarm, Light), EAlign::Centre, true);
+	Write(M.bNoAir ? FString(TEXT("Life support failed")) : M.DeadBy.empty() ? FString(TEXT("Alpha Four is down")) : FString::Printf(TEXT("Collision.  %s.  %d m/s"), *Style::ToFString(M.DeadBy), FMath::RoundToInt32(M.DeadSpeed)), Middle, 240.f, 28.f, Fade(Paper, Light), EAlign::Centre);
+	Box(0.f, 0.f, Wide, 1080.f, Fade(FLinearColor::Black, fp::Smooth(6.0f, 7.0f, M.Dead)));
+}
+
 void APilotHUD::DrawGoal(const fp::Mission& M)
 {
 	const float Dt = GetWorld()->GetDeltaSeconds();
@@ -1274,7 +1440,7 @@ void APilotHUD::DrawGoal(const fp::Mission& M)
 	GoalAge += Dt;
 	DoneAge += Dt;
 	const float Middle = Wide * 0.5f;
-	if (const fp::Step* S = M.Doing(); S && !S->Goal.empty())
+	if (const fp::Step* S = M.Doing(); S && !S->Goal.empty() && !M.bFailed)
 	{
 		const float Light = fp::Smooth(0.5f, 1.f, GoalAge);
 		const FString Text = Style::ToFString(S->Goal);
@@ -1323,17 +1489,26 @@ void APilotHUD::DrawFlying(const APointGameMode& Game)
 	{
 		Write(TEXT("Space  skip"), Wide - 40.f, 1036.f, 19.f, Fade(Paper, 0.45f), EAlign::Right);
 	}
-	if (M.HasStick())
+	if (M.Dead >= 0.f)
 	{
-		DrawWaypoints(M);
-		DrawThings(M);
-		DrawTarget(M);
+		DrawLost(M);
+	}
+	else if (M.HasStick())
+	{
+		// Nothing outside has a name without the radar
+		if (M.Works(fp::Device::Radar))
+		{
+			DrawWaypoints(M);
+			DrawThings(M);
+			DrawTarget(M);
+		}
 		DrawArms(M);
 		DrawTargeting(Game, M);
 		DrawOwn(Game, M);
 		DrawAim(Game, M);
 		DrawGauges(M);
 		DrawWing(M);
+		DrawDamage(M);
 		DrawWarning(M);
 		DrawGoal(M);
 		DrawScore(M);
@@ -2156,8 +2331,9 @@ void APilotHUD::DrawDebrief(const APointGameMode& Game)
 	const fp::Mission& M = *Game.GetMission();
 	const float Light = fp::Smooth(0.f, 0.8f, Game.GetShown());
 	DrawShade(0.f, 1300.f, 0.9f * Light);
-	Write(TEXT("Mission complete"), 120.f, 190.f, 26.f, Fade(Orange, Light));
-	Write(M.bStruck ? (M.bWon ? TEXT("SHE SURVIVES") : TEXT("SHIP LOST")) : M.bFought ? TEXT("ONE OF US") : TEXT("WELCOME ABOARD"), 116.f, 216.f, 104.f, Fade(Paper, Light), EAlign::Left, true);
+	const bool bBad = M.Dead >= 0.f || M.bFailed;
+	Write(bBad ? TEXT("Mission failed") : TEXT("Mission complete"), 120.f, 190.f, 26.f, Fade(bBad ? Alarm : Orange, Light));
+	Write(M.Dead >= 0.f ? TEXT("SHIP DESTROYED") : M.bFailed ? TEXT("MISSION ABORTED") : M.bStruck ? (M.bWon ? TEXT("SHE SURVIVES") : TEXT("SHIP LOST")) : M.bFought ? TEXT("ONE OF US") : TEXT("WELCOME ABOARD"), 116.f, 216.f, 104.f, Fade(Paper, Light), EAlign::Left, true);
 	const int32 Took = FMath::RoundToInt32(M.Clock);
 	const FString Lines[][2] = {
 		{TEXT("Time"), FString::Printf(TEXT("%d:%02d"), Took / 60, Took % 60)},
@@ -2193,6 +2369,14 @@ void APilotHUD::DrawDebrief(const APointGameMode& Game)
 		Y += M.bFought ? 31.f : 46.f;
 	}
 	const float Kept = M.InPlace / FMath::Max(1.f, M.InWing);
+	if (bBad)
+	{
+		const FString Other = Style::ToFString(M.Dead >= 0.f ? M.DeadBy : M.LostName);
+		WriteLong(M.Dead >= 0.f ? M.bNoAir ? FString(TEXT("Alpha Four lost. Life support failure.")) : Other.IsEmpty() ? FString(TEXT("Alpha Four lost.")) : FString::Printf(TEXT("Alpha Four lost. Collision with %s at %d m/s."), *Other, FMath::RoundToInt32(M.DeadSpeed))
+			: M.bMine_ ? Other + TEXT(" lost. Collision with Alpha Four. Grounded pending inquiry.") : Other + TEXT(" lost."), 122.f, Y + 18.f, 560.f, 26.f, Fade(Paper, 0.85f * Light));
+		DrawRows(Game, 122.f, 800.f, 470.f);
+		return;
+	}
 	// He remembers how often he had to say it
 	const FString Who = Style::ToFString(M.Leader) + TEXT("'s report: ");
 	WriteLong(Who + (M.Temper == 0 && M.Scrapes == 0 && Kept > 0.8f ? TEXT("held position throughout. Fit for duty.")

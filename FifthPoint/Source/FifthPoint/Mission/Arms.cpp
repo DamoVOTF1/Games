@@ -209,7 +209,7 @@ namespace fp
 		Wait = std::max(0.f, Wait - Dt);
 		Reload = std::max(0.f, Reload - Dt);
 
-		if (bFree)
+		if (bFree && !bBlind)
 		{
 			Choose(Do, Me, Things);
 		}
@@ -281,9 +281,14 @@ namespace fp
 		}
 
 		// ---- Firing
-		if (bFree && Do.bGun && Wait <= 0.f)
+		if (bFree && Do.bGun && Wait <= 0.f && bNoGuns)
 		{
-			Wait = Every;
+			Wait = 0.4f;
+			Reports.push_back({Did::Empty, -2, false, -1, {}});
+		}
+		else if (bFree && Do.bGun && Wait <= 0.f)
+		{
+			Wait = Every * Slower;
 			V3 Aim = Me.Now.X;
 			if (V3 To; Target >= 0 && Lead(Me, Things[static_cast<size_t>(Target)], To))
 			{
@@ -304,7 +309,7 @@ namespace fp
 		}
 		if (Do.bMissile && !bHeld && bFree)
 		{
-			if (Reload <= 0.f && Rack > 0)
+			if (Reload <= 0.f && Rack > 0 && !bNoRack)
 			{
 				Missile M;
 				M.Now = Me.Now;
@@ -313,7 +318,7 @@ namespace fp
 				Missiles.push_back(M);
 				++Launched;
 				--Rack;
-				Reload = ReloadFor;
+				Reload = ReloadFor * SlowerRack;
 				Reports.push_back({Did::Launched, -2, true, -1, {}});
 			}
 			else
@@ -326,12 +331,13 @@ namespace fp
 		for (Burst& B : Bursts)
 		{
 			B.Age += Dt;
+			B.At = B.At + B.Going * Dt;
 		}
 		for (Puff& P : Smoke)
 		{
 			P.Age += Dt;
 		}
-		Bursts.erase(std::remove_if(Bursts.begin(), Bursts.end(), [](const Burst& B) { return B.Age > 1.2f; }), Bursts.end());
+		Bursts.erase(std::remove_if(Bursts.begin(), Bursts.end(), [](const Burst& B) { return B.Age > B.Lasts(); }), Bursts.end());
 		Smoke.erase(std::remove_if(Smoke.begin(), Smoke.end(), [](const Puff& P) { return P.Age > P.Lasts; }), Smoke.end());
 	}
 }

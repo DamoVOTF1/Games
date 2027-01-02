@@ -56,6 +56,8 @@ private:
 	/** The small jets, for whatever way it is being pushed. bOnlyAhead leaves out the ones the pilot could not see from the seat. */
 	void Puffs(const FString& Model, const FTransform& At, const fp::V3& Push, const fp::V3& Twist, float Seconds, bool bOnlyAhead);
 	void Shots(const fp::Mission& M, float Seconds);
+	/** Sparks, and whatever is leaking, on a ship that has been hit. */
+	void Hurt(const std::vector<fp::Ball>& Balls, const fp::Damage& State, const FTransform& At, float Seconds, int32 Seed);
 	void Dust(const fp::Mission& M, const FVector& Eye, bool bShow);
 	/** The crossing, and how bright everything else is while it lasts. */
 	void Cross(float Clock, float Held = 0.f, const fp::Place& At = fp::Place(), float Size = 1.f);
@@ -93,6 +95,9 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> Tracers;
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Missiles;
+	/** Pieces of whatever has been destroyed. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Shards;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Stone;
 	/** Goes with Mission::Things. */

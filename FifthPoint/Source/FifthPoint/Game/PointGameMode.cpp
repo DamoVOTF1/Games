@@ -829,6 +829,10 @@ void APointGameMode::Tick(float DeltaSeconds)
 			{
 				Camera->Jolt(1.2f);
 			}
+			if (Event.What == fp::Happening::Damaged)
+			{
+				Camera->Jolt(FMath::Clamp(0.6f + 2.4f * Event.Hard, 0.6f, 2.6f));
+			}
 			if (Event.What == fp::Happening::Scraped)
 			{
 				Camera->Jolt(FMath::Clamp(Event.Hard / 25.f, 0.3f, 1.6f));

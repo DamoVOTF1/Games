@@ -688,7 +688,7 @@ static void Sounds(const fp::Tuning& Tune)
 	for (int I = 0; I < 1200; ++I)
 	{
 		S.SetShip(0.8f, I > 400 && I < 700 ? 1.f : 0.f, 0.6f, 0.4f);
-		if (I % 60 == 10) { S.Play(static_cast<fp::Noise>((I / 60) % static_cast<int>(fp::Noise::Count)), 1.f, 0.2f); }
+		if (I % 45 == 10) { S.Play(static_cast<fp::Noise>((I / 45) % static_cast<int>(fp::Noise::Count)), 1.f, 0.2f); }
 		S.Render(Out.data(), 480);
 		for (const float A : Out)
 		{
@@ -701,9 +701,321 @@ static void Sounds(const fp::Tuning& Tune)
 	CHECK(Loudest <= 1.f && Loudest > 0.1f);
 }
 
-int main()
+/** A mission with the player flying somewhere open, and the wing about. */
+static fp::Mission Aloft(const fp::Tuning& Tune, const char* Area = "Mission04")
+{
+	fp::Mission M = LoadMission(Tune, Area);
+	while (!M.bFormed && M.Clock < 120.f) { M.Advance(1.f / 60.f, Pilot(M)); }
+	CHECK(M.bFormed);
+	return M;
+}
+
+/** Puts the player a little way off somebody, and lets them run into each other at this speed. Side is which way they come from, as the other one sees it. */
+static fp::Mission Rammed(const fp::Tuning& Tune, float Fast, fp::V3 Side, float Frames, int* Which = nullptr)
+{
+	fp::Mission M = Aloft(Tune);
+	const int Who = M.Find("AlphaTwo");
+	if (Which) { *Which = Who; }
+	fp::Thing& T = M.Things[static_cast<size_t>(Who)];
+	T.State.Works[static_cast<int>(fp::Device::Engines)] = 0.f; // so that he does not get out of the way
+	M.Me.Now = fp::Facing(T.Now.At + T.Now.Way(Side).Unit() * 34.f, -T.Now.Way(Side));
+	M.Me.Going = T.Going - T.Now.Way(Side).Unit() * Fast;
+	M.Me.Spin = {};
+	fp::Hands Do;
+	Do.bDrift = true;
+	for (float Gone = 0.f; Gone < 34.f / Fast + 0.5f && M.MyState.Since > 50.f && M.Dead < 0.f; Gone += 1.f / Frames)
+	{
+		M.Advance(1.f / Frames, Do);
+	}
+	return M;
+}
+
+static void Crashing(const fp::Tuning& Tune)
+{
+	// Everything in every mission can be run into
+	for (const char* Area : {"Mission01", "Mission02", "Mission03", "Mission04"})
+	{
+		const fp::Mission M = LoadMission(Tune, Area);
+		CHECK(M.MyBalls.size() > 5 && M.MyMass > 5.f);
+		for (const fp::Thing& T : M.Things)
+		{
+			if (!T.Solid && T.Balls.empty()) { ++Failed; std::printf("FAILED: nothing stops anybody flying through %s (%s) in %s\n", T.Name.c_str(), T.Model.c_str(), Area); }
+		}
+	}
+	// Two fighters
+	for (const float Fast : {2.f, 6.f, 10.f, 15.f, 20.f, 30.f, 60.f, 320.f})
+	{
+		for (const fp::V3 Side : {fp::V3{-1.f, 0.f, 0.f}, fp::V3{0.f, 1.f, 0.f}, fp::V3{1.f, 0.05f, 0.f}})
+		{
+			int Who = 0;
+			const fp::Mission M = Rammed(Tune, Fast, Side, 60.f, &Who);
+			const fp::Thing& T = M.Things[static_cast<size_t>(Who)];
+			if (Side.X < -0.5f || M.Dead >= 0.f) { std::printf("Into Alpha Two at %3.0f m/s: me %3.0f%% (life %.2f engines %.2f radar %.2f guns %.2f missiles %.2f)%s, him %3.0f%%%s, going apart at %.0f m/s\n", Fast, M.MyState.Frame * 100.f, M.MyState.Works[0], M.MyState.Works[1], M.MyState.Works[2], M.MyState.Works[3], M.MyState.Works[4], M.Dead >= 0.f ? " DESTROYED" : "", T.State.Frame * 100.f, T.bDead ? " DESTROYED" : "", (M.Me.Going - T.Going).Length()); }
+			CHECK(Fast > 2.f || (M.MyState.Frame > 0.97f && M.MyState.bWhole()));
+			CHECK(Fast > 15.f || (M.Dead < 0.f && !T.bDead));
+			CHECK(Fast < 15.f || (M.MyState.Frame < 0.6f && T.State.Frame < 0.6f));
+			CHECK(Fast != 20.f || (M.Dead < 0.f && M.MyState.Frame < 0.35f));     // nearly fatal
+			CHECK(Fast < 30.f || (M.Dead >= 0.f && T.bDead && M.bOut));
+		}
+	}
+	// The same at any frame rate
+	CHECK(std::fabs(Rammed(Tune, 15.f, {0.f, 1.f, 0.f}, 24.f).MyState.Frame - Rammed(Tune, 15.f, {0.f, 1.f, 0.f}, 144.f).MyState.Frame) < 0.15f);
+	// Into the side of a ship of eight hundred metres, on the port side, where there is no door
+	for (const float Fast : {4.f, 10.f, 18.f, 30.f, 120.f, 200.f})
+	{
+		fp::Mission M = Aloft(Tune);
+		const fp::Thing& Ship = M.Things[static_cast<size_t>(M.Find("Warthog"))];
+		M.Me.Now = Ship.Now * fp::Facing({120.f, -150.f, 0.f}, {0.f, 1.f, 0.f});
+		M.Me.Going = Ship.Now.Y * Fast;
+		M.Me.Spin = {};
+		fp::Hands Do;
+		Do.bDrift = true;
+		for (float Gone = 0.f; Gone < 60.f / Fast + 1.f && M.MyState.Since > 50.f && M.Dead < 0.f; Gone += 1.f / 60.f) { M.Advance(1.f / 60.f, Do); }
+		std::printf("Into the Warthog at %3.0f m/s: me %3.0f%%%s\n", Fast, M.MyState.Frame * 100.f, M.Dead >= 0.f ? " DESTROYED" : "");
+		CHECK(!Ship.bDead && !Ship.bShoved && Ship.State.Frame >= 1.f);
+		CHECK(Fast > 10.f || M.Dead < 0.f);
+		CHECK(Fast < 30.f || (M.Dead >= 0.f && M.DeadBy == Ship.Name));
+	}
+}
+
+/** Down the list, one after another, and the armour stays as it is. */
+static void Mending(const fp::Tuning& Tune)
+{
+	fp::Mission M = Rammed(Tune, 18.f, {0.f, 1.f, 0.f}, 60.f);
+	CHECK(M.Dead < 0.f);
+	std::fill(std::begin(M.MyState.Works), std::end(M.MyState.Works), 0.1f);
+	float Armour = 0.f;
+	for (const float A : M.MyState.Armour) { Armour += A; }
+	CHECK(Armour < 4.9f);
+	const float Frame = M.MyState.Frame, Air = M.MyState.Air;
+	std::vector<int> Order;
+	bool bAll = false, bOneAtATime = true, bCoasted = true, bSaidSo = false;
+	float Lowest = 1e9f;
+	fp::V3 Was = M.Me.Going;
+	const float Began = M.Clock;
+	while (!bAll && M.Clock < Began + 240.f && M.Dead < 0.f)
+	{
+		float Before[fp::DeviceCount];
+		std::copy(std::begin(M.MyState.Works), std::end(M.MyState.Works), Before);
+		const bool bEngines = M.Works(fp::Device::Engines);
+		fp::Hands Do;
+		Do.Set = 10;
+		M.Advance(1.f / 60.f, Do);
+		int Better = 0;
+		for (int I = 0; I < fp::DeviceCount; ++I) { Better += M.MyState.Works[I] > Before[I]; }
+		bOneAtATime = bOneAtATime && Better <= 1;
+		bCoasted = bCoasted && (bEngines || (M.Me.Going - Was).Length() < 0.5f);
+		Was = M.Me.Going;
+		Lowest = std::min(Lowest, M.MyState.Air);
+		for (const fp::Event& E : M.Events)
+		{
+			if (E.What == fp::Happening::DeviceWhole) { Order.push_back(E.Which); }
+			bAll = bAll || E.What == fp::Happening::AllWhole;
+			bSaidSo = bSaidSo || (E.What == fp::Happening::Said && M.Lines[static_cast<size_t>(E.Which)].Id == "DmgFix");
+		}
+	}
+	std::printf("Mended in %.0f s, %zu of them in order, air down to %.0f s\n", M.Clock - Began, Order.size(), Lowest);
+	CHECK(bAll && bOneAtATime && bCoasted && Order == std::vector<int>({0, 1, 2, 3, 4}));
+	CHECK(M.Me.Speed() > 60.f && Lowest < Air - 3.f && Lowest > 20.f);
+	float Left = 0.f;
+	for (const float A : M.MyState.Armour) { Left += A; }
+	CHECK(Left == Armour && M.MyState.Frame == Frame);
+	for (int I = 0; I < 1200; ++I)
+	{
+		M.Advance(1.f / 60.f, Pilot(M));
+		for (const fp::Event& E : M.Events) { bSaidSo = bSaidSo || (E.What == fp::Happening::Said && M.Lines[static_cast<size_t>(E.Which)].Id == "DmgFix"); }
+	}
+	CHECK(bSaidSo);
+	// No air, and nobody gets to it in time
+	fp::Mission N = Aloft(Tune);
+	N.MyState.Air = 1.f;
+	N.MyState.Works[0] = 0.f;
+	for (int I = 0; I < 120; ++I) { N.Advance(1.f / 60.f, Pilot(N)); }
+	CHECK(N.Dead > 0.f && N.bNoAir);
+	// No guns, no missiles, and no radar
+	fp::Mission F = LoadMission(Tune, "Mission02");
+	while (!F.Shooting() && F.Clock < 300.f) { F.Advance(1.f / 60.f, Pilot(F)); }
+	CHECK(F.Shooting());
+	for (int I = 0; I < 30; ++I) { F.Advance(1.f / 60.f, Pilot(F)); }
+	CHECK(F.Guns.Target >= 0);
+	std::fill(std::begin(F.MyState.Works), std::end(F.MyState.Works), 0.f);
+	F.MyState.Since = 0.f;
+	const int Shots = F.Guns.Shots, Rack = F.Guns.Rack;
+	for (int I = 0; I < 90; ++I)
+	{
+		fp::Hands Do;
+		Do.bGun = true;
+		Do.bMissile = I % 20 < 10;
+		F.Advance(1.f / 60.f, Do);
+	}
+	CHECK(F.Guns.Shots == Shots && F.Guns.Rack == Rack && F.Guns.Target < 0 && !F.bHeld);
+}
+
+/** Losing somebody is the end of the mission, and so is being lost. */
+static void Losing(const fp::Tuning& Tune)
+{
+	int Who = 0;
+	fp::Mission M = Rammed(Tune, 60.f, {-1.f, 0.f, 0.f}, 60.f, &Who);
+	CHECK(M.Dead >= 0.f && M.Things[static_cast<size_t>(Who)].bDead && !M.Things[static_cast<size_t>(Who)].bHere && M.Scraps.size() >= 24 && !M.DeadBy.empty());
+	std::string Said;
+	int Steps = 0;
+	const float Began = M.Clock;
+	while (!M.bOver && M.Clock < Began + 30.f)
+	{
+		M.Advance(1.f / 60.f, fp::Hands());
+		for (const fp::Event& E : M.Events)
+		{
+			if (E.What == fp::Happening::Said) { Said += M.Lines[static_cast<size_t>(E.Which)].Id + " "; }
+			Steps += E.What == fp::Happening::StepDone;
+		}
+	}
+	std::printf("Destroyed: over after %.1f s, and they said %s\n", M.Clock - Began, Said.c_str());
+	CHECK(M.bOver && M.Clock - Began < 12.f && Said == "DmgDown1 DmgDown2 " && Steps == 0);
+	// One of ours, and the player gets away with it
+	fp::Mission N = Aloft(Tune);
+	fp::Thing& T = N.Things[static_cast<size_t>(N.Find("AlphaThree"))];
+	T.State.Works[static_cast<int>(fp::Device::Engines)] = 0.f;
+	T.State.Frame = 0.05f;
+	N.Me.Now = fp::Facing(T.Now.Point({0.f, 30.f, 0.f}), -T.Now.Y);
+	N.Me.Going = T.Going - T.Now.Y * 14.f;
+	fp::Hands Do;
+	Do.bDrift = true;
+	Said.clear();
+	for (int I = 0; I < 1800 && !N.bOver; ++I)
+	{
+		N.Advance(1.f / 60.f, Do);
+		for (const fp::Event& E : N.Events) { if (E.What == fp::Happening::Said) { Said += N.Lines[static_cast<size_t>(E.Which)].Id + " "; } }
+	}
+	std::printf("Lost %s: they said %s\n", N.LostName.c_str(), Said.c_str());
+	CHECK(N.bOver && N.bFailed && N.bMine_ && N.Dead < 0.f && N.LostName == "Alpha Three" && Said.find("DmgFail") != std::string::npos);
+}
+
+/** Whether anybody runs into anybody when nobody means to: in all of them, whatever the dice say. */
+static void Clear(const fp::Tuning& Tune)
+{
+	int Knocks = 0, Losses = 0, Runs = 0;
+	for (uint32_t Seed = 1; Seed < 13; ++Seed)
+	{
+		for (const char* Area : {"Mission02", "Mission03"})
+		{
+			fp::Mission M = LoadMission(Tune, Area);
+			M.Shuffle(Seed * 31);
+			++Runs;
+			while (!M.bOver && M.Clock < 600.f)
+			{
+				M.Advance(1.f / 60.f, Pilot(M));
+				for (const fp::Event& E : M.Events) { Losses += E.What == fp::Happening::Destroyed; }
+				for (const fp::Thing& T : M.Things)
+				{
+					if (T.SinceHit < 0.017f)
+					{
+						++Knocks;
+						std::printf("  %s seed %u %.0f s: %s was hit, %.0f%% left, %.0f m from me\n", Area, Seed, M.Clock, T.Name.c_str(), T.State.Frame * 100.f, (T.Now.At - M.Me.Now.At).Length());
+					}
+				}
+			}
+			CHECK(M.bOver);
+		}
+	}
+	std::printf("%d fights: %d knocks, %d ships lost\n", Runs, Knocks, Losses);
+	CHECK(Losses <= 2 && Knocks < 6);
+}
+
+/** Somebody who flies like a fool, for a long time, with everything switched on. Whatever happens, it has to make sense. */
+static void Reckless(const fp::Tuning& Tune)
+{
+	int Dead = 0, Failures = 0, Hits = 0, Runs = 0;
+	for (const char* Area : {"Mission01", "Mission02", "Mission03", "Mission04"})
+	{
+		for (uint32_t Seed = 1; Seed < 7; ++Seed)
+		{
+			fp::Mission M = LoadMission(Tune, Area);
+			fp::Random Dice(Seed * 977);
+			fp::Hands Do;
+			++Runs;
+			while (!M.bOver && M.Clock < 420.f)
+			{
+				if (Dice.Share() < 0.02f)
+				{
+					Do = fp::Hands();
+					Do.Right = Dice.In(-1.f, 1.f);
+					Do.Up = Dice.In(-1.f, 1.f);
+					Do.Lean = Dice.In(-1.f, 1.f);
+					Do.Side = Dice.In(-1.f, 1.f);
+					Do.Set = static_cast<int>(Dice.In(0.f, 11.f));
+					Do.bBurn = Dice.Share() < 0.5f;
+					Do.bDrift = Dice.Share() < 0.15f;
+					Do.bGun = Dice.Share() < 0.5f;
+					Do.bMissile = Dice.Share() < 0.3f;
+					Do.bForm = Dice.Share() < 0.1f;
+				}
+				// Straight at somebody, half of the time
+				if (M.HasStick() && M.Dead < 0.f && std::fmod(M.Clock, 20.f) > 10.f)
+				{
+					const size_t Who = (Seed * 7 + static_cast<size_t>(M.Clock / 20.f)) % M.Things.size();
+					const fp::V3 In = M.Me.Now.InsideWay(M.Things[Who].Now.At - M.Me.Now.At).Unit();
+					Do.Right = fp::Clamp(In.Y * 3.f, -1.f, 1.f);
+					Do.Up = fp::Clamp(In.Z * 3.f, -1.f, 1.f);
+				}
+				M.Advance(1.f / (Seed % 2 ? 60.f : 23.f), Do);
+				Do.bForm = false;
+				for (const fp::Event& E : M.Events) { Hits += E.What == fp::Happening::Damaged; }
+				bool bGood = std::isfinite(M.Me.Now.At.X + M.Me.Now.At.Y + M.Me.Now.At.Z + M.Me.Spin.X + M.Me.Going.Length()) && M.Me.Going.Length() < 900.f && std::fabs(M.Me.Now.X.Length() - 1.f) < 1e-2f;
+				for (const fp::Thing& T : M.Things) { bGood = bGood && std::isfinite(T.Now.At.X + T.Going.X + T.Now.X.X) && std::fabs(T.Now.X.Length() - 1.f) < 1e-2f; }
+				CHECK(bGood);
+				if (!bGood) { break; }
+			}
+			Dead += M.Dead >= 0.f;
+			Failures += M.bFailed;
+		}
+	}
+	std::printf("%d reckless flights: hit %d times, destroyed %d times, lost somebody else %d times\n", Runs, Hits, Dead, Failures);
+	CHECK(Hits + Dead > 8);
+}
+
+/** Traffic that only follows a line is knocked off it, and finds its way back. */
+static void Shoving(const fp::Tuning& Tune)
+{
+	int Many = 0;
+	for (const char* Area : {"Mission01", "Mission04"})
+	{
+		const fp::Mission First = Aloft(Tune, Area);
+		for (size_t I = 0; I < First.Things.size(); ++I)
+		{
+			if (First.Things[I].Balls.empty() || !fp::Mission::CanTouch(First.Things[I]) || fp::Mission::Flying(First.Things[I])) { continue; }
+			fp::Mission M = First;
+			fp::Thing& T = M.Things[I];
+			M.Me.Now = fp::Facing(T.Now.Point({0.f, T.Around + 11.f, 0.f}), -T.Now.Y);
+			M.Me.Going = T.Going - T.Now.Y * 9.f;
+			M.Me.Spin = {};
+			fp::Hands Do;
+			Do.bDrift = true;
+			while (T.SinceHit > 5.f && M.Clock < First.Clock + 6.f) { M.Advance(1.f / 60.f, Do); }
+			const bool bHit = T.SinceHit < 1.f;
+			float Furthest = 0.f;
+			fp::Hands Away;
+			Away.bDrift = true;
+			for (int K = 0; K < 60 * 70 && !M.bOver; ++K) { M.Advance(1.f / 60.f, Away); Furthest = std::max(Furthest, T.Shoved.Length()); CHECK(std::fabs(T.Now.X.Length() - 1.f) < 1e-2f); }
+			const bool bBack = T.Does == fp::Thing::Ways::Still || T.Does == fp::Thing::Ways::Drift || T.Shoved.Length() < 12.f;
+			if (!bHit || !bBack || Furthest > 90.f) { std::printf("  %s in %s: hit %d, %.0f m off its line at most, %.1f m after a minute\n", T.Name.c_str(), Area, bHit, Furthest, T.Shoved.Length()); }
+			CHECK(!bHit || (bBack && Furthest < 90.f));
+			Many += bHit;
+		}
+	}
+	std::printf("%d of the small ones were knocked and came back\n", Many);
+	CHECK(Many >= 5);
+}
+
+int main(int Count, char** Words)
 {
 	const fp::Tuning Tune = LoadTuning();
+	Crashing(Tune);
+	Mending(Tune);
+	Losing(Tune);
+	Reckless(Tune);
+	Shoving(Tune);
+	Clear(Tune);
+	if (Count > 1 && std::strcmp(Words[1], "crash") == 0) { std::printf("%d failed\n", Failed); return Failed; }
 	Flying(Tune);
 	Pushing(Tune);
 	Solid(LoadMission(Tune));

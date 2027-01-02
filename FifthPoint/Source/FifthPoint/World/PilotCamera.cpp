@@ -95,6 +95,27 @@ void APilotCamera::Fly(const fp::Mission& M, bool bGlance, const FVector2D& Head
 		bSnap = false;
 		return;
 	}
+	if (M.Dead >= 0.f)
+	{
+		// From outside, going round whatever is left
+		bInside = false;
+		if (!bLost)
+		{
+			bLost = bCut = true;
+			Side = static_cast<float>(FMath::Atan2(Turn.GetForwardVector().Y, Turn.GetForwardVector().X)) + UE_PI + 0.7f;
+		}
+		const float Out = 62.f + 9.f * M.Dead;
+		const float On = Side + 0.10f * M.Dead;
+		const FVector Stand = At + FVector(FMath::Cos(On) * Out, FMath::Sin(On) * Out, 17.0 + 2.0 * M.Dead) * Style::Metre + FVector(0.0, Wave(61.f, 97.f), Wave(71.f, 113.f)) * (ShakeBy * 60.f * FMath::Exp(-2.2f * M.Dead));
+		Look(Stand, Towards(At - Stand, FVector::UpVector), 62.f);
+		bSnap = true;
+		return;
+	}
+	if (bLost)
+	{
+		bLost = false;
+		bCut = true;
+	}
 	if (M.Watching())
 	{
 		// The ship they are all in, coming through. Close enough at first to see how long it takes her to go past, and then far enough to see all of her
