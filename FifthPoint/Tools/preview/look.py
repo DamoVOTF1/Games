@@ -33,7 +33,8 @@ def read(name):
 
 def picture(nodes, name, colour=False, place=None, links=None):
     n = nodes.new("ShaderNodeTexImage")
-    path = os.path.join(CONTENT, "Textures", name + ".png")
+    path = os.path.join(CONTENT, "Textures", name + ".jpg")
+    path = path if os.path.exists(path) else path[:-3] + "png"
     n.image = bpy.data.images.load(path, check_existing=True)
     n.image.colorspace_settings.name = "sRGB" if colour else "Non-Color"
     if place is not None:
@@ -150,7 +151,8 @@ def painted(name, strength, cut=False):
     last = e
     if cut:
         last = t.new("ShaderNodeMixShader")
-        l.new(p.outputs[1], last.inputs[0])
+        apart = os.path.exists(os.path.join(CONTENT, "Textures", name + "_A.png"))
+        l.new(picture(t, name + "_A").outputs[0] if apart else p.outputs[1], last.inputs[0])
         l.new(t.new("ShaderNodeBsdfTransparent").outputs[0], last.inputs[1])
         l.new(e.outputs[0], last.inputs[2])
     l.new(last.outputs[0], t["Material Output"].inputs[0])

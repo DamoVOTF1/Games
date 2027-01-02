@@ -23,7 +23,7 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Content")
 # anything to how the voice goes up and down, makes people sound as if they were reading
 CAST = {
     "Sector Control": ("bf_emma", 1.0),
-    "Alpha One": ("am_michael", 1.0),
+    "Alpha One": ("0.55 bm_lewis + 0.45 am_fenrir", 1.0),     # two people mixed: one of them alone is flat, and the other is Deck Control
     "Alpha Two": ("am_puck", 1.0),
     "Alpha Three": ("af_heart", 1.0),
     "Warthog": ("af_bella", 1.0),
@@ -31,8 +31,10 @@ CAST = {
     "Captain Marsh": ("af_sarah", 0.96),
     "Lt Commander Oskker": ("bm_george", 0.98),
     "Fleet Control": ("bm_daniel", 0.98),
+    "Gamma One": ("bf_isabella", 1.0),
+    "Delta One": ("0.5 am_onyx + 0.5 am_echo", 1.0),
 }
-CAST["Ruairi M"] = CAST["Alpha One"]
+CLEAR = {"Alpha One"}     # whose headset is a better one: we hear more of him than of anybody
 RATE = 24000
 LINK = 16000        # nothing over the radio is higher than 4.8 kHz, so there is no need to keep more than this of it
 
@@ -43,7 +45,11 @@ def band(low, high, order=2):
 
 def say(model, words, who):
     voice, speed = CAST[who]
-    a, rate = model.create(words, voice=voice, speed=speed, lang="en-gb" if voice[0] == "b" else "en-us")
+    parts = [part.split() for part in voice.split(" + ")]
+    british = parts[0][-1][0] == "b"
+    if len(parts) > 1:
+        voice = sum(float(share) * model.get_voice_style(name) for share, name in parts)
+    a, rate = model.create(words, voice=voice, speed=speed, lang="en-gb" if british else "en-us")
     assert rate == RATE
     loud = np.where(np.abs(a) > 0.012 * np.abs(a).max())[0]
     a = np.concatenate([a[max(loud[0] - 1400, 0):loud[-1] + 2600]]).astype(float)
@@ -52,10 +58,10 @@ def say(model, words, who):
     return a / max(np.abs(a).max(), 1e-6)
 
 
-def radio(a):
+def radio(a, clear=False):
     """A good headset: a little thin, and next to no hiss. It is the person that matters, and not the radio."""
-    a = signal.sosfilt(band(230, 4800), a)
-    a = np.tanh(a / np.percentile(np.abs(a), 99) * 1.1)
+    a = signal.sosfilt(band(*((130, 6400) if clear else (230, 4800))), a)
+    a = np.tanh(a / np.percentile(np.abs(a), 99) * (0.75 if clear else 1.1))
     return 0.62 * a / np.abs(a).max()
 
 
@@ -106,7 +112,7 @@ if __name__ == "__main__":
             if len(sys.argv) > 2 and not name.startswith(tuple(sys.argv[2:])):
                 continue
             a = say(model, words, key["Who"])
-            a = radio(a) if kind == "Line" else room(a)
+            a = radio(a, key["Who"] in CLEAR) if kind == "Line" else room(a)
             save(name, a, RATE, kind == "Line")
             print("%-10s %-20s %4.1f s  %s" % (name, key["Who"], len(a) / RATE, words), flush=True)
     for old in set(os.listdir(os.path.join(HERE, "Voices"))) - wanted:

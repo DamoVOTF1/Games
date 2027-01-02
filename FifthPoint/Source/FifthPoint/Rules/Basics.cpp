@@ -39,4 +39,19 @@ namespace fp
 		}
 		return Squared(Out);
 	}
+
+	float Glance(float Now, int Who)
+	{
+		constexpr float Every = 6.5f;
+		const float At = Now / Every + static_cast<float>(Who % 17) * 0.37f;
+		const float Turn = std::floor(At);
+		Random Dice(static_cast<uint32_t>(Turn + 1000.f) * 31u + static_cast<uint32_t>(Who));
+		if (Dice.Share() > 0.55f)
+		{
+			return 0.f;
+		}
+		const float Long = Dice.In(1.0f, 2.1f);
+		const float For = (At - Turn) * Every - Dice.In(0.4f, Every - Long - 0.4f);
+		return 2.f * Smooth(0.f, 0.34f, For) * (1.f - Smooth(Long - 0.34f, Long, For));
+	}
 }

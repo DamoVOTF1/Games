@@ -429,10 +429,10 @@ static fp::V3 Third(const fp::Tuning& Tune, float Frames, uint32_t Seed, bool bL
 	CHECK(From.size() == 4 && (!bIdle || Shells > 100) && Tested > 100 && M.Scrapes <= 1);
 	for (size_t I = 0; I < From.size(); ++I)
 	{
-		CHECK(std::fabs(From[I].Length() - 10000.f) < 60.f);
+		CHECK(std::fabs(From[I].Length() - 13000.f) < 60.f);
 		CHECK(I == 0 || fp::Dot(From[I].Unit(), From[I - 1].Unit()) < 0.5f);
 	}
-	CHECK(Quickest < M.Mine.Burn && Quickest > M.Mine.Cruise);     // the burner catches them, and nothing else does
+	CHECK(std::fabs(Quickest - 300.f) < 2.f);     // nobody catches one from behind
 	CHECK(Wing < M.Mine.Burn * 1.05f && Closest > 6.f && M.Warnings == 0);
 	return {static_cast<float>(M.MyKills), static_cast<float>(M.StoppedByWing + M.StoppedByGuns), static_cast<float>(M.Through)};
 }
@@ -497,8 +497,24 @@ static void Fourth(const fp::Tuning& Tune, float Frames, bool bLoud)
 	CHECK(M.bOver && M.Clock < 720.f && M.Warnings == 0 && M.Scrapes == 0);
 	CHECK(H.Stage == fp::Thing::Trip::There && Said == Ordered(M));
 	CHECK(Hull > 100.f && Together > 0.8f * Escort && Fastest < M.Mine.Burn * 1.05f);
-	int Ships = 0, Destroyers = 0, Cruisers = 0;
+	int Ships = 0, Destroyers = 0, Cruisers = 0, Small = 0, Civil = 0, Wings = 0;
 	for (const fp::Thing& T : M.Things) { Ships += T.Model == "Mammoth" || T.Model == "Lion"; Destroyers += T.Model == "Bison"; Cruisers += T.Model == "Jackal" || T.Model == "Stoat"; }
+	for (const fp::Thing& T : M.Things)
+	{
+		Small += T.Model == "Kestrel" || T.Model == "Shrike" || T.Model == "Goshawk" || T.Model == "Otter" || T.Model == "Marten";
+		Civil += T.Model == "Halcyon" || T.Model == "Bowser" || T.Model == "Atlas" || T.Model == "Iris";
+		for (const char* Wing : {"Beta ", "Gamma ", "Delta "}) { Wings += T.Name.rfind(Wing, 0) == 0; }
+	}
+	// Nobody in the line is near anybody else in it
+	for (const fp::Thing& A : M.Things)
+	{
+		for (const fp::Thing& B : M.Things)
+		{
+			const bool bBoth = A.Long > 400.f && B.Long > 400.f && A.Long < 5000.f && B.Long < 5000.f && &A != &B;
+			CHECK(!bBoth || (A.Now.At - B.Now.At).Length() > 7000.f);
+		}
+	}
+	CHECK(Small == 5 && Civil >= 8 && Wings == 12);
 	CHECK(Ships == 2 && Destroyers == 4 && Cruisers == 7);
 }
 
@@ -709,6 +725,10 @@ int main()
 	for (const char* Area : {"Mission01", "Mission02", "Mission03", "Mission04"}) { Honest(Tune, Area); }
 	Third(Tune, 60.f, 1, true, false);
 	Gear(Tune);
+	float Away = 0.f, Most = 0.f;
+	for (int I = 0; I < 60000; ++I) { const float G = fp::Glance(static_cast<float>(I) * 0.02f, 77); Away += G > 1.f; Most = std::max(Most, G); CHECK(G >= 0.f && G <= 2.f); }
+	std::printf("Looking away %.0f%% of the time\n", Away / 600.f);
+	CHECK(Most > 1.95f && Away > 3000.f && Away < 12000.f);
 	Fourth(Tune, 60.f, true);
 	Fourth(Tune, 24.f, false);
 	Fourth(Tune, 144.f, false);

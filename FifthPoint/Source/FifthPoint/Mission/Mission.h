@@ -67,6 +67,7 @@ namespace fp
 		float Away = 10000.f, First = 6.f, Between = 30.f, Stay = 9.f;     // metres and seconds
 		int Allowed = 0;    // this many may get through before it counts as lost
 		int Test = -1;      // the line after which she tries out her guns
+		std::vector<float> Times;    // for Launch: seconds into the line in Then when each of them goes, in order. None for the ones in Flight.ini
 		int Mark = -1;      // for Follow: the line that says go. Nobody speeds up before it has been said
 	};
 

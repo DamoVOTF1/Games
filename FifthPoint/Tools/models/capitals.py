@@ -287,6 +287,78 @@ AJAX, DIOMEDES, THESEUS = ("BISON", "BUFFALO", "AUROCHS", "GAUR"), ("JACKAL", "W
 
 # ---- Dreadnought -----------------------------------------------------------------------------------------------------
 
+# The bays on her sides: floor and ceiling of each. Mission04.ini lands a transport in the upper one
+BAYS = ((-9, 47), (-85, -31))
+LIT = dict(floor=P.Paint("5d666c", 0.10, 0.62, 0.10, vary=0.02), wall=P.Paint("8f9a9e", 0.10, 0.60, 0.16, vary=0.03), dark=P.Paint("3a4247", 0.20, 0.60, 0.07, vary=0.03), roof=P.Paint("6b757b", 0.15, 0.60, 0.10, vary=0.03),
+           yellow=P.Paint("d9a21e", 0.05, 0.5, 0.35), white=P.Paint("e4e8e8", 0.05, 0.5, 0.30), strip=P.Paint("dcecff", 0, 0.4, 1.0))
+
+
+def dock(s, x, wide, low, high, mouth, back):
+    """A bay that goes a long way in: you can see all of it from outside, because it is lit like the inside of a building. Opens towards +Y."""
+    w, tall = wide / 2, high - low
+    face = lambda a, b, c, d, paint, out: (s.quad(V(*a), V(*b), V(*c), V(*d), paint, out=V(*out)), s.wall(V(*a), V(*b), V(*c), V(*d), V(*out)))
+    # The room, in strips, so that it is not one flat colour
+    n = 8
+    for k in range(n):
+        y0, y1 = back + (mouth - back) * k / n, back + (mouth - back) * (k + 1) / n
+        face((x - w, y0, low), (x + w, y0, low), (x + w, y1, low), (x - w, y1, low), LIT["floor"], (0, 0, 1))
+        face((x - w, y0, high), (x + w, y0, high), (x + w, y1, high), (x - w, y1, high), LIT["roof"], (0, 0, -1))
+        for side in (-1, 1):
+            face((x + side * w, y0, low), (x + side * w, y1, low), (x + side * w, y1, high), (x + side * w, y0, high), LIT["wall" if k % 2 else "dark"], (-side, 0, 0))
+            s.block((x + side * (w - 1.2), y0 + 2, (low + high) / 2), (1.2, 1.5, tall / 2), LIT["dark"])
+            s.block((x + side * (w - 0.5), (y0 + y1) / 2, low + tall * 0.62), (0.3, 7.5, 0.8), LIT["strip"])
+            s.block((x + side * (w - 0.5), (y0 + y1) / 2, low + 4.2), (0.3, 8.5, 0.35), P.AMBER)
+        # Beams across the ceiling with lamps between them
+        s.block((x, y0 + 2, high - 1.8), (w, 1.4, 1.8), LIT["dark"])
+        for q in range(9):
+            s.block((x + (q - 4) * wide / 9.6, (y0 + y1) / 2 + 1, high - 0.4), (5.0, 1.5, 0.35), LIT["strip"])
+    face((x - w, back, low), (x + w, back, low), (x + w, back, high), (x - w, back, high), LIT["wall"], (0, 1, 0))
+    # The far end: big doors, a control room looking out over them, and people's windows
+    for q in (-1, 0, 1):
+        s.block((x + q * wide * 0.30, back + 0.8, low + tall * 0.24), (wide * 0.125, 0.8, tall * 0.24), LIT["dark"])
+        for r in range(4):
+            s.block((x + q * wide * 0.30, back + 1.8, low + tall * (0.06 + r * 0.12)), (wide * 0.118, 0.3, 0.5), LIT["wall"])
+        s.block((x + q * wide * 0.30, back + 1.7, low + tall * 0.50), (wide * 0.125, 0.5, 0.5), P.AMBER)
+    s.block((x, back + 4, low + tall * 0.72), (wide * 0.30, 4, tall * 0.11), LIT["dark"], taper=(0.96, 1))
+    for q in range(24):
+        s.block((x + (q - 11.5) * wide * 0.0245, back + 8.2, low + tall * 0.72), (1.9, 0.3, 2.3), P.WARM)
+    # Places to put things down: a circle in the middle and boxes either side, and a lane to the door
+    y = (mouth + back) / 2 - 18
+    for r in (17, 11):
+        s.turned((x, y, low + 0.05), (0, 0, 1), [(0.0, r), (0.08, r - 1.1)], LIT["yellow"], sides=44)
+    for side in (-1, 1):
+        s.block((x + side * 19, (y + 20 + mouth) / 2, low + 0.08), (0.5, (mouth - y - 20) / 2, 0.06), LIT["yellow"])
+        for q in range(8):
+            s.block((x + side * 21.5, y + 24 + q * (mouth - y - 30) / 7, low + 0.3), (0.8, 0.8, 0.25), P.COOL if q % 2 else P.AMBER)
+        for a in (42, 70):
+            for b in (back + 42, back + 92, back + 142):
+                for q in (-1, 1):
+                    s.block((x + side * a + q * 10.5, b, low + 0.08), (0.3, 17, 0.06), LIT["white"])
+                s.block((x + side * a, b - 17, low + 0.08), (10.8, 0.3, 0.06), LIT["white"])
+        # Stores along the walls
+        for q in range(7):
+            size = s.rng.uniform(1.6, 3.4, 3)
+            s.block((x + side * (w - 7), back + 14 + q * 9.5, low + size[2]), size, (LIT["yellow"], LIT["wall"], LIT["dark"])[int(s.rng.integers(3))])
+    # The mouth: a frame as thick as a house, that stands out from the armour all the way round
+    t, lip = 7.5, mouth + 9
+    for side in (-1, 1):
+        s.block((x + side * (w + t / 2), lip - 13, (low + high) / 2), (t / 2, 13, tall / 2 + t), PALE)
+        s.wallbox((x + side * (w + t / 2), lip - 13, (low + high) / 2), (t / 2, 13, tall / 2 + t))
+        s.block((x + side * (w + t * 0.42), lip + 0.4, (low + high) / 2), (t * 0.42, 0.5, tall / 2 + t * 0.8), RUST)
+        z = (high if side > 0 else low) + side * t / 2
+        s.block((x, lip - 13, z), (w + t, 13, t / 2), PALE)
+        s.wallbox((x, lip - 13, z), (w + t, 13, t / 2))
+        s.block((x, lip + 0.4, z - side * t * 0.08), (w + t * 0.8, 0.5, t * 0.42), RUST)
+        for q in range(int(wide / 7)):
+            s.block((x - w + (q + 0.5) * wide / int(wide / 7), lip + 1.1, (high if side > 0 else low) + side * 1.0), (2.2, 0.4, 0.6), LIT["strip"])
+        for q in range(int(tall / 6)):
+            s.block((x + side * (w + 1.0), lip + 1.1, low + (q + 0.5) * tall / int(tall / 6)), (0.6, 0.4, 1.8), LIT["strip"])
+        # The sides of the hole between the hull and the frame
+        face((x + side * w, mouth - 2, low), (x + side * w, lip, low), (x + side * w, lip, high), (x + side * w, mouth - 2, high), LIT["dark"], (-side, 0, 0))
+        edge = high if side > 0 else low
+        face((x - w, mouth - 2, edge), (x + w, mouth - 2, edge), (x + w, lip, edge), (x - w, lip, edge), LIT["dark"], (0, 0, -side))
+
+
 def mammoth():
     """3,200 metres. Three fortresses one behind the other, joined by open frames wide enough to berth a light cruiser in."""
     s = ship(47, 3, 9)
@@ -334,8 +406,6 @@ def mammoth():
             turret(s, (x + 40, w - 4, -h + 2), (0, 0.6, -1), (0.4, 1, 0), 2.7)
             for q in (0,):
                 ball(s, (x + 75, w + 26, h - 48), (0, 0.9, 0.4), (0.3, 0.3, 1))
-    P.hangar(s, (-250, 420, 14), (0, 1, 0), 190, 46, 70, hull=PALE)
-    P.hangar(s, (-250, 420, -58), (0, 1, 0), 190, 46, 70, hull=PALE)
     for y, z, r, long in ((86, 78, 66, 136), (86, -88, 66, 136), (222, -6, 60, 126), (222, 100, 28, 80), (222, -112, 28, 80)):
         engine(s, (-1496, y, z), r, long)
     for x, y, z, tall in ((1500, 60, 84, 90), (1180, 150, 140, 70), (-1440, 180, 180, 120), (-880, 190, 190, 90)):
@@ -364,6 +434,13 @@ def mammoth():
     for side in (1, -1):
         name(s, "MAMMOTH", (750, side * 326, 2), side, 64, 178)
         name(s, "UTA", (-1160, side * 370, 0), side, 66, 84)
+    for low, high in BAYS:
+        for side in (1, -1):
+            s.breach((-348, min(side * 222, side * 426), low), (-152, max(side * 222, side * 426), high))
+    start, solid = len(s.quads), len(s.solid)
+    for low, high in BAYS:
+        dock(s, -250, 196, low, high, 413, 228)
+    s.mirrored(start, solid)
     W.corners(s, (1380, -1330), 30, ways=((1, 0.42), (1, -0.42)), paint=PALE)
     W.corners(s, (1380, -1330), 30, ways=((0.42, 1), (0.42, -1)), paint=PALE)
     W.soot(s, 0.45)

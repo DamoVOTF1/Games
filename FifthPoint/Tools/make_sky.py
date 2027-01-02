@@ -41,8 +41,13 @@ def save(name, a):
     rng = np.random.default_rng(1)
     # A little noise hides the steps between one dark shade and the next.
     a = a * 255 + rng.uniform(-0.5, 0.5, a.shape[:2])[..., None] * (a > 0)
-    Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8), "RGBA" if a.shape[2] == 4 else "RGB").save(os.path.join(OUT, name + ".png"))
-    print(name, a.shape, os.path.getsize(os.path.join(OUT, name + ".png")) // 1024, "KB", flush=True)
+    path = os.path.join(OUT, name + ".jpg")
+    a = np.clip(a + 0.5, 0, 255).astype(np.uint8)
+    Image.fromarray(a[..., :3], "RGB").save(path, quality=94, subsampling=0, optimize=True)
+    if a.shape[2] == 4:
+        # How much of it is there. The game puts the two together again
+        Image.fromarray(a[..., 3], "L").save(os.path.join(OUT, name + "_A.png"), optimize=True)
+    print(name, a.shape, os.path.getsize(path) // 1024, "KB", flush=True)
 
 
 class Noise3:

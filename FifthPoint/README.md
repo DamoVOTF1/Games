@@ -3,11 +3,13 @@
 A space story told from the cockpit, for Unreal Engine 5.9. You are Alpha Four, on your first posting. In the first mission you cross into
 Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog. In the second she takes you to a system with
 two suns, and you launch from her bay with the 53rd Crows for a training fight: Alpha wing against Beta wing. In the third you learn what
-torpedoes do to a cruiser, and what fighters are for. In the fourth you meet the 5th Fleet, all of it at once.
+torpedoes do to a cruiser, and what fighters are for. In the fourth you join the 5th Fleet, and take the captain across to the flagship.
 
 An original game in the spirit of the big-ship space sims of the 1990s. The story, ships, places, pictures and music are its own.
 
-![Down the middle of the 5th Fleet](Docs/FifthFleet.jpg)
+![The captain's transport goes aboard the flagship](Docs/FifthFleet.jpg)
+
+![Three corvettes, two frigates, a liner and a tanker](Docs/Corvettes.jpg)
 
 ![The crossing](Docs/Crossing.jpg)
 
@@ -65,7 +67,7 @@ somebody says, run `Tools/make_voices.py` to record it again.
 | Landing gear | `Content/Models` | `Tools/models/gear.py`, and `MoveLegs` in `World/SpaceWorld.cpp` |
 | Torpedoes and point defence | `Flight.ini`, `Mission03.ini` | `Strike`, `Run`, `Chase` and `Defend` in `Mission/Mission.cpp` |
 | The ten stalls in the launch bay | | `Mission/Stalls.h`, and `stall` in `Tools/models/warthog.py` |
-| Faces on the radio | `Content/Textures/Face_*.png` | `Tools/make_faces.py` |
+| Faces on the radio | `Content/Textures/Face_*.jpg` | `Tools/make_faces.py` |
 | Who holds which system, and their planets | `Content/Stars/Story.csv` | `Map/Chart.cpp` |
 | Lasers and missiles | `Flight.ini` | `Mission/Arms.cpp` |
 | How the other pilots fight, and the score | `Mission02.ini` | `Dog`, `Score` and `Judge` in `Mission/Mission.cpp` |
@@ -83,6 +85,7 @@ somebody says, run `Tools/make_voices.py` to record it again.
 | The crossing | `Content/Models`, `Content/Textures` | `Flight/Gate.cpp`, `Tools/models/passage.py` |
 | The star map, and the stars in the sky | `Content/Stars` | `Map/`, `Tools/make_stars.py` |
 | Light and heavy cruisers, destroyer, dreadnought, and names | `Content/Models` | `Tools/models/capitals.py` |
+| Corvettes, frigates, the liner and the tanker | `Content/Models` | `Tools/models/small.py` |
 | Ulysses, Odysseus, Hermes and the torpedo | `Content/Models` | `Tools/models/fighters.py` |
 | UTA Owl, Kronos Yard and Stand Fast | `Content/Models` | `Tools/models/works.py` |
 | The trainer, heavy bomber, shuttle, freighter, station and cockpits | `Content/Models` | `Tools/models/ships.py` |

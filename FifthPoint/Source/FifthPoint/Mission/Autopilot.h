@@ -35,10 +35,15 @@ namespace fp
 			V3 Aim, There;
 			if (M.Guns.Lead(M.Me, T, Aim)) { To = Aim; }
 			// Something that runs has to be cut off, and not followed
-			if (M.Striking() && Far > 800.f && Arms::Lead(M.Me.Now.At, {}, T.Now.At, T.Going, M.Mine.Burn, 0.f, Aim)) { To = Aim; }
+			if (M.Striking() && Far > 1500.f)
+			{
+				// Out along the way that it has to come, and then wait for it nose on
+				const V3 Ship = M.Things[static_cast<size_t>(M.Find("Warthog"))].Now.At, Out = (T.Now.At - Ship).Unit();
+				To = Arms::Lead(M.Me.Now.At, {}, T.Now.At, T.Going, M.Mine.Burn, 0.f, Aim) ? Aim : Ship + Out * 900.f;
+			}
 			Do.bNear = M.Striking() && std::fmod(M.Clock, 6.f) < 0.02f;
 			const bool bOn = Dot((To - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9950f;
-			Do.bGun = bOn && Far < 900.f && std::fmod(M.Clock, 1.3f) < 0.8f;
+			Do.bGun = bOn && Far < (M.Striking() ? 1900.f : 900.f) && std::fmod(M.Clock, 1.3f) < 0.8f;
 			// No help with these at all: they go where the nose points
 			const bool bThere = Far > 120.f && Far < 380.f && M.Guns.Lead(M.Me, T, There, true) && Dot((There - M.Me.Now.At).Unit(), M.Me.Now.X) > 0.9988f;
 			Do.bMissile = bThere && M.Guns.Reload <= 0.f && std::fmod(M.Clock, 0.2f) < 0.1f;

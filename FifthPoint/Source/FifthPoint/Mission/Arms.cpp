@@ -36,7 +36,8 @@ namespace fp
 		const V3 Gone = ToAt - At, Rate = ToGoing - Going * Share;
 		const float A = Dot(Rate, Rate) - Quick * Quick, B = 2.f * Dot(Gone, Rate), C = Dot(Gone, Gone);
 		const float Under = B * B - 4.f * A * C;
-		if (A >= -1.f || Under < 0.f)
+		// Something quicker can only be met if it is coming this way
+		if (std::fabs(A) < 1.f || Under < 0.f)
 		{
 			return false;
 		}
