@@ -2,6 +2,11 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.018 - 2 January 2027
+
+- Briefings cut down to orders and facts: what it is, where, how many, go. Oskker's appraisals too.
+- The Warthog belongs to the 5th Fleet, and she is coming home to it. Nobody says she is joining any more.
+
 ## v0.017 - 2 January 2027
 
 What Damien said after flying v0.016.

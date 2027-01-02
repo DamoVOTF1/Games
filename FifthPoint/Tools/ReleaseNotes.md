@@ -14,6 +14,11 @@ Faces: made from the MakeHuman community's models and skins, CC0. Stars: the HYG
 
 # What is new
 
+## v0.018 - 2 January 2027
+
+- Briefings cut down to orders and facts: what it is, where, how many, go. Oskker's appraisals too.
+- The Warthog belongs to the 5th Fleet, and she is coming home to it. Nobody says she is joining any more.
+
 ## v0.017 - 2 January 2027
 
 What Damien said after flying v0.016.
@@ -115,8 +120,4 @@ What Damien said after flying v0.009.
 - Fighters do not use jump points. They launch from bays, and big ships take them between the stars.
 - The lit path is gone. There are four waypoints in the first mission and three in the second.
 - The fighter is the Ulysses class, multi-role, and getting on a bit.
-
-## v0.008 - 31 December 2026
-
-- UTA Warthog has as many scars to starboard as to port now, because that is the side you come in to land on: a beam scar down the bow, more holes, and a burnt stretch aft of the door.
 

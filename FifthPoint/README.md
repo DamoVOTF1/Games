@@ -3,7 +3,7 @@
 A space story told from the cockpit, for Unreal Engine 5.9. You are Alpha Four, on your first posting. In the first mission you cross into
 Sol at Saturn, form up with Alpha wing, and land on your first ship, the cruiser UTA Warthog. In the second she takes you to a system with
 two suns, and you launch from her bay with the 53rd Crows for a training fight: Alpha wing against Beta wing. In the third you learn what
-torpedoes do to a cruiser, and what fighters are for. In the fourth you join the 5th Fleet, and take the captain across to the flagship.
+torpedoes do to a cruiser, and what fighters are for. In the fourth the Warthog is home with the 5th Fleet, and you take the captain across to the flagship.
 
 An original game in the spirit of the big-ship space sims of the 1990s. The story, ships, places, pictures and music are its own.
 
