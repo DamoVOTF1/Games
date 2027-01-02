@@ -47,4 +47,6 @@ public:
 private:
 	UPROPERTY()
 	TObjectPtr<USpaceStream> Stream;
+
+	int32 Beats = 0;
 };

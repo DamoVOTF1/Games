@@ -2,6 +2,21 @@
 
 Newest first. The version is set in `Config/DefaultGame.ini`, and goes up by 0.001 for each update.
 
+## v0.019 - 2 January 2027
+
+Collisions, damage and repairs.
+
+- Every ship in every mission is solid, and has a weight. Small ships collide by their real shape, and big ones by their walls.
+- Two fighters that meet at 20 metres a second are both nearly destroyed. At 30 they are gone. Against a big ship it takes about the same, and she does not notice.
+- Five systems inside every small ship: life support, engines, radar, primary weapons and secondary weapons. What breaks goes by which side was hit.
+- No engines: the ship coasts. No radar: no names, no target, no wing display. No lasers or missiles: they do not fire. No life support: 90 seconds of air.
+- Automatic repairs go down the list in that order, one system at a time. Armour and hull are not repaired.
+- A damage control display on the left: each broken system, what is being repaired and for how long, what is waiting, and the armour on each side.
+- Destroyed ships go up, and leave wreckage. If it is yours you see it from outside, and the mission has failed. So has it if you destroy one of your own.
+- The other pilots keep out of each other's way, and yours. Their ships can be damaged too, and fly like it.
+- Damaged ships spark and leak. New sounds for a collision, a system going down, and the end.
+- Eight new lines on the radio, and Captain Marsh's first three pages in Mission 4 as Damien wrote them.
+
 ## v0.018 - 2 January 2027
 
 - Briefings cut down to orders and facts: what it is, where, how many, go. Oskker's appraisals too.

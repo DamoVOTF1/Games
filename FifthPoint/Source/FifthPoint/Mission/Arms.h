@@ -30,10 +30,13 @@ namespace fp
 	/** A flash where something met something. */
 	struct Burst
 	{
-		enum class Kinds { Spark, Blast, Jump } Kind = Kinds::Spark;
+		/** Scrape is metal on metal, and Wreck is a whole ship going up. */
+		enum class Kinds { Spark, Blast, Jump, Scrape, Wreck } Kind = Kinds::Spark;
 		V3 At;
 		float Age = 0.f;
 		float Size = 1.f;
+		V3 Going{};
+		float Lasts() const { return Kind == Kinds::Wreck ? 4.5f : 1.2f; }
 	};
 
 	/** What a missile leaves behind it, or what a torpedo does, which is blue and stays for longer. */
@@ -84,6 +87,11 @@ namespace fp
 		int Target = -1;
 		int Bank = 20, Rack = 20;    // missiles: how many there are to begin with, and how many are left
 		float Reload = 0.f;          // seconds until another missile can go
+		// ---- What does not work on the player's ship just now
+		bool bBlind = false, bNoGuns = false, bNoRack = false;
+		float Slower = 1.f;          // how much longer the guns take between shots
+		float SlowerRack = 1.f;
+
 		int Shots = 0, Struck = 0, Launched = 0, Landed = 0;
 
 		float Speed = 1000.f, Every = 0.1f, Lasts = 1.6f, Help = 3.f, Damage = 0.f;

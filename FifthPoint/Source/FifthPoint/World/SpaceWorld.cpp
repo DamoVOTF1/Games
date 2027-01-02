@@ -549,6 +549,17 @@ void ASpaceWorld::Fill(const fp::Mission& M)
 			BadgesOn.Add(Ships.Num() - 1);
 		}
 	}
+	for (TObjectPtr<UStaticMeshComponent>& One : Shards)
+	{
+		Drop(One);
+	}
+	Shards.Reset();
+	for (int32 I = 0; I < 48; ++I)
+	{
+		UStaticMeshComponent* const One = AddPart(Style::Model(I % 3 == 0 ? TEXT("ShardA") : I % 3 == 1 ? TEXT("ShardB") : TEXT("ShardC")), Hull, false);
+		One->SetVisibility(false);
+		Shards.Add(One);
+	}
 	Flown = Style::ToFString(M.Flown);
 	Mine = AddPart(Style::Model(Flown), Hull, true);
 	AddLegs(Flown, -1);
@@ -791,8 +802,55 @@ void ASpaceWorld::Puffs(const FString& Model, const FTransform& At, const fp::V3
 	}
 }
 
+void ASpaceWorld::Hurt(const std::vector<fp::Ball>& Balls, const fp::Damage& State, const FTransform& At, float Seconds, int32 Seed)
+{
+	const float Bad = 1.f - State.Frame;
+	if (Balls.empty() || Bad < 0.10f)
+	{
+		return;
+	}
+	const auto Where = [&](fp::Random& Dice) {
+		const fp::Ball& B = Balls[static_cast<size_t>(Dice.Next() % static_cast<uint32_t>(Balls.size()))];
+		return At.TransformPosition(Style::ToWorld(B.At + Dice.Way() * (B.Size * 0.9f)));
+	};
+	// Something shorts out, a few times a second when it is bad
+	const float Tick = Seconds * 9.f;
+	const int32 On = FMath::FloorToInt32(Tick);
+	for (int32 K = 0; K < 2; ++K)
+	{
+		fp::Random Dice(static_cast<uint32_t>(On * 31 + K * 7 + Seed * 101 + 5));
+		Dice.Next();
+		if (Dice.Share() < 0.75f * Bad)
+		{
+			const float Left = 1.f - FMath::Frac(Tick);
+			Glow(Where(Dice), Dice.In(0.8f, 2.2f), FLinearColor(1.f, 0.62f, 0.28f) * (5.f * Left * Left));
+		}
+	}
+	// And something leaks, always from the same place
+	fp::Random Same(static_cast<uint32_t>(Seed * 53 + 11));
+	Same.Next();
+	const FVector Hole = Where(Same);
+	const FVector Way = (Hole - At.GetLocation()).GetSafeNormal();
+	const float Gust = 0.7f + 0.3f * FMath::Sin(Seconds * 23.f) * FMath::Sin(Seconds * 7.1f);
+	Fire(Hole, -Way, (3.f + 9.f * Bad) * Gust, 0.55f, 0.30f * Bad * Gust, State.Frame > 0.4f);
+}
+
 void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 {
+	for (int32 I = 0; I < Shards.Num(); ++I)
+	{
+		const bool bIs = I < static_cast<int32>(M.Scraps.size());
+		Shards[I]->SetVisibility(bIs);
+		if (bIs)
+		{
+			const fp::Scrap& S = M.Scraps[I];
+			FTransform At = Style::ToTransform(S.Now);
+			At.SetScale3D(FVector(S.Size));
+			Shards[I]->SetWorldTransform(At);
+			// Still hot, for a while
+			Glow(At.GetLocation(), S.Size * 2.6f, FLinearColor(1.f, 0.36f, 0.08f) * (1.5f * FMath::Exp(-S.Age * 0.7f)));
+		}
+	}
 	Tracers->ClearInstances();
 	const FLinearColor Mint(0.30f, 1.0f, 0.55f);
 	const FLinearColor Red(1.0f, 0.045f, 0.03f);
@@ -871,6 +929,50 @@ void ASpaceWorld::Shots(const fp::Mission& M, float Seconds)
 				{
 					const FVector Way = Style::ToWay(Dice.Way());
 					Streak(At + Way * ((1.f + 26.f * B.Age) * Style::Metre), Way, 0.16f, 2.2f, White * (4.f * Left));
+				}
+			}
+		}
+		else if (B.Kind == fp::Burst::Kinds::Scrape)
+		{
+			if (B.Age < 0.8f)
+			{
+				const float Left = 1.f - B.Age / 0.8f;
+				Ball(At, B.Size * (2.f + 7.f * B.Age), FLinearColor(1.f, 0.66f, 0.30f) * (7.f * FMath::Exp(-B.Age * 14.f)));
+				for (int32 K = 0; K < 18; ++K)
+				{
+					const FVector Way = Style::ToWay(Dice.Way());
+					Streak(At + Way * (Dice.In(6.f, 34.f) * B.Size * B.Age * Style::Metre), Way, 0.09f, 0.5f + 1.3f * Left, FLinearColor(1.f, 0.60f, 0.22f) * (5.f * Left * Left));
+				}
+			}
+		}
+		else if (B.Kind == fp::Burst::Kinds::Wreck)
+		{
+			// The reactor first, then whatever was in the tanks, one after another. There is no air, so none of it rises and none of it lasts
+			const float Big = B.Size;
+			const FLinearColor Fierce(1.f, 0.88f, 0.66f);
+			const FLinearColor Flame(1.f, 0.40f, 0.09f);
+			Ball(At, Big * (26.f + 70.f * FMath::Sqrt(B.Age)), Fierce * (9.f * FMath::Exp(-B.Age * 7.f)));
+			Sprite(Rims, FTransform(Facing, At, FVector(Big * (10.f + 120.f * B.Age))), Fierce * (1.8f * FMath::Exp(-B.Age * 2.6f)));
+			for (int32 K = 0; K < 9; ++K)
+			{
+				const float Begins = K == 0 ? 0.f : Dice.In(0.05f, 1.3f);
+				const FVector Off = Style::ToWay(Dice.Way()) * (Dice.In(1.f, 9.f) * Big * Style::Metre);
+				const float Since = B.Age - Begins;
+				if (Since > 0.f)
+				{
+					const FVector There = At + Off * (1.0 + 1.5 * Since);
+					Ball(There, Big * (7.f + 20.f * FMath::Sqrt(Since)), Flame * (3.4f * FMath::Exp(-Since * 2.3f)));
+					Ball(There, Big * (3.f + 9.f * FMath::Sqrt(Since)), Fierce * (6.f * FMath::Exp(-Since * 5.f)));
+				}
+			}
+			for (int32 K = 0; K < 44; ++K)
+			{
+				const FVector Way = Style::ToWay(Dice.Way());
+				const float Fast = Dice.In(12.f, 75.f) * Big;
+				const float Lives = Dice.In(0.9f, 4.2f);
+				if (const float Left = 1.f - B.Age / Lives; Left > 0.f)
+				{
+					Streak(At + Way * (Fast * B.Age * Style::Metre), Way, 0.20f * Big, (1.2f + 0.05f * Fast) * Big, (K % 4 ? Flame : Fierce) * (4.f * Left * Left));
 				}
 			}
 		}
@@ -1108,6 +1210,7 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 			Light(Model, At, T.Plume, static_cast<float>(I));
 			if (bFlying)
 			{
+				Hurt(T.Balls, T.State, At, Seconds, I + 1);
 				Puffs(Model, At, T.Push, T.Twist, Seconds + I * 1.7f, false);
 			}
 		}
@@ -1153,7 +1256,7 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 
 	// ---- The player
 	// Until it is through, it is still on its way up the throat
-	const bool bArrived = M.Cross >= fp::Gate::Out - 0.6f && !M.Watching();
+	const bool bArrived = M.Cross >= fp::Gate::Out - 0.6f && !M.Watching() && M.Dead < 0.f;
 	fp::Place Seen = M.Me.Now;
 	Seen.At = Seen.Point({M.Cross > fp::Gate::Mouth ? fp::Gate::Behind(M.Cross) : 0.f, 0.f, 0.f});
 	const FTransform Me = Style::ToTransform(Seen);
@@ -1164,12 +1267,16 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 	MoveLegs(M);
 	if (!bInside && bArrived)
 	{
-		const float Work = M.bAboard ? (M.Me.Speed() > 24.f ? 0.9f : M.Thrown > 1.4f ? 0.22f : 0.05f) : M.Dock > 0.f ? 0.25f * (1.f - M.Dock) : M.Me.bBurning ? 1.5f : 0.25f + 0.6f * M.Me.Throttle;
+		const float Work = !M.Works(fp::Device::Engines) ? 0.f : M.bAboard ? (M.Me.Speed() > 24.f ? 0.9f : M.Thrown > 1.4f ? 0.22f : 0.05f) : M.Dock > 0.f ? 0.25f * (1.f - M.Dock) : M.Me.bBurning ? 1.5f : 0.25f + 0.6f * M.Me.Throttle;
 		Light(Flown, Me, Work, 0.f);
 	}
 	if (bFlying && bArrived && M.Dock <= 0.f && (!M.bAboard || M.Thrown > 0.f))
 	{
 		Puffs(Flown, Me, M.Me.Push, M.Me.Twist, Seconds, bInside);
+	}
+	if (bFlying && bArrived && !bInside)
+	{
+		Hurt(M.MyBalls, M.MyState, Me, Seconds, 0);
 	}
 	Shots(M, Seconds);
 
@@ -1177,7 +1284,7 @@ void ASpaceWorld::Show(const fp::Mission& M, const FVector& Eye, const FQuat& Tu
 	++Frame;
 	if (bFlying && M.HasStick())
 	{
-		const float Mine_ = M.bStruck || !M.bFought ? 0.f : static_cast<float>(M.MyHits) / FMath::Max(1, M.MyNeed);
+		const float Mine_ = M.bStruck || !M.bFought ? 0.f : static_cast<float>(M.MyHits) / FMath::Max(1, M.MyNeed) + 1.f - M.MyState.Frame;
 		if (Frame % 2 == 0)
 		{
 			// From behind and above, leaning the way it is being turned

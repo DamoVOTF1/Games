@@ -14,6 +14,21 @@ Faces: made from the MakeHuman community's models and skins, CC0. Stars: the HYG
 
 # What is new
 
+## v0.019 - 2 January 2027
+
+Collisions, damage and repairs.
+
+- Every ship in every mission is solid, and has a weight. Small ships collide by their real shape, and big ones by their walls.
+- Two fighters that meet at 20 metres a second are both nearly destroyed. At 30 they are gone. Against a big ship it takes about the same, and she does not notice.
+- Five systems inside every small ship: life support, engines, radar, primary weapons and secondary weapons. What breaks goes by which side was hit.
+- No engines: the ship coasts. No radar: no names, no target, no wing display. No lasers or missiles: they do not fire. No life support: 90 seconds of air.
+- Automatic repairs go down the list in that order, one system at a time. Armour and hull are not repaired.
+- A damage control display on the left: each broken system, what is being repaired and for how long, what is waiting, and the armour on each side.
+- Destroyed ships go up, and leave wreckage. If it is yours you see it from outside, and the mission has failed. So has it if you destroy one of your own.
+- The other pilots keep out of each other's way, and yours. Their ships can be damaged too, and fly like it.
+- Damaged ships spark and leak. New sounds for a collision, a system going down, and the end.
+- Eight new lines on the radio, and Captain Marsh's first three pages in Mission 4 as Damien wrote them.
+
 ## v0.018 - 2 January 2027
 
 - Briefings cut down to orders and facts: what it is, where, how many, go. Oskker's appraisals too.
@@ -107,17 +122,4 @@ What Damien said after flying v0.009.
 - There is no sound in space. You hear your own ship, the radio and the music. The jets are a dull rush and not a hiss, and the radio has next to no static.
 - Lasers are red.
 - In a fight there is a panel for whoever you are aiming at: what they fly, how far, how fast, who they are after, and a plan of the ship that shows where it has been hit. The keys are on it too. R is the nearest, and G is whoever is on you. There is a plan of your own ship as well.
-
-## v0.009 - 31 December 2026
-
-- The words are Damien's, from the script sheet, and the briefings are written up round them. Everybody says who they are the first time you meet them.
-- New voices. They talk at the pace people do on a radio, one sentence at a time, lower and more level, and the radio itself sounds like one.
-- Mission 1: the mission board comes up once you are through to Saturn, because that is where everybody on it is. Alpha One is Sergeant Ruairi of the 53rd Crows, who also leads you in the second mission.
-- Mission 2 starts again. The Warthog comes out of subspace with you in her bay, and both wings deploy. They stand off three kilometres apart, damage is off, and then it is Alpha against Beta, four against four. The Warthog keeps score on estimated damage: ten laser hits, or two missiles. Then you fly back and land.
-- Missiles are dumbfire, twenty to a bank. Nobody steers them. The diamond shows where to point.
-- The other pilots fight: they pick somebody, get behind them, shoot in bursts, and break away when somebody is behind them or has just hit them.
-- Capital ships come out of subspace slowly. The Warthog takes half a minute, and you only see the part of her that is through.
-- Fighters do not use jump points. They launch from bays, and big ships take them between the stars.
-- The lit path is gone. There are four waypoints in the first mission and three in the second.
-- The fighter is the Ulysses class, multi-role, and getting on a bit.
 

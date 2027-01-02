@@ -69,6 +69,8 @@ somebody says, run `Tools/make_voices.py` to record it again.
 | The ten stalls in the launch bay | | `Mission/Stalls.h`, and `stall` in `Tools/models/warthog.py` |
 | Faces on the radio | `Content/Textures/Face_*.jpg` | `Tools/make_faces.py` |
 | Who holds which system, and their planets | `Content/Stars/Story.csv` | `Map/Chart.cpp` |
+| Collisions, damage and repairs | `Flight.ini`, and `Shapes.ini` for weights and shapes | `Mission/Crash.cpp`, `Mission/Damage.cpp`, `Tools/make_shapes.py` |
+| Wreckage | `Content/Models` | `Tools/models/wreck.py` |
 | Lasers and missiles | `Flight.ini` | `Mission/Arms.cpp` |
 | How the other pilots fight, and the score | `Mission02.ini` | `Dog`, `Score` and `Judge` in `Mission/Mission.cpp` |
 | The jets that ships turn with | `Content/Models/*.jets` | `Flight/Jets.cpp`, and `corners` and `outrigger` in `Tools/models` |
